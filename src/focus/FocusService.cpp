@@ -47,7 +47,7 @@ void FocusService::restore() {
   if (focus.advance(epoch).event != FocusSession::Event::None) persist();
 }
 
-int64_t FocusService::now() const { return trustedtime::trustedNow(); }
+int64_t FocusService::now() { return trustedtime::trustedNow(); }
 
 void FocusService::tick() {
   HAL_BUZZER.update();
