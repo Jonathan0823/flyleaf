@@ -32,7 +32,6 @@ TEST_F(ArtworkBmpTest, GoldenBmpParsesAndQualifiesForDrawAsIs) {
   // Same condition SleepActivity::renderCustomSleepBmp uses to skip conversion.
   EXPECT_EQ(bitmap.getWidth(), kScreenWidth);
   EXPECT_EQ(bitmap.getHeight(), kScreenHeight);
-  EXPECT_LE(bitmap.getBpp(), 2);
   EXPECT_EQ(bitmap.getBpp(), 2);
   EXPECT_TRUE(bitmap.isTopDown());
 }

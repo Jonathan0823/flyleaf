@@ -102,29 +102,39 @@ test('identical input gives identical output', () => {
 });
 
 
-// Source of w x h with four coloured quadrants: TL black, TR white, BL white, BR black.
+// Source of w x h with four quadrants at distinct palette levels, so a flipped or mirrored crop shows:
+// TL black (0), TR dark gray (1), BL light gray (2), BR white (3).
+const QUADRANT_GRAYS = [0, 85, 170, 255];
 function quadrants(w, h) {
   const data = new Uint8ClampedArray(w * h * 4);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const dark = (x < w / 2) === (y < h / 2);
-      data.set([dark ? 0 : 255, dark ? 0 : 255, dark ? 0 : 255, 255], (y * w + x) * 4);
+      const g = QUADRANT_GRAYS[(y < h / 2 ? 0 : 2) + (x < w / 2 ? 0 : 1)];
+      data.set([g, g, g, 255], (y * w + x) * 4);
     }
   }
   return { data, width: w, height: h };
 }
 
+// Asserts every pixel of a 4x4 encode has the given palette level.
+function assertAllLevel(bmp, level) {
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) assert.strictEqual(index(bmp, x, y), level, `(${x}, ${y})`);
+}
+
 test('crop frame selects the requested source rectangle', () => {
   const src = quadrants(20, 20);
-  // Top-right quadrant only: all white.
-  const bmp = encode({ ...src, targetWidth: 4, targetHeight: 4, frame: { mode: 'crop', x: 10, y: 0, w: 10, h: 10 } });
-  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) assert.strictEqual(index(bmp, x, y), 3);
-  // Rectangle straddling the vertical split: left half black (TL), right half white (TR).
-  const half = encode({ ...src, targetWidth: 4, targetHeight: 4, frame: { mode: 'crop', x: 5, y: 0, w: 10, h: 10 } });
-  for (let y = 0; y < 4; y++) {
-    assert.strictEqual(index(half, 0, y), 0);
-    assert.strictEqual(index(half, 3, y), 3);
-  }
+  const crop = (x, y) => encode({ ...src, targetWidth: 4, targetHeight: 4, frame: { mode: 'crop', x, y, w: 10, h: 10 } });
+  // Each quadrant alone keeps its own level: a horizontal or vertical flip would pick another one.
+  assertAllLevel(crop(0, 0), 0);
+  assertAllLevel(crop(10, 0), 1);
+  assertAllLevel(crop(0, 10), 2);
+  assertAllLevel(crop(10, 10), 3);
+  // Rectangle straddling both splits: each corner shows its own quadrant.
+  const centre = crop(5, 5);
+  assert.strictEqual(index(centre, 0, 0), 0);
+  assert.strictEqual(index(centre, 3, 0), 1);
+  assert.strictEqual(index(centre, 0, 3), 2);
+  assert.strictEqual(index(centre, 3, 3), 3);
 });
 
 test('fit frame letterboxes with the chosen border and keeps aspect ratio', () => {
