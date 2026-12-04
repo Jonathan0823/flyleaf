@@ -55,6 +55,7 @@
 #include "html/assets/crosspoint_iconSvg.generated.h"
 #include "html/assets/iconsSvg.generated.h"
 #include "html/assets/webCss.generated.h"
+#include "html/js/artwork_decoderJs.generated.h"
 #include "html/js/artwork_encoderJs.generated.h"
 #include "html/js/epub_optimizerJs.generated.h"
 #include "html/js/jszip_minJs.generated.h"
@@ -233,6 +234,10 @@ void CrossPointWebServer::begin() {
   });
   server->on("/js/artwork-encoder.js", HTTP_GET, [this] {
     sendStaticContent(server.get(), artwork_encoderJs, sizeof(artwork_encoderJs), artwork_encoderJsETag,
+                      "application/javascript");
+  });
+  server->on("/js/artwork-decoder.js", HTTP_GET, [this] {
+    sendStaticContent(server.get(), artwork_decoderJs, sizeof(artwork_decoderJs), artwork_decoderJsETag,
                       "application/javascript");
   });
   server->on("/js/plugin-host.js", HTTP_GET, [this] {
