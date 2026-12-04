@@ -845,7 +845,7 @@ struct SleepBitmapDraw {
 
 // B/W pass: clears the screen (unless preserveBackground), draws the bitmap and applies the invert filter.
 // False when drawBitmap fails; the panel has been cleaned then.
-bool drawSleepBitmapBw(GfxRenderer& renderer, const Bitmap& bitmap, const bool preserveBackground,
+bool drawSleepBitmapBw(const GfxRenderer& renderer, const Bitmap& bitmap, const bool preserveBackground,
                        const Bitmap* grayCover, SleepBitmapDraw& draw) {
   const auto pageWidth = renderer.getScreenWidth();
   const auto pageHeight = renderer.getScreenHeight();
