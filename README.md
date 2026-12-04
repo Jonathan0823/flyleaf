@@ -1,4 +1,4 @@
-# sticky-firmware
+# Flyleaf
 
 Custom firmware for the Seeed reTerminal Sticky, based on [CrossPoint Reader 2.0.0](https://github.com/crosspoint-reader/crosspoint-reader/tree/2.0.0) (`42d58daaabcf469a2e5e1ba871714fb9dcf51d29`). Thanks to the CrossPoint contributors. This is an independent project, not affiliated with or endorsed by CrossPoint.
 
