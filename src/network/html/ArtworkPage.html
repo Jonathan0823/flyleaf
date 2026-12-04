@@ -9,6 +9,7 @@
     .art-row input[type="file"] { flex: 1; min-width: 200px; }
     #preview { max-width: 100%; height: auto; border: 1px solid var(--label-color); margin-top: 12px; image-rendering: pixelated; }
     #status.error { color: #b00020; }
+    #cur-canvas { max-width: 100%; height: auto; border: 1px solid var(--label-color); margin-top: 12px; image-rendering: pixelated; }
     .art-meta { color: var(--label-color); font-size: 0.9em; margin: 8px 0 0; }
   </style>
   <link rel="stylesheet" href="/assets/web.css" />
@@ -28,10 +29,24 @@
     <p class="art-meta" id="status" role="status"></p>
     <p class="art-meta">The image is centre-cropped to the screen shape, converted to four grays and saved as <b>/sleep.bmp</b>. Set the sleep screen to <b>Custom</b> in Settings to show it.</p>
   </div>
+<div class="card" id="current-card">
+    <h2>Current artwork</h2>
+    <p class="art-meta" id="cur-orient"></p>
+    <p class="art-meta" id="cur-status" role="status">Loading...</p>
+    <canvas id="cur-canvas" hidden></canvas>
+    <div class="art-row">
+      <button type="button" class="btn" id="cur-remove" hidden>Remove</button>
+    </div>
+    <div id="cur-mode" hidden>
+      <p class="art-meta">The sleep screen is not set to <b>Custom</b>, so this artwork will not show on the lock screen.</p>
+      <button type="button" class="btn btn-primary" id="cur-mode-switch">Switch sleep screen to Custom</button>
+    </div>
+  </div>
 </main>
 <!--#include file="shared/Footer.html.inc" -->
 
 <script src="/js/artwork-encoder.js"></script>
+<script src="/js/artwork-decoder.js"></script>
 <script>
   let screen = null;
   let bmp = null;
@@ -123,7 +138,10 @@
     };
     xhr.onload = () => {
       $('upload').disabled = false;
-      if (xhr.status === 200) setStatus('Uploaded. Set the sleep screen to Custom to see it.');
+      if (xhr.status === 200) {
+        setStatus('Uploaded. Set the sleep screen to Custom to see it.');
+        if (window.refreshCurrentArtwork) window.refreshCurrentArtwork();
+      }
       else setStatus('Upload failed: ' + (xhr.responseText || xhr.status), true);
     };
     xhr.onerror = () => {
@@ -134,6 +152,92 @@
   });
 
   loadScreen();
+</script>
+<script>
+  // Current artwork: show /sleep.bmp, Remove it, and offer the Custom sleep screen mode.
+  (function () {
+    const el = (id) => document.getElementById(id);
+    const SLEEP_CUSTOM = 2;
+
+    async function showOrientation() {
+      try {
+        const s = await (await fetch('/api/status')).json();
+        el('cur-orient').textContent = 'Artwork is being made for ' +
+          (s.screenHeight >= s.screenWidth ? 'portrait' : 'landscape') + ' orientation (' +
+          s.screenWidth + ' x ' + s.screenHeight + ').';
+      } catch (e) {
+        el('cur-orient').textContent = 'Could not read the device orientation.';
+      }
+    }
+
+    async function showCurrent() {
+      el('cur-canvas').hidden = true;
+      el('cur-remove').hidden = true;
+      el('cur-status').textContent = 'Loading...';
+      try {
+        const res = await fetch('/download?path=' + encodeURIComponent('/sleep.bmp') + '&_=' + Date.now(), { cache: 'no-store' });
+        if (res.status === 404) {
+          el('cur-status').textContent = 'No artwork is set. The device uses its other sleep screen sources.';
+          return;
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const img = ArtworkDecoder.decode(new Uint8Array(await res.arrayBuffer()));
+        const canvas = el('cur-canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        canvas.getContext('2d').putImageData(new ImageData(img.rgba, img.width, img.height), 0, 0);
+        canvas.hidden = false;
+        el('cur-remove').hidden = false;
+        el('cur-status').textContent = 'Artwork is set (' + img.width + ' x ' + img.height + ').';
+      } catch (e) {
+        el('cur-status').textContent = 'Could not display the current artwork: ' + e.message;
+        el('cur-remove').hidden = false;
+      }
+    }
+
+    async function checkMode() {
+      el('cur-mode').hidden = true;
+      try {
+        const list = await (await fetch('/api/settings')).json();
+        const entry = list.find((s) => s.key === 'sleepScreen');
+        if (entry && Number(entry.value) !== SLEEP_CUSTOM) el('cur-mode').hidden = false;
+      } catch (e) { /* leave the prompt hidden if settings cannot be read */ }
+    }
+
+    el('cur-remove').addEventListener('click', async () => {
+      if (!confirm('Remove the current artwork?')) return;
+      const body = new URLSearchParams({ path: '/sleep.bmp' });
+      try {
+        const res = await fetch('/delete', { method: 'POST', body });
+        if (!res.ok) throw new Error(await res.text());
+      } catch (e) {
+        el('cur-status').textContent = 'Remove failed: ' + e.message;
+        return;
+      }
+      showCurrent();
+    });
+
+    el('cur-mode-switch').addEventListener('click', async () => {
+      if (!confirm('Change the sleep screen setting to Custom?')) return;
+      try {
+        const res = await fetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sleepScreen: SLEEP_CUSTOM }),
+        });
+        if (!res.ok) throw new Error(await res.text());
+      } catch (e) {
+        el('cur-status').textContent = 'Could not change the setting: ' + e.message;
+        return;
+      }
+      checkMode();
+    });
+
+    window.refreshCurrentArtwork = showCurrent;
+    showOrientation();
+    showCurrent();
+    checkMode();
+  })();
 </script>
 </body>
 </html>
