@@ -56,6 +56,7 @@
 #include "html/assets/iconsSvg.generated.h"
 #include "html/assets/webCss.generated.h"
 #include "html/js/artwork_decoderJs.generated.h"
+#include "html/js/artwork_device_previewJs.generated.h"
 #include "html/js/artwork_encoderJs.generated.h"
 #include "html/js/epub_optimizerJs.generated.h"
 #include "html/js/jszip_minJs.generated.h"
@@ -240,6 +241,10 @@ void CrossPointWebServer::begin() {
     sendStaticContent(server.get(), artwork_decoderJs, sizeof(artwork_decoderJs), artwork_decoderJsETag,
                       "application/javascript");
   });
+  server->on("/js/artwork-device-preview.js", HTTP_GET, [this] {
+    sendStaticContent(server.get(), artwork_device_previewJs, sizeof(artwork_device_previewJs),
+                      artwork_device_previewJsETag, "application/javascript");
+  });
   server->on("/js/plugin-host.js", HTTP_GET, [this] {
     sendStaticContent(server.get(), plugin_hostJs, sizeof(plugin_hostJs), plugin_hostJsETag, "application/javascript");
   });
@@ -280,6 +285,7 @@ void CrossPointWebServer::begin() {
   // Font management endpoints
   server->on("/fonts", HTTP_GET, [this] { handleFontsPage(); });
   server->on("/artwork", HTTP_GET, [this] { handleArtworkPage(); });
+  server->on("/api/artwork/preview", HTTP_POST, [this] { handleArtworkPreview(); });
   server->on("/api/fonts", HTTP_GET, [this] { handleFontList(); });
   server->on("/api/fonts/upload", HTTP_POST, [this] { handleFontUpload(); }, [this] { handleFontUploadData(); });
   server->on("/api/fonts/delete", HTTP_POST, [this] { handleFontDelete(); });
@@ -3049,6 +3055,19 @@ void CrossPointWebServer::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* 
 
 void CrossPointWebServer::handleArtworkPage() const {
   sendStaticContent(server.get(), ArtworkPageHtml, sizeof(ArtworkPageHtml), ArtworkPageHtmlETag, "text/html");
+}
+
+void CrossPointWebServer::handleArtworkPreview() {
+  const String action = server->arg("action");
+  if (action == "show") {
+    artworkPreviewRequest = ArtworkPreviewRequest::Show;
+  } else if (action == "close") {
+    artworkPreviewRequest = ArtworkPreviewRequest::Close;
+  } else {
+    server->send(400, "text/plain", "action must be show or close");
+    return;
+  }
+  server->send(200, "text/plain", "OK");
 }
 
 void CrossPointWebServer::handleFontsPage() const {

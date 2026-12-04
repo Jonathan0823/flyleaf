@@ -1,10 +1,12 @@
 #include "CrossPointWebServerActivity.h"
 
+#include <Bitmap.h>
 #include <DNSServer.h>
 #include <ESPmDNS.h>
 #include <FontCacheManager.h>
 #include <GfxRenderer.h>
 #include <HalGPIO.h>
+#include <HalStorage.h>
 #include <I18n.h>
 #include <WiFi.h>
 
@@ -14,9 +16,11 @@
 #include "NetworkModeSelectionActivity.h"
 #include "SilentRestart.h"
 #include "WifiSelectionActivity.h"
+#include "activities/boot_sleep/SleepActivity.h"
 #include "activities/network/CalibreConnectActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "util/ArtworkPreview.h"
 #include "util/PluginEvents.h"
 #include "util/QrUtils.h"
 #include "util/TaskWatchdog.h"
@@ -111,6 +115,8 @@ void CrossPointWebServerActivity::onExit() {
   Activity::onExit();
 
   LOG_DBG("WEBACT", "Free heap at onExit start: %d bytes", ESP.getFreeHeap());
+
+  if (artworkPreviewShown) Storage.remove(artworkpreview::PREVIEW_PATH);
 
   state = WebServerActivityState::SHUTTING_DOWN;
   stopDnsServer();
@@ -339,6 +345,8 @@ void CrossPointWebServerActivity::startWebServer() {
 }
 
 void CrossPointWebServerActivity::loop() {
+  // A Back release that closed the artwork preview stays visible until input updates again; don't also exit on it.
+  backClosedPreview = false;
   // Handle different states
   if (state == WebServerActivityState::SERVER_RUNNING) {
     // Handle DNS requests for captive portal (AP mode only)
@@ -387,7 +395,8 @@ void CrossPointWebServerActivity::loop() {
             repaint = true;
           }
         }
-        if (repaint) requestUpdate();
+        // A redraw would re-run the full-screen artwork preview, so the indicator waits until it closes.
+        if (repaint && !artworkPreviewShown) requestUpdate();
       }
     }
 
@@ -423,17 +432,18 @@ void CrossPointWebServerActivity::loop() {
           mappedInput.update(true);
           // Home remains available now; other configured actions are deferred
           // to the next main-loop pass.
-          if (mappedInput.wasReleased(MappedInputManager::Button::Back) || mappedInput.wasHomeGesture()) {
+          if (exitRequested()) {
             onGoHome();
             return;
           }
         }
       }
       lastHandleClientTime = millis();
+      takeArtworkPreviewRequest();
     }
 
     // Also check outside the request-processing loop.
-    if (mappedInput.wasReleased(MappedInputManager::Button::Back) || mappedInput.wasHomeGesture()) {
+    if (exitRequested()) {
       onGoHome();
       return;
     }
@@ -441,6 +451,14 @@ void CrossPointWebServerActivity::loop() {
 }
 
 void CrossPointWebServerActivity::render(RenderLock&&) {
+  const char* previewError = artworkPreviewError;
+  if (state == WebServerActivityState::SERVER_RUNNING && artworkPreviewShown) {
+    // Reads the BMP straight from SD; the grayscale planes are drawn row by row like the sleep screen.
+    SleepActivity painter(renderer, mappedInput);
+    if (painter.renderScreenReadyBmp(artworkpreview::PREVIEW_PATH)) return;
+    previewError = tr(STR_INVALID_BMP_FILE);
+  }
+
   // Only render our own UI when server is running
   // Subactivities handle their own rendering
   if (state == WebServerActivityState::SERVER_RUNNING || state == WebServerActivityState::AP_STARTING) {
@@ -461,8 +479,58 @@ void CrossPointWebServerActivity::render(RenderLock&&) {
       const auto top = (pageHeight - height) / 2;
       renderer.drawCenteredText(UI_10_FONT_ID, top, tr(STR_STARTING_HOTSPOT));
     }
-    renderer.displayBuffer();
+    if (previewError) GUI.drawPopup(renderer, previewError);
+    // A full refresh clears the grayscale preview's ghosting.
+    renderer.displayBuffer(fullRefreshAfterPreview ? HalDisplay::FULL_REFRESH : HalDisplay::FAST_REFRESH);
+    fullRefreshAfterPreview = false;
   }
+}
+
+void CrossPointWebServerActivity::takeArtworkPreviewRequest() {
+  switch (webServer->takeArtworkPreviewRequest()) {
+    case CrossPointWebServer::ArtworkPreviewRequest::Show: {
+      artworkPreviewError = nullptr;
+      HalFile file;
+      if (!Storage.openFileForRead("WEBACT", artworkpreview::PREVIEW_PATH, file)) {
+        artworkPreviewError = tr(STR_FILE_OPEN_FAILED);
+      } else {
+        Bitmap bitmap(file);
+        if (artworkpreview::check(bitmap, renderer.getScreenWidth(), renderer.getScreenHeight()) !=
+            artworkpreview::Check::Ok) {
+          artworkPreviewError = tr(STR_INVALID_BMP_FILE);
+        }
+      }
+      if (artworkPreviewError) LOG_ERR("WEBACT", "Artwork preview rejected: %s", artworkpreview::PREVIEW_PATH);
+      artworkPreviewShown = artworkPreviewError == nullptr;
+      requestUpdate();
+      break;
+    }
+    case CrossPointWebServer::ArtworkPreviewRequest::Close:
+      closeArtworkPreview();
+      break;
+    case CrossPointWebServer::ArtworkPreviewRequest::None:
+      break;
+  }
+}
+
+void CrossPointWebServerActivity::closeArtworkPreview() {
+  if (Storage.exists(artworkpreview::PREVIEW_PATH)) Storage.remove(artworkpreview::PREVIEW_PATH);
+  artworkPreviewError = nullptr;
+  if (artworkPreviewShown) fullRefreshAfterPreview = true;
+  artworkPreviewShown = false;
+  requestUpdate();
+}
+
+// Back while the artwork preview is shown cancels it; otherwise Back or Home leaves File Transfer.
+bool CrossPointWebServerActivity::exitRequested() {
+  const bool home = mappedInput.wasHomeGesture();
+  if (!home && !mappedInput.wasReleased(MappedInputManager::Button::Back)) return false;
+  if (!home && (artworkPreviewShown || backClosedPreview)) {
+    if (artworkPreviewShown) closeArtworkPreview();
+    backClosedPreview = true;
+    return false;
+  }
+  return true;
 }
 
 void CrossPointWebServerActivity::renderServerRunning() const {

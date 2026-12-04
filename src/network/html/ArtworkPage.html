@@ -54,6 +54,11 @@
     <p class="art-meta">Result as it will appear on the device:</p>
     <canvas id="preview" hidden></canvas>
     <p class="art-meta" id="status" role="status"></p>
+    <div class="art-row" id="device-preview">
+      <button type="button" class="btn" id="show-device" disabled>Show on device</button>
+      <button type="button" class="btn btn-primary" id="apply-device" hidden>Apply</button>
+      <button type="button" class="btn" id="cancel-device" hidden>Cancel</button>
+    </div>
     <p class="art-meta">The image is framed to the screen shape (crop or fit), converted to four grays and saved as <b>/sleep.bmp</b>. Set the sleep screen to <b>Custom</b> in Settings to show it.</p>
   </div>
 <div class="card" id="current-card">
@@ -74,6 +79,7 @@
 
 <script src="/js/artwork-encoder.js"></script>
 <script src="/js/artwork-decoder.js"></script>
+<script src="/js/artwork-device-preview.js"></script>
 <script>
   let screen = null;
   let bmp = null;
@@ -291,6 +297,54 @@
       setStatus('Upload failed: connection error.', true);
     };
     xhr.send(form);
+  });
+
+  // Show on device: the preview is drawn on the panel until Apply or Cancel here, or Back on the device.
+  function deviceRequest(method, url, body) {
+    return fetch(url, { method: method, body: body }).then(function (res) {
+      return res.text().then(function (text) { return { status: res.status, text: text }; });
+    });
+  }
+
+  function setDevicePreviewOpen(open) {
+    $('apply-device').hidden = !open;
+    $('cancel-device').hidden = !open;
+  }
+
+  function runDeviceAction(action, busyMsg, doneMsg, openAfter) {
+    ['show-device', 'apply-device', 'cancel-device'].forEach(function (id) { $(id).disabled = true; });
+    setStatus(busyMsg);
+    return action()
+      .then(function () {
+        setDevicePreviewOpen(openAfter);
+        setStatus(doneMsg);
+      })
+      .catch(function (e) { setStatus(e.message, true); })
+      .then(function () {
+        $('show-device').disabled = !bmp;
+        $('apply-device').disabled = false;
+        $('cancel-device').disabled = false;
+      });
+  }
+
+  $('file').addEventListener('change', function () { $('show-device').disabled = true; });
+  // The encoder runs asynchronously after a file change; enable Show once a BMP exists.
+  new MutationObserver(function () { $('show-device').disabled = !bmp || $('upload').disabled; })
+    .observe($('upload'), { attributes: true, attributeFilter: ['disabled'] });
+
+  $('show-device').addEventListener('click', function () {
+    runDeviceAction(function () { return ArtworkDevicePreview.show(bmp, deviceRequest); },
+      'Sending preview to the device...',
+      'Shown on the device. Apply to keep it, or adjust here and press Show on device again.', true);
+  });
+  $('apply-device').addEventListener('click', function () {
+    runDeviceAction(function () { return ArtworkDevicePreview.apply(deviceRequest); },
+      'Applying...', 'Applied: this is now the lock-screen image.', false)
+      .then(function () { if (window.refreshCurrentArtwork) window.refreshCurrentArtwork(); });
+  });
+  $('cancel-device').addEventListener('click', function () {
+    runDeviceAction(function () { return ArtworkDevicePreview.cancel(deviceRequest); },
+      'Cancelling...', 'Preview cancelled.', false);
   });
 
   loadScreen();

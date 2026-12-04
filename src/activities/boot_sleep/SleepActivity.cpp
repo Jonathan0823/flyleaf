@@ -30,6 +30,7 @@
 #include "fontIds.h"
 #include "images/Logo120.h"
 #include "images/MoonIcon.h"
+#include "util/ArtworkPreview.h"
 
 namespace {
 // Metalio: B/W sleep images use the full 0xF7 waveform instead of HALF (two
@@ -797,6 +798,19 @@ bool SleepActivity::renderCustomSleepBmp(const std::string& path) const {
 
   Bitmap bitmap(file, true, thresholds);
   if (bitmap.parseHeaders() != BmpReaderError::Ok) return false;
+  renderBitmapSleepScreen(bitmap);
+  return true;
+}
+
+bool SleepActivity::renderScreenReadyBmp(const char* path) const {
+  HalFile file;
+  if (!Storage.openFileForRead("SLP", path, file)) return false;
+  Bitmap bitmap(file, true, useOriginalCoverThresholds(renderer));
+  if (artworkpreview::check(bitmap, renderer.getScreenWidth(), renderer.getScreenHeight()) !=
+      artworkpreview::Check::Ok) {
+    LOG_ERR("SLP", "Not a screen-ready BMP: %s", path);
+    return false;
+  }
   renderBitmapSleepScreen(bitmap);
   return true;
 }

@@ -58,6 +58,15 @@ class CrossPointWebServerActivity final : public Activity {
   // Cached signal-strength bracket (0..4) for the WiFi indicator.
   int lastWifiBars = 0;
 
+  // Artwork page "Show on device": the preview BMP is drawn full screen until the page or Back closes it.
+  bool artworkPreviewShown = false;
+  bool fullRefreshAfterPreview = false;
+  bool backClosedPreview = false;
+  const char* artworkPreviewError = nullptr;
+  void takeArtworkPreviewRequest();
+  void closeArtworkPreview();
+  bool exitRequested();
+
   void renderServerRunning() const;
   void renderWifiIndicator(int subHeaderTop) const;
 
