@@ -84,11 +84,16 @@ void FocusSession::resume(const int64_t now) {
 FocusSession::EventResult FocusSession::endPhase(const int64_t endedAt, const bool late) {
   EventResult result;
   result.late = late;
-  if (currentPhase == Phase::Work) {
-    result.event = Event::WorkEnded;
-    if (completed < UINT16_MAX) completed++;
-  } else {
-    result.event = Event::BreakEnded;
+  switch (currentPhase) {
+    case Phase::Work:
+      result.event = Event::WorkEnded;
+      if (completed < UINT16_MAX) completed++;
+      break;
+    case Phase::Break:
+      result.event = Event::BreakEnded;
+      break;
+    case Phase::Idle:
+      return {};
   }
   currentStatus = Status::AwaitingNext;
   pausedRemaining = 0;

@@ -12,8 +12,10 @@ class FocusService {
  public:
   static FocusService& getInstance() { return instance; }
 
-  // Main loop hook: advances a running session at most once per second.
-  void tick();
+  // Main loop hook: advances a running session at most once per second. With
+  // storageUsable false (SD card detached) the record write is deferred to the
+  // first tick that has storage again; the buzzer cue still plays.
+  void tick(bool storageUsable = true);
 
   // True only while a phase is Running (paused, idle and ended sessions let the device sleep).
   // An unset clock cannot advance the session, so it never holds the device awake.
@@ -50,9 +52,11 @@ class FocusService {
   PomodoroSettings pomodoroSettings;
   uint32_t changeCount = 0;
   unsigned long lastTickMs = 0;
+  bool persistPending = false;
 
   // Called after every state change (never per tick) so the session survives restarts.
   void changed();
+  void changedDeferred();
   void persist() const;
   void loadSettings();
   void saveSettings() const;

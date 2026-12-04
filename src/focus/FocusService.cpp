@@ -45,6 +45,11 @@ void FocusService::changed() {
   persist();
 }
 
+void FocusService::changedDeferred() {
+  changeCount++;
+  persistPending = true;
+}
+
 void FocusService::persist() const {
   uint8_t record[FocusSession::kRecordSize];
   focus.serialise(record);
@@ -115,8 +120,12 @@ void FocusService::restore() {
 
 int64_t FocusService::now() { return trustedtime::trustedNow(); }
 
-void FocusService::tick() {
+void FocusService::tick(const bool storageUsable) {
   HAL_BUZZER.update();
+  if (storageUsable && persistPending) {
+    persistPending = false;
+    persist();
+  }
   if (!focus.isRunning()) return;
   const unsigned long nowMs = millis();
   if (nowMs - lastTickMs < 1000) return;
@@ -126,11 +135,25 @@ void FocusService::tick() {
   if (epoch == 0) return;
   const FocusSession::EventResult result = focus.advance(epoch);
   if (result.event == FocusSession::Event::None) return;
-  changed();
+  // While storage is detached (USB handoff) the write waits for the next tick that can reach it.
+  if (storageUsable) {
+    changed();
+  } else {
+    changedDeferred();
+  }
   // Only on-time ends are audible; late ones (device was asleep) stay silent, and
   // so is everything while sound is off.
   if (result.late || !pomodoroSettings.soundOn) return;
-  HAL_BUZZER.play(result.event == FocusSession::Event::WorkEnded ? cue::Cue::WorkEnded : cue::Cue::BreakEnded);
+  switch (result.event) {
+    case FocusSession::Event::None:
+      return;
+    case FocusSession::Event::WorkEnded:
+      HAL_BUZZER.play(cue::Cue::WorkEnded);
+      return;
+    case FocusSession::Event::BreakEnded:
+      HAL_BUZZER.play(cue::Cue::BreakEnded);
+      return;
+  }
 }
 
 bool FocusService::startWork() {
