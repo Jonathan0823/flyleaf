@@ -12,7 +12,7 @@ Nothing marked `pending` has been tested on a device. Hardware rows are filled o
 | Item | Pin | Notes |
 |---|---|---|
 | Upstream | CrossPoint Reader **2.0.0**, `42d58daaabcf469a2e5e1ba871714fb9dcf51d29` | Import commit `d257b576` (unmodified snapshot) |
-| FreeInk SDK (submodule) | `5e94fe7480f019c89fbf691aef87523eb1b46704` | `.gitmodules` also sets `branch = main`; see #7 |
+| FreeInk SDK (submodule) | `5e94fe7480f019c89fbf691aef87523eb1b46704` | Pinned by commit only; `.gitmodules` has no branch tracking (decided in #7) |
 | Platform | pioarduino `platform-espressif32` **55.03.311** (URL pinned in `platformio.ini`) | |
 | Arduino core / IDF | arduino-esp32 **3.3.11**, ESP-IDF **5.5.5** (libs `5.5.5+sha.b774170ff46`) | Resolved by the platform |
 | Libraries | ArduinoJson 7.4.2, NimBLE-Arduino 2.5.1, Arduino-wolfSSL 5.7.2, PNGdec 1.1.6, AnimatedGIF `67cfaca`, JPEGDEC `8628297` | Versions/SHAs pinned in `platformio.ini` |
@@ -201,7 +201,6 @@ Build: unmodified `sticky` (`LOG_LEVEL=2`). Monitor: `python3 scripts/debugging_
 - Unvalidated SDK items: panel orientation (H9), SD/display bus sharing (H11), mic pins, IMU axis signs (H18).
 - How to enter download mode by hand on the Sticky, if auto-reset fails.
 - Whether a timer or alarm can wake the device from deep sleep (matters for P05/P11).
-- Submodule tracks `branch = main` (#7).
 - `sticky` builds use `-DCROSSPOINT_WAIT_FOR_USB_SERIAL` (a 250 ms boot delay) and `LOG_LEVEL=2`. Measure power on the same build for every baseline, or note the difference when measuring a release-style build.
 
 ## 12. Exit gate
