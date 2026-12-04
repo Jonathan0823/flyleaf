@@ -16,7 +16,8 @@ class FocusService {
   void tick();
 
   // True only while a phase is Running (paused, idle and ended sessions let the device sleep).
-  bool preventAutoSleep() const { return focus.isRunning(); }
+  // An unset clock cannot advance the session, so it never holds the device awake.
+  bool preventAutoSleep() const { return focus.isRunning() && now() != 0; }
 
   const FocusSession& session() const { return focus; }
   // Bumped on every state change so screens know when to redraw.
