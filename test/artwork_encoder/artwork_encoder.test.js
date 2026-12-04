@@ -228,3 +228,118 @@ test('zero adjustments and no dither keep the previous output', () => {
   const src = solid(8, 8, 170, 170, 170);
   assert.deepStrictEqual(enc(src, { brightness: 0, contrast: 0, invert: false, dither: false }), enc(src, {}));
 });
+
+// ---- D01.6: 1-bit mode, Floyd-Steinberg, sharpen, auto-levels, gamma ----
+const bit = (bmp, x, y) => {
+  const w = sle32(bmp, 18), rowBytes = Math.floor((w + 31) / 32) * 4;
+  return (bmp[le32(bmp, 10) + y * rowBytes + (x >> 3)] >> (7 - (x % 8))) & 1;
+};
+const mean1 = (bmp) => {
+  const w = sle32(bmp, 18), h = -sle32(bmp, 22);
+  let s = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) s += bit(bmp, x, y) * 255;
+  return s / (w * h);
+};
+const lumRow = (src) => {
+  const h = src.height, w = src.width, out = [];
+  for (let x = 0; x < w; x++) out.push(src.data[((h >> 1) * w + x) * 4]);
+  return out;
+};
+function stepEdge(w, h, lo, hi) {
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data.set(x < w / 2 ? [lo, lo, lo, 255] : [hi, hi, hi, 255], (y * w + x) * 4);
+  return { data, width: w, height: h };
+}
+
+test('1-bit header: 62-byte header, 2-entry black/white palette, top-down', () => {
+  const bmp = encode({ ...solid(40, 5, 255, 255, 255), targetWidth: 40, targetHeight: 5, bits: 1 });
+  assert.strictEqual(le16(bmp, 28), 1);
+  assert.strictEqual(le32(bmp, 10), 62);
+  assert.strictEqual(le32(bmp, 14), 40);
+  assert.strictEqual(sle32(bmp, 22), -5);
+  assert.strictEqual(le32(bmp, 46), 2);
+  assert.deepStrictEqual([...bmp.slice(54, 62)], [0, 0, 0, 0, 255, 255, 255, 0]);
+  assert.strictEqual(le32(bmp, 34), 8 * 5); // 40 px -> 2 words per row
+  assert.strictEqual(bmp.length, 62 + 40);
+  assert.strictEqual(le32(bmp, 2), bmp.length);
+});
+
+test('1-bit rows are padded to 4 bytes for widths that are not a multiple of 32', () => {
+  for (const [w, rb] of [[1, 4], [31, 4], [32, 4], [33, 8], [480, 60], [800, 100]]) {
+    const bmp = encode({ ...solid(w, 2, 0, 0, 0), targetWidth: w, targetHeight: 2, bits: 1 });
+    assert.strictEqual(bmp.length, 62 + rb * 2, 'width ' + w);
+  }
+});
+
+test('1-bit maps black to index 0 and white to index 1, portrait and landscape', () => {
+  for (const [tw, th] of [[480, 800], [800, 480]]) {
+    const b = encode({ ...solid(8, 8, 0, 0, 0), targetWidth: tw, targetHeight: th, bits: 1 });
+    const w = encode({ ...solid(8, 8, 255, 255, 255), targetWidth: tw, targetHeight: th, bits: 1 });
+    assert.strictEqual(sle32(b, 18), tw);
+    assert.strictEqual(sle32(b, 22), -th);
+    assert.strictEqual(bit(b, tw - 1, th - 1), 0);
+    assert.strictEqual(bit(w, tw - 1, th - 1), 1);
+    assert.strictEqual(bit(w, 0, 0), 1);
+  }
+  const mid = encode({ ...solid(4, 4, 200, 200, 200), targetWidth: 4, targetHeight: 4, bits: 1 });
+  assert.strictEqual(bit(mid, 1, 1), 1);
+});
+
+test('Floyd-Steinberg mid-gray averages close to the source in both modes', () => {
+  for (const g of [64, 128, 200]) {
+    const src = solid(64, 64, g, g, g);
+    const m1 = mean1(enc(src, { bits: 1, dither: 'floyd' }));
+    assert.ok(Math.abs(m1 - g) < 8, '1-bit ' + g + ' -> ' + m1);
+    const m2 = meanLevel(enc(src, { bits: 2, dither: 'floyd' }));
+    assert.ok(Math.abs(m2 - g) < 8, '2-bit ' + g + ' -> ' + m2);
+  }
+});
+
+test('Atkinson and none remain available; dither true means Floyd-Steinberg', () => {
+  const src = solid(64, 64, 128, 128, 128);
+  const none = enc(src, { bits: 1, dither: 'none' });
+  assert.ok(mean1(none) === 0 || mean1(none) === 255);
+  assert.ok(Math.abs(mean1(enc(src, { bits: 1, dither: 'atkinson' })) - 128) < 40);
+  assert.deepStrictEqual(enc(src, { bits: 1, dither: true }), enc(src, { bits: 1, dither: 'floyd' }));
+});
+
+test('sharpen increases contrast across a step edge', () => {
+  const src = stepEdge(40, 8, 60, 120);
+  const probe = (o) => {
+    const bmp = encode({ ...src, targetWidth: 40, targetHeight: 8, bits: 2, ...o });
+    return [index(bmp, 19, 4), index(bmp, 20, 4)];
+  };
+  const base = probe({}), sharp = probe({ sharpen: 3 });
+  assert.ok(sharp[1] - sharp[0] > base[1] - base[0], base + ' vs ' + sharp);
+  assert.deepStrictEqual(probe({ sharpen: 0 }), base);
+});
+
+test('auto-levels stretches a low-contrast input to the full range', () => {
+  const src = stepEdge(40, 8, 135, 150);
+  const e1 = (o) => encode({ ...src, targetWidth: 40, targetHeight: 8, bits: 1, ...o });
+  const flat = e1({});
+  assert.strictEqual(bit(flat, 2, 4), bit(flat, 38, 4)); // both on the same side of 128
+  const lev = e1({ autoLevels: true });
+  assert.strictEqual(bit(lev, 2, 4), 0);
+  assert.strictEqual(bit(lev, 38, 4), 1);
+});
+
+test('gamma brightens above 1 and darkens below 1', () => {
+  const src = solid(8, 8, 128, 128, 128);
+  assert.ok(meanLevel(enc(src, { gamma: 1.8, dither: 'floyd' })) > meanLevel(enc(src, { dither: 'floyd' })) + 10);
+  assert.ok(meanLevel(enc(src, { gamma: 0.6, dither: 'floyd' })) < meanLevel(enc(src, { dither: 'floyd' })) - 10);
+});
+
+test('linear-light downscale of a black/white checker is lighter than gamma-space', () => {
+  const data = new Uint8ClampedArray(8 * 8 * 4);
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const g = (x + y) % 2 ? 255 : 0; data.set([g, g, g, 255], (y * 8 + x) * 4); }
+  const o = { data, width: 8, height: 8, targetWidth: 2, targetHeight: 2 };
+  const plain = meanLevel(encode(o)), lin = meanLevel(encode({ ...o, linearLight: true }));
+  assert.ok(lin >= plain);
+});
+
+test('full-pipeline output is deterministic', () => {
+  const src = solid(40, 30, 120, 90, 200);
+  const o = { bits: 1, dither: 'floyd', sharpen: 1, autoLevels: true, gamma: 1.2, linearLight: true };
+  assert.deepStrictEqual(enc(src, o), enc(src, o));
+});

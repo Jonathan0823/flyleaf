@@ -45,7 +45,23 @@
       <canvas id="frame"></canvas>
     </div>
     <div class="art-ctl" id="controls" hidden>
-      <label><input type="checkbox" id="dither" checked /> Dither</label>
+      <label>Output
+        <select id="bits">
+          <option value="1" selected>Crisp B/W (1-bit)</option>
+          <option value="2">4 grays (2-bit)</option>
+        </select>
+      </label>
+      <label>Dithering
+        <select id="dither">
+          <option value="floyd" selected>Floyd-Steinberg</option>
+          <option value="atkinson">Atkinson</option>
+          <option value="none">None</option>
+        </select>
+      </label>
+      <label>Sharpen <input type="range" id="sharpen" min="0" max="3" step="0.1" value="1" /></label>
+      <label><input type="checkbox" id="autolevels" checked /> Auto-levels</label>
+      <label>Gamma <input type="range" id="gamma" min="0.5" max="2" step="0.05" value="1" /></label>
+      <label><input type="checkbox" id="linear" /> Linear-light resize</label>
       <label><input type="checkbox" id="invert" /> Invert</label>
       <label>Brightness <input type="range" id="brightness" min="-100" max="100" value="0" /></label>
       <label>Contrast <input type="range" id="contrast" min="-100" max="100" value="0" /></label>
@@ -59,7 +75,7 @@
       <button type="button" class="btn btn-primary" id="apply-device" hidden>Apply</button>
       <button type="button" class="btn" id="cancel-device" hidden>Cancel</button>
     </div>
-    <p class="art-meta">The image is framed to the screen shape (crop or fit), converted to four grays and saved as <b>/sleep.bmp</b>. Set the sleep screen to <b>Custom</b> in Settings to show it.</p>
+    <p class="art-meta">The image is framed to the screen shape (crop or fit), converted to black and white (or four grays) and saved as <b>/sleep.bmp</b>. Set the sleep screen to <b>Custom</b> in Settings to show it.</p>
   </div>
 <div class="card" id="current-card">
     <h2>Current artwork</h2>
@@ -153,7 +169,8 @@
       bmp = ArtworkEncoder.encode({
         data: px.data, width: px.width, height: px.height,
         targetWidth: screen.w, targetHeight: screen.h, frame: frameDescription(),
-        dither: $('dither').checked, invert: $('invert').checked,
+        bits: +$('bits').value, dither: $('dither').value, sharpen: +$('sharpen').value,
+        autoLevels: $('autolevels').checked, gamma: +$('gamma').value, linearLight: $('linear').checked, invert: $('invert').checked,
         brightness: +$('brightness').value, contrast: +$('contrast').value,
       });
       showPreview(bmp);
@@ -219,7 +236,7 @@
   }
   $('mode').addEventListener('change', () => setMode($('mode').value));
 
-  ['dither', 'invert', 'brightness', 'contrast'].forEach((id) => $(id).addEventListener('input', () => { if (work) reencode(); }));
+  ['bits', 'dither', 'sharpen', 'autolevels', 'gamma', 'linear', 'invert', 'brightness', 'contrast'].forEach((id) => $(id).addEventListener('input', () => { if (work) reencode(); }));
   $('pxzoom').addEventListener('change', () => $('preview').classList.toggle('zoom', $('pxzoom').checked));
 
   function showPreview(bytes) {
@@ -261,6 +278,7 @@
       const wctx = work.getContext('2d');
       wctx.fillStyle = '#fff';
       wctx.fillRect(0, 0, work.width, work.height);
+      wctx.imageSmoothingQuality = 'high';
       wctx.drawImage(img, 0, 0, work.width, work.height);
       view = { zoom: 1, cx: 0.5, cy: 0.5 };
       $('zoom').value = 1;

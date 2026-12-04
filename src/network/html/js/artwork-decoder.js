@@ -1,4 +1,4 @@
-// Pure 2 bpp BMP decoder (no DOM): firmware BMP bytes in, RGBA pixels out.
+// Pure 1/2 bpp BMP decoder (no DOM): firmware BMP bytes in, RGBA pixels out.
 // Loaded by the Artwork page as a script and by Node tests via require().
 (function (root) {
   'use strict';
@@ -13,31 +13,35 @@
     var width = u32(bytes, 18) | 0;
     var rawH = u32(bytes, 22) | 0;
     if (dib < 40 || u16(bytes, 26) !== 1 || width <= 0 || rawH === 0) throw new Error('Unsupported BMP header');
-    if (u16(bytes, 28) !== 2 || u32(bytes, 30) !== 0) throw new Error('Not a 2 bpp BMP');
+    var bpp = u16(bytes, 28);
+    if ((bpp !== 1 && bpp !== 2) || u32(bytes, 30) !== 0) throw new Error('Not a 1 or 2 bpp BMP');
+    var n = 1 << bpp;
     var height = Math.abs(rawH);
     var topDown = rawH < 0;
     var offset = u32(bytes, 10);
     var palStart = 14 + dib;
-    var colors = u32(bytes, 46) || 4;
-    if (colors > 4) colors = 4;
+    var colors = u32(bytes, 46) || n;
+    if (colors > n) colors = n;
     if (palStart + colors * 4 > bytes.length) throw new Error('Truncated BMP palette');
-    var rowBytes = Math.floor((width * 2 + 31) / 32) * 4;
+    var rowBytes = Math.floor((width * bpp + 31) / 32) * 4;
     if (offset + rowBytes * height > bytes.length) throw new Error('Truncated BMP pixel data');
 
     var pal = [];
-    for (var p = 0; p < 4; p++) {
+    for (var p = 0; p < n; p++) {
       if (p < colors) {
         var o = palStart + p * 4; // BGRA
         pal.push([bytes[o + 2], bytes[o + 1], bytes[o]]);
       } else {
-        pal.push([p * 85, p * 85, p * 85]);
+        var g = Math.round(p * 255 / (n - 1));
+        pal.push([g, g, g]);
       }
     }
     var rgba = new Uint8ClampedArray(width * height * 4);
     for (var y = 0; y < height; y++) {
       var srcRow = topDown ? y : height - 1 - y;
       for (var x = 0; x < width; x++) {
-        var idx = (bytes[offset + srcRow * rowBytes + (x >> 2)] >> (6 - (x & 3) * 2)) & 3;
+        var per = 8 / bpp;
+        var idx = (bytes[offset + srcRow * rowBytes + Math.floor(x / per)] >> (8 - bpp - (x % per) * bpp)) & (n - 1);
         var d = (y * width + x) * 4;
         rgba[d] = pal[idx][0];
         rgba[d + 1] = pal[idx][1];
