@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 class Bitmap;
@@ -11,11 +12,12 @@ namespace artworkpreview {
 constexpr char PREVIEW_PATH[] = "/sleep-preview.bmp";
 constexpr char SLEEP_PATH[] = "/sleep.bmp";
 
-enum class Check { Ok, Missing, Invalid, NotScreenReady };
+enum class Check { Ok, Missing, Invalid, NotScreenReady, Truncated };
 
 // Parses the headers and reports whether the BMP is drawable as-is: exactly screen-sized with at most 2 bpp,
-// the same rule the Custom sleep screen uses for /sleep.bmp.
-Check check(Bitmap& bitmap, int screenWidth, int screenHeight);
+// the same rule the Custom sleep screen uses for /sleep.bmp. fileSize must cover every pixel row, so a short
+// upload is reported as Truncated instead of being applied.
+Check check(Bitmap& bitmap, size_t fileSize, int screenWidth, int screenHeight);
 // check() on a file; logs the reason when the file is not screen-ready.
 Check checkFile(const char* path, int screenWidth, int screenHeight);
 

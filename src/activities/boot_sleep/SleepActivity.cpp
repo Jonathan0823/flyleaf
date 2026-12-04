@@ -940,15 +940,17 @@ bool drawScreenReadySleepBmp(GfxRenderer& renderer, const char* path) {
     return false;
   }
   Bitmap bitmap(file, true, useOriginalCoverThresholds(renderer));
-  if (artworkpreview::check(bitmap, renderer.getScreenWidth(), renderer.getScreenHeight()) !=
+  if (artworkpreview::check(bitmap, file.size(), renderer.getScreenWidth(), renderer.getScreenHeight()) !=
       artworkpreview::Check::Ok) {
     LOG_ERR("SLP", "Not a screen-ready BMP: %s", path);
     return false;
   }
   SleepBitmapDraw draw;
-  if (drawSleepBitmapBw(renderer, bitmap, false, nullptr, draw)) {
-    presentSleepBitmap(renderer, bitmap, false, nullptr, draw);
+  if (!drawSleepBitmapBw(renderer, bitmap, false, nullptr, draw)) {
+    LOG_ERR("SLP", "B/W pass failed: %s", path);
+    return false;
   }
+  presentSleepBitmap(renderer, bitmap, false, nullptr, draw);
   return true;
 }
 
