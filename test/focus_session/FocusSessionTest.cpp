@@ -195,6 +195,22 @@ TEST(FocusSession, SerialiseRoundTripMidPhaseBehavesIdentically) {
   EXPECT_EQ(r.advance(kT0 + kWork).event, Event::WorkEnded);
 }
 
+TEST(FocusSession, RestoreThenAdvanceAfterSleepingThroughEndIsLateAndKeepsRealEndTime) {
+  FocusSession s;
+  s.startWork(kT0);
+  uint8_t buf[FocusSession::kRecordSize];
+  s.serialise(buf);
+
+  FocusSession r;
+  ASSERT_TRUE(r.restore(buf, sizeof(buf)));
+  const auto result = r.advance(kT0 + kWork + 1800);
+  EXPECT_EQ(result.event, Event::WorkEnded);
+  EXPECT_TRUE(result.late);
+  EXPECT_EQ(r.status(), Status::AwaitingNext);
+  EXPECT_EQ(r.endTime(), kT0 + kWork);
+  EXPECT_EQ(r.advance(kT0 + kWork + 1801).event, Event::None);
+}
+
 TEST(FocusSession, SerialiseRoundTripWhilePausedStaysPaused) {
   FocusSession s;
   s.startWork(kT0);

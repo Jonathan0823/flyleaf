@@ -31,12 +31,21 @@ class FocusService {
   void skip();
   void stop();
 
+  // Loads the saved record from the SD card and advances it to now. Call once at
+  // boot (deep-sleep wake is a reset) after storage and the trusted clock are up.
+  // A missing, corrupt or unknown-version record leaves the session Idle.
+  void restore();
+
  private:
   static FocusService instance;
 
   FocusSession focus;
   uint32_t changeCount = 0;
   unsigned long lastTickMs = 0;
+
+  // Called after every state change (never per tick) so the session survives restarts.
+  void changed();
+  void persist() const;
 };
 
 #define FOCUS FocusService::getInstance()
