@@ -35,9 +35,9 @@ void FocusService::restore() {
   HalFile file;
   if (!Storage.openFileForRead("FOC", FOCUS_FILE, file)) return;
   uint8_t record[FocusSession::kRecordSize + 1];
-  const size_t size = file.read(record, sizeof(record));
+  const int size = file.read(record, sizeof(record));
   file.close();
-  if (!focus.restore(record, size)) return;
+  if (size <= 0 || !focus.restore(record, static_cast<size_t>(size))) return;
   changeCount++;
 
   // Catch up with the time spent asleep or off; a phase that ended meanwhile is a
