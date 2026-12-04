@@ -48,8 +48,7 @@ TEST(ArtworkPreviewFileTest, ScreenReadyFileIsOk) {
 }
 
 TEST(ArtworkPreviewFileTest, MissingFileIsReported) {
-  EXPECT_EQ(artworkpreview::checkFile("artwork_preview_does_not_exist.bmp", 480, 800),
-            artworkpreview::Check::Missing);
+  EXPECT_EQ(artworkpreview::checkFile("artwork_preview_does_not_exist.bmp", 480, 800), artworkpreview::Check::Missing);
 }
 
 // A preview cut short (e.g. its last pixel row missing) must never be applied over /sleep.bmp.

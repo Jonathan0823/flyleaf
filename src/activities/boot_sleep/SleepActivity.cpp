@@ -857,8 +857,8 @@ bool drawSleepBitmapBw(GfxRenderer& renderer, const Bitmap& bitmap, const bool p
   if (!preserveBackground) renderer.clearScreen();
 
   draw.hasGreyscale = (bitmap.hasGreyscale() || (preserveBackground && grayCover)) &&
-                      (preserveBackground || SETTINGS.sleepScreenCoverFilter ==
-                                                 CrossPointSettings::SLEEP_SCREEN_COVER_FILTER::NO_FILTER);
+                      (preserveBackground ||
+                       SETTINGS.sleepScreenCoverFilter == CrossPointSettings::SLEEP_SCREEN_COVER_FILTER::NO_FILTER);
 
   if (!renderer.drawBitmap(bitmap, p.x, p.y, pageWidth, pageHeight, p.cropX, p.cropY, preserveBackground)) {
     renderer.displayBuffer(kSleepClean);

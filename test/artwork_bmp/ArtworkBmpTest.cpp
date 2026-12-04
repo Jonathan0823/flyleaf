@@ -15,7 +15,7 @@
 
 namespace {
 
-constexpr int kScreenWidth = 480;   // Portrait screen of the Sticky panel (800x480 rotated).
+constexpr int kScreenWidth = 480;  // Portrait screen of the Sticky panel (800x480 rotated).
 constexpr int kScreenHeight = 800;
 
 class ArtworkBmpTest : public ::testing::Test {
@@ -48,12 +48,12 @@ TEST_F(ArtworkBmpTest, GoldenBmpSampledPixelsHaveExpectedLevels) {
   for (int y = 0; y < kScreenHeight; y++) {
     ASSERT_EQ(bitmap.readNextRow(packed.data(), rowBuffer.data()), BmpReaderError::Ok) << "row " << y;
     if (y == 10) {
-      EXPECT_EQ(level(10), 0);                   // black
-      EXPECT_EQ(level(kScreenWidth - 10), 1);    // dark gray
+      EXPECT_EQ(level(10), 0);                 // black
+      EXPECT_EQ(level(kScreenWidth - 10), 1);  // dark gray
     }
     if (y == kScreenHeight - 10) {
-      EXPECT_EQ(level(10), 2);                   // light gray
-      EXPECT_EQ(level(kScreenWidth - 10), 3);    // white
+      EXPECT_EQ(level(10), 2);                 // light gray
+      EXPECT_EQ(level(kScreenWidth - 10), 3);  // white
     }
   }
 }
