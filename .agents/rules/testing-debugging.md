@@ -3,7 +3,7 @@
 ### Build Commands
 
 Use the [existing environment](environment.md#build-in-an-existing-environment).
-Run the selected `pio run -e <environment>` target; `pio run` selects `default`.
+Run the selected `pio run -e <environment>` target; use `sticky` for Flyleaf.
 Host suites use `pio run -t unit-tests` or their existing CMake/CTest commands.
 
 ### Compact build output
@@ -25,9 +25,7 @@ never invoke or probe raw `clang-format`. Run `pio check` when relevant.
 
 ### Testing and Verification Workflow
 
-[firmware-handoff](../skills/firmware-handoff/SKILL.md) owns firmware review rounds,
-final build ordering, and human acceptance. The main agent owns tests, builds,
-and diagnostic code. Reviewers inspect source and recorded results only.
+Follow the checks in root `AGENTS.md`.
 
 Run the smallest meaningful regression checks for the changed contract. Reuse
 green results until a change or failure invalidates them. Test-only, diagnostic,
@@ -38,7 +36,7 @@ alter firmware output/build. Check ignored outputs before staging, using the
 Human device checks cover changed behavior, relevant orientations/remapping,
 and resource/cache effects. Changed input, display, or layout paths cover all
 four orientations: portrait, inverted, landscape CW, and landscape CCW.
-C3 baseline target: more than 50 KB free and no leaks;
+Compare with the recorded Phase 0 Sticky baseline and check for leaks;
 measure internal/PSRAM heaps and largest blocks separately across relevant repeated
 book, dictionary, font, or WiFi transitions. Free bytes alone do not prove an
 allocation will fit. For layout changes, back up progress and verify affected

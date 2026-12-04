@@ -13,7 +13,7 @@ This page defines the expected local workflow before opening a pull request.
 
 ## 2) Implement with scope in mind
 
-- Confirm your idea is in project scope: [SCOPE.md](../../SCOPE.md)
+- Confirm your idea is in project scope: [Flyleaf vision](../../planning/VISION.md)
 - Prefer incremental changes over broad refactors
 
 ## 3) Run local checks
@@ -30,9 +30,8 @@ If `clang-format` is missing or too old locally, see [Getting Started](./getting
 
 ## 4) Open the PR
 
-- Target `develop` (the repository's default branch)
+- Target `main`
 - Use a semantic title (example: `fix: avoid crash when opening malformed epub`)
-- Fill out `.github/PULL_REQUEST_TEMPLATE.md`
 - Describe the problem, approach, and any tradeoffs
 - Include reproduction and verification steps for bug fixes
 
@@ -41,5 +40,3 @@ If `clang-format` is missing or too old locally, see [Getting Started](./getting
 - Be explicit and concise in responses
 - Keep discussions technical and respectful
 - Assume good intent and focus on code-level feedback
-
-For community expectations, see [GOVERNANCE.md](../../GOVERNANCE.md).

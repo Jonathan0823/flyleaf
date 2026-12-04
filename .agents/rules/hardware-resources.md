@@ -5,7 +5,7 @@
 * MCUs: ESP32-C3 (X3/X4, single-core RISC-V @ 160MHz), ESP32-S3
   (including Sticky, X4 Pro, X4 Classic, Paper Mono, and Metalio E-Ink 4,
   dual-core Xtensa LX7), and classic ESP32 on SDK boards such as M5Paper v1.1
-* RAM: ~380KB usable on ESP32-C3 (VERY LIMITED - primary project constraint)
+* RAM: ~380KB usable on ESP32-C3 (very limited; not a Flyleaf target)
   * **NO PSRAM on C3**.
   * **Single Buffer Mode**: One framebuffer sized for the runtime panel
 * X4 baseline flash: 16MB (Instruction storage and static data)
@@ -17,8 +17,8 @@
 Check `platformio.ini`, the selected SDK `BoardConfig`, and `lib/hal/` for the
 actual display size, touch/buttons, frontlight, grayscale, storage bus, USB-MSC,
 and PSRAM capabilities. S3 does not by itself guarantee usable PSRAM or touch;
-X4 Classic is a button-only board. Keep C3 operation viable when adding a
-capability available only on richer boards.
+X4 Classic is a button-only board. Flyleaf targets Sticky; other boards are
+inherited and not verified.
 
 CrossPoint's checked-in build and release targets are `default` (X3/X4),
 `sticky`, `x4pro`, `x4c`, `papermono`, and `metalio_eink4`. Inspect the current
@@ -32,7 +32,7 @@ null rather than falling back to internal RAM. Preserve that failure contract.
 
 ### The Resource Protocol
 
-1. Stack Safety: Limit local function variables to < 256 bytes. The ESP32-C3 default stack is small; use std::unique_ptr or static pools for larger buffers.
+1. Stack Safety: Limit local function variables to < 256 bytes. Task stacks are small; use std::unique_ptr or static pools for larger buffers.
 2. Heap Fragmentation: Avoid repeated new/delete in loops. Allocate buffers once during onEnter() and reuse them.
 3. Flash Persistence: Give large immutable tables static storage and const qualification so the linker can place them in flash. Check the build map for material memory claims; data needed while the flash cache is disabled must be in accessible internal RAM.
 4. String Policy: std::string and Arduino String are acceptable in cold file-I/O/setup paths. Hot/render paths use std::string_view for read-only access and snprintf with fixed char[] buffers; an unavoidable std::string must reserve storage first.
