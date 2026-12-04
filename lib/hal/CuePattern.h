@@ -18,10 +18,23 @@ struct Step {
 inline constexpr Step kWorkEnded[] = {{2000, 120}, {0, 100}, {2000, 120}};
 inline constexpr Step kBreakEnded[] = {{1500, 500}};
 
-inline const Step* steps(Cue c) { return c == Cue::WorkEnded ? kWorkEnded : kBreakEnded; }
-inline size_t stepCount(Cue c) {
-  return c == Cue::WorkEnded ? sizeof(kWorkEnded) / sizeof(Step) : sizeof(kBreakEnded) / sizeof(Step);
+struct Pattern {
+  const Step* steps;
+  size_t count;
+};
+
+inline Pattern pattern(Cue c) {
+  switch (c) {
+    case Cue::WorkEnded:
+      return {kWorkEnded, sizeof(kWorkEnded) / sizeof(Step)};
+    case Cue::BreakEnded:
+      return {kBreakEnded, sizeof(kBreakEnded) / sizeof(Step)};
+  }
+  return {nullptr, 0};
 }
+
+inline const Step* steps(Cue c) { return pattern(c).steps; }
+inline size_t stepCount(Cue c) { return pattern(c).count; }
 
 inline uint32_t totalMs(Cue c) {
   uint32_t total = 0;
