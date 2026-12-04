@@ -1,6 +1,6 @@
 # Flyleaf — Phase 0 firmware evaluation
 
-Status: **desk checks done; flash and USB recovery verified on hardware (#5); checklist in progress (#6).** Owner confirms the exit gate.
+Status: **Phase 0 gate confirmed by the owner on 2026-12-04.** Desk checks, flash/recovery (#5) and hardware checks (#6) done; power baseline deferred to Phase 1. Owner confirms the exit gate.
 Tracking: #3 (spec), #4 (this desk evaluation), #5 (backup/flash/recovery), #6 (hardware checks), #7 (submodule pin).
 Evaluated: 2026-12-04, on WSL2 (Linux 6.6), branch `docs/phase0-evaluation` from `main` @ `4cb86d09`.
 
@@ -194,14 +194,16 @@ Build: unmodified `sticky` (`LOG_LEVEL=2`). Monitor: `python3 scripts/debugging_
 
 | Measure | Value | Status |
 |---|---|---|
-| Internal heap free / largest block at home | | pending |
-| Internal heap free / largest block after 20 pages | | pending |
-| PSRAM free / largest block after 20 pages | | pending |
-| Min-free (internal) over the scenario | | pending |
-| Heap change after reopening the book (leak check) | | pending |
-| Page render total: median / max | | pending |
-| Battery drain per reading hour | | pending |
-| Standby drain per 8 h | | pending |
+| Internal heap free / largest block at home | 218,656 B / 155,636 B (idle, ~20 s after boot) | pass |
+| Internal heap free / largest block after 20 pages | 208,536 B / 155,636 B | pass |
+| PSRAM free / largest block after 20 pages | 8,331,160 B / 8,257,524 B | pass |
+| Min-free (internal) over the scenario | 201,304 B (after reopening the book) | pass |
+| Heap change after reopening the book (leak check) | Internal 208,536 → 208,540 B at the same page: no leak. PSRAM 8,331,160 → 8,307,728 B (−23 KB, one sample; likely the cached image payload) | pass |
+| Page render total: median / max | Text pages: 988.5 ms / 998 ms (12 pages logged, pages 9–20). Page with a 372×245 JPEG: 2,132 ms first view (decode + cache), 2,318 ms on reopen | pass |
+| Battery drain per reading hour | | deferred to Phase 1 |
+| Standby drain per 8 h | | deferred to Phase 1 |
+
+Scenario run on 2026-12-04 with "Atomic Habits" (EPUB): 20+ pages forward with the button, then home and reopen at the same page. The log covers pages 9–21; the dictionary step (3) was skipped (no dictionary installed), and sleep/wake (5) was checked separately under H5/H10. Each text page turn takes ~1 s, about half of it `wait` in the grayscale (anti-aliased) refresh; a UX observation, not a failure. Power is deferred: measure it before the first feature that changes power behaviour (Pomodoro, sync).
 
 Early sample, not the scenario above: idle at home ~50 s after boot, internal free 215,776 / total 294,108 B, min free 187,956 B, largest block 155,636 B; PSRAM free 8,335,032 / 8,388,608 B, largest block 8,257,524 B. A second boot logged internal free 218,656 B, min free 210,108 B, largest block 155,636 B; PSRAM free 8,320,180 B (~67 KB used), largest block 8,257,524 B, steady across 20–50 s.
 
@@ -234,5 +236,5 @@ PSRAM "Min Free" logs `0` even though nearly all PSRAM is free, so that field lo
 | Clear route to an independent activity | §10 | pass (desk) |
 | Verified device recovery | §6, #5 | pass (USB reflash) |
 | Usable offline reader | §7 H1–H16, #6 | pass (H13, H15 skipped) |
-| Recorded baseline (memory, page turn, power) | §9, #6 | pending |
-| Owner confirmation | — | pending |
+| Recorded baseline (memory, page turn, power) | §9, #6 | pass (memory, page turn); power deferred to Phase 1 |
+| Owner confirmation | — | pass (2026-12-04) |
