@@ -68,8 +68,7 @@ const char* PomodoroActivity::primaryLabel(const FocusSession& session) const {
     case FocusSession::Status::Paused:
       return tr(STR_POMODORO_RESUME);
     case FocusSession::Status::AwaitingNext:
-      return session.phase() == FocusSession::Phase::Work ? tr(STR_POMODORO_START_BREAK)
-                                                          : tr(STR_POMODORO_START_WORK);
+      return session.phase() == FocusSession::Phase::Work ? tr(STR_POMODORO_START_BREAK) : tr(STR_POMODORO_START_WORK);
   }
   return "";
 }
