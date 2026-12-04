@@ -21,7 +21,7 @@ class FocusService {
   // Bumped on every state change so screens know when to redraw.
   uint32_t revision() const { return changeCount; }
   // Trusted UTC epoch seconds, 0 when the clock is not set.
-  int64_t now() const;
+  static int64_t now();
 
   bool startWork();
   bool startNext();

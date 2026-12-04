@@ -7,7 +7,7 @@
 
 FocusService FocusService::instance;
 
-int64_t FocusService::now() const { return trustedtime::trustedNow(); }
+int64_t FocusService::now() { return trustedtime::trustedNow(); }
 
 void FocusService::tick() {
   HAL_BUZZER.update();
