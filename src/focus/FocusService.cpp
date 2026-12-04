@@ -48,6 +48,13 @@ void FocusService::resume() {
   changeCount++;
 }
 
+void FocusService::skip() {
+  const int64_t epoch = now();
+  if (epoch == 0) return;
+  focus.skip(epoch);
+  changeCount++;
+}
+
 void FocusService::stop() {
   focus.stop();
   changeCount++;

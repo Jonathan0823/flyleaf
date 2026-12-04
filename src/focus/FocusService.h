@@ -27,6 +27,8 @@ class FocusService {
   bool startNext();
   void pause();
   void resume();
+  // Ends the current phase now; a skip never plays the cue.
+  void skip();
   void stop();
 
  private:
