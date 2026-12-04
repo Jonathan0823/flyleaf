@@ -240,21 +240,12 @@
   $('pxzoom').addEventListener('change', () => $('preview').classList.toggle('zoom', $('pxzoom').checked));
 
   function showPreview(bytes) {
-    const rowBytes = Math.floor((screen.w * 2 + 31) / 32) * 4;
+    // Decode the exact bytes that will be uploaded (1-bit or 2-bit BMP).
+    const img = ArtworkDecoder.decode(bytes);
     const canvas = $('preview');
-    canvas.width = screen.w;
-    canvas.height = screen.h;
-    const ctx = canvas.getContext('2d');
-    const out = ctx.createImageData(screen.w, screen.h);
-    for (let y = 0; y < screen.h; y++) {
-      for (let x = 0; x < screen.w; x++) {
-        const idx = (bytes[70 + y * rowBytes + (x >> 2)] >> (6 - (x & 3) * 2)) & 3;
-        const o = (y * screen.w + x) * 4;
-        out.data[o] = out.data[o + 1] = out.data[o + 2] = idx * 85;
-        out.data[o + 3] = 255;
-      }
-    }
-    ctx.putImageData(out, 0, 0);
+    canvas.width = img.width;
+    canvas.height = img.height;
+    canvas.getContext('2d').putImageData(new ImageData(img.rgba, img.width, img.height), 0, 0);
     canvas.hidden = false;
   }
 
