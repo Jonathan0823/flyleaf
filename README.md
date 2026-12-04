@@ -1,3 +1,13 @@
+# sticky-firmware
+
+Custom firmware for the Seeed reTerminal Sticky, based on [CrossPoint Reader 2.0.0](https://github.com/crosspoint-reader/crosspoint-reader/tree/2.0.0) (`42d58daaabcf469a2e5e1ba871714fb9dcf51d29`). Thanks to the CrossPoint contributors. This is an independent project, not affiliated with or endorsed by CrossPoint.
+
+The original CrossPoint copyright and MIT license are in [LICENSE](./LICENSE). Firmware binaries include wolfSSL and are distributed under GPLv3.
+
+The upstream README follows.
+
+---
+
 # CrossPoint Reader
 
 [![Fund contributors](https://img.shields.io/badge/%F0%9F%91%91_Fund_contributors-royalty.dev-BB953A?style=for-the-badge&labelColor=1a1a1a)](https://app.royalty.dev/crosspoint-reader/crosspoint-reader)

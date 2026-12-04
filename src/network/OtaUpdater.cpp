@@ -19,10 +19,17 @@
 #include "FirmwareFlasher.h"
 
 namespace {
-constexpr char latestReleaseUrl[] = "https://api.github.com/repos/crosspoint-reader/crosspoint-reader/releases/latest";
+// Empty disables OTA: upstream releases would replace this firmware. Set to this
+// project's own releases/latest API URL once it publishes matching assets.
+constexpr char latestReleaseUrl[] = "";
 }  // namespace
 
 OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
+  if (latestReleaseUrl[0] == '\0') {
+    LOG_INF("OTA", "Update check disabled");
+    return NO_UPDATE;
+  }
+
   LOG_DBG("OTA", "Checking for update (current: %s)", CROSSPOINT_VERSION);
 
   // Stream the ~32KB release JSON straight into the parser as it arrives.
