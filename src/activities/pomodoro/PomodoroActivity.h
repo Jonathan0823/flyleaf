@@ -22,12 +22,15 @@ class PomodoroActivity final : public Activity, private UiAppHost {
   static void screenTrampoline(UiScreen& screen, void* user);
   static void onPrimaryEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onSecondaryEvent(const freeink::ui::ActionEvent& event, void* user);
+  static void onSkipEvent(const freeink::ui::ActionEvent& event, void* user);
   void buildScreen(UiScreen& screen);
 
   // Confirm: start, pause, resume or start next (Cancel while confirming a stop).
   void primaryAction();
   // Stop button (touch): first tap asks, second tap stops.
   void secondaryAction();
+  // Skip button (touch) or Right button: ends the current phase at once.
+  void skipAction();
   int displayMinutes() const;
 
   uint32_t lastRevision = 0;

@@ -18,6 +18,7 @@ namespace fui = freeink::ui;
 namespace {
 constexpr fui::ActionId ACTION_PRIMARY = 1;
 constexpr fui::ActionId ACTION_SECONDARY = 2;
+constexpr fui::ActionId ACTION_SKIP = 3;
 constexpr unsigned long STOP_HOLD_MS = 800;
 
 void formatClock(char* buf, const size_t size, const int64_t epoch) {
@@ -45,6 +46,7 @@ void PomodoroActivity::onEnter() {
   resetUi();
   app.on(ACTION_PRIMARY, &PomodoroActivity::onPrimaryEvent, this);
   app.on(ACTION_SECONDARY, &PomodoroActivity::onSecondaryEvent, this);
+  app.on(ACTION_SKIP, &PomodoroActivity::onSkipEvent, this);
   app.setScreen(&PomodoroActivity::screenTrampoline, this);
   requestUpdate();
 }
@@ -85,6 +87,20 @@ void PomodoroActivity::secondaryAction() {
   requestUpdate();
 }
 
+void PomodoroActivity::skipAction() {
+  const FocusSession& session = FOCUS.session();
+  if (session.phase() == FocusSession::Phase::Idle || session.status() == FocusSession::Status::AwaitingNext) return;
+  confirmingStop = false;
+  FOCUS.skip();
+  requestUpdate();
+}
+
+void PomodoroActivity::onSkipEvent(const fui::ActionEvent&, void* user) {
+  auto* self = static_cast<PomodoroActivity*>(user);
+  self->app.clearTapFlash();
+  self->skipAction();
+}
+
 void PomodoroActivity::onPrimaryEvent(const fui::ActionEvent&, void* user) {
   auto* self = static_cast<PomodoroActivity*>(user);
   self->app.clearTapFlash();
@@ -114,6 +130,11 @@ void PomodoroActivity::loop() {
 
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
     primaryAction();
+    return;
+  }
+
+  if (mappedInput.wasReleased(MappedInputManager::Button::Right)) {
+    skipAction();
     return;
   }
 
@@ -159,6 +180,10 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   const bool paused = !idle && session.status() == FocusSession::Status::Paused;
   const bool awaiting = !idle && session.status() == FocusSession::Status::AwaitingNext;
   const bool touch = mappedInput.hasTouch();
+  const bool canSkip = !idle && !awaiting;
+  const bool showCompleted = !idle;
+  char completedText[32];
+  snprintf(completedText, sizeof(completedText), tr(STR_POMODORO_COMPLETED), static_cast<int>(session.completedWork()));
 
   const auto& theme = screen.theme();
   const fui::Rect body = screen.body();
@@ -197,7 +222,8 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   const int16_t buttonHeight = touch ? theme.rowHeight : 0;
   const bool showHoldHint = !touch && !idle;
   const int16_t blockHeight =
-      static_cast<int16_t>(bodyLine + gap + titleLine + gap + bodyLine + (showHoldHint ? gap + bodyLine : 0));
+      static_cast<int16_t>(bodyLine + gap + titleLine + gap + bodyLine + (showCompleted ? gap + bodyLine : 0) +
+                           (showHoldHint ? gap + bodyLine : 0));
   const int16_t available = static_cast<int16_t>(body.height - buttonHeight);
   int16_t y = static_cast<int16_t>(body.y + std::max<int>(0, (available - blockHeight) / 2));
 
@@ -225,6 +251,13 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   screen.target().text(fui::Rect{body.x, y, body.width, bodyLine}, statusText, statusStyle);
   y = static_cast<int16_t>(y + bodyLine + gap);
 
+  if (showCompleted) {
+    fui::TextStyle completedStyle = theme.bodyText;
+    completedStyle.align = fui::TextAlign::Center;
+    screen.target().text(fui::Rect{body.x, y, body.width, bodyLine}, completedText, completedStyle);
+    y = static_cast<int16_t>(y + bodyLine + gap);
+  }
+
   if (showHoldHint) {
     fui::TextStyle hintStyle = theme.smallText;
     hintStyle.align = fui::TextAlign::Center;
@@ -233,7 +266,8 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
 
   if (touch) {
     const int16_t buttonGap = theme.spaceMd;
-    const int16_t buttonWidth = static_cast<int16_t>((body.width - buttonGap) / 2);
+    const int buttonCount = idle ? 1 : (canSkip ? 3 : 2);
+    const int16_t buttonWidth = static_cast<int16_t>((body.width - buttonGap * (buttonCount - 1)) / buttonCount);
     const int16_t buttonY = static_cast<int16_t>(body.y + body.height - buttonHeight);
 
     const char* primaryLabel;
@@ -256,6 +290,17 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
     primary.inputMask = fui::InputTouch;
     primary.text = theme.bodyText;
     fui::button(screen.frame(), fui::Rect{body.x, buttonY, idle ? body.width : buttonWidth, buttonHeight}, primary);
+    int16_t nextX = static_cast<int16_t>(body.x + buttonWidth + buttonGap);
+
+    if (canSkip) {
+      fui::ButtonProps skip;
+      skip.label = tr(STR_POMODORO_SKIP);
+      skip.action = ACTION_SKIP;
+      skip.inputMask = fui::InputTouch;
+      skip.text = theme.bodyText;
+      fui::button(screen.frame(), fui::Rect{nextX, buttonY, buttonWidth, buttonHeight}, skip);
+      nextX = static_cast<int16_t>(nextX + buttonWidth + buttonGap);
+    }
 
     if (!idle) {
       fui::ButtonProps stop;
@@ -264,8 +309,7 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
       stop.inputMask = fui::InputTouch;
       stop.text = theme.bodyText;
       fui::button(screen.frame(),
-                  fui::Rect{static_cast<int16_t>(body.x + buttonWidth + buttonGap), buttonY, buttonWidth, buttonHeight},
-                  stop);
+                  fui::Rect{nextX, buttonY, buttonWidth, buttonHeight}, stop);
     }
   }
 }
@@ -291,7 +335,11 @@ void PomodoroActivity::render(RenderLock&&) {
           session.phase() == FocusSession::Phase::Work ? tr(STR_POMODORO_START_BREAK) : tr(STR_POMODORO_START_WORK);
     }
   }
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), confirmLabel, "", "");
+  const auto labels = mappedInput.mapLabels(
+      tr(STR_BACK), confirmLabel, "",
+      session.phase() != FocusSession::Phase::Idle && session.status() != FocusSession::Status::AwaitingNext
+          ? tr(STR_POMODORO_SKIP)
+          : "");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
