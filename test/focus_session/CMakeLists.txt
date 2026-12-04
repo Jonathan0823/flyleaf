@@ -1,6 +1,8 @@
 add_executable(FocusSessionTest
   FocusSessionTest.cpp
+  PomodoroSettingsTest.cpp
   ${REPO_ROOT}/src/focus/FocusSession.cpp
+  ${REPO_ROOT}/src/focus/PomodoroSettings.cpp
 )
 
 target_include_directories(FocusSessionTest PRIVATE
