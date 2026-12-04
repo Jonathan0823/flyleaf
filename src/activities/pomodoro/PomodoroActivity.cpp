@@ -7,8 +7,11 @@
 #include <algorithm>
 #include <cstdio>
 #include <ctime>
+#include <memory>
+#include <variant>
 
 #include "CrossPointSettings.h"
+#include "activities/util/IntervalSelectionActivity.h"
 #include "components/UITheme.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
@@ -19,6 +22,9 @@ namespace {
 constexpr fui::ActionId ACTION_PRIMARY = 1;
 constexpr fui::ActionId ACTION_SECONDARY = 2;
 constexpr fui::ActionId ACTION_SKIP = 3;
+constexpr fui::ActionId ACTION_WORK_LENGTH = 4;
+constexpr fui::ActionId ACTION_BREAK_LENGTH = 5;
+constexpr fui::ActionId ACTION_SOUND = 6;
 constexpr unsigned long STOP_HOLD_MS = 800;
 
 void formatClock(char* buf, const size_t size, const int64_t epoch) {
@@ -47,6 +53,9 @@ void PomodoroActivity::onEnter() {
   app.on(ACTION_PRIMARY, &PomodoroActivity::onPrimaryEvent, this);
   app.on(ACTION_SECONDARY, &PomodoroActivity::onSecondaryEvent, this);
   app.on(ACTION_SKIP, &PomodoroActivity::onSkipEvent, this);
+  app.on(ACTION_WORK_LENGTH, &PomodoroActivity::onWorkLengthEvent, this);
+  app.on(ACTION_BREAK_LENGTH, &PomodoroActivity::onBreakLengthEvent, this);
+  app.on(ACTION_SOUND, &PomodoroActivity::onSoundEvent, this);
   app.setScreen(&PomodoroActivity::screenTrampoline, this);
   requestUpdate();
 }
@@ -95,6 +104,71 @@ void PomodoroActivity::skipAction() {
   requestUpdate();
 }
 
+void PomodoroActivity::editLength(const char* const activityName, const StrId titleId, const int current,
+                                  const int minValue, const int maxValue, const bool work) {
+  startActivityForResult(
+      std::make_unique<IntervalSelectionActivity>(renderer, mappedInput, activityName, titleId, current, minValue,
+                                                  maxValue, 1, 5, StrId::STR_POMODORO_MINUTES_VALUE),
+      [this, work](const ActivityResult& result) {
+        if (!result.isCancelled) {
+          PomodoroSettings next = FOCUS.settings();
+          const uint32_t minutes = std::get<IntervalResult>(result.data).value;
+          if (work) {
+            next.workMinutes = PomodoroSettings::clampWork(minutes);
+          } else {
+            next.breakMinutes = PomodoroSettings::clampBreak(minutes);
+          }
+          FOCUS.updateSettings(next);
+        }
+        lastRevision = FOCUS.revision();
+        lastMinutes = displayMinutes();
+        requestUpdate();
+      });
+}
+
+void PomodoroActivity::editWorkLength() {
+  editLength("PomodoroWorkLength", StrId::STR_POMODORO_WORK_LENGTH, FOCUS.settings().workMinutes,
+             PomodoroSettings::kMinMinutes, PomodoroSettings::kMaxWorkMinutes, true);
+}
+
+void PomodoroActivity::editBreakLength() {
+  editLength("PomodoroBreakLength", StrId::STR_POMODORO_BREAK_LENGTH, FOCUS.settings().breakMinutes,
+             PomodoroSettings::kMinMinutes, PomodoroSettings::kMaxBreakMinutes, false);
+}
+
+void PomodoroActivity::toggleSound() {
+  PomodoroSettings next = FOCUS.settings();
+  next.soundOn = !next.soundOn;
+  FOCUS.updateSettings(next);
+  requestUpdate();
+}
+
+void PomodoroActivity::formatSettingLabels() {
+  const PomodoroSettings& settings = FOCUS.settings();
+  snprintf(workLabel, sizeof(workLabel), "%s %d", tr(STR_POMODORO_WORK), static_cast<int>(settings.workMinutes));
+  snprintf(breakLabel, sizeof(breakLabel), "%s %d", tr(STR_POMODORO_BREAK), static_cast<int>(settings.breakMinutes));
+  snprintf(soundLabel, sizeof(soundLabel), "%s: %s", tr(STR_POMODORO_SOUND),
+           settings.soundOn ? tr(STR_STATE_ON) : tr(STR_STATE_OFF));
+}
+
+void PomodoroActivity::onWorkLengthEvent(const fui::ActionEvent&, void* user) {
+  auto* self = static_cast<PomodoroActivity*>(user);
+  self->app.clearTapFlash();
+  self->editWorkLength();
+}
+
+void PomodoroActivity::onBreakLengthEvent(const fui::ActionEvent&, void* user) {
+  auto* self = static_cast<PomodoroActivity*>(user);
+  self->app.clearTapFlash();
+  self->editBreakLength();
+}
+
+void PomodoroActivity::onSoundEvent(const fui::ActionEvent&, void* user) {
+  auto* self = static_cast<PomodoroActivity*>(user);
+  self->app.clearTapFlash();
+  self->toggleSound();
+}
+
 void PomodoroActivity::onSkipEvent(const fui::ActionEvent&, void* user) {
   auto* self = static_cast<PomodoroActivity*>(user);
   self->app.clearTapFlash();
@@ -135,6 +209,19 @@ void PomodoroActivity::loop() {
 
   if (mappedInput.wasReleased(MappedInputManager::Button::Right)) {
     skipAction();
+    return;
+  }
+
+  if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
+    toggleSound();
+    return;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Up)) {
+    editWorkLength();
+    return;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Down)) {
+    editBreakLength();
     return;
   }
 
@@ -219,12 +306,15 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
     }
   }
 
+  formatSettingLabels();
   const int16_t buttonHeight = touch ? theme.rowHeight : 0;
+  // Touch: a row of settings buttons sits above the action buttons.
+  const int16_t settingsRowHeight = touch ? static_cast<int16_t>(theme.rowHeight + gap) : 0;
   const bool showHoldHint = !touch && !idle;
   const int16_t blockHeight =
       static_cast<int16_t>(bodyLine + gap + titleLine + gap + bodyLine + (showCompleted ? gap + bodyLine : 0) +
                            (showHoldHint ? gap + bodyLine : 0));
-  const int16_t available = static_cast<int16_t>(body.height - buttonHeight);
+  const int16_t available = static_cast<int16_t>(body.height - buttonHeight - settingsRowHeight);
   int16_t y = static_cast<int16_t>(body.y + std::max<int>(0, (available - blockHeight) / 2));
 
   fui::TextStyle phaseStyle = theme.bodyText;
@@ -265,6 +355,23 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   }
 
   if (touch) {
+    const int16_t settingsY = static_cast<int16_t>(body.y + body.height - buttonHeight - settingsRowHeight);
+    const int16_t settingGap = theme.spaceMd;
+    const int16_t settingWidth = static_cast<int16_t>((body.width - settingGap * 2) / 3);
+    const char* const settingLabels[3] = {workLabel, breakLabel, soundLabel};
+    const fui::ActionId settingActions[3] = {ACTION_WORK_LENGTH, ACTION_BREAK_LENGTH, ACTION_SOUND};
+    for (int i = 0; i < 3; i++) {
+      fui::ButtonProps setting;
+      setting.label = settingLabels[i];
+      setting.action = settingActions[i];
+      setting.inputMask = fui::InputTouch;
+      setting.text = theme.smallText;
+      fui::button(screen.frame(),
+                  fui::Rect{static_cast<int16_t>(body.x + i * (settingWidth + settingGap)), settingsY, settingWidth,
+                            buttonHeight},
+                  setting);
+    }
+
     const int16_t buttonGap = theme.spaceMd;
     const int buttonCount = idle ? 1 : (canSkip ? 3 : 2);
     const int16_t buttonWidth = static_cast<int16_t>((body.width - buttonGap * (buttonCount - 1)) / buttonCount);
@@ -334,8 +441,9 @@ void PomodoroActivity::render(RenderLock&&) {
           session.phase() == FocusSession::Phase::Work ? tr(STR_POMODORO_START_BREAK) : tr(STR_POMODORO_START_WORK);
     }
   }
+  formatSettingLabels();
   const auto labels = mappedInput.mapLabels(
-      tr(STR_BACK), confirmLabel, "",
+      tr(STR_BACK), confirmLabel, soundLabel,
       session.phase() != FocusSession::Phase::Idle && session.status() != FocusSession::Status::AwaitingNext
           ? tr(STR_POMODORO_SKIP)
           : "");
