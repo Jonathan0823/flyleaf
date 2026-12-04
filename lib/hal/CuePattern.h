@@ -19,7 +19,9 @@ inline constexpr Step kWorkEnded[] = {{2000, 120}, {0, 100}, {2000, 120}};
 inline constexpr Step kBreakEnded[] = {{1500, 500}};
 
 inline const Step* steps(Cue c) { return c == Cue::WorkEnded ? kWorkEnded : kBreakEnded; }
-inline size_t stepCount(Cue c) { return c == Cue::WorkEnded ? sizeof(kWorkEnded) / sizeof(Step) : sizeof(kBreakEnded) / sizeof(Step); }
+inline size_t stepCount(Cue c) {
+  return c == Cue::WorkEnded ? sizeof(kWorkEnded) / sizeof(Step) : sizeof(kBreakEnded) / sizeof(Step);
+}
 
 inline uint32_t totalMs(Cue c) {
   uint32_t total = 0;
