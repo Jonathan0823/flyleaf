@@ -53,11 +53,13 @@ class FocusService {
   uint32_t changeCount = 0;
   unsigned long lastTickMs = 0;
   bool persistPending = false;
+  unsigned long lastPersistRetryMs = 0;
 
   // Called after every state change (never per tick) so the session survives restarts.
   void changed();
   void changedDeferred();
-  void persist() const;
+  void persist();
+  void markPending();
   void loadSettings();
   void saveSettings() const;
 };

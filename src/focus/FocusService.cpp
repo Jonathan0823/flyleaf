@@ -27,27 +27,29 @@ RTC_NOINIT_ATTR PendingRecord pendingRecord;
 void clearPending() { pendingRecord.magic = 0; }
 
 // Writes via a temp file and rename so a power cut never leaves a torn record.
-void writeAtomic(const char* const path, const char* const tmpPath, const uint8_t* const data, const size_t size) {
+bool writeAtomic(const char* const path, const char* const tmpPath, const uint8_t* const data, const size_t size) {
   if (!Storage.ready()) {
     LOG_ERR("FOC", "Storage not ready, %s not saved", path);
-    return;
+    return false;
   }
   HalFile file;
   if (!Storage.openFileForWrite("FOC", tmpPath, file)) {
     LOG_ERR("FOC", "Cannot open %s for writing", tmpPath);
-    return;
+    return false;
   }
   const size_t written = file.write(data, size);
   file.close();
   if (written != size) {
     LOG_ERR("FOC", "Short write to %s: %zu of %zu bytes", tmpPath, written, size);
     Storage.remove(tmpPath);
-    return;
+    return false;
   }
   if (!Storage.replaceFile(tmpPath, path)) {
     LOG_ERR("FOC", "Cannot replace %s", path);
     Storage.remove(tmpPath);
+    return false;
   }
+  return true;
 }
 }  // namespace
 
@@ -58,16 +60,26 @@ void FocusService::changed() {
 
 void FocusService::changedDeferred() {
   changeCount++;
+  markPending();
+}
+
+// Keeps the current record in RTC memory and retries the card write later, so neither a detached card nor a failed
+// write loses a change across a restart.
+void FocusService::markPending() {
   persistPending = true;
   focus.serialise(pendingRecord.record);
   pendingRecord.magic = PENDING_MAGIC;
 }
 
-void FocusService::persist() const {
+void FocusService::persist() {
   uint8_t record[FocusSession::kRecordSize];
   focus.serialise(record);
-  writeAtomic(FOCUS_FILE, FOCUS_TMP_FILE, record, sizeof(record));
-  clearPending();
+  if (!writeAtomic(FOCUS_FILE, FOCUS_TMP_FILE, record, sizeof(record))) {
+    markPending();
+    return;
+  }
+  persistPending = false;
+  clearPending();  // only once the card holds this record
 }
 
 void FocusService::saveSettings() const {
@@ -108,11 +120,13 @@ void FocusService::restore() {
   const PomodoroSettings saved = pomodoroSettings;
   // A change deferred during the USB Drive handoff is newer than the file on the card.
   const bool fromPending = pendingRecord.magic == PENDING_MAGIC;
-  clearPending();
   bool restored = false;
   if (fromPending) {
     restored = focus.restore(pendingRecord.record, sizeof(pendingRecord.record));
-    if (!restored) LOG_ERR("FOC", "Deferred focus record unreadable, falling back to the card");
+    if (!restored) {
+      LOG_ERR("FOC", "Deferred focus record unreadable, falling back to the card");
+      clearPending();
+    }
   }
   if (!restored) {
     HalFile file;
@@ -132,7 +146,7 @@ void FocusService::restore() {
     return;
   }
   changeCount++;
-  if (fromPending) persist();  // storage is mounted again: save what the handoff deferred
+  if (fromPending) persist();  // storage is mounted again; the marker stays until this write succeeds
 
   // Catch up with the time spent asleep or off; a phase that ended meanwhile is a
   // late event, so no cue plays and the screen shows when it ended.
@@ -148,8 +162,9 @@ int64_t FocusService::now() { return trustedtime::trustedNow(); }
 
 void FocusService::tick(const bool storageUsable) {
   HAL_BUZZER.update();
-  if (storageUsable && persistPending) {
-    persistPending = false;
+  // Retry a deferred or failed write about once a second, not every loop pass.
+  if (storageUsable && persistPending && millis() - lastPersistRetryMs >= 1000) {
+    lastPersistRetryMs = millis();
     persist();
   }
   if (!focus.isRunning()) return;
