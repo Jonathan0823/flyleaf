@@ -1,0 +1,300 @@
+#include "PomodoroActivity.h"
+
+#include <GfxRenderer.h>
+#include <HalDisplay.h>
+#include <I18n.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <ctime>
+
+#include "CrossPointSettings.h"
+#include "components/UITheme.h"
+#include "focus/FocusService.h"
+#include "fontIds.h"
+
+namespace fui = freeink::ui;
+
+namespace {
+constexpr fui::ActionId ACTION_PRIMARY = 1;
+constexpr fui::ActionId ACTION_SECONDARY = 2;
+constexpr unsigned long STOP_HOLD_MS = 800;
+
+void formatClock(char* buf, const size_t size, const int64_t epoch) {
+  const time_t t = static_cast<time_t>(epoch);
+  struct tm local;
+  localtime_r(&t, &local);
+  if (SETTINGS.clockFormat == 1) {
+    int hour12 = local.tm_hour % 12;
+    if (hour12 == 0) hour12 = 12;
+    snprintf(buf, size, "%d:%02d %s", hour12, local.tm_min, local.tm_hour >= 12 ? "PM" : "AM");
+  } else {
+    snprintf(buf, size, "%02d:%02d", local.tm_hour, local.tm_min);
+  }
+}
+}  // namespace
+
+PomodoroActivity::PomodoroActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
+    : Activity("Pomodoro", renderer, mappedInput), UiAppHost(renderer) {}
+
+void PomodoroActivity::onEnter() {
+  Activity::onEnter();
+  confirmingStop = false;
+  lastRevision = FOCUS.revision();
+  lastMinutes = displayMinutes();
+  resetUi();
+  app.on(ACTION_PRIMARY, &PomodoroActivity::onPrimaryEvent, this);
+  app.on(ACTION_SECONDARY, &PomodoroActivity::onSecondaryEvent, this);
+  app.setScreen(&PomodoroActivity::screenTrampoline, this);
+  requestUpdate();
+}
+
+int PomodoroActivity::displayMinutes() const {
+  const FocusSession& session = FOCUS.session();
+  if (session.phase() == FocusSession::Phase::Idle) return session.workMinutes();
+  return static_cast<int>((session.remainingSeconds(FOCUS.now()) + 59) / 60);
+}
+
+void PomodoroActivity::primaryAction() {
+  if (confirmingStop) {
+    confirmingStop = false;
+    requestUpdate();
+    return;
+  }
+  const FocusSession& session = FOCUS.session();
+  if (session.phase() == FocusSession::Phase::Idle) {
+    FOCUS.startWork();
+  } else if (session.status() == FocusSession::Status::Running) {
+    FOCUS.pause();
+  } else if (session.status() == FocusSession::Status::Paused) {
+    FOCUS.resume();
+  } else {
+    FOCUS.startNext();
+  }
+  requestUpdate();
+}
+
+void PomodoroActivity::secondaryAction() {
+  if (FOCUS.session().phase() == FocusSession::Phase::Idle) return;
+  if (!confirmingStop) {
+    confirmingStop = true;
+  } else {
+    confirmingStop = false;
+    FOCUS.stop();
+  }
+  requestUpdate();
+}
+
+void PomodoroActivity::onPrimaryEvent(const fui::ActionEvent&, void* user) {
+  auto* self = static_cast<PomodoroActivity*>(user);
+  self->app.clearTapFlash();
+  self->primaryAction();
+}
+
+void PomodoroActivity::onSecondaryEvent(const fui::ActionEvent&, void* user) {
+  auto* self = static_cast<PomodoroActivity*>(user);
+  self->app.clearTapFlash();
+  self->secondaryAction();
+}
+
+void PomodoroActivity::loop() {
+  const auto route = routeTouch(mappedInput);
+  if (route.routed && app.invalidated()) requestUpdate();
+  if (route) return;
+
+  // Hold Confirm stops the session; the long press suppresses the release.
+  if (mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, STOP_HOLD_MS)) {
+    if (FOCUS.session().phase() != FocusSession::Phase::Idle) {
+      confirmingStop = false;
+      FOCUS.stop();
+      requestUpdate();
+    }
+    return;
+  }
+
+  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+    primaryAction();
+    return;
+  }
+
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+    if (confirmingStop) {
+      confirmingStop = false;
+      requestUpdate();
+    } else {
+      // The focus service keeps the timer running without this screen.
+      activityManager.goHome();
+    }
+    return;
+  }
+
+  // Redraw on state change and when the displayed minute changes: never per second.
+  const uint32_t revision = FOCUS.revision();
+  const int minutes = displayMinutes();
+  if (revision != lastRevision || minutes != lastMinutes) {
+    lastRevision = revision;
+    lastMinutes = minutes;
+    requestUpdate();
+  }
+}
+
+void PomodoroActivity::screenTrampoline(UiScreen& screen, void* user) {
+  static_cast<PomodoroActivity*>(user)->buildScreen(screen);
+}
+
+void PomodoroActivity::buildScreen(UiScreen& screen) {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  screen.setContentMarginFromScreen(
+      fui::Insets{static_cast<int16_t>(safe.y + metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing),
+                  static_cast<int16_t>(renderer.getScreenWidth() - (safe.x + safe.width)),
+                  static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height)),
+                  static_cast<int16_t>(safe.x)});
+
+  // The minutes are the screen's hero: remap the title slot to the large sans.
+  uiTarget.setFont(fui::GfxRendererTarget::FONT_TITLE, NOTOSANS_18_FONT_ID);
+
+  const FocusSession session = FOCUS.session();  // small copy: the loop task may advance it meanwhile
+  const int64_t now = FOCUS.now();
+  const bool idle = session.phase() == FocusSession::Phase::Idle;
+  const bool paused = !idle && session.status() == FocusSession::Status::Paused;
+  const bool awaiting = !idle && session.status() == FocusSession::Status::AwaitingNext;
+  const bool touch = mappedInput.hasTouch();
+
+  const auto& theme = screen.theme();
+  const fui::Rect body = screen.body();
+  const int16_t bodyLine = screen.target().lineHeight(theme.bodyText.font);
+  const int16_t titleLine = screen.target().lineHeight(theme.titleText.font);
+  const int16_t gap = theme.spaceMd;
+
+  char phaseText[32];
+  char bigText[48];
+  char statusText[48];
+  char clockText[16];
+  phaseText[0] = '\0';
+  statusText[0] = '\0';
+  if (idle) {
+    snprintf(phaseText, sizeof(phaseText), "%s", tr(STR_POMODORO_WORK));
+  } else {
+    snprintf(phaseText, sizeof(phaseText), "%s",
+             session.phase() == FocusSession::Phase::Work ? tr(STR_POMODORO_WORK) : tr(STR_POMODORO_BREAK));
+  }
+  if (awaiting) {
+    snprintf(bigText, sizeof(bigText), "%s", tr(STR_POMODORO_ENDED));
+    formatClock(clockText, sizeof(clockText), session.endTime());
+    snprintf(statusText, sizeof(statusText), tr(STR_POMODORO_ENDED_AT), clockText);
+  } else {
+    snprintf(bigText, sizeof(bigText), tr(STR_POMODORO_MINUTES_LEFT), displayMinutes());
+    if (paused) {
+      snprintf(statusText, sizeof(statusText), "%s", tr(STR_POMODORO_PAUSED));
+    } else if (!idle) {
+      formatClock(clockText, sizeof(clockText), now + session.remainingSeconds(now));
+      snprintf(statusText, sizeof(statusText), tr(STR_POMODORO_ENDS_AT), clockText);
+    } else if (now == 0) {
+      snprintf(statusText, sizeof(statusText), "%s", tr(STR_POMODORO_NO_CLOCK));
+    }
+  }
+
+  const int16_t buttonHeight = touch ? theme.rowHeight : 0;
+  const bool showHoldHint = !touch && !idle;
+  const int16_t blockHeight = static_cast<int16_t>(bodyLine + gap + titleLine + gap + bodyLine +
+                                                   (showHoldHint ? gap + bodyLine : 0));
+  const int16_t available = static_cast<int16_t>(body.height - buttonHeight);
+  int16_t y = static_cast<int16_t>(body.y + std::max<int>(0, (available - blockHeight) / 2));
+
+  fui::TextStyle phaseStyle = theme.bodyText;
+  phaseStyle.align = fui::TextAlign::Center;
+  screen.target().text(fui::Rect{body.x, y, body.width, bodyLine}, phaseText, phaseStyle);
+  y = static_cast<int16_t>(y + bodyLine + gap);
+
+  fui::TextStyle bigStyle = theme.titleText;
+  bigStyle.align = fui::TextAlign::Center;
+  bigStyle.bold = true;
+  const fui::Rect bigRect{body.x, y, body.width, titleLine};
+  screen.target().text(bigRect, bigText, bigStyle);
+  if (paused) {
+    // An obvious frame marks the frozen timer.
+    screen.target().stroke(
+        fui::Rect{static_cast<int16_t>(body.x + body.width / 8), static_cast<int16_t>(y - gap / 2),
+                  static_cast<int16_t>(body.width * 3 / 4), static_cast<int16_t>(titleLine + gap)},
+        fui::Paint::solid(fui::Color::Black), 3, theme.controlRadius);
+  }
+  y = static_cast<int16_t>(y + titleLine + gap);
+
+  fui::TextStyle statusStyle = theme.bodyText;
+  statusStyle.align = fui::TextAlign::Center;
+  statusStyle.bold = paused;
+  screen.target().text(fui::Rect{body.x, y, body.width, bodyLine}, statusText, statusStyle);
+  y = static_cast<int16_t>(y + bodyLine + gap);
+
+  if (showHoldHint) {
+    fui::TextStyle hintStyle = theme.smallText;
+    hintStyle.align = fui::TextAlign::Center;
+    screen.target().text(fui::Rect{body.x, y, body.width, bodyLine}, tr(STR_POMODORO_HOLD_STOP), hintStyle);
+  }
+
+  if (touch) {
+    const int16_t buttonGap = theme.spaceMd;
+    const int16_t buttonWidth = static_cast<int16_t>((body.width - buttonGap) / 2);
+    const int16_t buttonY = static_cast<int16_t>(body.y + body.height - buttonHeight);
+
+    const char* primaryLabel;
+    if (confirmingStop) {
+      primaryLabel = tr(STR_CANCEL);
+    } else if (idle) {
+      primaryLabel = tr(STR_POMODORO_START);
+    } else if (paused) {
+      primaryLabel = tr(STR_POMODORO_RESUME);
+    } else if (awaiting) {
+      primaryLabel = session.phase() == FocusSession::Phase::Work ? tr(STR_POMODORO_START_BREAK)
+                                                                 : tr(STR_POMODORO_START_WORK);
+    } else {
+      primaryLabel = tr(STR_POMODORO_PAUSE);
+    }
+
+    fui::ButtonProps primary;
+    primary.label = primaryLabel;
+    primary.action = ACTION_PRIMARY;
+    primary.inputMask = fui::InputTouch;
+    primary.text = theme.bodyText;
+    fui::button(screen.frame(), fui::Rect{body.x, buttonY, idle ? body.width : buttonWidth, buttonHeight}, primary);
+
+    if (!idle) {
+      fui::ButtonProps stop;
+      stop.label = tr(STR_POMODORO_STOP);
+      stop.action = ACTION_SECONDARY;
+      stop.inputMask = fui::InputTouch;
+      stop.text = theme.bodyText;
+      fui::button(screen.frame(),
+                  fui::Rect{static_cast<int16_t>(body.x + buttonWidth + buttonGap), buttonY, buttonWidth, buttonHeight},
+                  stop);
+    }
+  }
+}
+
+void PomodoroActivity::render(RenderLock&&) {
+  renderer.clearScreen();
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight},
+                 tr(STR_POMODORO));
+  renderUi();
+
+  const FocusSession& session = FOCUS.session();
+  const char* confirmLabel = tr(STR_POMODORO_START);
+  if (session.phase() != FocusSession::Phase::Idle) {
+    if (confirmingStop) {
+      confirmLabel = tr(STR_CANCEL);
+    } else if (session.status() == FocusSession::Status::Running) {
+      confirmLabel = tr(STR_POMODORO_PAUSE);
+    } else if (session.status() == FocusSession::Status::Paused) {
+      confirmLabel = tr(STR_POMODORO_RESUME);
+    } else {
+      confirmLabel = session.phase() == FocusSession::Phase::Work ? tr(STR_POMODORO_START_BREAK)
+                                                                 : tr(STR_POMODORO_START_WORK);
+    }
+  }
+  const auto labels = mappedInput.mapLabels(tr(STR_BACK), confirmLabel, "", "");
+  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+
+  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+}
