@@ -44,6 +44,7 @@
 #include "activities/ActivityManager.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
+#include "focus/FocusService.h"
 #include "fontIds.h"
 #include "platform/UsbSerialJtagHandoff.h"
 #include "util/ButtonNavigator.h"
@@ -688,6 +689,7 @@ void setup() {
   // Restore the monotonic clock floor before anything reads time() (event
   // timestamps, loan-expiry checks).
   trustedtime::init();
+  FOCUS.restore();  // a running or paused Pomodoro session survives restart and deep-sleep wake
   bleturner::begin(pageturner::host, SETTINGS.ble);
 
   // Brightness and warmth are always restored. A normal wake starts with the
@@ -873,6 +875,7 @@ void loop() {
     // USB Drive handed the raw SD card to the host. Do not run screenshots,
     // sleep, shortcuts, or normal navigation while its filesystem is detached.
     activityManager.loop();
+    FOCUS.tick(false);  // keep the timer and cue running; the SD write waits for storage
     if (activityManager.preventAutoSleep()) {
       powerManager.setPowerSaving(false);
       delay(10);
@@ -928,8 +931,13 @@ void loop() {
     }
   }
 
+  FOCUS.tick();
+
   // Check for any user activity (button press or release) or active background work
   static unsigned long lastActivityTime = millis();
+  // A running Pomodoro only holds off auto-sleep; it is not activity, so power saving still engages.
+  static unsigned long lastFocusHoldTime = millis();
+  if (FOCUS.preventAutoSleep()) lastFocusHoldTime = millis();
   if (gpio.wasAnyPressed() || gpio.wasAnyReleased() || gpio.wasTouchActivity() || halTiltSensor.hadActivity() ||
       remoteActed || activityManager.preventAutoSleep()) {
     lastActivityTime = millis();         // Reset inactivity timer
@@ -1008,7 +1016,11 @@ void loop() {
   }
 
   const unsigned long sleepTimeoutMs = SETTINGS.getSleepTimeoutMs();
-  if (sleepTimeoutMs > 0 && millis() - lastActivityTime >= sleepTimeoutMs) {
+  const unsigned long nowMs = millis();
+  const unsigned long activityElapsed = nowMs - lastActivityTime;
+  const unsigned long focusElapsed = nowMs - lastFocusHoldTime;
+  const unsigned long idleElapsed = focusElapsed < activityElapsed ? focusElapsed : activityElapsed;
+  if (sleepTimeoutMs > 0 && idleElapsed >= sleepTimeoutMs) {
     LOG_DBG("SLP", "Auto-sleep triggered after %lu ms of inactivity", sleepTimeoutMs);
     enterDeepSleep(true);
     // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start
