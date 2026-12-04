@@ -7,6 +7,10 @@
 #include <XteinkDetect.h>
 #include <esp_sleep.h>
 
+#if FREEINK_DEVICE_STICKY
+#include <driver/gpio.h>
+#endif
+
 #if FREEINK_DEVICE_LILYGO
 #include <BoardT5S3.h>
 #endif
@@ -107,6 +111,16 @@ void HalGPIO::begin() {
   }
 #else
   _deviceType = DeviceType::X4;
+#endif
+#if FREEINK_DEVICE_STICKY
+  // The sleep holds survive the wake reset; the GT911 driver and the buzzer
+  // need these pins back. Drive LOW before releasing so they do not float.
+  for (const int8_t pin : {BoardConfig::ACTIVE.touch.reset, BoardConfig::ACTIVE.audio.buzzer}) {
+    if (pin < 0) continue;
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, LOW);
+    gpio_hold_dis(static_cast<gpio_num_t>(pin));
+  }
 #endif
   inputMgr.begin();
 #if FREEINK_DEVICE_LILYGO

@@ -15,7 +15,7 @@
 #include <HalFrontlight.h>
 #endif
 
-#if FREEINK_DEVICE_PICCO
+#if FREEINK_DEVICE_PICCO || FREEINK_DEVICE_STICKY
 #include <driver/gpio.h>
 #endif
 
@@ -130,6 +130,19 @@ void HalPowerManager::startDeepSleep(HalGPIO& gpio, const bool wakeOnHeldButton)
     digitalWrite(pin, HIGH);
     gpio_hold_en(g);
   }
+
+#if FREEINK_DEVICE_STICKY
+  // Seeed's sleep path holds touch RESET and the buzzer LOW. RESET goes low
+  // before the touch rail drops; HalGPIO::begin() releases both on wake.
+  for (const int8_t pin : {BoardConfig::ACTIVE.touch.reset, BoardConfig::ACTIVE.audio.buzzer}) {
+    if (pin < 0) continue;
+    const auto g = static_cast<gpio_num_t>(pin);
+    gpio_hold_dis(g);
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, LOW);
+    gpio_hold_en(g);
+  }
+#endif
 
   // Cut the gated peripheral rails (touch/SD/EPD on boards like the Sticky) and
   // hold the enables off through deep sleep — otherwise the GT911 and SD card
