@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Artwork - CrossPoint Reader</title>
+  <style>
+    .art-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .art-row input[type="file"] { flex: 1; min-width: 200px; }
+    #preview { max-width: 100%; height: auto; border: 1px solid var(--label-color); margin-top: 12px; image-rendering: pixelated; }
+    #status.error { color: #b00020; }
+    .art-meta { color: var(--label-color); font-size: 0.9em; margin: 8px 0 0; }
+  </style>
+  <link rel="stylesheet" href="/assets/web.css" />
+  <link rel="icon" type="image/svg+xml" href="/assets/crosspoint-icon.svg" />
+</head>
+<body class="web-ui">
+  <!--#include file="shared/Header.html.inc" -->
+<main class="page-content">
+  <div class="card">
+    <h2>Lock screen artwork</h2>
+    <p class="art-meta" id="target">Reading screen size from the device...</p>
+    <div class="art-row">
+      <input type="file" id="file" accept="image/*" />
+      <button type="button" class="btn btn-primary" id="upload" disabled>Upload as lock screen</button>
+    </div>
+    <canvas id="preview" hidden></canvas>
+    <p class="art-meta" id="status" role="status"></p>
+    <p class="art-meta">The image is centre-cropped to the screen shape, converted to four grays and saved as <b>/sleep.bmp</b>. Set the sleep screen to <b>Custom</b> in Settings to show it.</p>
+  </div>
+</main>
+<!--#include file="shared/Footer.html.inc" -->
+
+<script src="/js/artwork-encoder.js"></script>
+<script>
+  let screen = null;
+  let bmp = null;
+  const $ = (id) => document.getElementById(id);
+
+  function setStatus(msg, isError) {
+    $('status').textContent = msg;
+    $('status').className = 'art-meta' + (isError ? ' error' : '');
+  }
+
+  async function loadScreen() {
+    try {
+      const s = await (await fetch('/api/status')).json();
+      if (!(s.screenWidth > 0 && s.screenHeight > 0)) throw new Error('missing size');
+      screen = { w: s.screenWidth, h: s.screenHeight };
+      $('target').textContent = 'Screen: ' + screen.w + ' x ' + screen.h + ' (' +
+        (screen.h >= screen.w ? 'portrait' : 'landscape') + ' orientation)';
+    } catch (e) {
+      $('target').textContent = 'Could not read the screen size from the device. Reload the page.';
+    }
+  }
+
+  // Centre-crop the decoded image to the screen aspect ratio and return its RGBA pixels.
+  function cropPixels(img) {
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    const scale = Math.max(screen.w / iw, screen.h / ih);
+    const sw = Math.min(iw, Math.round(screen.w / scale));
+    const sh = Math.min(ih, Math.round(screen.h / scale));
+    const c = document.createElement('canvas');
+    c.width = sw;
+    c.height = sh;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, sw, sh);
+    ctx.drawImage(img, Math.floor((iw - sw) / 2), Math.floor((ih - sh) / 2), sw, sh, 0, 0, sw, sh);
+    return ctx.getImageData(0, 0, sw, sh);
+  }
+
+  function showPreview(bytes) {
+    const rowBytes = Math.floor((screen.w * 2 + 31) / 32) * 4;
+    const canvas = $('preview');
+    canvas.width = screen.w;
+    canvas.height = screen.h;
+    const ctx = canvas.getContext('2d');
+    const out = ctx.createImageData(screen.w, screen.h);
+    for (let y = 0; y < screen.h; y++) {
+      for (let x = 0; x < screen.w; x++) {
+        const idx = (bytes[70 + y * rowBytes + (x >> 2)] >> (6 - (x & 3) * 2)) & 3;
+        const o = (y * screen.w + x) * 4;
+        out.data[o] = out.data[o + 1] = out.data[o + 2] = idx * 85;
+        out.data[o + 3] = 255;
+      }
+    }
+    ctx.putImageData(out, 0, 0);
+    canvas.hidden = false;
+  }
+
+  $('file').addEventListener('change', async () => {
+    bmp = null;
+    $('upload').disabled = true;
+    $('preview').hidden = true;
+    const f = $('file').files[0];
+    if (!f) return;
+    if (!screen) await loadScreen();
+    if (!screen) return setStatus('Screen size unknown; cannot convert.', true);
+    try {
+      const img = await createImageBitmap(f);
+      const px = cropPixels(img);
+      bmp = ArtworkEncoder.encode({
+        data: px.data, width: px.width, height: px.height, targetWidth: screen.w, targetHeight: screen.h,
+      });
+      showPreview(bmp);
+      $('upload').disabled = false;
+      setStatus('Ready: ' + Math.round(bmp.length / 1024) + ' KB.');
+    } catch (e) {
+      setStatus('This browser could not decode that file as an image. Try a JPEG, PNG or WebP.', true);
+    }
+  });
+
+  $('upload').addEventListener('click', () => {
+    if (!bmp) return;
+    const form = new FormData();
+    form.append('file', new Blob([bmp], { type: 'image/bmp' }), 'sleep.bmp');
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/upload?path=' + encodeURIComponent('/') + '&overwrite=1', true);
+    $('upload').disabled = true;
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) setStatus('Uploading ' + Math.round((e.loaded / e.total) * 100) + '%...');
+    };
+    xhr.onload = () => {
+      $('upload').disabled = false;
+      if (xhr.status === 200) setStatus('Uploaded. Set the sleep screen to Custom to see it.');
+      else setStatus('Upload failed: ' + (xhr.responseText || xhr.status), true);
+    };
+    xhr.onerror = () => {
+      $('upload').disabled = false;
+      setStatus('Upload failed: connection error.', true);
+    };
+    xhr.send(form);
+  });
+
+  loadScreen();
+</script>
+</body>
+</html>

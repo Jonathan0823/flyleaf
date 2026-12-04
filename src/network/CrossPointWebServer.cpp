@@ -6,6 +6,7 @@
 #include <Crypto.h>
 #include <DeviceSecret.h>
 #include <FsHelpers.h>
+#include <GfxRenderer.h>
 #include <HalGPIO.h>
 #include <HalMemory.h>
 #include <HalStorage.h>
@@ -44,6 +45,7 @@
 #include "WebDAVHandler.h"
 #include "WifiCredentialStore.h"
 #include "WifiPowerSaveGuard.h"
+#include "html/ArtworkPageHtml.generated.h"
 #include "html/FilesPageHtml.generated.h"
 #include "html/FontsPageHtml.generated.h"
 #include "html/HomePageHtml.generated.h"
@@ -53,6 +55,7 @@
 #include "html/assets/crosspoint_iconSvg.generated.h"
 #include "html/assets/iconsSvg.generated.h"
 #include "html/assets/webCss.generated.h"
+#include "html/js/artwork_encoderJs.generated.h"
 #include "html/js/epub_optimizerJs.generated.h"
 #include "html/js/jszip_minJs.generated.h"
 #include "html/js/plugin_hostJs.generated.h"
@@ -66,6 +69,8 @@
 
 static void sendStaticContent(WebServer* server, const char* data, size_t len, const char* etag,
                               const char* contentType);
+
+extern GfxRenderer renderer;  // defined in main.cpp
 
 namespace {
 // Arduino's WebServer retains parsed request arguments until the next request.
@@ -226,6 +231,10 @@ void CrossPointWebServer::begin() {
     sendStaticContent(server.get(), epub_optimizerJs, sizeof(epub_optimizerJs), epub_optimizerJsETag,
                       "application/javascript");
   });
+  server->on("/js/artwork-encoder.js", HTTP_GET, [this] {
+    sendStaticContent(server.get(), artwork_encoderJs, sizeof(artwork_encoderJs), artwork_encoderJsETag,
+                      "application/javascript");
+  });
   server->on("/js/plugin-host.js", HTTP_GET, [this] {
     sendStaticContent(server.get(), plugin_hostJs, sizeof(plugin_hostJs), plugin_hostJsETag, "application/javascript");
   });
@@ -265,6 +274,7 @@ void CrossPointWebServer::begin() {
 
   // Font management endpoints
   server->on("/fonts", HTTP_GET, [this] { handleFontsPage(); });
+  server->on("/artwork", HTTP_GET, [this] { handleArtworkPage(); });
   server->on("/api/fonts", HTTP_GET, [this] { handleFontList(); });
   server->on("/api/fonts/upload", HTTP_POST, [this] { handleFontUpload(); }, [this] { handleFontUploadData(); });
   server->on("/api/fonts/delete", HTTP_POST, [this] { handleFontDelete(); });
@@ -562,6 +572,9 @@ void CrossPointWebServer::handleStatus() const {
   doc["rssi"] = apMode ? 0 : WiFi.RSSI();
   doc["freeHeap"] = ESP.getFreeHeap();
   doc["uptime"] = millis() / 1000;
+  // Oriented screen size, so the Artwork page can build a screen-ready image.
+  doc["screenWidth"] = renderer.getScreenWidth();
+  doc["screenHeight"] = renderer.getScreenHeight();
   // ?plugin=<name> adds a stable device ID for that plugin: sha256(secret ||
   // name). Not reversible to any hardware ID, and different per plugin.
   String plugin = server->arg("plugin");
@@ -3028,6 +3041,10 @@ void CrossPointWebServer::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* 
 }
 
 // --- Font management handlers ---
+
+void CrossPointWebServer::handleArtworkPage() const {
+  sendStaticContent(server.get(), ArtworkPageHtml, sizeof(ArtworkPageHtml), ArtworkPageHtmlETag, "text/html");
+}
 
 void CrossPointWebServer::handleFontsPage() const {
   sendStaticContent(server.get(), FontsPageHtml, sizeof(FontsPageHtml), FontsPageHtmlETag, "text/html");

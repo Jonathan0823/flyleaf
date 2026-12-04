@@ -123,6 +123,7 @@ class CrossPointWebServer {
 
   // Font management handlers
   void handleFontsPage() const;
+  void handleArtworkPage() const;  // GET /artwork -> lock-screen artwork page
   void handleFontList() const;
   void handleFontUpload();
   void handleFontUploadData();
