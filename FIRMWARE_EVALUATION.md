@@ -143,8 +143,8 @@ Run on the unmodified `sticky` build. Rows marked `pass` come from owner reports
 | # | Check | Status | Notes |
 |---|---|---|---|
 | H1 | Boots to home; serial log readable at 115200 | pass | `[MEM]` lines every 10 s, internal and PSRAM separately |
-| H2 | Representative EPUBs open and read offline (small, large, images, CJK/RTL if used) | pending | One EPUB read fine; large and image-heavy books not yet tried |
-| H3 | Page turns (buttons, touch) | pending | |
+| H2 | Representative EPUBs open and read offline (small, large, images, CJK/RTL if used) | pass | Owner: books read fine offline, more than 20 pages. Large and image-heavy books not singled out |
+| H3 | Page turns (buttons, touch) | pass | Owner turned 20+ pages; which input (buttons or touch) not recorded |
 | H4 | Library browse; recent books | pending | |
 | H5 | Bookmarks save; resume position survives restart and sleep | pending | |
 | H6 | Settings persist across restart | pending | |
