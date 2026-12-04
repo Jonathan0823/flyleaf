@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "FocusSession.h"
+#include "PomodoroSettings.h"
 
 // Firmware-wide owner of the one focus session. Ticked from the main loop so
 // the session keeps running when the Pomodoro screen is closed. All time comes
@@ -36,16 +37,24 @@ class FocusService {
   // A missing, corrupt or unknown-version record leaves the session Idle.
   void restore();
 
+  const PomodoroSettings& settings() const { return pomodoroSettings; }
+  // Clamps, saves to the Flyleaf settings file and applies the lengths to phases
+  // started afterwards; a running or paused phase keeps the length it began with.
+  void updateSettings(const PomodoroSettings& next);
+
  private:
   static FocusService instance;
 
   FocusSession focus;
+  PomodoroSettings pomodoroSettings;
   uint32_t changeCount = 0;
   unsigned long lastTickMs = 0;
 
   // Called after every state change (never per tick) so the session survives restarts.
   void changed();
   void persist() const;
+  void loadSettings();
+  void saveSettings() const;
 };
 
 #define FOCUS FocusService::getInstance()
