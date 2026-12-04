@@ -35,11 +35,12 @@ Nothing marked `pending` has been tested on a device. Hardware rows are filled o
 **Reproducible build (Linux/WSL):**
 
 ```sh
+git checkout 4cb86d09   # the evaluated revision; later commits change the sizes below
 git submodule update --init --recursive
 python3 -m venv .venv && . .venv/bin/activate
 python -m pip install 'https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.1.19.zip'
 pio pkg install -e sticky
-uv pip install --python ~/.platformio/penv/bin/python 'pioarduino==6.1.19'   # required, see note
+~/.platformio/penv/bin/python -m ensurepip && ~/.platformio/penv/bin/python -m pip install 'pioarduino==6.1.19'   # required, see note
 pio run -e sticky -t clean
 pio run -e sticky
 ```
@@ -74,7 +75,7 @@ Partition table in use for `sticky`: `partitions.csv`
 | spiffs | data/spiffs | 0xC90000 | 0x360000 (3.375 MiB). **Not mounted:** settings and state live on SD |
 | coredump | data/coredump | 0xFF0000 | 0x10000 (64 KiB) |
 
-The layout covers **16 MB**, and the build board is `esp32-s3-devkitc1-n16r8` (16 MB QIO flash, 8 MB OPI PSRAM). The Sticky has **32 MB** flash, according to Seeed's official hardware repo (README, factory firmware manifests, `CONFIG_ESPTOOLPY_FLASHSIZE_32MB=y` in their ESP-IDF examples). So the **top 16 MB is unused**. This is safe because the chip works fine addressed as 16 MB, and it is upstream CrossPoint's choice for every board. Seeed flashes its factory image with `--flash_mode dio --flash_freq 80m --flash_size 32MB`, while this build uses the board's QIO default; confirm boot is stable in #5. Each custom feature has to fit in the ~1.19 MiB of app-slot headroom, and both OTA slots must hold the image. Using the extra 16 MB (bigger app slots or a data partition) would mean a custom board/partition change plus 32-bit flash addressing; defer until headroom actually runs short.
+The layout covers **16 MB**, and the build board is `esp32-s3-devkitc1-n16r8` (16 MB flash, 8 MB OPI PSRAM). The Sticky has **32 MB** flash, according to Seeed's official hardware repo (README, factory firmware manifests, `CONFIG_ESPTOOLPY_FLASHSIZE_32MB=y` in their ESP-IDF examples). So the **top 16 MB is unused**. This is safe because the chip works fine addressed as 16 MB, and it is upstream CrossPoint's choice for every board. The build sets `board_build.flash_mode = dio` in `[base]`, and the image header confirms DIO at 80 MHz, matching Seeed's factory `--flash_mode dio --flash_freq 80m`. Only the size differs (16 MB vs 32 MB). Each custom feature has to fit in the ~1.19 MiB of app-slot headroom, and both OTA slots must hold the image. Using the extra 16 MB (bigger app slots or a data partition) would mean a custom board/partition change plus 32-bit flash addressing; defer until headroom actually runs short.
 
 Largest static internal-RAM symbols (sticky ELF): `port_IntStack` 4,192 B, `g_cnxMgr` (Wi-Fi) 3,880 B, UI theme token pool 3,448 B, `BleKeyboardHost` instance 2,152 B, `fontCacheManager` 2,124 B, `s_coredump_stack` 1,892 B, `fontDecompressor` 1,504 B. No single symbol dominates.
 
@@ -113,7 +114,7 @@ The Sticky's USB-C port goes through a WCH USB-UART bridge to UART0, so it shows
    `… read-flash 0x0 ALL sticky-stock-full.bin`. `flash-id` also reports the real flash size (16 MB or 32 MB). Keep this image: it is the last-resort restore.
 3. **Flash Flyleaf:** `pio run -e sticky -t upload --upload-port <PORT>`. This writes the bootloader, partition table and app at their offsets.
 4. **Recovery paths, mildest first:**
-   - *Bad app image:* the bootloader falls back to the other OTA slot on its own.
+   - *Bad app image:* the bootloader falls back to the other OTA slot only if that slot holds a valid app (for example after an earlier OTA or SD update). Right after the first USB flash the other slot may be empty; then reflash over USB.
    - *Firmware boots but is broken:* hold **UP + POWER** at boot to open the built-in **SD firmware picker** (`SdFirmwareUpdateActivity`, recovery mode), then flash a known-good `.bin` from SD. Keep a known-good `firmware.bin` on the card.
    - *Won't boot far enough:* reflash over USB as in step 3. If auto-reset doesn't enter download mode, the BOOT/strap button method still has to be found on the hardware. GPIO0 is a strap pin and also the sensor I2C SCL.
    - *Restore stock:* `esptool … write-flash 0x0 sticky-stock-full.bin`.
@@ -145,7 +146,7 @@ All `pending`. Run on the unmodified `sticky` build.
 | H18 | IMU tilt page-turn (Settings → tilt) works; gesture direction correct | pending | SDK sets `imuSwapXY`; signs unvalidated |
 | H19 | IMU readings plausible for future desk detection (D03) | pending | Owner's judgement |
 | H20 | RTC keeps time across sleep and power-off; clock sync works | pending | |
-| H21 | `esptool flash-id` reports 32 MB; boot stable with this build's flash mode | pending | 32 MB per Seeed; build uses 16 MB, see §3 |
+| H21 | `esptool flash-id` reports 32 MB | pending | 32 MB per Seeed; build uses 16 MB, see §3 |
 
 ## 8. Peripherals (from code)
 
@@ -196,7 +197,7 @@ Build: unmodified `sticky` (`LOG_LEVEL=2`). Monitor: `python3 scripts/debugging_
 ## 11. Failures, unknowns and open questions
 
 - The nested-core drift and `-t clean` problems on a fresh toolchain (§2). Worth a short note in the README build section.
-- Flash: 32 MB part used as 16 MB (by design for now); flash mode QIO (build) vs DIO (Seeed factory) (H21).
+- Flash: 32 MB part used as 16 MB (by design for now) (H21).
 - Unvalidated SDK items: panel orientation (H9), SD/display bus sharing (H11), mic pins, IMU axis signs (H18).
 - How to enter download mode by hand on the Sticky, if auto-reset fails.
 - Whether a timer or alarm can wake the device from deep sleep (matters for P05/P11).
