@@ -159,8 +159,8 @@ Run on the unmodified `sticky` build. Rows marked `pass` come from owner reports
 | H15 | OPDS browse and download | pending | |
 | H16 | OTA: update check reports "no update" (disabled in fork) | pending | Upstream OTA is off on purpose |
 | H17 | Battery % / charging shown (BQ27220 gauge, charge status GPIO40) | pending | |
-| H18 | IMU tilt page-turn (Settings → tilt) works; gesture direction correct | pending | SDK sets `imuSwapXY`; signs unvalidated |
-| H19 | IMU readings plausible for future desk detection (D03) | pending | Owner's judgement |
+| H18 | IMU tilt page-turn (Settings → tilt) works; gesture direction correct | pass | Owner: tilt page-turn works on the Sticky (the user guide says X3-only; out of date for this board) |
+| H19 | IMU readings plausible for future desk detection (D03) | deferred | Not reachable in the unmodified build. Owner deferred until D03 is planned; needs a standalone probe firmware |
 | H20 | RTC keeps time across sleep and power-off; clock sync works | pending | |
 | H21 | `esptool flash-id` reports 32 MB | pass | Winbond (mfr `ef`, device `4019`), 32 MB, quad, 3.3 V. Chip ESP32-S3 (QFN56) rev v0.2, 8 MB embedded PSRAM. Build uses 16 MB, see §3 |
 
@@ -218,7 +218,8 @@ PSRAM "Min Free" logs `0` even though nearly all PSRAM is free, so that field lo
 
 - The nested-core drift and `-t clean` problems on a fresh toolchain (§2). Worth a short note in the README build section.
 - Flash: 32 MB part used as 16 MB (by design for now) (H21).
-- Unvalidated SDK items: panel orientation (H9), SD/display bus sharing (H11), mic pins, IMU axis signs (H18).
+- Unvalidated SDK items: panel orientation (H9), SD/display bus sharing (H11), mic pins, IMU raw readings (H19).
+- Deferred by the owner until a feature needs them: buzzer (P05/P11), microphone (P01) and raw IMU readings (D03). None is linked in the unmodified build; test each with a standalone probe firmware when its feature is planned.
 - How to enter download mode by hand on the Sticky, if auto-reset ever fails (it has worked every time so far, §6).
 - Whether a timer or alarm can wake the device from deep sleep (matters for P05/P11).
 - PSRAM `Min Free` (`heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM)`) is already `0` at the first `[MEM]` sample (~20 s after boot) while ~8.3 MB is free. A search of `src/`, `lib/` and the SDK found no boot-time allocation that fills PSRAM, so the cause is probably below the firmware (Arduino/ESP-IDF startup). Unproven; harmless for now.
