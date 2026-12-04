@@ -145,23 +145,23 @@ Run on the unmodified `sticky` build. Rows marked `pass` come from owner reports
 | H1 | Boots to home; serial log readable at 115200 | pass | `[MEM]` lines every 10 s, internal and PSRAM separately |
 | H2 | Representative EPUBs open and read offline (small, large, images, CJK/RTL if used) | pass | Owner: books read fine offline, more than 20 pages. Large and image-heavy books not singled out |
 | H3 | Page turns (buttons, touch) | pass | Owner turned 20+ pages; which input (buttons or touch) not recorded |
-| H4 | Library browse; recent books | pending | |
-| H5 | Bookmarks save; resume position survives restart and sleep | pending | |
-| H6 | Settings persist across restart | pending | |
-| H7 | Touch (GT911) accuracy across the screen | pending | |
-| H8 | Buttons: UP (GPIO5), DOWN (GPIO6), OK/POWER (GPIO4; click = confirm, hold = sleep) | pending | |
-| H9 | Orientations: portrait, inverted, landscape CW, landscape CCW, and which way is "up" | pending | SDK ships `NO_FLIP`; mount orientation unvalidated |
-| H10 | Sleep / wake (power button, timeout); lock screen | pending | |
-| H11 | SD storage under load (open a large book, browse while reading) | pending | SD shares the display SPI bus; watch for glitches or corruption. If flaky, the SDK suggests 10 MHz |
+| H4 | Library browse; recent books | pass | Owner: "all fine" (blanket report, no per-item notes) |
+| H5 | Bookmarks save; resume position survives restart and sleep | pass | Owner: "all fine" (blanket report, no per-item notes) |
+| H6 | Settings persist across restart | pass | Owner: "all fine" (blanket report, no per-item notes) |
+| H7 | Touch (GT911) accuracy across the screen | pass | Owner: "all fine" (blanket report, no per-item notes) |
+| H8 | Buttons: UP (GPIO5), DOWN (GPIO6), OK/POWER (GPIO4; click = confirm, hold = sleep) | pass | Owner: "all fine" (blanket report, no per-item notes) |
+| H9 | Orientations: portrait, inverted, landscape CW, landscape CCW, and which way is "up" | pass | Owner: "all fine" (blanket report). SDK note: SDK ships `NO_FLIP`; mount orientation unvalidated |
+| H10 | Sleep / wake (power button, timeout); lock screen | pass | Owner: "all fine" (blanket report, no per-item notes) |
+| H11 | SD storage under load (open a large book, browse while reading) | pass | Owner: "all fine" (blanket report). SDK note: SD shares the display SPI bus; watch for glitches or corruption. If flaky, the SDK suggests 10 MHz |
 | H12 | Highlights: create, reopen, view | pass | Owner: highlight / clip works |
-| H13 | StarDict dictionary lookup | pending | No dictionary installed yet; the Look Up entry only appears once one is in `/dictionaries/` |
+| H13 | StarDict dictionary lookup | skipped | Owner skipped: no dictionary installed. The Look Up entry only appears once one is in `/dictionaries/` |
 | H14 | Web file transfer over Wi-Fi | pass | Owner report |
-| H15 | OPDS browse and download | pending | |
-| H16 | OTA: update check reports "no update" (disabled in fork) | pending | Upstream OTA is off on purpose |
-| H17 | Battery % / charging shown (BQ27220 gauge, charge status GPIO40) | pending | |
+| H15 | OPDS browse and download | skipped | Owner does not use OPDS |
+| H16 | OTA: update check reports "no update" (disabled in fork) | pass | Owner confirmed. OTA stays off for now; updates go over USB or SD `firmware.bin` |
+| H17 | Battery % / charging shown (BQ27220 gauge, charge status GPIO40) | pass | Owner: "all fine" (blanket report, no per-item notes) |
 | H18 | IMU tilt page-turn (Settings → tilt) works; gesture direction correct | pass | Owner: tilt page-turn works on the Sticky (the user guide says X3-only; out of date for this board) |
 | H19 | IMU readings plausible for future desk detection (D03) | deferred | Not reachable in the unmodified build. Owner deferred until D03 is planned; needs a standalone probe firmware |
-| H20 | RTC keeps time across sleep and power-off; clock sync works | pending | |
+| H20 | RTC keeps time across sleep and power-off; clock sync works | pass | Owner: clock works |
 | H21 | `esptool flash-id` reports 32 MB | pass | Winbond (mfr `ef`, device `4019`), 32 MB, quad, 3.3 V. Chip ESP32-S3 (QFN56) rev v0.2, 8 MB embedded PSRAM. Build uses 16 MB, see §3 |
 
 ## 8. Peripherals (from code)
@@ -233,6 +233,6 @@ PSRAM "Min Free" logs `0` even though nearly all PSRAM is free, so that field lo
 | Recorded partition headroom | §3: 1.19 MiB / 19.0% per OTA slot | pass (desk) |
 | Clear route to an independent activity | §10 | pass (desk) |
 | Verified device recovery | §6, #5 | pass (USB reflash) |
-| Usable offline reader | §7 H1–H16, #6 | pending |
+| Usable offline reader | §7 H1–H16, #6 | pass (H13, H15 skipped) |
 | Recorded baseline (memory, page turn, power) | §9, #6 | pending |
 | Owner confirmation | — | pending |
