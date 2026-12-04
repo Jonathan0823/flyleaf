@@ -18,6 +18,8 @@ class HalClock {
 
   static constexpr unsigned long CLOCK_POLL_MS = 10000;  // 10 seconds
 
+  static bool formatLocal(char* buf, size_t bufSize, const struct tm& local, bool use12Hour);
+
  public:
   // Call after BoardConfig has selected the active device.
   void begin();
@@ -42,6 +44,10 @@ class HalClock {
   // 24h mode produces "HH:MM" (needs >=6 bytes); 12h mode produces "H:MM AM"/"HH:MM PM" (needs >=9 bytes).
   // Returns false if RTC is not available.
   bool formatTime(char* buf, size_t bufSize, bool use12Hour = false) const;
+
+  // Same format for an arbitrary UTC epoch, shown in the configured timezone.
+  // Needs no RTC; same buffer sizes as formatTime. Returns false if the buffer is too small.
+  static bool formatEpoch(char* buf, size_t bufSize, time_t utcEpoch, bool use12Hour = false);
 
   // Sync the RTC from an NTP server. Requires WiFi to be connected.
   // Blocks for up to ~5s while waiting for SNTP response.

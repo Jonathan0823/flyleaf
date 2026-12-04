@@ -64,7 +64,17 @@ bool HalClock::formatTime(char* buf, size_t bufSize, bool use12Hour) const {
   if (bufSize < (use12Hour ? 9u : 6u)) return false;
   struct tm local;
   if (!localTime(local)) return false;
+  return formatLocal(buf, bufSize, local, use12Hour);
+}
 
+bool HalClock::formatEpoch(char* buf, size_t bufSize, time_t utcEpoch, bool use12Hour) {
+  if (bufSize < (use12Hour ? 9u : 6u)) return false;
+  struct tm local;
+  localtime_r(&utcEpoch, &local);
+  return formatLocal(buf, bufSize, local, use12Hour);
+}
+
+bool HalClock::formatLocal(char* buf, size_t bufSize, const struct tm& local, bool use12Hour) {
   if (use12Hour) {
     const bool pm = local.tm_hour >= 12;
     int hour12 = local.tm_hour % 12;
