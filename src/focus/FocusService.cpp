@@ -1,6 +1,8 @@
 #include "FocusService.h"
 
 #include <Arduino.h>
+#include <CuePattern.h>
+#include <HalBuzzer.h>
 #include <TrustedTime.h>
 
 FocusService FocusService::instance;
@@ -8,6 +10,7 @@ FocusService FocusService::instance;
 int64_t FocusService::now() const { return trustedtime::trustedNow(); }
 
 void FocusService::tick() {
+  HAL_BUZZER.update();
   if (!focus.isRunning()) return;
   const unsigned long nowMs = millis();
   if (nowMs - lastTickMs < 1000) return;
@@ -15,7 +18,12 @@ void FocusService::tick() {
 
   const int64_t epoch = now();
   if (epoch == 0) return;
-  if (focus.advance(epoch).event != FocusSession::Event::None) changeCount++;
+  const FocusSession::EventResult result = focus.advance(epoch);
+  if (result.event == FocusSession::Event::None) return;
+  changeCount++;
+  // Only on-time ends are audible; late ones (device was asleep) stay silent.
+  if (result.late) return;
+  HAL_BUZZER.play(result.event == FocusSession::Event::WorkEnded ? cue::Cue::WorkEnded : cue::Cue::BreakEnded);
 }
 
 bool FocusService::startWork() {
