@@ -529,6 +529,7 @@ void HomeActivity::render(RenderLock&&) {
   // Build menu items dynamically
   std::vector<const char*> menuItems = {tr(STR_BROWSE_FILES), tr(STR_LIBRARY), tr(STR_FILE_TRANSFER), tr(STR_POMODORO),
                                         tr(STR_SETTINGS_TITLE)};
+  // The Recent icon is a placeholder for Pomodoro until it gets its own glyph.
   std::vector<UIIcon> menuIcons = {Folder, Library, Transfer, Recent, Settings};
 
   if (hasLibrarySlot()) {
