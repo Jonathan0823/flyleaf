@@ -311,6 +311,47 @@ TEST(FocusSession, BlocksSleepOnlyWhileRunning) {
   EXPECT_FALSE(s.isRunning());
 }
 
+TEST(FocusSession, FullCycleCountsCompletedWorkAndStopResetsIt) {
+  FocusSession s;
+  int64_t t = kT0;
+  s.startWork(t);
+  for (int cycle = 1; cycle <= 3; cycle++) {
+    t += kWork;
+    EXPECT_EQ(s.advance(t).event, Event::WorkEnded);
+    EXPECT_EQ(s.completedWork(), cycle);
+    EXPECT_EQ(s.advance(t + 5000).event, Event::None);  // gated until start next
+    s.startNext(t + 5000);
+    t += 5000;
+    EXPECT_EQ(s.phase(), Phase::Break);
+    t += kBreak;
+    EXPECT_EQ(s.advance(t).event, Event::BreakEnded);
+    EXPECT_EQ(s.completedWork(), cycle);  // breaks do not count
+    EXPECT_EQ(s.advance(t + 5000).event, Event::None);
+    EXPECT_EQ(s.phase(), Phase::Break);
+    EXPECT_EQ(s.status(), Status::AwaitingNext);
+    s.startNext(t + 5000);
+    t += 5000;
+    EXPECT_EQ(s.phase(), Phase::Work);
+    EXPECT_EQ(s.status(), Status::Running);
+  }
+  s.stop();
+  EXPECT_EQ(s.completedWork(), 0);
+  s.startWork(t);
+  EXPECT_EQ(s.completedWork(), 0);
+}
+
+TEST(FocusSession, SkippedWorkPhaseCountsAsCompletedAndGatesNext) {
+  FocusSession s;
+  s.startWork(kT0);
+  EXPECT_TRUE(s.skip(kT0 + 10).late);
+  EXPECT_EQ(s.completedWork(), 1);
+  EXPECT_EQ(s.advance(kT0 + 99999).event, Event::None);
+  EXPECT_EQ(s.status(), Status::AwaitingNext);
+  s.startNext(kT0 + 20);
+  EXPECT_EQ(s.phase(), Phase::Break);
+  EXPECT_EQ(s.remainingSeconds(kT0 + 20), kBreak);
+}
+
 TEST(FocusSession, EventSequenceIsDeterministic) {
   auto run = [] {
     FocusSession s;
