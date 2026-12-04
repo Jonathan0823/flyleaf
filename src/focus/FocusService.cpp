@@ -15,6 +15,17 @@ constexpr char FOCUS_TMP_FILE[] = "/.crosspoint/focus.bin.tmp";
 constexpr char SETTINGS_FILE[] = "/.crosspoint/pomodoro.bin";
 constexpr char SETTINGS_TMP_FILE[] = "/.crosspoint/pomodoro.bin.tmp";
 
+// A session change that could not reach the SD card (USB Drive handoff) is kept here: RTC memory survives the
+// software restart that ends the handoff, so restore() can pick it up and save it once storage is mounted.
+constexpr uint32_t PENDING_MAGIC = 0x464F4350;  // "FOCP"
+struct PendingRecord {
+  uint32_t magic;
+  uint8_t record[FocusSession::kRecordSize];
+};
+RTC_NOINIT_ATTR PendingRecord pendingRecord;
+
+void clearPending() { pendingRecord.magic = 0; }
+
 // Writes via a temp file and rename so a power cut never leaves a torn record.
 void writeAtomic(const char* const path, const char* const tmpPath, const uint8_t* const data, const size_t size) {
   if (!Storage.ready()) {
@@ -48,12 +59,15 @@ void FocusService::changed() {
 void FocusService::changedDeferred() {
   changeCount++;
   persistPending = true;
+  focus.serialise(pendingRecord.record);
+  pendingRecord.magic = PENDING_MAGIC;
 }
 
 void FocusService::persist() const {
   uint8_t record[FocusSession::kRecordSize];
   focus.serialise(record);
   writeAtomic(FOCUS_FILE, FOCUS_TMP_FILE, record, sizeof(record));
+  clearPending();
 }
 
 void FocusService::saveSettings() const {
@@ -92,21 +106,33 @@ void FocusService::restore() {
   // The settings file wins over the lengths stored inside the session record.
   loadSettings();
   const PomodoroSettings saved = pomodoroSettings;
-  HalFile file;
-  if (!Storage.openFileForRead("FOC", FOCUS_FILE, file)) {
-    LOG_DBG("FOC", "No saved focus session");
-    return;
+  // A change deferred during the USB Drive handoff is newer than the file on the card.
+  const bool fromPending = pendingRecord.magic == PENDING_MAGIC;
+  clearPending();
+  bool restored = false;
+  if (fromPending) {
+    restored = focus.restore(pendingRecord.record, sizeof(pendingRecord.record));
+    if (!restored) LOG_ERR("FOC", "Deferred focus record unreadable, falling back to the card");
   }
-  uint8_t record[FocusSession::kRecordSize + 1];
-  const int size = file.read(record, sizeof(record));
-  file.close();
-  const bool restored = size > 0 && focus.restore(record, static_cast<size_t>(size));
+  if (!restored) {
+    HalFile file;
+    if (!Storage.openFileForRead("FOC", FOCUS_FILE, file)) {
+      LOG_DBG("FOC", "No saved focus session");
+      focus.setLengths(saved.workMinutes, saved.breakMinutes);
+      return;
+    }
+    uint8_t record[FocusSession::kRecordSize + 1];
+    const int size = file.read(record, sizeof(record));
+    file.close();
+    restored = size > 0 && focus.restore(record, static_cast<size_t>(size));
+  }
   focus.setLengths(saved.workMinutes, saved.breakMinutes);  // a failed restore also resets the lengths
   if (!restored) {
     LOG_ERR("FOC", "Focus session record unreadable, starting idle");
     return;
   }
   changeCount++;
+  if (fromPending) persist();  // storage is mounted again: save what the handoff deferred
 
   // Catch up with the time spent asleep or off; a phase that ended meanwhile is a
   // late event, so no cue plays and the screen shows when it ended.
