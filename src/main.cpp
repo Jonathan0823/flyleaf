@@ -875,6 +875,7 @@ void loop() {
     // USB Drive handed the raw SD card to the host. Do not run screenshots,
     // sleep, shortcuts, or normal navigation while its filesystem is detached.
     activityManager.loop();
+    FOCUS.tick(false);  // keep the timer and cue running; the SD write waits for storage
     if (activityManager.preventAutoSleep()) {
       powerManager.setPowerSaving(false);
       delay(10);
@@ -1015,8 +1016,11 @@ void loop() {
   }
 
   const unsigned long sleepTimeoutMs = SETTINGS.getSleepTimeoutMs();
-  const unsigned long sleepIdleSince = lastFocusHoldTime > lastActivityTime ? lastFocusHoldTime : lastActivityTime;
-  if (sleepTimeoutMs > 0 && millis() - sleepIdleSince >= sleepTimeoutMs) {
+  const unsigned long nowMs = millis();
+  const unsigned long activityElapsed = nowMs - lastActivityTime;
+  const unsigned long focusElapsed = nowMs - lastFocusHoldTime;
+  const unsigned long idleElapsed = focusElapsed < activityElapsed ? focusElapsed : activityElapsed;
+  if (sleepTimeoutMs > 0 && idleElapsed >= sleepTimeoutMs) {
     LOG_DBG("SLP", "Auto-sleep triggered after %lu ms of inactivity", sleepTimeoutMs);
     enterDeepSleep(true);
     // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start
