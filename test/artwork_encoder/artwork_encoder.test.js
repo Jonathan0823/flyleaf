@@ -100,3 +100,63 @@ test('identical input gives identical output', () => {
   const opts = { ...solid(9, 7, 120, 30, 200), targetWidth: 6, targetHeight: 5 };
   assert.deepStrictEqual(encode(opts), encode(opts));
 });
+
+// ---- D01.3: dither, brightness, contrast, invert ----
+function meanLevel(bmp) {
+  const w = sle32(bmp, 18), h = -sle32(bmp, 22);
+  let sum = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) sum += index(bmp, x, y) * 85;
+  return sum / (w * h);
+}
+const enc = (src, o) => encode({ ...src, targetWidth: 32, targetHeight: 32, ...o });
+
+test('dithered uniform mid-gray averages close to the source luminance', () => {
+  for (const g of [100, 128, 200]) {
+    const m = meanLevel(enc(solid(64, 64, g, g, g), { dither: true }));
+    assert.ok(Math.abs(m - g) < 12, 'gray ' + g + ' averaged ' + m);
+  }
+});
+
+test('plain (undithered) output stays at a single level for a uniform field', () => {
+  const bmp = enc(solid(64, 64, 128, 128, 128), { dither: false });
+  const seen = new Set();
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) seen.add(index(bmp, x, y));
+  assert.strictEqual(seen.size, 1);
+});
+
+test('dithering a mid-gray field uses more than one level', () => {
+  const bmp = enc(solid(64, 64, 128, 128, 128), { dither: true });
+  const seen = new Set();
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) seen.add(index(bmp, x, y));
+  assert.ok(seen.size > 1);
+});
+
+test('invert flips levels', () => {
+  assert.strictEqual(index(enc(solid(8, 8, 0, 0, 0), { invert: true }), 3, 3), 3);
+  assert.strictEqual(index(enc(solid(8, 8, 255, 255, 255), { invert: true }), 3, 3), 0);
+});
+
+test('brightness moves levels in the expected direction', () => {
+  const src = solid(8, 8, 128, 128, 128);
+  const base = meanLevel(enc(src, {}));
+  assert.ok(meanLevel(enc(src, { brightness: 60 })) > base);
+  assert.ok(meanLevel(enc(src, { brightness: -60 })) < base);
+});
+
+test('contrast pushes light grays lighter and dark grays darker', () => {
+  const light = solid(8, 8, 200, 200, 200), dark = solid(8, 8, 65, 65, 65);
+  assert.ok(meanLevel(enc(light, { contrast: 80 })) > meanLevel(enc(light, {})));
+  assert.ok(meanLevel(enc(dark, { contrast: 80 })) < meanLevel(enc(dark, {})));
+  assert.ok(meanLevel(enc(solid(8, 8, 230, 230, 230), { contrast: -80 })) < meanLevel(enc(solid(8, 8, 230, 230, 230), {})));
+});
+
+test('identical input gives identical output', () => {
+  const src = solid(40, 30, 120, 90, 200);
+  const o = { dither: true, brightness: 10, contrast: 20, invert: true };
+  assert.deepStrictEqual(enc(src, o), enc(src, o));
+});
+
+test('zero adjustments and no dither keep the previous output', () => {
+  const src = solid(8, 8, 170, 170, 170);
+  assert.deepStrictEqual(enc(src, { brightness: 0, contrast: 0, invert: false, dither: false }), enc(src, {}));
+});

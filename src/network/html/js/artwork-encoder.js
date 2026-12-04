@@ -61,6 +61,38 @@
     return q < 0 ? 0 : q > 3 ? 3 : q;
   }
 
+  // Brightness/contrast (-100..100 each) then optional invert, clamped to 0-255.
+  function adjust(lum, o) {
+    var b = o.brightness || 0, c = o.contrast || 0, inv = !!o.invert;
+    if (!b && !c && !inv) return;
+    var k = c >= 0 ? 1 + c / 25 : 1 + c / 100; // +100 -> 5x, -100 -> flat
+    for (var i = 0; i < lum.length; i++) {
+      var v = (lum[i] - 128) * k + 128 + b * 2.55;
+      v = v < 0 ? 0 : v > 255 ? 255 : v;
+      lum[i] = inv ? 255 - v : v;
+    }
+  }
+
+  // Atkinson dithering (1/8 of the error to six neighbours), in place; returns palette indexes.
+  function atkinson(lum, w, h) {
+    var idx = new Uint8Array(w * h);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        var p = y * w + x, old = lum[p], q = quantize(old), e = (old - q * 85) / 8;
+        idx[p] = q;
+        if (x + 1 < w) lum[p + 1] += e;
+        if (x + 2 < w) lum[p + 2] += e;
+        if (y + 1 < h) {
+          if (x > 0) lum[p + w - 1] += e;
+          lum[p + w] += e;
+          if (x + 1 < w) lum[p + w + 1] += e;
+        }
+        if (y + 2 < h) lum[p + 2 * w] += e;
+      }
+    }
+    return idx;
+  }
+
   function put32(b, o, v) {
     b[o] = v & 255;
     b[o + 1] = (v >>> 8) & 255;
@@ -68,10 +100,13 @@
     b[o + 3] = (v >>> 24) & 255;
   }
 
-  // opts: { data: RGBA bytes, width, height, targetWidth, targetHeight }
+  // opts: { data: RGBA bytes, width, height, targetWidth, targetHeight,
+  //          dither?: bool (Atkinson), brightness?: -100..100, contrast?: -100..100, invert?: bool }
   function encode(opts) {
     var tw = opts.targetWidth, th = opts.targetHeight;
     var lum = resizeArea(toLuminance(opts.data, opts.width * opts.height), opts.width, opts.height, tw, th);
+    adjust(lum, opts);
+    var idx = opts.dither ? atkinson(lum, tw, th) : null;
     var rowBytes = Math.floor((tw * 2 + 31) / 32) * 4;
     var imageSize = rowBytes * th;
     var bmp = new Uint8Array(HEADER_SIZE + imageSize);
@@ -97,7 +132,7 @@
     }
     for (var y = 0; y < th; y++) {
       for (var x = 0; x < tw; x++) {
-        bmp[HEADER_SIZE + y * rowBytes + (x >> 2)] |= quantize(lum[y * tw + x]) << (6 - (x & 3) * 2);
+        bmp[HEADER_SIZE + y * rowBytes + (x >> 2)] |= (idx ? idx[y * tw + x] : quantize(lum[y * tw + x])) << (6 - (x & 3) * 2);
       }
     }
     return bmp;
