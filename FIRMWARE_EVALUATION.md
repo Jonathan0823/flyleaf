@@ -4,7 +4,7 @@ Status: **desk checks done; flash and USB recovery verified on hardware (#5); ch
 Tracking: #3 (spec), #4 (this desk evaluation), #5 (backup/flash/recovery), #6 (hardware checks), #7 (submodule pin).
 Evaluated: 2026-12-04, on WSL2 (Linux 6.6), branch `docs/phase0-evaluation` from `main` @ `4cb86d09`.
 
-Status values: `pass` · `fail` · `pending` (needs the owner/hardware) · `n/a`.
+Status values: `pass` · `fail` · `pending` (needs the owner/hardware) · `skipped` / `deferred` (owner chose not to test yet) · `n/a`.
 Nothing marked `pending` has been tested on a device. Hardware rows are filled only from owner reports.
 
 ## 1. Pinned revisions
