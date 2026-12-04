@@ -1,0 +1,216 @@
+# Flyleaf — Phase 0 firmware evaluation
+
+Status: **desk checks done; hardware checks pending.** Owner confirms the exit gate.
+Tracking: #3 (spec), #4 (this desk evaluation), #5 (backup/flash/recovery), #6 (hardware checks), #7 (submodule pin).
+Evaluated: 2026-12-04, on WSL2 (Linux 6.6), branch `docs/phase0-evaluation` from `main` @ `4cb86d09`.
+
+Status values: `pass` · `fail` · `pending` (needs the owner/hardware) · `n/a`.
+Nothing marked `pending` has been tested on a device. Hardware rows are filled only from owner reports.
+
+## 1. Pinned revisions
+
+| Item | Pin | Notes |
+|---|---|---|
+| Upstream | CrossPoint Reader **2.0.0**, `42d58daaabcf469a2e5e1ba871714fb9dcf51d29` | Import commit `d257b576` (unmodified snapshot) |
+| FreeInk SDK (submodule) | `5e94fe7480f019c89fbf691aef87523eb1b46704` | `.gitmodules` also sets `branch = main`; see #7 |
+| Platform | pioarduino `platform-espressif32` **55.03.311** (URL pinned in `platformio.ini`) | |
+| Arduino core / IDF | arduino-esp32 **3.3.11**, ESP-IDF **5.5.5** (libs `5.5.5+sha.b774170ff46`) | Resolved by the platform |
+| Libraries | ArduinoJson 7.4.2, NimBLE-Arduino 2.5.1, Arduino-wolfSSL 5.7.2, PNGdec 1.1.6, AnimatedGIF `67cfaca`, JPEGDEC `8628297` | Versions/SHAs pinned in `platformio.ini` |
+| Build-time patches | SdFat, JPEGDEC, AnimatedGIF, wolfSSL, Arduino BLE controller, Arduino ROM libc, pioarduino cache | Applied by scripts under `scripts/` |
+| Host tests | GoogleTest **v1.17.0** (FetchContent) | |
+
+**Fork changes since the import:** `872090de` turns off upstream OTA (empty release URL; the update check returns `NO_UPDATE`) and adds a CrossPoint credit to the README. `895f0337` adds the Flyleaf docs and rules. `7df196f0` removes upstream project files (governance, release workflows, issue templates, some agent skills). `4957e05a` fixes the CI cppcheck runner. Reader, HAL and SDK code are otherwise unchanged.
+
+## 2. Toolchain and build
+
+| Tool | Version |
+|---|---|
+| PlatformIO Core (repo `.venv`) | 6.1.19 |
+| Nested core (`~/.platformio/penv`) | pioarduino 6.1.19 (**must be pinned manually**, see below) |
+| Python (`.venv`) / system | 3.13.1 / 3.12.3 |
+| Xtensa GCC | esp-14.2.0_20260121 (14.2.0) |
+| esptool | 5.3.0 |
+| CMake (host tests) | 4.3.3 |
+
+**Reproducible build (Linux/WSL):**
+
+```sh
+git submodule update --init --recursive
+python3 -m venv .venv && . .venv/bin/activate
+python -m pip install 'https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.1.19.zip'
+pio pkg install -e sticky
+uv pip install --python ~/.platformio/penv/bin/python 'pioarduino==6.1.19'   # required, see note
+pio run -e sticky -t clean
+pio run -e sticky
+```
+
+**Build result:** `pass`. After a clean (`.pio/build/sticky` removed), `pio run -e sticky` exited 0 in 45 s, using the custom core already built in this environment. The first build on a fresh toolchain took about 10 min because `firmware_tuned` rebuilds the Arduino core libraries.
+
+**Issues found:**
+
+1. **Nested core drift (fixed in the environment, not the repo).** On a fresh toolchain the `firmware_tuned` custom-core step upgraded the nested core to `pioarduino 6.2.0.post1`. The build then failed with `ModuleNotFoundError: No module named 'SCons.Tool.FortranCommon'`. Pinning it to 6.1.19, as getting-started and CI do, fixed it. The step is mandatory, not optional.
+2. **`-t clean` fails on a fresh toolchain.** `scripts/patch_pioarduino_cache.py` expects `framework-arduinoespressif32-libs` to be installed already. Run `pio pkg install -e sticky` (or one build) first.
+
+**CI:** `pass`. The `CI (build)` workflow (clang-format, cppcheck, `sticky` build) is green on `main` @ `4cb86d09`: [run 47269915183](https://github.com/Jonathan0823/flyleaf/actions/runs/47269915183).
+
+## 3. Size and partitions
+
+| Measure | Value |
+|---|---|
+| `firmware.bin` | **5,310,560 B** (5.06 MiB) |
+| Flash (app image, PlatformIO) | 5,305,299 / 6,553,600 B = **81.0%** |
+| Static RAM (`.dram0.data` + `.dram0.bss`) | 78,284 / 327,680 B = **23.9%** (data 30,188 B; bss 48,096 B) |
+| IRAM text | 105,035 B |
+| **App-slot headroom** | **1,243,040 B (1.19 MiB), 19.0%** of one OTA slot |
+
+Partition table in use for `sticky`: `partitions.csv`
+
+| Name | Type | Offset | Size |
+|---|---|---|---|
+| nvs | data/nvs | 0x9000 | 0x5000 (20 KiB) |
+| otadata | data/ota | 0xE000 | 0x2000 (8 KiB) |
+| app0 | app/ota_0 | 0x10000 | 0x640000 (6.25 MiB) |
+| app1 | app/ota_1 | 0x650000 | 0x640000 (6.25 MiB) |
+| spiffs | data/spiffs | 0xC90000 | 0x360000 (3.375 MiB). **Not mounted:** settings and state live on SD |
+| coredump | data/coredump | 0xFF0000 | 0x10000 (64 KiB) |
+
+The layout covers **16 MB**, and the build board is `esp32-s3-devkitc1-n16r8` (16 MB QIO flash, 8 MB OPI PSRAM). The Sticky has **32 MB** flash, according to Seeed's official hardware repo (README, factory firmware manifests, `CONFIG_ESPTOOLPY_FLASHSIZE_32MB=y` in their ESP-IDF examples). So the **top 16 MB is unused**. This is safe because the chip works fine addressed as 16 MB, and it is upstream CrossPoint's choice for every board. Seeed flashes its factory image with `--flash_mode dio --flash_freq 80m --flash_size 32MB`, while this build uses the board's QIO default; confirm boot is stable in #5. Each custom feature has to fit in the ~1.19 MiB of app-slot headroom, and both OTA slots must hold the image. Using the extra 16 MB (bigger app slots or a data partition) would mean a custom board/partition change plus 32-bit flash addressing; defer until headroom actually runs short.
+
+Largest static internal-RAM symbols (sticky ELF): `port_IntStack` 4,192 B, `g_cnxMgr` (Wi-Fi) 3,880 B, UI theme token pool 3,448 B, `BleKeyboardHost` instance 2,152 B, `fontCacheManager` 2,124 B, `s_coredump_stack` 1,892 B, `fontDecompressor` 1,504 B. No single symbol dominates.
+
+## 4. Host regression baseline
+
+| Suite | Result |
+|---|---|
+| CTest (`cmake -S test -B <dir>`, `ctest`): gtest suites plus 10 registered Python suites | **890 / 890 passed** (`pass`) |
+| `test/test_patch_animatedgif.py` (not registered in CTest) | 3 tests OK (`pass`) |
+| `test/test_text_settings_layout.py` (not registered in CTest) | passed (`pass`) |
+
+There are no inherited failures. Two Python suites are not wired into CTest, so run them directly. `pytest` is not installed and is not needed.
+
+## 5. Upstream rules and licenses
+
+- Inherited agent rules (`.agents/rules/`) still apply where `AGENTS.md` doesn't override them. The main ones:
+  - use the HAL (`HalStorage`/`HalFile`, `HalMemory`, …), never SDK classes directly
+  - C++20, with no exceptions or RTTI
+  - budget internal RAM and PSRAM separately, including `largestBlockBytes`
+  - `HalMemory::allocatePsram()` returns null rather than falling back to internal RAM
+  - every user-facing string goes through `tr(STR_*)` and `scripts/gen_i18n.py`
+  - format with `./bin/clang-format-fix`
+  - changes to input, display or layout are checked in all four orientations
+- Architecture: one `ActivityManager` owns the render task and an activity stack. Activities implement `onEnter`/`onExit`/`loop`/`render` and are launched with `pushActivity`/`replaceActivity` or the `goTo…` helpers.
+- Licenses: `pass`. The CrossPoint MIT `LICENSE` is kept, with its copyright line. The README credits upstream and states that firmware binaries include wolfSSL (GPLv3). The FreeInk SDK carries its own `LICENSE` and `NOTICE`. Vendored scripts keep `LICENSE-Apache-2.0`. CrossPoint 2.0.0 had no `licenses/` directory, so none was removed.
+
+## 6. Backup, flash and recovery procedure (for #5)
+
+**Never** relock USB, burn eFuses, or turn on secure boot or flash encryption. No step below needs any of these.
+
+The Sticky's USB-C port goes through a WCH USB-UART bridge to UART0, so it shows up as `/dev/ttyUSB*` or `/dev/ttyACM*` on Linux. On WSL, attach it with `usbipd` first.
+
+1. **Back up the SD card.** Copy the whole card, including the hidden `/.crosspoint/` folder (settings, progress, credentials), to the PC. Check that the copy opens.
+2. **Back up the stock flash (before the first Flyleaf flash).**
+   `pio pkg exec -p tool-esptoolpy -- esptool --chip esp32s3 -p <PORT> -b 921600 flash-id`, then
+   `… read-flash 0x0 ALL sticky-stock-full.bin`. `flash-id` also reports the real flash size (16 MB or 32 MB). Keep this image: it is the last-resort restore.
+3. **Flash Flyleaf:** `pio run -e sticky -t upload --upload-port <PORT>`. This writes the bootloader, partition table and app at their offsets.
+4. **Recovery paths, mildest first:**
+   - *Bad app image:* the bootloader falls back to the other OTA slot on its own.
+   - *Firmware boots but is broken:* hold **UP + POWER** at boot to open the built-in **SD firmware picker** (`SdFirmwareUpdateActivity`, recovery mode), then flash a known-good `.bin` from SD. Keep a known-good `firmware.bin` on the card.
+   - *Won't boot far enough:* reflash over USB as in step 3. If auto-reset doesn't enter download mode, the BOOT/strap button method still has to be found on the hardware. GPIO0 is a strap pin and also the sensor I2C SCL.
+   - *Restore stock:* `esptool … write-flash 0x0 sticky-stock-full.bin`.
+5. Test at least one recovery path for real: SD picker, or reflash from download mode.
+
+## 7. Hardware checklist (for #6)
+
+All `pending`. Run on the unmodified `sticky` build.
+
+| # | Check | Status | Notes |
+|---|---|---|---|
+| H1 | Boots to home; serial log readable at 115200 | pending | |
+| H2 | Representative EPUBs open and read offline (small, large, images, CJK/RTL if used) | pending | |
+| H3 | Page turns (buttons, touch) | pending | |
+| H4 | Library browse; recent books | pending | |
+| H5 | Bookmarks save; resume position survives restart and sleep | pending | |
+| H6 | Settings persist across restart | pending | |
+| H7 | Touch (GT911) accuracy across the screen | pending | |
+| H8 | Buttons: UP (GPIO5), DOWN (GPIO6), OK/POWER (GPIO4; click = confirm, hold = sleep) | pending | |
+| H9 | Orientations: portrait, inverted, landscape CW, landscape CCW, and which way is "up" | pending | SDK ships `NO_FLIP`; mount orientation unvalidated |
+| H10 | Sleep / wake (power button, timeout); lock screen | pending | |
+| H11 | SD storage under load (open a large book, browse while reading) | pending | SD shares the display SPI bus; watch for glitches or corruption. If flaky, the SDK suggests 10 MHz |
+| H12 | Highlights: create, reopen, view | pending | |
+| H13 | StarDict dictionary lookup | pending | |
+| H14 | Web file transfer over Wi-Fi | pending | |
+| H15 | OPDS browse and download | pending | |
+| H16 | OTA: update check reports "no update" (disabled in fork) | pending | Upstream OTA is off on purpose |
+| H17 | Battery % / charging shown (BQ27220 gauge, charge status GPIO40) | pending | |
+| H18 | IMU tilt page-turn (Settings → tilt) works; gesture direction correct | pending | SDK sets `imuSwapXY`; signs unvalidated |
+| H19 | IMU readings plausible for future desk detection (D03) | pending | Owner's judgement |
+| H20 | RTC keeps time across sleep and power-off; clock sync works | pending | |
+| H21 | `esptool flash-id` reports 32 MB; boot stable with this build's flash mode | pending | 32 MB per Seeed; build uses 16 MB, see §3 |
+
+## 8. Peripherals (from code)
+
+| Part | Access | State in firmware | Limits / notes |
+|---|---|---|---|
+| IMU LSM6DS3TR-C (I2C 0x6A, SDA1/SCL0) | SDK `Imu` → `HalTiltSensor` | **Used** for tilt page-turn (gyro flick ≥ 270 °/s, 20 Hz poll) | SDK `Imu::read` gives accelerometer + gyro, but nothing reads orientation or placement yet. D03 would need new code |
+| RTC PCF8563 (0x51, same bus) | SDK `Rtc` → `HalClock` | **Used**: status-bar clock, clock settings, network time sync | Stores UTC; POSIX TZ applied; read cached ~10 s |
+| Buzzer (GPIO48, LEDC) | SDK `Buzzer` (`tone`, `beep`, `noTone`) | **Not linked** (not in `lib_deps`) | `tone(f, ms)` with a duration **blocks**; use a continuous tone plus `noTone()` from a timer for P05 and P11 |
+| PDM mic MSM261DDB020 (CLK19, DATA20, EN38) | SDK `Microphone` (`FREEINK_CAP_MIC`) | **Not linked** | Pins come from the schematic only; no vendor demo uses them, so they're unconfirmed |
+| SHT40 temp/humidity (0x44) | SDK `EnvironmentSensor` | Not linked | Not needed on the roadmap |
+| Fuel gauge BQ27220 (0x55) | `BatteryMonitor` | Used | |
+| Haptics | n/a | Sticky has no motor | |
+
+## 9. Baseline scenario (for #6)
+
+Build: unmodified `sticky` (`LOG_LEVEL=2`). Monitor: `python3 scripts/debugging_monitor.py` (or `pio device monitor -b 115200`), saving the log to a file. **Don't** paste logs that show Wi-Fi passwords, OPDS tokens or other credentials.
+
+**Existing instrumentation, nothing added:**
+- Every 10 s the main loop logs `[MEM] Free/Total/Min Free/MaxAlloc` for **internal** RAM and, separately, for **PSRAM** (`BOARD_HAS_PSRAM` is set for this board).
+- The reader logs `ERS` lines: `Rendered page in …ms` and `Page render: prewarm/bw_render/display/total …ms`.
+
+**Scenario (same every time):**
+1. Charge to 100%. Cold boot, then wait 30 s on home. Record a MEM sample.
+2. Open the same reference EPUB at the same location. Turn 20 pages forward with the button. Record MEM after pages 1, 10 and 20, plus every `Page render` total.
+3. Open a dictionary lookup, then close it. Record MEM.
+4. Go back to home, then open the same book again (resume). Record MEM, to look for leaks.
+5. Sleep for 10 min, then wake. Check that the position is kept. Record MEM.
+6. **Power:** record battery % at the start and end of a fixed reading session (for example 60 min, one page turn per minute, Wi-Fi off). Also record overnight standby drain over 8 h of sleep. If you have a USB power meter, add current draw for idle, page turn and sleep.
+
+| Measure | Value | Status |
+|---|---|---|
+| Internal heap free / largest block at home | | pending |
+| Internal heap free / largest block after 20 pages | | pending |
+| PSRAM free / largest block after 20 pages | | pending |
+| Min-free (internal) over the scenario | | pending |
+| Heap change after reopening the book (leak check) | | pending |
+| Page render total: median / max | | pending |
+| Battery drain per reading hour | | pending |
+| Standby drain per 8 h | | pending |
+
+## 10. Path to a standalone activity (Phase 1 Pomodoro)
+
+- Add an `Activity` subclass in its own folder (for example `src/activities/focus/`) with `onEnter` (allocate once, PSRAM for anything big), `loop` (input via `MappedInputManager`), `render(RenderLock&&)` and `onExit` (free everything).
+- Open it with `activityManager.pushActivity(...)` so Back returns to home. Add a home entry next to `HomeMenuItem` and the `HomeActivity` menu list. Put user-facing strings in `english.yaml` and regenerate i18n.
+- Timing: use `millis()`/`HalClock`, not blocking waits. Override `preventAutoSleep()` only while a session runs. The buzzer needs the SDK `Buzzer` lib added to `lib_deps` (and probably a small HAL wrapper, to follow the HAL rule). Keep the reader edits at zero.
+- Whether a timer can survive deep sleep (RTC alarm or timer wake) is **unknown**. Per the roadmap, document the limitation rather than polling.
+
+## 11. Failures, unknowns and open questions
+
+- The nested-core drift and `-t clean` problems on a fresh toolchain (§2). Worth a short note in the README build section.
+- Flash: 32 MB part used as 16 MB (by design for now); flash mode QIO (build) vs DIO (Seeed factory) (H21).
+- Unvalidated SDK items: panel orientation (H9), SD/display bus sharing (H11), mic pins, IMU axis signs (H18).
+- How to enter download mode by hand on the Sticky, if auto-reset fails.
+- Whether a timer or alarm can wake the device from deep sleep (matters for P05/P11).
+- Submodule tracks `branch = main` (#7).
+- `sticky` builds use `-DCROSSPOINT_WAIT_FOR_USB_SERIAL` (a 250 ms boot delay) and `LOG_LEVEL=2`. Measure power on the same build for every baseline, or note the difference when measuring a release-style build.
+
+## 12. Exit gate
+
+| Roadmap criterion | Evidence | Status |
+|---|---|---|
+| Reproducible build | §2 clean build + green CI on main | pass (desk) |
+| Recorded partition headroom | §3: 1.19 MiB / 19.0% per OTA slot | pass (desk) |
+| Clear route to an independent activity | §10 | pass (desk) |
+| Verified device recovery | §6, #5 | pending |
+| Usable offline reader | §7 H1–H16, #6 | pending |
+| Recorded baseline (memory, page turn, power) | §9, #6 | pending |
+| Owner confirmation | — | pending |
