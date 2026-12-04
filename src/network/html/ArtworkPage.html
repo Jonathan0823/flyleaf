@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Artwork - CrossPoint Reader</title>
+  <style>
+    .art-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .art-row input[type="file"] { flex: 1; min-width: 200px; }
+    #preview { max-width: 100%; height: auto; border: 1px solid var(--label-color); margin-top: 12px; image-rendering: pixelated; }
+    #frame { max-width: 100%; max-height: 70vh; width: auto; height: auto; border: 2px solid var(--label-color); touch-action: none; cursor: grab; display: block; margin-top: 12px; }
+    #status.error { color: #b00020; }
+    .art-ctl { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+    .art-ctl label { display: flex; gap: 6px; align-items: center; }
+    .art-ctl input[type="range"] { width: 140px; }
+    #preview.zoom { max-width: none; }
+    #cur-canvas { max-width: 100%; height: auto; border: 1px solid var(--label-color); margin-top: 12px; image-rendering: pixelated; }
+    .art-meta { color: var(--label-color); font-size: 0.9em; margin: 8px 0 0; }
+  </style>
+  <link rel="stylesheet" href="/assets/web.css" />
+  <link rel="icon" type="image/svg+xml" href="/assets/crosspoint-icon.svg" />
+</head>
+<body class="web-ui">
+  <!--#include file="shared/Header.html.inc" -->
+<main class="page-content">
+  <div class="card">
+    <h2>Lock screen artwork</h2>
+    <p class="art-meta" id="target">Reading screen size from the device...</p>
+    <div class="art-row">
+      <input type="file" id="file" accept="image/*" />
+      <button type="button" class="btn btn-primary" id="upload" disabled>Upload as lock screen</button>
+    </div>
+    <div id="framebox" hidden>
+      <div class="art-row">
+        <label>Framing
+          <select id="mode">
+            <option value="crop">Fill screen (crop)</option>
+            <option value="fit-white">Fit, white borders</option>
+            <option value="fit-black">Fit, black borders</option>
+          </select>
+        </label>
+        <label>Zoom <input type="range" id="zoom" min="1" max="8" step="0.01" value="1" /></label>
+      </div>
+      <p class="art-meta">Drag the image to reposition it. Scroll or pinch to zoom.</p>
+      <canvas id="frame"></canvas>
+    </div>
+    <div class="art-ctl" id="controls" hidden>
+      <label>Output
+        <select id="bits">
+          <option value="1" selected>Crisp B/W (1-bit)</option>
+          <option value="2">4 grays (2-bit)</option>
+        </select>
+      </label>
+      <label>Dithering
+        <select id="dither">
+          <option value="floyd" selected>Floyd-Steinberg</option>
+          <option value="atkinson">Atkinson</option>
+          <option value="none">None</option>
+        </select>
+      </label>
+      <label>Sharpen <input type="range" id="sharpen" min="0" max="3" step="0.1" value="1" /></label>
+      <label><input type="checkbox" id="autolevels" checked /> Auto-levels</label>
+      <label>Gamma <input type="range" id="gamma" min="0.5" max="2" step="0.05" value="1" /></label>
+      <label><input type="checkbox" id="linear" /> Linear-light resize</label>
+      <label><input type="checkbox" id="invert" /> Invert</label>
+      <label>Brightness <input type="range" id="brightness" min="-100" max="100" value="0" /></label>
+      <label>Contrast <input type="range" id="contrast" min="-100" max="100" value="0" /></label>
+      <label><input type="checkbox" id="pxzoom" /> Zoom preview (actual pixels)</label>
+    </div>
+    <p class="art-meta">Result as it will appear on the device:</p>
+    <canvas id="preview" hidden></canvas>
+    <p class="art-meta" id="status" role="status"></p>
+    <div class="art-row" id="device-preview">
+      <button type="button" class="btn" id="show-device" disabled>Show on device</button>
+      <button type="button" class="btn btn-primary" id="apply-device" hidden>Apply</button>
+      <button type="button" class="btn" id="cancel-device" hidden>Cancel</button>
+    </div>
+    <p class="art-meta">The image is framed to the screen shape (crop or fit), converted to black and white (or four grays) and saved as <b>/sleep.bmp</b>. Set the sleep screen to <b>Custom</b> in Settings to show it.</p>
+  </div>
+<div class="card" id="current-card">
+    <h2>Current artwork</h2>
+    <p class="art-meta" id="cur-orient"></p>
+    <p class="art-meta" id="cur-status" role="status">Loading...</p>
+    <canvas id="cur-canvas" hidden></canvas>
+    <div class="art-row">
+      <button type="button" class="btn" id="cur-remove" hidden>Remove</button>
+    </div>
+    <div id="cur-mode" hidden>
+      <p class="art-meta">The sleep screen is not set to <b>Custom</b>, so this artwork will not show on the lock screen.</p>
+      <button type="button" class="btn btn-primary" id="cur-mode-switch">Switch sleep screen to Custom</button>
+    </div>
+  </div>
+</main>
+<!--#include file="shared/Footer.html.inc" -->
+
+<script src="/js/artwork-encoder.js"></script>
+<script src="/js/artwork-decoder.js"></script>
+<script src="/js/artwork-device-preview.js"></script>
+<script>
+  let screen = null;
+  let bmp = null;
+  const $ = (id) => document.getElementById(id);
+
+  function setStatus(msg, isError) {
+    $('status').textContent = msg;
+    $('status').className = 'art-meta' + (isError ? ' error' : '');
+  }
+
+  async function loadScreen() {
+    try {
+      const s = await (await fetch('/api/status')).json();
+      if (!(s.screenWidth > 0 && s.screenHeight > 0)) throw new Error('missing size');
+      screen = { w: s.screenWidth, h: s.screenHeight };
+      $('target').textContent = 'Screen: ' + screen.w + ' x ' + screen.h + ' (' +
+        (screen.h >= screen.w ? 'portrait' : 'landscape') + ' orientation)';
+    } catch (e) {
+      $('target').textContent = 'Could not read the screen size from the device. Reload the page.';
+    }
+  }
+
+  // Framing state. Source coordinates are in working-canvas pixels (the decoded image, capped for memory).
+  const MAX_SIDE = 2400;
+  let work = null; // canvas holding the decoded image
+  let view = { zoom: 1, cx: 0.5, cy: 0.5 }; // zoom >= 1 over "cover"; cx/cy = centre as image fraction
+  let mode = 'crop', border = 'white';
+
+  // Source rectangle currently inside the frame (crop mode), in working-canvas pixels.
+  function cropRect() {
+    const iw = work.width, ih = work.height;
+    const cover = Math.max(screen.w / iw, screen.h / ih);
+    const s = cover * view.zoom;
+    const w = Math.min(iw, screen.w / s), h = Math.min(ih, screen.h / s);
+    const x = Math.max(0, Math.min(iw - w, view.cx * iw - w / 2));
+    const y = Math.max(0, Math.min(ih - h, view.cy * ih - h / 2));
+    view.cx = (x + w / 2) / iw;
+    view.cy = (y + h / 2) / ih;
+    return { x: x, y: y, w: w, h: h };
+  }
+
+  function frameDescription() {
+    return mode === 'fit' ? { mode: 'fit', border: border } : Object.assign({ mode: 'crop' }, cropRect());
+  }
+
+  // Draw the live frame (what will be encoded) at screen aspect ratio.
+  function drawFrame() {
+    const c = $('frame');
+    c.width = screen.w;
+    c.height = screen.h;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = mode === 'fit' && border === 'black' ? '#000' : '#fff';
+    ctx.fillRect(0, 0, screen.w, screen.h);
+    if (mode === 'fit') {
+      const s = Math.min(screen.w / work.width, screen.h / work.height);
+      const dw = Math.round(work.width * s), dh = Math.round(work.height * s);
+      ctx.drawImage(work, Math.floor((screen.w - dw) / 2), Math.floor((screen.h - dh) / 2), dw, dh);
+    } else {
+      const r = cropRect();
+      ctx.drawImage(work, r.x, r.y, r.w, r.h, 0, 0, screen.w, screen.h);
+    }
+  }
+
+  let encodeTimer = 0;
+  function reencode() {
+    clearTimeout(encodeTimer);
+    $('upload').disabled = true;
+    encodeTimer = setTimeout(() => {
+      const px = work.getContext('2d').getImageData(0, 0, work.width, work.height);
+      bmp = ArtworkEncoder.encode({
+        data: px.data, width: px.width, height: px.height,
+        targetWidth: screen.w, targetHeight: screen.h, frame: frameDescription(),
+        bits: +$('bits').value, dither: $('dither').value, sharpen: +$('sharpen').value,
+        autoLevels: $('autolevels').checked, gamma: +$('gamma').value, linearLight: $('linear').checked, invert: $('invert').checked,
+        brightness: +$('brightness').value, contrast: +$('contrast').value,
+      });
+      showPreview(bmp);
+      $('upload').disabled = false;
+      setStatus('Ready: ' + Math.round(bmp.length / 1024) + ' KB.');
+    }, 150);
+  }
+
+  function framingChanged() {
+    drawFrame();
+    reencode();
+  }
+
+  function setZoom(z) {
+    view.zoom = Math.max(1, Math.min(8, z));
+    $('zoom').value = view.zoom;
+    framingChanged();
+  }
+
+  // Drag (one pointer) and pinch (two pointers) on the frame, plus wheel zoom.
+  const pointers = new Map();
+  let pinchStart = null;
+  function frameScale() { return $('frame').getBoundingClientRect().width / screen.w; }
+  $('frame').addEventListener('pointerdown', (e) => {
+    if (!work || mode !== 'crop') return;
+    $('frame').setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) {
+      const p = [...pointers.values()];
+      pinchStart = { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), zoom: view.zoom };
+    }
+  });
+  $('frame').addEventListener('pointermove', (e) => {
+    const prev = pointers.get(e.pointerId);
+    if (!prev || !work) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+      const r = cropRect();
+      const k = (r.w / screen.w) / frameScale(); // source pixels per CSS pixel
+      view.cx -= ((e.clientX - prev.x) * k) / work.width;
+      view.cy -= ((e.clientY - prev.y) * k) / work.height;
+      framingChanged();
+    } else if (pointers.size === 2 && pinchStart) {
+      const p = [...pointers.values()];
+      setZoom(pinchStart.zoom * Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) / pinchStart.d);
+    }
+  });
+  const endPointer = (e) => { pointers.delete(e.pointerId); pinchStart = null; };
+  $('frame').addEventListener('pointerup', endPointer);
+  $('frame').addEventListener('pointercancel', endPointer);
+  $('frame').addEventListener('wheel', (e) => {
+    if (!work || mode !== 'crop') return;
+    e.preventDefault();
+    setZoom(view.zoom * Math.exp(-e.deltaY * 0.002));
+  }, { passive: false });
+  $('zoom').addEventListener('input', () => { if (work) setZoom(Number($('zoom').value)); });
+
+  function setMode(m) {
+    mode = m === 'fit-black' || m === 'fit-white' ? 'fit' : 'crop';
+    border = m === 'fit-black' ? 'black' : 'white';
+    $('zoom').disabled = mode === 'fit';
+    if (work) framingChanged();
+  }
+  $('mode').addEventListener('change', () => setMode($('mode').value));
+
+  ['bits', 'dither', 'sharpen', 'autolevels', 'gamma', 'linear', 'invert', 'brightness', 'contrast'].forEach((id) => $(id).addEventListener('input', () => { if (work) reencode(); }));
+  $('pxzoom').addEventListener('change', () => $('preview').classList.toggle('zoom', $('pxzoom').checked));
+
+  function showPreview(bytes) {
+    // Decode the exact bytes that will be uploaded (1-bit or 2-bit BMP).
+    const img = ArtworkDecoder.decode(bytes);
+    const canvas = $('preview');
+    canvas.width = img.width;
+    canvas.height = img.height;
+    canvas.getContext('2d').putImageData(new ImageData(img.rgba, img.width, img.height), 0, 0);
+    canvas.hidden = false;
+  }
+
+  $('file').addEventListener('change', async () => {
+    bmp = null;
+    work = null;
+    $('controls').hidden = true;
+    $('upload').disabled = true;
+    $('preview').hidden = true;
+    $('framebox').hidden = true;
+    const f = $('file').files[0];
+    if (!f) return;
+    if (!screen) await loadScreen();
+    if (!screen) return setStatus('Screen size unknown; cannot convert.', true);
+    try {
+      const img = await createImageBitmap(f);
+      const k = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
+      work = document.createElement('canvas');
+      work.width = Math.max(1, Math.round(img.width * k));
+      work.height = Math.max(1, Math.round(img.height * k));
+      const wctx = work.getContext('2d');
+      wctx.fillStyle = '#fff';
+      wctx.fillRect(0, 0, work.width, work.height);
+      wctx.imageSmoothingQuality = 'high';
+      wctx.drawImage(img, 0, 0, work.width, work.height);
+      view = { zoom: 1, cx: 0.5, cy: 0.5 };
+      $('zoom').value = 1;
+      $('framebox').hidden = false;
+      $('controls').hidden = false;
+      $('frame').style.aspectRatio = screen.w + ' / ' + screen.h;
+      framingChanged();
+    } catch (e) {
+      work = null;
+      setStatus('This browser could not decode that file as an image. Try a JPEG, PNG or WebP.', true);
+    }
+  });
+
+  $('upload').addEventListener('click', () => {
+    if (!bmp) return;
+    const form = new FormData();
+    form.append('file', new Blob([bmp], { type: 'image/bmp' }), 'sleep.bmp');
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/upload?path=' + encodeURIComponent('/') + '&overwrite=1', true);
+    $('upload').disabled = true;
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) setStatus('Uploading ' + Math.round((e.loaded / e.total) * 100) + '%...');
+    };
+    xhr.onload = () => {
+      $('upload').disabled = false;
+      if (xhr.status === 200) {
+        setStatus('Uploaded.' + customModeHint());
+        if (window.refreshCurrentArtwork) window.refreshCurrentArtwork();
+      }
+      else setStatus('Upload failed: ' + (xhr.responseText || xhr.status), true);
+    };
+    xhr.onerror = () => {
+      $('upload').disabled = false;
+      setStatus('Upload failed: connection error.', true);
+    };
+    xhr.send(form);
+  });
+
+  // Show on device: the preview is drawn on the panel until Apply or Cancel here, or Back on the device.
+  function deviceRequest(method, url, body) {
+    return fetch(url, { method: method, body: body }).then(function (res) {
+      return res.text().then(function (text) { return { status: res.status, text: text }; });
+    });
+  }
+
+  // Only when the setting is known not to be Custom (window.sleepScreenIsCustom is set by the section below).
+  function customModeHint() {
+    return window.sleepScreenIsCustom === false ? ' Set the sleep screen to Custom to see it.' : '';
+  }
+
+  // While the preview is open, poll the device: Back there closes it without telling the page.
+  let devicePreviewOpen = false;
+  let deviceBusy = false;
+  let devicePoll = null;
+  function setDevicePreviewOpen(open) {
+    devicePreviewOpen = open;
+    $('apply-device').hidden = !open;
+    $('cancel-device').hidden = !open;
+    clearInterval(devicePoll);
+    devicePoll = open ? setInterval(pollDevicePreview, 5000) : null;
+  }
+
+  function syncDevicePreview() {
+    return ArtworkDevicePreview.state(deviceRequest)
+      .then(function (state) { setDevicePreviewOpen(state !== 'closed'); })
+      .catch(function () { /* keep the buttons; the next action reports the error */ });
+  }
+
+  function pollDevicePreview() {
+    if (deviceBusy) return;
+    ArtworkDevicePreview.state(deviceRequest).then(function (state) {
+      if (deviceBusy || state !== 'closed' || !devicePreviewOpen) return;
+      setDevicePreviewOpen(false);
+      setStatus('The preview was closed on the device.');
+    }).catch(function () { /* device unreachable: try again on the next poll */ });
+  }
+
+  function runDeviceAction(action, busyMsg, doneMsg, openAfter) {
+    ['show-device', 'apply-device', 'cancel-device'].forEach(function (id) { $(id).disabled = true; });
+    deviceBusy = true;
+    setStatus(busyMsg);
+    return action()
+      .then(function () {
+        setDevicePreviewOpen(openAfter);
+        setStatus(typeof doneMsg === 'function' ? doneMsg() : doneMsg);
+      })
+      .catch(function (e) {
+        setStatus(e.message, true);
+        return syncDevicePreview();
+      })
+      .then(function () {
+        deviceBusy = false;
+        $('show-device').disabled = !bmp;
+        $('apply-device').disabled = false;
+        $('cancel-device').disabled = false;
+      });
+  }
+
+  $('file').addEventListener('change', function () { $('show-device').disabled = true; });
+  // The encoder runs asynchronously after a file change; enable Show once a BMP exists.
+  new MutationObserver(function () { $('show-device').disabled = !bmp || $('upload').disabled; })
+    .observe($('upload'), { attributes: true, attributeFilter: ['disabled'] });
+
+  $('show-device').addEventListener('click', function () {
+    runDeviceAction(function () { return ArtworkDevicePreview.show(bmp, deviceRequest); },
+      'Sending preview to the device...',
+      'Shown on the device. Apply to keep it, or adjust here and press Show on device again.', true);
+  });
+  $('apply-device').addEventListener('click', function () {
+    runDeviceAction(function () { return ArtworkDevicePreview.apply(deviceRequest); },
+      'Applying...', function () { return 'Applied: this is now the lock-screen image.' + customModeHint(); }, false)
+      .then(function () { if (window.refreshCurrentArtwork) window.refreshCurrentArtwork(); });
+  });
+  $('cancel-device').addEventListener('click', function () {
+    runDeviceAction(function () { return ArtworkDevicePreview.cancel(deviceRequest); },
+      'Cancelling...', 'Preview cancelled.', false);
+  });
+
+  loadScreen();
+</script>
+<script>
+  // Current artwork: show /sleep.bmp, Remove it, and offer the Custom sleep screen mode.
+  (function () {
+    const el = (id) => document.getElementById(id);
+    const SLEEP_CUSTOM = 2;
+
+    async function showOrientation() {
+      try {
+        const s = await (await fetch('/api/status')).json();
+        el('cur-orient').textContent = 'Artwork is being made for ' +
+          (s.screenHeight >= s.screenWidth ? 'portrait' : 'landscape') + ' orientation (' +
+          s.screenWidth + ' x ' + s.screenHeight + ').';
+      } catch (e) {
+        el('cur-orient').textContent = 'Could not read the device orientation.';
+      }
+    }
+
+    async function showCurrent() {
+      el('cur-canvas').hidden = true;
+      el('cur-remove').hidden = true;
+      el('cur-status').textContent = 'Loading...';
+      try {
+        const res = await fetch('/download?path=' + encodeURIComponent('/sleep.bmp') + '&_=' + Date.now(), { cache: 'no-store' });
+        if (res.status === 404) {
+          el('cur-status').textContent = 'No artwork is set. The device uses its other sleep screen sources.';
+          return;
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const img = ArtworkDecoder.decode(new Uint8Array(await res.arrayBuffer()));
+        const canvas = el('cur-canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        canvas.getContext('2d').putImageData(new ImageData(img.rgba, img.width, img.height), 0, 0);
+        canvas.hidden = false;
+        el('cur-remove').hidden = false;
+        el('cur-status').textContent = 'Artwork is set (' + img.width + ' x ' + img.height + ').';
+      } catch (e) {
+        el('cur-status').textContent = 'Could not display the current artwork: ' + e.message;
+        el('cur-remove').hidden = false;
+      }
+    }
+
+    async function checkMode() {
+      el('cur-mode').hidden = true;
+      try {
+        const list = await (await fetch('/api/settings')).json();
+        const entry = list.find((s) => s.key === 'sleepScreen');
+        window.sleepScreenIsCustom = entry ? Number(entry.value) === SLEEP_CUSTOM : undefined;
+        if (window.sleepScreenIsCustom === false) el('cur-mode').hidden = false;
+      } catch (e) { /* leave the prompt hidden if settings cannot be read */ }
+    }
+
+    el('cur-remove').addEventListener('click', async () => {
+      if (!confirm('Remove the current artwork?')) return;
+      const body = new URLSearchParams({ path: '/sleep.bmp' });
+      try {
+        const res = await fetch('/delete', { method: 'POST', body });
+        if (!res.ok) throw new Error(await res.text());
+      } catch (e) {
+        el('cur-status').textContent = 'Remove failed: ' + e.message;
+        return;
+      }
+      showCurrent();
+    });
+
+    el('cur-mode-switch').addEventListener('click', async () => {
+      if (!confirm('Change the sleep screen setting to Custom?')) return;
+      try {
+        const res = await fetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sleepScreen: SLEEP_CUSTOM }),
+        });
+        if (!res.ok) throw new Error(await res.text());
+      } catch (e) {
+        el('cur-status').textContent = 'Could not change the setting: ' + e.message;
+        return;
+      }
+      checkMode();
+    });
+
+    window.refreshCurrentArtwork = showCurrent;
+    showOrientation();
+    showCurrent();
+    checkMode();
+  })();
+</script>
+</body>
+</html>

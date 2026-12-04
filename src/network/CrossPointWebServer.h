@@ -10,12 +10,30 @@
 #include <string>
 #include <vector>
 
+#include "util/ArtworkPreview.h"
+
 // Structure to hold file information
 struct FileInfo {
   String name;
   size_t size;
   bool isEpub;
   bool isDirectory;
+};
+
+// Owner of the on-device artwork preview (the File Transfer screen). Called from handleClient() on the loop task.
+class ArtworkPreviewHost {
+ public:
+  enum class Result : uint8_t { Ok, Busy, NotOpen, Invalid, StorageError };
+  // Checks the uploaded preview file and, if screen-ready, starts drawing it; an invalid file is removed.
+  virtual Result showArtworkPreview() = 0;
+  // Replaces /sleep.bmp with the shown preview and closes it; /sleep.bmp is untouched on any failure.
+  virtual Result applyArtworkPreview() = 0;
+  // Removes the preview file and redraws the File Transfer screen.
+  virtual Result closeArtworkPreview() = 0;
+  virtual artworkpreview::State artworkPreviewState() const = 0;
+
+ protected:
+  ~ArtworkPreviewHost() = default;
 };
 
 class CrossPointWebServer {
@@ -74,6 +92,14 @@ class CrossPointWebServer {
   // Get the port number
   uint16_t getPort() const { return port; }
 
+  // /api/artwork/preview forwards to this host; without one the endpoint answers 503.
+  void setArtworkPreviewHost(ArtworkPreviewHost* host) { artworkPreviewHost = host; }
+  // Oriented screen size reported by /api/status.
+  void setScreenSize(const int width, const int height) {
+    screenWidth = width;
+    screenHeight = height;
+  }
+
  private:
   std::unique_ptr<WebServer> server = nullptr;
   std::unique_ptr<WebSocketsServer> wsServer = nullptr;
@@ -85,6 +111,13 @@ class CrossPointWebServer {
   bool udpActive = false;
   std::function<bool()> uploadCancelCheck;
   bool dropUploadIfCancelled() const;
+  ArtworkPreviewHost* artworkPreviewHost = nullptr;
+  int screenWidth = 0;
+  int screenHeight = 0;
+  void handleArtworkPreview();
+  void handleArtworkPreviewState() const;
+  // True while the device draws the preview from this path; uploads, deletes and renames of it are refused.
+  bool artworkPreviewFileLocked(const String& path) const;
 
   // WebSocket upload state
   void onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t length);
@@ -123,6 +156,7 @@ class CrossPointWebServer {
 
   // Font management handlers
   void handleFontsPage() const;
+  void handleArtworkPage() const;  // GET /artwork -> lock-screen artwork page
   void handleFontList() const;
   void handleFontUpload();
   void handleFontUploadData();

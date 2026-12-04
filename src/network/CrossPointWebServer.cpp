@@ -44,6 +44,7 @@
 #include "WebDAVHandler.h"
 #include "WifiCredentialStore.h"
 #include "WifiPowerSaveGuard.h"
+#include "html/ArtworkPageHtml.generated.h"
 #include "html/FilesPageHtml.generated.h"
 #include "html/FontsPageHtml.generated.h"
 #include "html/HomePageHtml.generated.h"
@@ -53,6 +54,9 @@
 #include "html/assets/crosspoint_iconSvg.generated.h"
 #include "html/assets/iconsSvg.generated.h"
 #include "html/assets/webCss.generated.h"
+#include "html/js/artwork_decoderJs.generated.h"
+#include "html/js/artwork_device_previewJs.generated.h"
+#include "html/js/artwork_encoderJs.generated.h"
 #include "html/js/epub_optimizerJs.generated.h"
 #include "html/js/jszip_minJs.generated.h"
 #include "html/js/plugin_hostJs.generated.h"
@@ -226,6 +230,18 @@ void CrossPointWebServer::begin() {
     sendStaticContent(server.get(), epub_optimizerJs, sizeof(epub_optimizerJs), epub_optimizerJsETag,
                       "application/javascript");
   });
+  server->on("/js/artwork-encoder.js", HTTP_GET, [this] {
+    sendStaticContent(server.get(), artwork_encoderJs, sizeof(artwork_encoderJs), artwork_encoderJsETag,
+                      "application/javascript");
+  });
+  server->on("/js/artwork-decoder.js", HTTP_GET, [this] {
+    sendStaticContent(server.get(), artwork_decoderJs, sizeof(artwork_decoderJs), artwork_decoderJsETag,
+                      "application/javascript");
+  });
+  server->on("/js/artwork-device-preview.js", HTTP_GET, [this] {
+    sendStaticContent(server.get(), artwork_device_previewJs, sizeof(artwork_device_previewJs),
+                      artwork_device_previewJsETag, "application/javascript");
+  });
   server->on("/js/plugin-host.js", HTTP_GET, [this] {
     sendStaticContent(server.get(), plugin_hostJs, sizeof(plugin_hostJs), plugin_hostJsETag, "application/javascript");
   });
@@ -265,6 +281,9 @@ void CrossPointWebServer::begin() {
 
   // Font management endpoints
   server->on("/fonts", HTTP_GET, [this] { handleFontsPage(); });
+  server->on("/artwork", HTTP_GET, [this] { handleArtworkPage(); });
+  server->on("/api/artwork/preview", HTTP_GET, [this] { handleArtworkPreviewState(); });
+  server->on("/api/artwork/preview", HTTP_POST, [this] { handleArtworkPreview(); });
   server->on("/api/fonts", HTTP_GET, [this] { handleFontList(); });
   server->on("/api/fonts/upload", HTTP_POST, [this] { handleFontUpload(); }, [this] { handleFontUploadData(); });
   server->on("/api/fonts/delete", HTTP_POST, [this] { handleFontDelete(); });
@@ -562,6 +581,9 @@ void CrossPointWebServer::handleStatus() const {
   doc["rssi"] = apMode ? 0 : WiFi.RSSI();
   doc["freeHeap"] = ESP.getFreeHeap();
   doc["uptime"] = millis() / 1000;
+  // Oriented screen size, so the Artwork page can build a screen-ready image.
+  doc["screenWidth"] = screenWidth;
+  doc["screenHeight"] = screenHeight;
   // ?plugin=<name> adds a stable device ID for that plugin: sha256(secret ||
   // name). Not reversible to any hardware ID, and different per plugin.
   String plugin = server->arg("plugin");
@@ -900,6 +922,11 @@ void CrossPointWebServer::handleUpload(UploadState& state) const {
       state.error = "Cannot write protected items";
       return;
     }
+    if (artworkPreviewFileLocked(filePath)) {
+      state.error = "The device is drawing this preview; try again in a moment";
+      LOG_ERR("WEB", "[UPLOAD] Preview is being drawn: %s", filePath.c_str());
+      return;
+    }
 
     // Check if file already exists - SD operations can be slow
     resetTaskWatchdogIfSubscribed();
@@ -1120,6 +1147,11 @@ void CrossPointWebServer::handleRename() const {
     server->send(400, "text/plain", "New name cannot be empty");
     return;
   }
+  if (artworkPreviewFileLocked(itemPath)) {
+    LOG_ERR("WEB", "Preview is being drawn: %s", itemPath.c_str());
+    server->send(409, "text/plain", "The device is drawing this preview; try again in a moment");
+    return;
+  }
   if (newName.indexOf('/') >= 0 || newName.indexOf('\\') >= 0) {
     server->send(400, "text/plain", "Invalid file name");
     return;
@@ -1204,6 +1236,11 @@ void CrossPointWebServer::handleMove() const {
   }
   if (destPath.isEmpty()) {
     server->send(400, "text/plain", "Invalid destination");
+    return;
+  }
+  if (artworkPreviewFileLocked(itemPath)) {
+    LOG_ERR("WEB", "Preview is being drawn: %s", itemPath.c_str());
+    server->send(409, "text/plain", "The device is drawing this preview; try again in a moment");
     return;
   }
 
@@ -1344,6 +1381,12 @@ void CrossPointWebServer::handleDelete() const {
     // Credential stores are protected. Hidden (dot-named) items can be deleted.
     if (protectedpaths::isSensitivePath(itemPath.c_str())) {
       failedItems += itemPath + " (protected file); ";
+      allSuccess = false;
+      continue;
+    }
+    if (artworkPreviewFileLocked(itemPath)) {
+      LOG_ERR("WEB", "Delete refused while the preview is drawn: %s", itemPath.c_str());
+      failedItems += itemPath + " (being drawn on the device); ";
       allSuccess = false;
       continue;
     }
@@ -3028,6 +3071,69 @@ void CrossPointWebServer::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* 
 }
 
 // --- Font management handlers ---
+
+void CrossPointWebServer::handleArtworkPage() const {
+  sendStaticContent(server.get(), ArtworkPageHtml, sizeof(ArtworkPageHtml), ArtworkPageHtmlETag, "text/html");
+}
+
+void CrossPointWebServer::handleArtworkPreviewState() const {
+  if (!artworkPreviewHost) {
+    LOG_ERR("WEB", "Artwork preview requested without a preview host");
+    server->send(503, "text/plain", "Show on device is not available");
+    return;
+  }
+  JsonDocument doc;
+  doc["state"] = artworkpreview::stateName(artworkPreviewHost->artworkPreviewState());
+  sendJson(doc);
+}
+
+void CrossPointWebServer::handleArtworkPreview() {
+  if (!artworkPreviewHost) {
+    LOG_ERR("WEB", "Artwork preview requested without a preview host");
+    server->send(503, "text/plain", "Show on device is not available");
+    return;
+  }
+  const String action = server->arg("action");
+  ArtworkPreviewHost::Result result;
+  if (action == "show") {
+    result = artworkPreviewHost->showArtworkPreview();
+  } else if (action == "apply") {
+    result = artworkPreviewHost->applyArtworkPreview();
+  } else if (action == "close") {
+    result = artworkPreviewHost->closeArtworkPreview();
+  } else {
+    LOG_ERR("WEB", "Unknown artwork preview action: %s", action.c_str());
+    server->send(400, "text/plain", "action must be show, apply or close");
+    return;
+  }
+
+  if (result == ArtworkPreviewHost::Result::Ok) {
+    server->send(200, "text/plain", "OK");
+    return;
+  }
+  LOG_ERR("WEB", "Artwork preview %s failed (%d)", action.c_str(), static_cast<int>(result));
+  switch (result) {
+    case ArtworkPreviewHost::Result::Ok:
+      break;
+    case ArtworkPreviewHost::Result::Busy:
+      server->send(409, "text/plain", "The device is still drawing the preview; try again in a moment");
+      break;
+    case ArtworkPreviewHost::Result::NotOpen:
+      server->send(409, "text/plain", "The preview is no longer shown on the device");
+      break;
+    case ArtworkPreviewHost::Result::Invalid:
+      server->send(422, "text/plain", "The device could not use the preview image: it must be a screen-sized BMP");
+      break;
+    case ArtworkPreviewHost::Result::StorageError:
+      server->send(500, "text/plain", "Could not save the lock-screen image on the SD card");
+      break;
+  }
+}
+
+bool CrossPointWebServer::artworkPreviewFileLocked(const String& path) const {
+  return artworkPreviewHost && path == artworkpreview::PREVIEW_PATH &&
+         artworkPreviewHost->artworkPreviewState() == artworkpreview::State::Drawing;
+}
 
 void CrossPointWebServer::handleFontsPage() const {
   sendStaticContent(server.get(), FontsPageHtml, sizeof(FontsPageHtml), FontsPageHtmlETag, "text/html");

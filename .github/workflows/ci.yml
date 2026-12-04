@@ -168,6 +168,9 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Artwork encoder tests (Node)
+        run: node --test test/artwork_encoder/*.test.js
+
       - name: Install build tools
         run: |
           sudo apt-get update

@@ -5,6 +5,7 @@
 #include <FontCacheManager.h>
 #include <GfxRenderer.h>
 #include <HalGPIO.h>
+#include <HalStorage.h>
 #include <I18n.h>
 #include <WiFi.h>
 
@@ -14,9 +15,11 @@
 #include "NetworkModeSelectionActivity.h"
 #include "SilentRestart.h"
 #include "WifiSelectionActivity.h"
+#include "activities/boot_sleep/SleepActivity.h"
 #include "activities/network/CalibreConnectActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "util/ArtworkPreview.h"
 #include "util/PluginEvents.h"
 #include "util/QrUtils.h"
 #include "util/TaskWatchdog.h"
@@ -111,6 +114,12 @@ void CrossPointWebServerActivity::onExit() {
   Activity::onExit();
 
   LOG_DBG("WEBACT", "Free heap at onExit start: %d bytes", ESP.getFreeHeap());
+
+  // Runs under the render lock, so no preview draw is reading the file.
+  if (Storage.exists(artworkpreview::PREVIEW_PATH) && !Storage.remove(artworkpreview::PREVIEW_PATH)) {
+    LOG_ERR("WEBACT", "Failed to remove %s", artworkpreview::PREVIEW_PATH);
+  }
+  artworkPreview.store(artworkpreview::State::Closed);
 
   state = WebServerActivityState::SHUTTING_DOWN;
   stopDnsServer();
@@ -301,6 +310,8 @@ void CrossPointWebServerActivity::startWebServer() {
 
   // Create the web server instance
   webServer.reset(new CrossPointWebServer());
+  webServer->setScreenSize(renderer.getScreenWidth(), renderer.getScreenHeight());
+  webServer->setArtworkPreviewHost(this);
   // An upload holds loop() inside handleClient(), so input is sampled on each received chunk instead. On a slow
   // link chunks come ~0.5 s apart, so a button found down gets a second sample past the SDK's 5 ms debounce.
   webServer->setUploadCancelCheck([this] {
@@ -339,6 +350,8 @@ void CrossPointWebServerActivity::startWebServer() {
 }
 
 void CrossPointWebServerActivity::loop() {
+  // A Back release that closed the artwork preview stays visible until input updates again; don't also exit on it.
+  backClosedPreview = false;
   // Handle different states
   if (state == WebServerActivityState::SERVER_RUNNING) {
     // Handle DNS requests for captive portal (AP mode only)
@@ -387,7 +400,8 @@ void CrossPointWebServerActivity::loop() {
             repaint = true;
           }
         }
-        if (repaint) requestUpdate();
+        // The artwork preview owns the panel; the indicator waits until it closes.
+        if (repaint && !previewOnScreen()) requestUpdate();
       }
     }
 
@@ -423,7 +437,7 @@ void CrossPointWebServerActivity::loop() {
           mappedInput.update(true);
           // Home remains available now; other configured actions are deferred
           // to the next main-loop pass.
-          if (mappedInput.wasReleased(MappedInputManager::Button::Back) || mappedInput.wasHomeGesture()) {
+          if (exitRequested()) {
             onGoHome();
             return;
           }
@@ -433,7 +447,7 @@ void CrossPointWebServerActivity::loop() {
     }
 
     // Also check outside the request-processing loop.
-    if (mappedInput.wasReleased(MappedInputManager::Button::Back) || mappedInput.wasHomeGesture()) {
+    if (exitRequested()) {
       onGoHome();
       return;
     }
@@ -441,6 +455,25 @@ void CrossPointWebServerActivity::loop() {
 }
 
 void CrossPointWebServerActivity::render(RenderLock&&) {
+  using artworkpreview::State;
+  const State preview = artworkPreview.load();
+  bool previewFailed = false;
+  if (state == WebServerActivityState::SERVER_RUNNING) {
+    // The panel keeps a shown preview; only a Drawing render may read the preview file.
+    if (preview == State::Shown) return;
+    if (preview == State::Drawing) {
+      if (drawScreenReadySleepBmp(renderer, artworkpreview::PREVIEW_PATH)) {
+        artworkPreview.store(State::Shown);
+        return;
+      }
+      LOG_ERR("WEBACT", "Artwork preview draw failed: %s", artworkpreview::PREVIEW_PATH);
+      if (Storage.exists(artworkpreview::PREVIEW_PATH) && !Storage.remove(artworkpreview::PREVIEW_PATH)) {
+        LOG_ERR("WEBACT", "Failed to remove %s", artworkpreview::PREVIEW_PATH);
+      }
+      previewFailed = true;
+    }
+  }
+
   // Only render our own UI when server is running
   // Subactivities handle their own rendering
   if (state == WebServerActivityState::SERVER_RUNNING || state == WebServerActivityState::AP_STARTING) {
@@ -461,8 +494,109 @@ void CrossPointWebServerActivity::render(RenderLock&&) {
       const auto top = (pageHeight - height) / 2;
       renderer.drawCenteredText(UI_10_FONT_ID, top, tr(STR_STARTING_HOTSPOT));
     }
-    renderer.displayBuffer();
+    // Drawn on this repaint only; later repaints (e.g. the Wi-Fi indicator) leave it out.
+    if (previewFailed) GUI.drawPopup(renderer, tr(STR_INVALID_BMP_FILE));
+    // A full refresh clears the grayscale preview's ghosting.
+    const bool leavingPreview = preview == State::Closing || preview == State::Drawing;
+    renderer.displayBuffer(leavingPreview ? HalDisplay::FULL_REFRESH : HalDisplay::FAST_REFRESH);
+    // A show request that arrived during this render keeps its Drawing state.
+    State expected = preview;
+    if (leavingPreview) artworkPreview.compare_exchange_strong(expected, State::Closed);
   }
+}
+
+bool CrossPointWebServerActivity::previewOnScreen() const {
+  const auto preview = artworkPreview.load();
+  return preview == artworkpreview::State::Drawing || preview == artworkpreview::State::Shown;
+}
+
+CrossPointWebServerActivity::Result CrossPointWebServerActivity::showArtworkPreview() {
+  using artworkpreview::State;
+  const State current = artworkPreview.load();
+  if (current == State::Drawing) {
+    LOG_ERR("WEBACT", "Artwork preview still drawing; show refused");
+    return Result::Busy;
+  }
+  if (artworkpreview::checkFile(artworkpreview::PREVIEW_PATH, renderer.getScreenWidth(), renderer.getScreenHeight()) !=
+      artworkpreview::Check::Ok) {
+    LOG_ERR("WEBACT", "Artwork preview rejected: %s", artworkpreview::PREVIEW_PATH);
+    if (Storage.exists(artworkpreview::PREVIEW_PATH) && !Storage.remove(artworkpreview::PREVIEW_PATH)) {
+      LOG_ERR("WEBACT", "Failed to remove %s", artworkpreview::PREVIEW_PATH);
+    }
+    // An earlier preview on the panel has lost its file, so it can no longer be applied.
+    if (current == State::Shown) {
+      artworkPreview.store(State::Closing);
+      requestUpdate();
+    }
+    return Result::Invalid;
+  }
+  artworkPreview.store(State::Drawing);
+  requestUpdate();
+  return Result::Ok;
+}
+
+CrossPointWebServerActivity::Result CrossPointWebServerActivity::applyArtworkPreview() {
+  using artworkpreview::State;
+  const State current = artworkPreview.load();
+  if (current == State::Drawing) {
+    LOG_ERR("WEBACT", "Artwork preview still drawing; apply refused");
+    return Result::Busy;
+  }
+  if (current != State::Shown) {
+    LOG_ERR("WEBACT", "No artwork preview is shown; apply refused");
+    return Result::NotOpen;
+  }
+  const auto check =
+      artworkpreview::checkFile(artworkpreview::PREVIEW_PATH, renderer.getScreenWidth(), renderer.getScreenHeight());
+  if (check != artworkpreview::Check::Ok) {
+    LOG_ERR("WEBACT", "Artwork preview not applicable; %s left unchanged", artworkpreview::SLEEP_PATH);
+    return check == artworkpreview::Check::Missing ? Result::NotOpen : Result::Invalid;
+  }
+  if (!Storage.replaceFile(artworkpreview::PREVIEW_PATH, artworkpreview::SLEEP_PATH)) {
+    LOG_ERR("WEBACT", "Failed to replace %s with %s", artworkpreview::SLEEP_PATH, artworkpreview::PREVIEW_PATH);
+    return Result::StorageError;
+  }
+  artworkPreview.store(State::Closing);
+  requestUpdate();
+  return Result::Ok;
+}
+
+CrossPointWebServerActivity::Result CrossPointWebServerActivity::closeArtworkPreview() {
+  using artworkpreview::State;
+  const State current = artworkPreview.load();
+  if (current == State::Drawing) {
+    LOG_ERR("WEBACT", "Artwork preview still drawing; close refused");
+    return Result::Busy;
+  }
+  if (Storage.exists(artworkpreview::PREVIEW_PATH) && !Storage.remove(artworkpreview::PREVIEW_PATH)) {
+    LOG_ERR("WEBACT", "Failed to remove %s", artworkpreview::PREVIEW_PATH);
+  }
+  if (current == State::Shown) {
+    artworkPreview.store(State::Closing);
+    requestUpdate();
+  }
+  return Result::Ok;
+}
+
+// Back while the artwork preview is on screen closes it (once drawn); otherwise Back or Home leaves File Transfer.
+bool CrossPointWebServerActivity::exitRequested() {
+  const bool home = mappedInput.wasHomeGesture();
+  if (home) return true;
+  if (!mappedInput.wasReleased(MappedInputManager::Button::Back)) return false;
+  if (backClosedPreview) return false;
+  switch (artworkPreview.load()) {
+    case artworkpreview::State::Shown:
+      closeArtworkPreview();
+      backClosedPreview = true;
+      return false;
+    case artworkpreview::State::Drawing:
+      backClosedPreview = true;
+      return false;
+    case artworkpreview::State::Closed:
+    case artworkpreview::State::Closing:
+      break;
+  }
+  return true;
 }
 
 void CrossPointWebServerActivity::renderServerRunning() const {

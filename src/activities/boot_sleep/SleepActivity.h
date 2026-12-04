@@ -4,7 +4,12 @@
 #include "activities/Activity.h"
 
 class Bitmap;
+class GfxRenderer;
 class HalFile;
+
+// Draws a screen-ready BMP (screen-sized, at most 2 bpp) full screen through the sleep-screen pipeline.
+// Returns false, drawing nothing, when the file is missing or not screen-ready.
+bool drawScreenReadySleepBmp(GfxRenderer& renderer, const char* path);
 
 class SleepActivity final : public Activity {
  public:
