@@ -1,6 +1,7 @@
 #include "PomodoroActivity.h"
 
 #include <GfxRenderer.h>
+#include <HalClock.h>
 #include <HalDisplay.h>
 #include <I18n.h>
 
@@ -28,16 +29,7 @@ constexpr fui::ActionId ACTION_SOUND = 6;
 constexpr unsigned long STOP_HOLD_MS = 800;
 
 void formatClock(char* buf, const size_t size, const int64_t epoch) {
-  const time_t t = static_cast<time_t>(epoch);
-  struct tm local;
-  localtime_r(&t, &local);
-  if (SETTINGS.clockFormat == 1) {
-    int hour12 = local.tm_hour % 12;
-    if (hour12 == 0) hour12 = 12;
-    snprintf(buf, size, "%d:%02d %s", hour12, local.tm_min, local.tm_hour >= 12 ? "PM" : "AM");
-  } else {
-    snprintf(buf, size, "%02d:%02d", local.tm_hour, local.tm_min);
-  }
+  if (!HalClock::formatEpoch(buf, size, static_cast<time_t>(epoch), SETTINGS.clockFormat == 1)) buf[0] = '\0';
 }
 }  // namespace
 
@@ -47,15 +39,16 @@ PomodoroActivity::PomodoroActivity(GfxRenderer& renderer, MappedInputManager& ma
 void PomodoroActivity::onEnter() {
   Activity::onEnter();
   confirmingStop = false;
+  clockMissing = false;
   lastRevision = FOCUS.revision();
   lastMinutes = displayMinutes();
   resetUi();
-  app.on(ACTION_PRIMARY, &PomodoroActivity::onPrimaryEvent, this);
-  app.on(ACTION_SECONDARY, &PomodoroActivity::onSecondaryEvent, this);
-  app.on(ACTION_SKIP, &PomodoroActivity::onSkipEvent, this);
-  app.on(ACTION_WORK_LENGTH, &PomodoroActivity::onWorkLengthEvent, this);
-  app.on(ACTION_BREAK_LENGTH, &PomodoroActivity::onBreakLengthEvent, this);
-  app.on(ACTION_SOUND, &PomodoroActivity::onSoundEvent, this);
+  app.on(ACTION_PRIMARY, &PomodoroActivity::onActionEvent<&PomodoroActivity::primaryAction>, this);
+  app.on(ACTION_SECONDARY, &PomodoroActivity::onActionEvent<&PomodoroActivity::secondaryAction>, this);
+  app.on(ACTION_SKIP, &PomodoroActivity::onActionEvent<&PomodoroActivity::skipAction>, this);
+  app.on(ACTION_WORK_LENGTH, &PomodoroActivity::onActionEvent<&PomodoroActivity::editWorkLength>, this);
+  app.on(ACTION_BREAK_LENGTH, &PomodoroActivity::onActionEvent<&PomodoroActivity::editBreakLength>, this);
+  app.on(ACTION_SOUND, &PomodoroActivity::onActionEvent<&PomodoroActivity::toggleSound>, this);
   app.setScreen(&PomodoroActivity::screenTrampoline, this);
   requestUpdate();
 }
@@ -66,6 +59,18 @@ int PomodoroActivity::displayMinutes() const {
   return static_cast<int>((session.remainingSeconds(FOCUS.now()) + 59) / 60);
 }
 
+const char* PomodoroActivity::primaryLabel(const FocusSession& session) const {
+  if (session.phase() == FocusSession::Phase::Idle) return tr(STR_POMODORO_START);
+  if (confirmingStop) return tr(STR_CANCEL);
+  if (session.status() == FocusSession::Status::Running) return tr(STR_POMODORO_PAUSE);
+  if (session.status() == FocusSession::Status::Paused) return tr(STR_POMODORO_RESUME);
+  return session.phase() == FocusSession::Phase::Work ? tr(STR_POMODORO_START_BREAK) : tr(STR_POMODORO_START_WORK);
+}
+
+bool PomodoroActivity::canSkip(const FocusSession& session) {
+  return session.phase() != FocusSession::Phase::Idle && session.status() != FocusSession::Status::AwaitingNext;
+}
+
 void PomodoroActivity::primaryAction() {
   if (confirmingStop) {
     confirmingStop = false;
@@ -73,14 +78,15 @@ void PomodoroActivity::primaryAction() {
     return;
   }
   const FocusSession& session = FOCUS.session();
+  clockMissing = false;
   if (session.phase() == FocusSession::Phase::Idle) {
-    FOCUS.startWork();
+    clockMissing = !FOCUS.startWork();
   } else if (session.status() == FocusSession::Status::Running) {
     FOCUS.pause();
   } else if (session.status() == FocusSession::Status::Paused) {
     FOCUS.resume();
   } else {
-    FOCUS.startNext();
+    clockMissing = !FOCUS.startNext();
   }
   requestUpdate();
 }
@@ -97,8 +103,7 @@ void PomodoroActivity::secondaryAction() {
 }
 
 void PomodoroActivity::skipAction() {
-  const FocusSession& session = FOCUS.session();
-  if (session.phase() == FocusSession::Phase::Idle || session.status() == FocusSession::Status::AwaitingNext) return;
+  if (!canSkip(FOCUS.session())) return;
   confirmingStop = false;
   FOCUS.skip();
   requestUpdate();
@@ -149,42 +154,6 @@ void PomodoroActivity::formatSettingLabels() {
   snprintf(breakLabel, sizeof(breakLabel), "%s %d", tr(STR_POMODORO_BREAK), static_cast<int>(settings.breakMinutes));
   snprintf(soundLabel, sizeof(soundLabel), "%s: %s", tr(STR_POMODORO_SOUND),
            settings.soundOn ? tr(STR_STATE_ON) : tr(STR_STATE_OFF));
-}
-
-void PomodoroActivity::onWorkLengthEvent(const fui::ActionEvent&, void* user) {
-  auto* self = static_cast<PomodoroActivity*>(user);
-  self->app.clearTapFlash();
-  self->editWorkLength();
-}
-
-void PomodoroActivity::onBreakLengthEvent(const fui::ActionEvent&, void* user) {
-  auto* self = static_cast<PomodoroActivity*>(user);
-  self->app.clearTapFlash();
-  self->editBreakLength();
-}
-
-void PomodoroActivity::onSoundEvent(const fui::ActionEvent&, void* user) {
-  auto* self = static_cast<PomodoroActivity*>(user);
-  self->app.clearTapFlash();
-  self->toggleSound();
-}
-
-void PomodoroActivity::onSkipEvent(const fui::ActionEvent&, void* user) {
-  auto* self = static_cast<PomodoroActivity*>(user);
-  self->app.clearTapFlash();
-  self->skipAction();
-}
-
-void PomodoroActivity::onPrimaryEvent(const fui::ActionEvent&, void* user) {
-  auto* self = static_cast<PomodoroActivity*>(user);
-  self->app.clearTapFlash();
-  self->primaryAction();
-}
-
-void PomodoroActivity::onSecondaryEvent(const fui::ActionEvent&, void* user) {
-  auto* self = static_cast<PomodoroActivity*>(user);
-  self->app.clearTapFlash();
-  self->secondaryAction();
 }
 
 void PomodoroActivity::loop() {
@@ -267,9 +236,8 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   const bool paused = !idle && session.status() == FocusSession::Status::Paused;
   const bool awaiting = !idle && session.status() == FocusSession::Status::AwaitingNext;
   const bool touch = mappedInput.hasTouch();
-  const bool canSkip = !idle && !awaiting;
+  const bool skippable = canSkip(session);
   const bool showCompleted = !idle;
-  char completedText[32];
   snprintf(completedText, sizeof(completedText), tr(STR_POMODORO_COMPLETED), static_cast<int>(session.completedWork()));
 
   const auto& theme = screen.theme();
@@ -278,10 +246,6 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   const int16_t titleLine = screen.target().lineHeight(theme.titleText.font);
   const int16_t gap = theme.spaceMd;
 
-  char phaseText[32];
-  char bigText[48];
-  char statusText[48];
-  char clockText[16];
   phaseText[0] = '\0';
   statusText[0] = '\0';
   if (idle) {
@@ -305,15 +269,21 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
       snprintf(statusText, sizeof(statusText), "%s", tr(STR_POMODORO_NO_CLOCK));
     }
   }
+  // A failed start shows the reason in any state; an open stop confirmation takes the line last.
+  if (clockMissing) snprintf(statusText, sizeof(statusText), "%s", tr(STR_POMODORO_NO_CLOCK));
+  if (confirmingStop) snprintf(statusText, sizeof(statusText), "%s", tr(STR_POMODORO_STOP_PROMPT));
 
   formatSettingLabels();
   const int16_t buttonHeight = touch ? theme.rowHeight : 0;
   // Touch: a row of settings buttons sits above the action buttons.
   const int16_t settingsRowHeight = touch ? static_cast<int16_t>(theme.rowHeight + gap) : 0;
   const bool showHoldHint = !touch && !idle;
+  // Without a touch screen the side buttons edit the lengths; say so on screen.
+  const bool showLengthHint = !touch;
+  snprintf(lengthHintText, sizeof(lengthHintText), tr(STR_POMODORO_LENGTH_HINT), workLabel, breakLabel);
   const int16_t blockHeight =
       static_cast<int16_t>(bodyLine + gap + titleLine + gap + bodyLine + (showCompleted ? gap + bodyLine : 0) +
-                           (showHoldHint ? gap + bodyLine : 0));
+                           (showHoldHint ? gap + bodyLine : 0) + (showLengthHint ? gap + bodyLine : 0));
   const int16_t available = static_cast<int16_t>(body.height - buttonHeight - settingsRowHeight);
   int16_t y = static_cast<int16_t>(body.y + std::max<int>(0, (available - blockHeight) / 2));
 
@@ -352,6 +322,13 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
     fui::TextStyle hintStyle = theme.smallText;
     hintStyle.align = fui::TextAlign::Center;
     screen.target().text(fui::Rect{body.x, y, body.width, bodyLine}, tr(STR_POMODORO_HOLD_STOP), hintStyle);
+    y = static_cast<int16_t>(y + bodyLine + gap);
+  }
+
+  if (showLengthHint) {
+    fui::TextStyle lengthStyle = theme.smallText;
+    lengthStyle.align = fui::TextAlign::Center;
+    screen.target().text(fui::Rect{body.x, y, body.width, bodyLine}, lengthHintText, lengthStyle);
   }
 
   if (touch) {
@@ -373,33 +350,19 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
     }
 
     const int16_t buttonGap = theme.spaceMd;
-    const int buttonCount = idle ? 1 : (canSkip ? 3 : 2);
+    const int buttonCount = idle ? 1 : (skippable ? 3 : 2);
     const int16_t buttonWidth = static_cast<int16_t>((body.width - buttonGap * (buttonCount - 1)) / buttonCount);
     const int16_t buttonY = static_cast<int16_t>(body.y + body.height - buttonHeight);
 
-    const char* primaryLabel;
-    if (confirmingStop) {
-      primaryLabel = tr(STR_CANCEL);
-    } else if (idle) {
-      primaryLabel = tr(STR_POMODORO_START);
-    } else if (paused) {
-      primaryLabel = tr(STR_POMODORO_RESUME);
-    } else if (awaiting) {
-      primaryLabel =
-          session.phase() == FocusSession::Phase::Work ? tr(STR_POMODORO_START_BREAK) : tr(STR_POMODORO_START_WORK);
-    } else {
-      primaryLabel = tr(STR_POMODORO_PAUSE);
-    }
-
     fui::ButtonProps primary;
-    primary.label = primaryLabel;
+    primary.label = primaryLabel(session);
     primary.action = ACTION_PRIMARY;
     primary.inputMask = fui::InputTouch;
     primary.text = theme.bodyText;
     fui::button(screen.frame(), fui::Rect{body.x, buttonY, idle ? body.width : buttonWidth, buttonHeight}, primary);
     int16_t nextX = static_cast<int16_t>(body.x + buttonWidth + buttonGap);
 
-    if (canSkip) {
+    if (skippable) {
       fui::ButtonProps skip;
       skip.label = tr(STR_POMODORO_SKIP);
       skip.action = ACTION_SKIP;
@@ -411,7 +374,7 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
 
     if (!idle) {
       fui::ButtonProps stop;
-      stop.label = tr(STR_POMODORO_STOP);
+      stop.label = confirmingStop ? tr(STR_POMODORO_STOP_CONFIRM) : tr(STR_POMODORO_STOP);
       stop.action = ACTION_SECONDARY;
       stop.inputMask = fui::InputTouch;
       stop.text = theme.bodyText;
@@ -428,25 +391,9 @@ void PomodoroActivity::render(RenderLock&&) {
   renderUi();
 
   const FocusSession& session = FOCUS.session();
-  const char* confirmLabel = tr(STR_POMODORO_START);
-  if (session.phase() != FocusSession::Phase::Idle) {
-    if (confirmingStop) {
-      confirmLabel = tr(STR_CANCEL);
-    } else if (session.status() == FocusSession::Status::Running) {
-      confirmLabel = tr(STR_POMODORO_PAUSE);
-    } else if (session.status() == FocusSession::Status::Paused) {
-      confirmLabel = tr(STR_POMODORO_RESUME);
-    } else {
-      confirmLabel =
-          session.phase() == FocusSession::Phase::Work ? tr(STR_POMODORO_START_BREAK) : tr(STR_POMODORO_START_WORK);
-    }
-  }
   formatSettingLabels();
-  const auto labels = mappedInput.mapLabels(
-      tr(STR_BACK), confirmLabel, soundLabel,
-      session.phase() != FocusSession::Phase::Idle && session.status() != FocusSession::Status::AwaitingNext
-          ? tr(STR_POMODORO_SKIP)
-          : "");
+  const auto labels = mappedInput.mapLabels(tr(STR_BACK), primaryLabel(session), soundLabel,
+                                            canSkip(session) ? tr(STR_POMODORO_SKIP) : "");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);

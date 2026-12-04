@@ -7,6 +7,7 @@
 #include "MappedInputManager.h"
 #include "activities/Activity.h"
 #include "components/UiAppHost.h"
+#include "focus/FocusSession.h"
 
 class GfxRenderer;
 
@@ -22,12 +23,13 @@ class PomodoroActivity final : public Activity, private UiAppHost {
 
  private:
   static void screenTrampoline(UiScreen& screen, void* user);
-  static void onPrimaryEvent(const freeink::ui::ActionEvent& event, void* user);
-  static void onSecondaryEvent(const freeink::ui::ActionEvent& event, void* user);
-  static void onSkipEvent(const freeink::ui::ActionEvent& event, void* user);
-  static void onWorkLengthEvent(const freeink::ui::ActionEvent& event, void* user);
-  static void onBreakLengthEvent(const freeink::ui::ActionEvent& event, void* user);
-  static void onSoundEvent(const freeink::ui::ActionEvent& event, void* user);
+  // One trampoline for every button: clears the tap flash, then runs the bound action.
+  template <void (PomodoroActivity::*Action)()>
+  static void onActionEvent(const freeink::ui::ActionEvent&, void* user) {
+    auto* self = static_cast<PomodoroActivity*>(user);
+    self->app.clearTapFlash();
+    (self->*Action)();
+  }
   void buildScreen(UiScreen& screen);
 
   // Confirm: start, pause, resume or start next (Cancel while confirming a stop).
@@ -37,6 +39,8 @@ class PomodoroActivity final : public Activity, private UiAppHost {
   // Skip button (touch) or Right button: ends the current phase at once.
   void skipAction();
   int displayMinutes() const;
+  const char* primaryLabel(const FocusSession& session) const;
+  static bool canSkip(const FocusSession& session);
   // Settings take effect for the next phase started; they never touch a running one.
   void editWorkLength();
   void editBreakLength();
@@ -47,8 +51,16 @@ class PomodoroActivity final : public Activity, private UiAppHost {
   char workLabel[32] = {};
   char breakLabel[32] = {};
   char soundLabel[32] = {};
+  // Screen text lives here, not on the render task's small stack.
+  char phaseText[32] = {};
+  char bigText[48] = {};
+  char statusText[64] = {};
+  char clockText[16] = {};
+  char completedText[32] = {};
+  char lengthHintText[64] = {};
 
   uint32_t lastRevision = 0;
   int lastMinutes = -1;
   bool confirmingStop = false;
+  bool clockMissing = false;  // the last start failed because the clock is unset
 };
