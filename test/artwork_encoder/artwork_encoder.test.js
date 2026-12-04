@@ -100,3 +100,61 @@ test('identical input gives identical output', () => {
   const opts = { ...solid(9, 7, 120, 30, 200), targetWidth: 6, targetHeight: 5 };
   assert.deepStrictEqual(encode(opts), encode(opts));
 });
+
+
+// Source of w x h with four coloured quadrants: TL black, TR white, BL white, BR black.
+function quadrants(w, h) {
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dark = (x < w / 2) === (y < h / 2);
+      data.set([dark ? 0 : 255, dark ? 0 : 255, dark ? 0 : 255, 255], (y * w + x) * 4);
+    }
+  }
+  return { data, width: w, height: h };
+}
+
+test('crop frame selects the requested source rectangle', () => {
+  const src = quadrants(20, 20);
+  // Top-right quadrant only: all white.
+  const bmp = encode({ ...src, targetWidth: 4, targetHeight: 4, frame: { mode: 'crop', x: 10, y: 0, w: 10, h: 10 } });
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) assert.strictEqual(index(bmp, x, y), 3);
+  // Rectangle straddling the vertical split: left half black (TL), right half white (TR).
+  const half = encode({ ...src, targetWidth: 4, targetHeight: 4, frame: { mode: 'crop', x: 5, y: 0, w: 10, h: 10 } });
+  for (let y = 0; y < 4; y++) {
+    assert.strictEqual(index(half, 0, y), 0);
+    assert.strictEqual(index(half, 3, y), 3);
+  }
+});
+
+test('fit frame letterboxes with the chosen border and keeps aspect ratio', () => {
+  // 20x10 black image into a 10x10 target: 10x5 image centred, 2.5 rows border above and below.
+  const src = solid(20, 10, 0, 0, 0);
+  const white = encode({ ...src, targetWidth: 10, targetHeight: 10, frame: { mode: 'fit', border: 'white' } });
+  const black = encode({ ...src, targetWidth: 10, targetHeight: 10, frame: { mode: 'fit', border: 'black' } });
+  for (let x = 0; x < 10; x++) {
+    assert.strictEqual(index(white, x, 0), 3);
+    assert.strictEqual(index(white, x, 9), 3);
+    assert.strictEqual(index(white, x, 5), 0);
+    assert.strictEqual(index(black, x, 0), 0);
+    assert.strictEqual(index(black, x, 9), 0);
+  }
+  // Same image on white borders: border rows stay white where image is white and black border differs.
+  const wsrc = solid(20, 10, 255, 255, 255);
+  const wb = encode({ ...wsrc, targetWidth: 10, targetHeight: 10, frame: { mode: 'fit', border: 'black' } });
+  assert.strictEqual(index(wb, 5, 0), 0);
+  assert.strictEqual(index(wb, 5, 5), 3);
+});
+
+test('fit frame pillarboxes a tall image', () => {
+  const bmp = encode({ ...solid(10, 20, 255, 255, 255), targetWidth: 10, targetHeight: 10, frame: { mode: 'fit', border: 'black' } });
+  assert.strictEqual(index(bmp, 0, 5), 0);
+  assert.strictEqual(index(bmp, 9, 5), 0);
+  assert.strictEqual(index(bmp, 5, 5), 3);
+});
+
+test('no frame keeps the old whole-image behaviour', () => {
+  const a = encode({ ...quadrants(20, 20), targetWidth: 4, targetHeight: 4 });
+  const b = encode({ ...quadrants(20, 20), targetWidth: 4, targetHeight: 4, frame: { mode: 'crop', x: 0, y: 0, w: 20, h: 20 } });
+  assert.deepStrictEqual(a, b);
+});

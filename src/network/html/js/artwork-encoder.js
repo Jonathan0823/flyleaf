@@ -68,10 +68,39 @@
     b[o + 3] = (v >>> 24) & 255;
   }
 
-  // opts: { data: RGBA bytes, width, height, targetWidth, targetHeight }
+  // Luminance plane (tw x th) for the requested framing of the source.
+  // frame: { mode: 'crop', x, y, w, h } source rectangle (clamped to the image), or
+  //        { mode: 'fit', border: 'white' | 'black' } whole image, aspect kept, bordered.
+  // No frame: whole image stretched to the target (legacy behaviour).
+  function frameLuminance(opts, tw, th) {
+    var sw = opts.width, sh = opts.height;
+    var full = toLuminance(opts.data, sw * sh);
+    var frame = opts.frame;
+    if (!frame) return resizeArea(full, sw, sh, tw, th);
+    var x, y;
+    if (frame.mode === 'fit') {
+      var scale = Math.min(tw / sw, th / sh);
+      var dw = Math.max(1, Math.min(tw, Math.round(sw * scale)));
+      var dh = Math.max(1, Math.min(th, Math.round(sh * scale)));
+      var inner = resizeArea(full, sw, sh, dw, dh);
+      var out = new Float32Array(tw * th).fill(frame.border === 'black' ? 0 : 255);
+      var ox = Math.floor((tw - dw) / 2), oy = Math.floor((th - dh) / 2);
+      for (y = 0; y < dh; y++) for (x = 0; x < dw; x++) out[(oy + y) * tw + ox + x] = inner[y * dw + x];
+      return out;
+    }
+    var cx = Math.max(0, Math.min(sw - 1, Math.round(frame.x)));
+    var cy = Math.max(0, Math.min(sh - 1, Math.round(frame.y)));
+    var cw = Math.max(1, Math.min(sw - cx, Math.round(frame.w)));
+    var ch = Math.max(1, Math.min(sh - cy, Math.round(frame.h)));
+    var sub = new Float32Array(cw * ch);
+    for (y = 0; y < ch; y++) for (x = 0; x < cw; x++) sub[y * cw + x] = full[(cy + y) * sw + cx + x];
+    return resizeArea(sub, cw, ch, tw, th);
+  }
+
+  // opts: { data: RGBA bytes, width, height, targetWidth, targetHeight, frame? }
   function encode(opts) {
     var tw = opts.targetWidth, th = opts.targetHeight;
-    var lum = resizeArea(toLuminance(opts.data, opts.width * opts.height), opts.width, opts.height, tw, th);
+    var lum = frameLuminance(opts, tw, th);
     var rowBytes = Math.floor((tw * 2 + 31) / 32) * 4;
     var imageSize = rowBytes * th;
     var bmp = new Uint8Array(HEADER_SIZE + imageSize);
