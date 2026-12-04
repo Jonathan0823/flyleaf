@@ -4,15 +4,19 @@
   'use strict';
 
     
-  // Luminance (0-255) of each source pixel, alpha composited over white.
-  function toLuminance(data, count) {
-    var lum = new Float32Array(count);
-    for (var i = 0; i < count; i++) {
-      var a = data[i * 4 + 3] / 255;
-      var r = data[i * 4] * a + 255 * (1 - a);
-      var g = data[i * 4 + 1] * a + 255 * (1 - a);
-      var b = data[i * 4 + 2] * a + 255 * (1 - a);
-      lum[i] = (77 * r + 150 * g + 29 * b) / 256;
+  // Luminance (0-255) of the source rectangle (rx, ry, rw, rh) of an sw-wide RGBA image,
+  // alpha composited over white.
+  function toLuminance(data, sw, rx, ry, rw, rh) {
+    var lum = new Float32Array(rw * rh);
+    for (var y = 0; y < rh; y++) {
+      for (var x = 0; x < rw; x++) {
+        var s = ((ry + y) * sw + rx + x) * 4;
+        var a = data[s + 3] / 255;
+        var r = data[s] * a + 255 * (1 - a);
+        var g = data[s + 1] * a + 255 * (1 - a);
+        var b = data[s + 2] * a + 255 * (1 - a);
+        lum[y * rw + x] = (77 * r + 150 * g + 29 * b) / 256;
+      }
     }
     return lum;
   }
@@ -173,15 +177,14 @@
   function frameLuminance(opts, tw, th, linear) {
     var res = linear ? resizeLinear : resizeArea;
     var sw = opts.width, sh = opts.height;
-    var full = toLuminance(opts.data, sw * sh);
     var frame = opts.frame;
-    if (!frame) return res(full, sw, sh, tw, th);
+    if (!frame) return res(toLuminance(opts.data, sw, 0, 0, sw, sh), sw, sh, tw, th);
     var x, y;
     if (frame.mode === 'fit') {
       var scale = Math.min(tw / sw, th / sh);
       var dw = Math.max(1, Math.min(tw, Math.round(sw * scale)));
       var dh = Math.max(1, Math.min(th, Math.round(sh * scale)));
-      var inner = res(full, sw, sh, dw, dh);
+      var inner = res(toLuminance(opts.data, sw, 0, 0, sw, sh), sw, sh, dw, dh);
       var out = new Float32Array(tw * th).fill(frame.border === 'black' ? 0 : 255);
       var ox = Math.floor((tw - dw) / 2), oy = Math.floor((th - dh) / 2);
       for (y = 0; y < dh; y++) for (x = 0; x < dw; x++) out[(oy + y) * tw + ox + x] = inner[y * dw + x];
@@ -191,9 +194,8 @@
     var cy = Math.max(0, Math.min(sh - 1, Math.round(frame.y)));
     var cw = Math.max(1, Math.min(sw - cx, Math.round(frame.w)));
     var ch = Math.max(1, Math.min(sh - cy, Math.round(frame.h)));
-    var sub = new Float32Array(cw * ch);
-    for (y = 0; y < ch; y++) for (x = 0; x < cw; x++) sub[y * cw + x] = full[(cy + y) * sw + cx + x];
-    return res(sub, cw, ch, tw, th);
+    // Only the selected rectangle is converted, so no full-image plane is built in crop mode.
+    return res(toLuminance(opts.data, sw, cx, cy, cw, ch), cw, ch, tw, th);
   }
 
   // opts: { data: RGBA bytes, width, height, targetWidth, targetHeight, frame?,
