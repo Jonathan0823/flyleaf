@@ -62,9 +62,16 @@ int PomodoroActivity::displayMinutes() const {
 const char* PomodoroActivity::primaryLabel(const FocusSession& session) const {
   if (session.phase() == FocusSession::Phase::Idle) return tr(STR_POMODORO_START);
   if (confirmingStop) return tr(STR_CANCEL);
-  if (session.status() == FocusSession::Status::Running) return tr(STR_POMODORO_PAUSE);
-  if (session.status() == FocusSession::Status::Paused) return tr(STR_POMODORO_RESUME);
-  return session.phase() == FocusSession::Phase::Work ? tr(STR_POMODORO_START_BREAK) : tr(STR_POMODORO_START_WORK);
+  switch (session.status()) {
+    case FocusSession::Status::Running:
+      return tr(STR_POMODORO_PAUSE);
+    case FocusSession::Status::Paused:
+      return tr(STR_POMODORO_RESUME);
+    case FocusSession::Status::AwaitingNext:
+      return session.phase() == FocusSession::Phase::Work ? tr(STR_POMODORO_START_BREAK)
+                                                          : tr(STR_POMODORO_START_WORK);
+  }
+  return "";
 }
 
 bool PomodoroActivity::canSkip(const FocusSession& session) {
@@ -81,12 +88,18 @@ void PomodoroActivity::primaryAction() {
   clockMissing = false;
   if (session.phase() == FocusSession::Phase::Idle) {
     clockMissing = !FOCUS.startWork();
-  } else if (session.status() == FocusSession::Status::Running) {
-    FOCUS.pause();
-  } else if (session.status() == FocusSession::Status::Paused) {
-    FOCUS.resume();
   } else {
-    clockMissing = !FOCUS.startNext();
+    switch (session.status()) {
+      case FocusSession::Status::Running:
+        FOCUS.pause();
+        break;
+      case FocusSession::Status::Paused:
+        FOCUS.resume();
+        break;
+      case FocusSession::Status::AwaitingNext:
+        clockMissing = !FOCUS.startNext();
+        break;
+    }
   }
   requestUpdate();
 }
