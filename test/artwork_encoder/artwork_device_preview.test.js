@@ -1,22 +1,26 @@
 // Run with: node --test test/artwork_encoder/*.test.js
-// Seam under test: ArtworkDevicePreview show/apply/cancel against a fake request(method, url, body).
+// Seam under test: ArtworkDevicePreview show/apply/cancel/state against a fake request(method, url, body).
 const test = require('node:test');
 const assert = require('node:assert');
 const preview = require('../../src/network/html/js/artwork-device-preview.js');
 
-// Records every request and answers from the given status map (url path -> status), 200 by default.
-function fakeRequest(statuses = {}) {
+// Records every request. statuses maps "METHOD /path" (or "/path") to a status, 200 by default; GET
+// /api/artwork/preview answers with the given device preview state.
+function fakeRequest(statuses = {}, deviceState = 'shown') {
   const calls = [];
   const request = async (method, url, body) => {
     calls.push({ method, url, body });
     const path = url.split('?')[0];
-    const status = statuses[path] ?? 200;
-    return { status, text: status === 200 ? 'OK' : 'nope' };
+    const status = statuses[method + ' ' + path] ?? statuses[path] ?? 200;
+    if (status !== 200) return { status, text: 'device says no' };
+    if (method === 'GET' && path === '/api/artwork/preview') return { status, text: JSON.stringify({ state: deviceState }) };
+    return { status, text: 'OK' };
   };
   return { calls, request };
 }
 
 const fields = (body) => Object.fromEntries(body.entries());
+const route = (c) => c.method + ' ' + c.url;
 
 test('show uploads the preview file, not the lock-screen image, then flags the device', async () => {
   const { calls, request } = fakeRequest();
@@ -37,32 +41,54 @@ test('show does not flag the device when the upload fails', async () => {
   assert.strictEqual(calls.length, 1);
 });
 
+test('show reports the device rejecting the preview with its message', async () => {
+  const { request } = fakeRequest({ 'POST /api/artwork/preview': 422 });
+  await assert.rejects(preview.show(new Uint8Array([1]), request), /Show on device failed: device says no/);
+});
+
 test('show rejects without a converted image', async () => {
   const { calls, request } = fakeRequest();
   await assert.rejects(preview.show(null, request), /Nothing to show/);
   assert.strictEqual(calls.length, 0);
 });
 
-test('apply replaces /sleep.bmp with the preview and closes the device preview', async () => {
+test('state reads the device preview state', async () => {
+  for (const s of ['closed', 'drawing', 'shown']) {
+    const { calls, request } = fakeRequest({}, s);
+    assert.strictEqual(await preview.state(request), s);
+    assert.deepStrictEqual(calls.map(route), ['GET /api/artwork/preview']);
+  }
+});
+
+test('state reports an unreachable device', async () => {
+  const { request } = fakeRequest({ 'GET /api/artwork/preview': 503 });
+  await assert.rejects(preview.state(request), /Reading the device preview failed/);
+});
+
+test('apply checks the preview is shown, then asks the device to apply it in one request', async () => {
   const { calls, request } = fakeRequest();
   await preview.apply(request);
-  assert.deepStrictEqual(calls.map((c) => c.url), ['/delete', '/rename', '/api/artwork/preview']);
-  assert.deepStrictEqual(fields(calls[0].body), { path: '/sleep.bmp' });
-  assert.deepStrictEqual(fields(calls[1].body), { path: '/sleep-preview.bmp', name: 'sleep.bmp' });
-  assert.deepStrictEqual(fields(calls[2].body), { action: 'close' });
+  assert.deepStrictEqual(calls.map(route), ['GET /api/artwork/preview', 'POST /api/artwork/preview']);
+  assert.deepStrictEqual(fields(calls[1].body), { action: 'apply' });
+  // The page never deletes or renames /sleep.bmp itself.
+  assert.ok(calls.every((c) => !['/delete', '/rename', '/upload'].includes(c.url.split('?')[0])));
 });
 
-test('apply works when there is no lock-screen image yet', async () => {
-  const { calls, request } = fakeRequest({ '/delete': 500 });
-  await preview.apply(request);
-  assert.strictEqual(calls[1].url, '/rename');
-  assert.strictEqual(calls.length, 3);
+test('apply does nothing when the preview was closed on the device', async () => {
+  const { calls, request } = fakeRequest({}, 'closed');
+  await assert.rejects(preview.apply(request), /no longer shown/);
+  assert.strictEqual(calls.length, 1);
 });
 
-test('apply keeps the device preview open when the rename fails', async () => {
-  const { calls, request } = fakeRequest({ '/rename': 409 });
-  await assert.rejects(preview.apply(request), /Apply failed/);
-  assert.deepStrictEqual(calls.map((c) => c.url), ['/delete', '/rename']);
+test('apply waits while the device is still drawing', async () => {
+  const { calls, request } = fakeRequest({}, 'drawing');
+  await assert.rejects(preview.apply(request), /still drawing/);
+  assert.strictEqual(calls.length, 1);
+});
+
+test('apply reports a device failure', async () => {
+  const { request } = fakeRequest({ 'POST /api/artwork/preview': 500 });
+  await assert.rejects(preview.apply(request), /Apply failed: device says no/);
 });
 
 test('cancel asks the device to close the preview (it deletes the file)', async () => {

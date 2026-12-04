@@ -287,7 +287,7 @@
     xhr.onload = () => {
       $('upload').disabled = false;
       if (xhr.status === 200) {
-        setStatus('Uploaded. Set the sleep screen to Custom to see it.');
+        setStatus('Uploaded.' + customModeHint());
         if (window.refreshCurrentArtwork) window.refreshCurrentArtwork();
       }
       else setStatus('Upload failed: ' + (xhr.responseText || xhr.status), true);
@@ -306,21 +306,53 @@
     });
   }
 
+  // Only when the setting is known not to be Custom (window.sleepScreenIsCustom is set by the section below).
+  function customModeHint() {
+    return window.sleepScreenIsCustom === false ? ' Set the sleep screen to Custom to see it.' : '';
+  }
+
+  // While the preview is open, poll the device: Back there closes it without telling the page.
+  let devicePreviewOpen = false;
+  let deviceBusy = false;
+  let devicePoll = null;
   function setDevicePreviewOpen(open) {
+    devicePreviewOpen = open;
     $('apply-device').hidden = !open;
     $('cancel-device').hidden = !open;
+    clearInterval(devicePoll);
+    devicePoll = open ? setInterval(pollDevicePreview, 5000) : null;
+  }
+
+  function syncDevicePreview() {
+    return ArtworkDevicePreview.state(deviceRequest)
+      .then(function (state) { setDevicePreviewOpen(state !== 'closed'); })
+      .catch(function () { /* keep the buttons; the next action reports the error */ });
+  }
+
+  function pollDevicePreview() {
+    if (deviceBusy) return;
+    ArtworkDevicePreview.state(deviceRequest).then(function (state) {
+      if (deviceBusy || state !== 'closed' || !devicePreviewOpen) return;
+      setDevicePreviewOpen(false);
+      setStatus('The preview was closed on the device.');
+    }).catch(function () { /* device unreachable: try again on the next poll */ });
   }
 
   function runDeviceAction(action, busyMsg, doneMsg, openAfter) {
     ['show-device', 'apply-device', 'cancel-device'].forEach(function (id) { $(id).disabled = true; });
+    deviceBusy = true;
     setStatus(busyMsg);
     return action()
       .then(function () {
         setDevicePreviewOpen(openAfter);
-        setStatus(doneMsg);
+        setStatus(typeof doneMsg === 'function' ? doneMsg() : doneMsg);
       })
-      .catch(function (e) { setStatus(e.message, true); })
+      .catch(function (e) {
+        setStatus(e.message, true);
+        return syncDevicePreview();
+      })
       .then(function () {
+        deviceBusy = false;
         $('show-device').disabled = !bmp;
         $('apply-device').disabled = false;
         $('cancel-device').disabled = false;
@@ -339,7 +371,7 @@
   });
   $('apply-device').addEventListener('click', function () {
     runDeviceAction(function () { return ArtworkDevicePreview.apply(deviceRequest); },
-      'Applying...', 'Applied: this is now the lock-screen image.', false)
+      'Applying...', function () { return 'Applied: this is now the lock-screen image.' + customModeHint(); }, false)
       .then(function () { if (window.refreshCurrentArtwork) window.refreshCurrentArtwork(); });
   });
   $('cancel-device').addEventListener('click', function () {
@@ -396,7 +428,8 @@
       try {
         const list = await (await fetch('/api/settings')).json();
         const entry = list.find((s) => s.key === 'sleepScreen');
-        if (entry && Number(entry.value) !== SLEEP_CUSTOM) el('cur-mode').hidden = false;
+        window.sleepScreenIsCustom = entry ? Number(entry.value) === SLEEP_CUSTOM : undefined;
+        if (window.sleepScreenIsCustom === false) el('cur-mode').hidden = false;
       } catch (e) { /* leave the prompt hidden if settings cannot be read */ }
     }
 

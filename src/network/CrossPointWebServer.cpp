@@ -6,7 +6,6 @@
 #include <Crypto.h>
 #include <DeviceSecret.h>
 #include <FsHelpers.h>
-#include <GfxRenderer.h>
 #include <HalGPIO.h>
 #include <HalMemory.h>
 #include <HalStorage.h>
@@ -71,8 +70,6 @@
 
 static void sendStaticContent(WebServer* server, const char* data, size_t len, const char* etag,
                               const char* contentType);
-
-extern GfxRenderer renderer;  // defined in main.cpp
 
 namespace {
 // Arduino's WebServer retains parsed request arguments until the next request.
@@ -285,6 +282,7 @@ void CrossPointWebServer::begin() {
   // Font management endpoints
   server->on("/fonts", HTTP_GET, [this] { handleFontsPage(); });
   server->on("/artwork", HTTP_GET, [this] { handleArtworkPage(); });
+  server->on("/api/artwork/preview", HTTP_GET, [this] { handleArtworkPreviewState(); });
   server->on("/api/artwork/preview", HTTP_POST, [this] { handleArtworkPreview(); });
   server->on("/api/fonts", HTTP_GET, [this] { handleFontList(); });
   server->on("/api/fonts/upload", HTTP_POST, [this] { handleFontUpload(); }, [this] { handleFontUploadData(); });
@@ -584,8 +582,8 @@ void CrossPointWebServer::handleStatus() const {
   doc["freeHeap"] = ESP.getFreeHeap();
   doc["uptime"] = millis() / 1000;
   // Oriented screen size, so the Artwork page can build a screen-ready image.
-  doc["screenWidth"] = renderer.getScreenWidth();
-  doc["screenHeight"] = renderer.getScreenHeight();
+  doc["screenWidth"] = screenWidth;
+  doc["screenHeight"] = screenHeight;
   // ?plugin=<name> adds a stable device ID for that plugin: sha256(secret ||
   // name). Not reversible to any hardware ID, and different per plugin.
   String plugin = server->arg("plugin");
@@ -924,6 +922,11 @@ void CrossPointWebServer::handleUpload(UploadState& state) const {
       state.error = "Cannot write protected items";
       return;
     }
+    if (artworkPreviewFileLocked(filePath)) {
+      state.error = "The device is drawing this preview; try again in a moment";
+      LOG_ERR("WEB", "[UPLOAD] Preview is being drawn: %s", filePath.c_str());
+      return;
+    }
 
     // Check if file already exists - SD operations can be slow
     resetTaskWatchdogIfSubscribed();
@@ -1144,6 +1147,11 @@ void CrossPointWebServer::handleRename() const {
     server->send(400, "text/plain", "New name cannot be empty");
     return;
   }
+  if (artworkPreviewFileLocked(itemPath)) {
+    LOG_ERR("WEB", "Preview is being drawn: %s", itemPath.c_str());
+    server->send(409, "text/plain", "The device is drawing this preview; try again in a moment");
+    return;
+  }
   if (newName.indexOf('/') >= 0 || newName.indexOf('\\') >= 0) {
     server->send(400, "text/plain", "Invalid file name");
     return;
@@ -1228,6 +1236,11 @@ void CrossPointWebServer::handleMove() const {
   }
   if (destPath.isEmpty()) {
     server->send(400, "text/plain", "Invalid destination");
+    return;
+  }
+  if (artworkPreviewFileLocked(itemPath)) {
+    LOG_ERR("WEB", "Preview is being drawn: %s", itemPath.c_str());
+    server->send(409, "text/plain", "The device is drawing this preview; try again in a moment");
     return;
   }
 
@@ -1368,6 +1381,12 @@ void CrossPointWebServer::handleDelete() const {
     // Credential stores are protected. Hidden (dot-named) items can be deleted.
     if (protectedpaths::isSensitivePath(itemPath.c_str())) {
       failedItems += itemPath + " (protected file); ";
+      allSuccess = false;
+      continue;
+    }
+    if (artworkPreviewFileLocked(itemPath)) {
+      LOG_ERR("WEB", "Delete refused while the preview is drawn: %s", itemPath.c_str());
+      failedItems += itemPath + " (being drawn on the device); ";
       allSuccess = false;
       continue;
     }
@@ -3057,17 +3076,63 @@ void CrossPointWebServer::handleArtworkPage() const {
   sendStaticContent(server.get(), ArtworkPageHtml, sizeof(ArtworkPageHtml), ArtworkPageHtmlETag, "text/html");
 }
 
-void CrossPointWebServer::handleArtworkPreview() {
-  const String action = server->arg("action");
-  if (action == "show") {
-    artworkPreviewRequest = ArtworkPreviewRequest::Show;
-  } else if (action == "close") {
-    artworkPreviewRequest = ArtworkPreviewRequest::Close;
-  } else {
-    server->send(400, "text/plain", "action must be show or close");
+void CrossPointWebServer::handleArtworkPreviewState() const {
+  if (!artworkPreviewHost) {
+    LOG_ERR("WEB", "Artwork preview requested without a preview host");
+    server->send(503, "text/plain", "Show on device is not available");
     return;
   }
-  server->send(200, "text/plain", "OK");
+  JsonDocument doc;
+  doc["state"] = artworkpreview::stateName(artworkPreviewHost->artworkPreviewState());
+  sendJson(doc);
+}
+
+void CrossPointWebServer::handleArtworkPreview() {
+  if (!artworkPreviewHost) {
+    LOG_ERR("WEB", "Artwork preview requested without a preview host");
+    server->send(503, "text/plain", "Show on device is not available");
+    return;
+  }
+  const String action = server->arg("action");
+  ArtworkPreviewHost::Result result;
+  if (action == "show") {
+    result = artworkPreviewHost->showArtworkPreview();
+  } else if (action == "apply") {
+    result = artworkPreviewHost->applyArtworkPreview();
+  } else if (action == "close") {
+    result = artworkPreviewHost->closeArtworkPreview();
+  } else {
+    LOG_ERR("WEB", "Unknown artwork preview action: %s", action.c_str());
+    server->send(400, "text/plain", "action must be show, apply or close");
+    return;
+  }
+
+  if (result == ArtworkPreviewHost::Result::Ok) {
+    server->send(200, "text/plain", "OK");
+    return;
+  }
+  LOG_ERR("WEB", "Artwork preview %s failed (%d)", action.c_str(), static_cast<int>(result));
+  switch (result) {
+    case ArtworkPreviewHost::Result::Ok:
+      break;
+    case ArtworkPreviewHost::Result::Busy:
+      server->send(409, "text/plain", "The device is still drawing the preview; try again in a moment");
+      break;
+    case ArtworkPreviewHost::Result::NotOpen:
+      server->send(409, "text/plain", "The preview is no longer shown on the device");
+      break;
+    case ArtworkPreviewHost::Result::Invalid:
+      server->send(422, "text/plain", "The device could not use the preview image: it must be a screen-sized BMP");
+      break;
+    case ArtworkPreviewHost::Result::StorageError:
+      server->send(500, "text/plain", "Could not save the lock-screen image on the SD card");
+      break;
+  }
+}
+
+bool CrossPointWebServer::artworkPreviewFileLocked(const String& path) const {
+  return artworkPreviewHost && path == artworkpreview::PREVIEW_PATH &&
+         artworkPreviewHost->artworkPreviewState() == artworkpreview::State::Drawing;
 }
 
 void CrossPointWebServer::handleFontsPage() const {

@@ -5,9 +5,7 @@
   'use strict';
 
   var PREVIEW_NAME = 'sleep-preview.bmp';
-  var PREVIEW_PATH = '/' + PREVIEW_NAME;
-  var SLEEP_NAME = 'sleep.bmp';
-  var SLEEP_PATH = '/' + SLEEP_NAME;
+  var PREVIEW_URL = '/api/artwork/preview';
 
   function form(fields) {
     var body = new URLSearchParams();
@@ -22,13 +20,27 @@
     return res;
   }
 
-  function previewAction(request, action) {
-    return request('POST', '/api/artwork/preview', form({ action: action })).then(function (res) {
-      return expectOk(res, action === 'show' ? 'Show on device' : 'Closing the preview');
+  function previewAction(request, action, what) {
+    return request('POST', PREVIEW_URL, form({ action: action })).then(function (res) {
+      return expectOk(res, what);
     });
   }
 
-  // Uploads the preview file (the lock-screen image stays untouched) and asks the device to draw it.
+  // Resolves the device's preview state: 'closed', 'drawing' or 'shown'. Back on the device closes it.
+  function state(request) {
+    return request('GET', PREVIEW_URL).then(function (res) {
+      expectOk(res, 'Reading the device preview');
+      var parsed;
+      try {
+        parsed = JSON.parse(res.text);
+      } catch (e) {
+        throw new Error('Reading the device preview failed: bad reply');
+      }
+      return parsed && typeof parsed.state === 'string' ? parsed.state : 'closed';
+    });
+  }
+
+  // Uploads the preview file (the lock-screen image stays untouched); the device checks it before drawing.
   function show(bmp, request) {
     if (!bmp || !bmp.length) return Promise.reject(new Error('Nothing to show: convert an image first.'));
     var body = new FormData();
@@ -36,29 +48,26 @@
     return request('POST', '/upload?path=' + encodeURIComponent('/') + '&overwrite=1', body)
       .then(function (res) {
         expectOk(res, 'Preview upload');
-        return previewAction(request, 'show');
+        return previewAction(request, 'show', 'Show on device');
       });
   }
 
-  // Makes the preview the lock-screen image, then returns the device to the File Transfer screen.
-  // /rename refuses an existing target, so the old image is deleted first; a missing one is fine.
+  // The device replaces the lock-screen image with the shown preview in one step and closes the preview;
+  // on any failure it leaves the lock-screen image alone.
   function apply(request) {
-    return request('POST', '/delete', form({ path: SLEEP_PATH }))
-      .then(function () {
-        return request('POST', '/rename', form({ path: PREVIEW_PATH, name: SLEEP_NAME }));
-      })
-      .then(function (res) {
-        expectOk(res, 'Apply');
-        return previewAction(request, 'close');
-      });
+    return state(request).then(function (current) {
+      if (current === 'closed') throw new Error('The preview is no longer shown on the device.');
+      if (current === 'drawing') throw new Error('The device is still drawing the preview; try again in a moment.');
+      return previewAction(request, 'apply', 'Apply');
+    });
   }
 
   // The device deletes the preview file and redraws the File Transfer screen.
   function cancel(request) {
-    return previewAction(request, 'close');
+    return previewAction(request, 'close', 'Closing the preview');
   }
 
-  var api = { show: show, apply: apply, cancel: cancel, PREVIEW_PATH: PREVIEW_PATH, SLEEP_PATH: SLEEP_PATH };
+  var api = { show: show, apply: apply, cancel: cancel, state: state };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ArtworkDevicePreview = api;
 })(typeof self !== 'undefined' ? self : this);

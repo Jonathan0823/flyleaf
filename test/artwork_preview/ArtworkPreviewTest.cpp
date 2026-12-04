@@ -42,4 +42,26 @@ TEST_F(ArtworkPreviewTest, NonBmpDataIsInvalid) {
   std::remove(path);
 }
 
+TEST(ArtworkPreviewFileTest, ScreenReadyFileIsOk) {
+  EXPECT_EQ(artworkpreview::checkFile(ARTWORK_FIXTURE, 480, 800), artworkpreview::Check::Ok);
+}
+
+TEST(ArtworkPreviewFileTest, MissingFileIsReported) {
+  EXPECT_EQ(artworkpreview::checkFile("artwork_preview_does_not_exist.bmp", 480, 800),
+            artworkpreview::Check::Missing);
+}
+
+TEST(ArtworkPreviewFileTest, WrongOrientationFileIsNotScreenReady) {
+  EXPECT_EQ(artworkpreview::checkFile(ARTWORK_FIXTURE, 800, 480), artworkpreview::Check::NotScreenReady);
+}
+
+// The page only distinguishes an open preview ("drawing"/"shown") from a closed one.
+TEST(ArtworkPreviewStateTest, ClosingReportsClosed) {
+  using artworkpreview::State;
+  EXPECT_STREQ(artworkpreview::stateName(State::Closed), "closed");
+  EXPECT_STREQ(artworkpreview::stateName(State::Closing), "closed");
+  EXPECT_STREQ(artworkpreview::stateName(State::Drawing), "drawing");
+  EXPECT_STREQ(artworkpreview::stateName(State::Shown), "shown");
+}
+
 }  // namespace

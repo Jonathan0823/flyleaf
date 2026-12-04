@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <string>
@@ -27,7 +28,7 @@ enum class WebServerActivityState {
  * - Handles client requests in its loop() function
  * - Cleans up the server and shuts down WiFi on exit
  */
-class CrossPointWebServerActivity final : public Activity {
+class CrossPointWebServerActivity final : public Activity, public ArtworkPreviewHost {
   WebServerActivityState state = WebServerActivityState::MODE_SELECTION;
 
   // Network mode
@@ -59,12 +60,11 @@ class CrossPointWebServerActivity final : public Activity {
   int lastWifiBars = 0;
 
   // Artwork page "Show on device": the preview BMP is drawn full screen until the page or Back closes it.
-  bool artworkPreviewShown = false;
-  bool fullRefreshAfterPreview = false;
+  // Written by the loop task (web handlers, Back) and by the render task (Drawing -> Shown/Closed).
+  std::atomic<artworkpreview::State> artworkPreview{artworkpreview::State::Closed};
+  // The Back release that closed the preview stays visible for the rest of this loop() pass.
   bool backClosedPreview = false;
-  const char* artworkPreviewError = nullptr;
-  void takeArtworkPreviewRequest();
-  void closeArtworkPreview();
+  bool previewOnScreen() const;
   bool exitRequested();
 
   void renderServerRunning() const;
@@ -76,6 +76,11 @@ class CrossPointWebServerActivity final : public Activity {
   void startWebServer();
 
  public:
+  Result showArtworkPreview() override;
+  Result applyArtworkPreview() override;
+  Result closeArtworkPreview() override;
+  artworkpreview::State artworkPreviewState() const override { return artworkPreview.load(); }
+
   explicit CrossPointWebServerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                        bool startInJoinNetwork = false)
       : Activity("CrossPointWebServer", renderer, mappedInput), startInJoinNetwork(startInJoinNetwork) {}

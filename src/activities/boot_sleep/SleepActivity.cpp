@@ -802,19 +802,6 @@ bool SleepActivity::renderCustomSleepBmp(const std::string& path) const {
   return true;
 }
 
-bool SleepActivity::renderScreenReadyBmp(const char* path) const {
-  HalFile file;
-  if (!Storage.openFileForRead("SLP", path, file)) return false;
-  Bitmap bitmap(file, true, useOriginalCoverThresholds(renderer));
-  if (artworkpreview::check(bitmap, renderer.getScreenWidth(), renderer.getScreenHeight()) !=
-      artworkpreview::Check::Ok) {
-    LOG_ERR("SLP", "Not a screen-ready BMP: %s", path);
-    return false;
-  }
-  renderBitmapSleepScreen(bitmap);
-  return true;
-}
-
 void SleepActivity::renderCustomSleepScreen() const {
   // /sleep.bmp on the SD root takes priority over both custom sleep directories.
   if (renderCustomSleepBmp("/sleep.bmp")) return;
@@ -850,42 +837,48 @@ void SleepActivity::renderDefaultSleepScreen() const {
   renderer.displayBuffer(kSleepClean);
 }
 
-void SleepActivity::renderBitmapSleepScreen(const Bitmap& bitmap, const bool preserveBackground) const {
+namespace {
+struct SleepBitmapDraw {
+  BitmapPlacement placement;
+  bool hasGreyscale = false;
+};
+
+// B/W pass: clears the screen (unless preserveBackground), draws the bitmap and applies the invert filter.
+// False when drawBitmap fails; the panel has been cleaned then.
+bool drawSleepBitmapBw(GfxRenderer& renderer, const Bitmap& bitmap, const bool preserveBackground,
+                       const Bitmap* grayCover, SleepBitmapDraw& draw) {
   const auto pageWidth = renderer.getScreenWidth();
   const auto pageHeight = renderer.getScreenHeight();
-  const auto placement = calculateBitmapPlacement(bitmap.getWidth(), bitmap.getHeight(), renderer);
-  const int x = placement.x;
-  const int y = placement.y;
-  const float cropX = placement.cropX;
-  const float cropY = placement.cropY;
+  draw.placement = calculateBitmapPlacement(bitmap.getWidth(), bitmap.getHeight(), renderer);
+  const auto& p = draw.placement;
 
   LOG_DBG("SLP", "bitmap %d x %d, screen %d x %d", bitmap.getWidth(), bitmap.getHeight(), pageWidth, pageHeight);
-  LOG_DBG("SLP", "drawing to %d x %d", x, y);
+  LOG_DBG("SLP", "drawing to %d x %d", p.x, p.y);
   if (!preserveBackground) renderer.clearScreen();
 
-  const bool hasGreyscale = (bitmap.hasGreyscale() || (preserveBackground && overlayGrayCover)) &&
-                            (preserveBackground || SETTINGS.sleepScreenCoverFilter ==
-                                                       CrossPointSettings::SLEEP_SCREEN_COVER_FILTER::NO_FILTER);
+  draw.hasGreyscale = (bitmap.hasGreyscale() || (preserveBackground && grayCover)) &&
+                      (preserveBackground || SETTINGS.sleepScreenCoverFilter ==
+                                                 CrossPointSettings::SLEEP_SCREEN_COVER_FILTER::NO_FILTER);
 
-  if (!renderer.drawBitmap(bitmap, x, y, pageWidth, pageHeight, cropX, cropY, preserveBackground)) {
+  if (!renderer.drawBitmap(bitmap, p.x, p.y, pageWidth, pageHeight, p.cropX, p.cropY, preserveBackground)) {
     renderer.displayBuffer(kSleepClean);
-    return;
+    return false;
   }
 
   if (!preserveBackground &&
       SETTINGS.sleepScreenCoverFilter == CrossPointSettings::SLEEP_SCREEN_COVER_FILTER::INVERTED_BLACK_AND_WHITE) {
     renderer.invertScreen();
   }
+  return true;
+}
 
-  // Cover + Transparent: the B/W cover is the overlay's background; the overlay renderers redraw its gray planes.
-  if (overlayCover == &bitmap) {
-    if (hasGreyscale && renderer.grayscaleCapabilities(sleepGrayscaleMode(renderer)).supported()) {
-      overlayGrayCover = &bitmap;
-    }
-    renderTransparentCustomSleepScreen();
-    overlayGrayCover = nullptr;
-    return;
-  }
+// Shows the B/W frame and, for grayscale bitmaps, redraws the gray planes and shows them.
+void presentSleepBitmap(GfxRenderer& renderer, const Bitmap& bitmap, const bool preserveBackground,
+                        const Bitmap* grayCover, const SleepBitmapDraw& draw) {
+  const auto pageWidth = renderer.getScreenWidth();
+  const auto pageHeight = renderer.getScreenHeight();
+  const auto& p = draw.placement;
+  const bool hasGreyscale = draw.hasGreyscale;
 
   const bool absolute = hasGreyscale && renderer.grayscaleCapabilities(sleepGrayscaleMode(renderer)).supported();
   const BwFrameKeeper bwFrame(renderer, hasGreyscale && !absolute);
@@ -914,7 +907,7 @@ void SleepActivity::renderBitmapSleepScreen(const Bitmap& bitmap, const bool pre
         break;
       }
       if (preserveBackground) {
-        if (!beginOverlayGrayPlane(renderer, overlayGrayCover, plane, absolute)) {
+        if (!beginOverlayGrayPlane(renderer, grayCover, plane, absolute)) {
           ready = false;
           break;
         }
@@ -922,7 +915,7 @@ void SleepActivity::renderBitmapSleepScreen(const Bitmap& bitmap, const bool pre
         renderer.clearScreen(absolute ? 0xFF : 0x00);
         renderer.setRenderMode(plane);
       }
-      if (!renderer.drawBitmap(bitmap, x, y, pageWidth, pageHeight, cropX, cropY, preserveBackground)) {
+      if (!renderer.drawBitmap(bitmap, p.x, p.y, pageWidth, pageHeight, p.cropX, p.cropY, preserveBackground)) {
         ready = false;
         break;
       }
@@ -937,6 +930,43 @@ void SleepActivity::renderBitmapSleepScreen(const Bitmap& bitmap, const bool pre
       LOG_ERR("SLP", "Incomplete grayscale image; keeping the current display");
     renderer.setRenderMode(GfxRenderer::BW);
   }
+}
+}  // namespace
+
+bool drawScreenReadySleepBmp(GfxRenderer& renderer, const char* path) {
+  HalFile file;
+  if (!Storage.openFileForRead("SLP", path, file)) {
+    LOG_ERR("SLP", "Cannot open %s", path);
+    return false;
+  }
+  Bitmap bitmap(file, true, useOriginalCoverThresholds(renderer));
+  if (artworkpreview::check(bitmap, renderer.getScreenWidth(), renderer.getScreenHeight()) !=
+      artworkpreview::Check::Ok) {
+    LOG_ERR("SLP", "Not a screen-ready BMP: %s", path);
+    return false;
+  }
+  SleepBitmapDraw draw;
+  if (drawSleepBitmapBw(renderer, bitmap, false, nullptr, draw)) {
+    presentSleepBitmap(renderer, bitmap, false, nullptr, draw);
+  }
+  return true;
+}
+
+void SleepActivity::renderBitmapSleepScreen(const Bitmap& bitmap, const bool preserveBackground) const {
+  SleepBitmapDraw draw;
+  if (!drawSleepBitmapBw(renderer, bitmap, preserveBackground, overlayGrayCover, draw)) return;
+
+  // Cover + Transparent: the B/W cover is the overlay's background; the overlay renderers redraw its gray planes.
+  if (overlayCover == &bitmap) {
+    if (draw.hasGreyscale && renderer.grayscaleCapabilities(sleepGrayscaleMode(renderer)).supported()) {
+      overlayGrayCover = &bitmap;
+    }
+    renderTransparentCustomSleepScreen();
+    overlayGrayCover = nullptr;
+    return;
+  }
+
+  presentSleepBitmap(renderer, bitmap, preserveBackground, overlayGrayCover, draw);
 }
 
 bool SleepActivity::renderSleepOverlayFile(HalFile& file, const char* pathForLog) const {
