@@ -153,9 +153,9 @@ Run on the unmodified `sticky` build. Rows marked `pass` come from owner reports
 | H9 | Orientations: portrait, inverted, landscape CW, landscape CCW, and which way is "up" | pending | SDK ships `NO_FLIP`; mount orientation unvalidated |
 | H10 | Sleep / wake (power button, timeout); lock screen | pending | |
 | H11 | SD storage under load (open a large book, browse while reading) | pending | SD shares the display SPI bus; watch for glitches or corruption. If flaky, the SDK suggests 10 MHz |
-| H12 | Highlights: create, reopen, view | pending | |
-| H13 | StarDict dictionary lookup | pending | |
-| H14 | Web file transfer over Wi-Fi | pending | |
+| H12 | Highlights: create, reopen, view | pass | Owner: highlight / clip works |
+| H13 | StarDict dictionary lookup | pending | No dictionary installed yet; the Look Up entry only appears once one is in `/dictionaries/` |
+| H14 | Web file transfer over Wi-Fi | pass | Owner report |
 | H15 | OPDS browse and download | pending | |
 | H16 | OTA: update check reports "no update" (disabled in fork) | pending | Upstream OTA is off on purpose |
 | H17 | Battery % / charging shown (BQ27220 gauge, charge status GPIO40) | pending | |
