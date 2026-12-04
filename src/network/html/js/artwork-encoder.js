@@ -1,0 +1,109 @@
+// Pure artwork encoder (no DOM): RGBA pixels in, firmware-ready 2 bpp BMP bytes out.
+// Loaded by the Artwork page as a script and by Node tests via require().
+(function (root) {
+  'use strict';
+
+  var LEVELS = [0, 85, 170, 255];
+  var HEADER_SIZE = 70; // 14 file header + 40 BITMAPINFOHEADER + 4 * 4 palette
+
+  // Luminance (0-255) of each source pixel, alpha composited over white.
+  function toLuminance(data, count) {
+    var lum = new Float32Array(count);
+    for (var i = 0; i < count; i++) {
+      var a = data[i * 4 + 3] / 255;
+      var r = data[i * 4] * a + 255 * (1 - a);
+      var g = data[i * 4 + 1] * a + 255 * (1 - a);
+      var b = data[i * 4 + 2] * a + 255 * (1 - a);
+      lum[i] = (77 * r + 150 * g + 29 * b) / 256;
+    }
+    return lum;
+  }
+
+  // Area-averaging resize of one channel (separable box filter with fractional edge weights).
+  function resizeArea(src, sw, sh, dw, dh) {
+    var tmp = new Float32Array(dw * sh);
+    var xs = sw / dw;
+    var x, y, i;
+    for (x = 0; x < dw; x++) {
+      var x0 = x * xs, x1 = (x + 1) * xs;
+      var first = Math.floor(x0), last = Math.min(sw, Math.ceil(x1));
+      for (y = 0; y < sh; y++) {
+        var sum = 0, wsum = 0;
+        for (i = first; i < last; i++) {
+          var w = Math.min(x1, i + 1) - Math.max(x0, i);
+          sum += src[y * sw + i] * w;
+          wsum += w;
+        }
+        tmp[y * dw + x] = sum / wsum;
+      }
+    }
+    var out = new Float32Array(dw * dh);
+    var ys = sh / dh;
+    for (y = 0; y < dh; y++) {
+      var y0 = y * ys, y1 = (y + 1) * ys;
+      var f = Math.floor(y0), l = Math.min(sh, Math.ceil(y1));
+      for (x = 0; x < dw; x++) {
+        var s = 0, ws = 0;
+        for (i = f; i < l; i++) {
+          var wy = Math.min(y1, i + 1) - Math.max(y0, i);
+          s += tmp[i * dw + x] * wy;
+          ws += wy;
+        }
+        out[y * dw + x] = s / ws;
+      }
+    }
+    return out;
+  }
+
+  // Nearest of the four levels 0, 85, 170, 255; returns its palette index.
+  function quantize(lum) {
+    var q = Math.round(lum / 85);
+    return q < 0 ? 0 : q > 3 ? 3 : q;
+  }
+
+  function put32(b, o, v) {
+    b[o] = v & 255;
+    b[o + 1] = (v >>> 8) & 255;
+    b[o + 2] = (v >>> 16) & 255;
+    b[o + 3] = (v >>> 24) & 255;
+  }
+
+  // opts: { data: RGBA bytes, width, height, targetWidth, targetHeight }
+  function encode(opts) {
+    var tw = opts.targetWidth, th = opts.targetHeight;
+    var lum = resizeArea(toLuminance(opts.data, opts.width * opts.height), opts.width, opts.height, tw, th);
+    var rowBytes = Math.floor((tw * 2 + 31) / 32) * 4;
+    var imageSize = rowBytes * th;
+    var bmp = new Uint8Array(HEADER_SIZE + imageSize);
+    bmp[0] = 0x42;
+    bmp[1] = 0x4d;
+    put32(bmp, 2, bmp.length);
+    put32(bmp, 10, HEADER_SIZE);
+    put32(bmp, 14, 40);
+    put32(bmp, 18, tw);
+    put32(bmp, 22, -th); // negative height: top-down rows
+    bmp[26] = 1; // planes
+    bmp[28] = 2; // bits per pixel
+    put32(bmp, 34, imageSize);
+    put32(bmp, 38, 2835);
+    put32(bmp, 42, 2835);
+    put32(bmp, 46, 4);
+    put32(bmp, 50, 4);
+    for (var p = 0; p < 4; p++) {
+      var g = LEVELS[p];
+      bmp[54 + p * 4] = g;
+      bmp[55 + p * 4] = g;
+      bmp[56 + p * 4] = g;
+    }
+    for (var y = 0; y < th; y++) {
+      for (var x = 0; x < tw; x++) {
+        bmp[HEADER_SIZE + y * rowBytes + (x >> 2)] |= quantize(lum[y * tw + x]) << (6 - (x & 3) * 2);
+      }
+    }
+    return bmp;
+  }
+
+  var api = { encode: encode };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.ArtworkEncoder = api;
+})(typeof self !== 'undefined' ? self : this);
