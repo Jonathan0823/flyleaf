@@ -1,6 +1,6 @@
 # Flyleaf — Phase 0 firmware evaluation
 
-Status: **desk checks done; hardware checks pending.** Owner confirms the exit gate.
+Status: **desk checks done; flash and USB recovery verified on hardware (#5); checklist in progress (#6).** Owner confirms the exit gate.
 Tracking: #3 (spec), #4 (this desk evaluation), #5 (backup/flash/recovery), #6 (hardware checks), #7 (submodule pin).
 Evaluated: 2026-12-04, on WSL2 (Linux 6.6), branch `docs/phase0-evaluation` from `main` @ `4cb86d09`.
 
@@ -120,14 +120,30 @@ The Sticky's USB-C port goes through a WCH USB-UART bridge to UART0, so it shows
    - *Restore stock:* `esptool … write-flash 0x0 sticky-stock-full.bin`.
 5. Test at least one recovery path for real: SD picker, or reflash from download mode.
 
+### Results (2026-12-04, owner device)
+
+| Step | Status | Notes |
+|---|---|---|
+| SD card backup | n/a | Card was empty before the first flash (owner reports a "V3" card); nothing to back up |
+| Stock flash backup | pass | `read-flash 0x0 ALL`, 33,554,432 bytes; boot image magic `0xE9` at 0x0, partition table magic `0xAA50` at 0x8000 (stock partitions: nvs, otadata, phy_init, app0, app1, sys_storage, usr_storage, coredump). Kept off-repo with a SHA-256 file. Not re-verified against the chip |
+| Flash Flyleaf | pass | `pio run -e sticky -t upload`; boots to home, one EPUB read fine |
+| Recovery: USB reflash | pass | Reflashed the same build over USB; booted back to the reader with no button presses |
+| USB lock, fuses, secure boot | unchanged | No eFuse or security command was run |
+
+**Deviations from the procedure above:**
+- On WSL the port was `/dev/ttyACM0` (bridge VID:PID `1A86:55D3`, WCH), not `/dev/ttyUSB*`.
+- Auto-reset enters download mode reliably (flash-id, read-flash, upload); no BOOT button needed so far.
+- `read-flash` at 921600 baud failed at ~2.4% through usbipd; 460800 worked and took ~15 min (~300 kbit/s). The screen stays blank while the chip sits in download mode; that is expected.
+- A fresh clone needs `git submodule update --init --recursive` before the first build, or PlatformIO fails with "Can not create a symbolic link for `freeink-sdk/libs/network/BleKeyboardHost`".
+
 ## 7. Hardware checklist (for #6)
 
-All `pending`. Run on the unmodified `sticky` build.
+Run on the unmodified `sticky` build. Rows marked `pass` come from owner reports or, for H21, a command run on the device.
 
 | # | Check | Status | Notes |
 |---|---|---|---|
-| H1 | Boots to home; serial log readable at 115200 | pending | |
-| H2 | Representative EPUBs open and read offline (small, large, images, CJK/RTL if used) | pending | |
+| H1 | Boots to home; serial log readable at 115200 | pass | `[MEM]` lines every 10 s, internal and PSRAM separately |
+| H2 | Representative EPUBs open and read offline (small, large, images, CJK/RTL if used) | pending | One EPUB read fine; large and image-heavy books not yet tried |
 | H3 | Page turns (buttons, touch) | pending | |
 | H4 | Library browse; recent books | pending | |
 | H5 | Bookmarks save; resume position survives restart and sleep | pending | |
@@ -146,7 +162,7 @@ All `pending`. Run on the unmodified `sticky` build.
 | H18 | IMU tilt page-turn (Settings → tilt) works; gesture direction correct | pending | SDK sets `imuSwapXY`; signs unvalidated |
 | H19 | IMU readings plausible for future desk detection (D03) | pending | Owner's judgement |
 | H20 | RTC keeps time across sleep and power-off; clock sync works | pending | |
-| H21 | `esptool flash-id` reports 32 MB | pending | 32 MB per Seeed; build uses 16 MB, see §3 |
+| H21 | `esptool flash-id` reports 32 MB | pass | Winbond (mfr `ef`, device `4019`), 32 MB, quad, 3.3 V. Chip ESP32-S3 (QFN56) rev v0.2, 8 MB embedded PSRAM. Build uses 16 MB, see §3 |
 
 ## 8. Peripherals (from code)
 
@@ -187,6 +203,10 @@ Build: unmodified `sticky` (`LOG_LEVEL=2`). Monitor: `python3 scripts/debugging_
 | Battery drain per reading hour | | pending |
 | Standby drain per 8 h | | pending |
 
+Early sample, not the scenario above: idle at home ~50 s after boot, internal free 215,776 / total 294,108 B, min free 187,956 B, largest block 155,636 B; PSRAM free 8,335,032 / 8,388,608 B, largest block 8,257,524 B. A second boot logged internal free 218,656 B, min free 210,108 B, largest block 155,636 B; PSRAM free 8,320,180 B (~67 KB used), largest block 8,257,524 B, steady across 20–50 s.
+
+PSRAM "Min Free" logs `0` even though nearly all PSRAM is free, so that field looks unreliable for PSRAM; use free and largest block instead. See §11.
+
 ## 10. Path to a standalone activity (Phase 1 Pomodoro)
 
 - Add an `Activity` subclass in its own folder (for example `src/activities/focus/`) with `onEnter` (allocate once, PSRAM for anything big), `loop` (input via `MappedInputManager`), `render(RenderLock&&)` and `onExit` (free everything).
@@ -199,8 +219,9 @@ Build: unmodified `sticky` (`LOG_LEVEL=2`). Monitor: `python3 scripts/debugging_
 - The nested-core drift and `-t clean` problems on a fresh toolchain (§2). Worth a short note in the README build section.
 - Flash: 32 MB part used as 16 MB (by design for now) (H21).
 - Unvalidated SDK items: panel orientation (H9), SD/display bus sharing (H11), mic pins, IMU axis signs (H18).
-- How to enter download mode by hand on the Sticky, if auto-reset fails.
+- How to enter download mode by hand on the Sticky, if auto-reset ever fails (it has worked every time so far, §6).
 - Whether a timer or alarm can wake the device from deep sleep (matters for P05/P11).
+- PSRAM `Min Free` (`heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM)`) is already `0` at the first `[MEM]` sample (~20 s after boot) while ~8.3 MB is free. A search of `src/`, `lib/` and the SDK found no boot-time allocation that fills PSRAM, so the cause is probably below the firmware (Arduino/ESP-IDF startup). Unproven; harmless for now.
 - `sticky` builds use `-DCROSSPOINT_WAIT_FOR_USB_SERIAL` (a 250 ms boot delay) and `LOG_LEVEL=2`. Measure power on the same build for every baseline, or note the difference when measuring a release-style build.
 
 ## 12. Exit gate
@@ -210,7 +231,7 @@ Build: unmodified `sticky` (`LOG_LEVEL=2`). Monitor: `python3 scripts/debugging_
 | Reproducible build | §2 clean build + green CI on main | pass (desk) |
 | Recorded partition headroom | §3: 1.19 MiB / 19.0% per OTA slot | pass (desk) |
 | Clear route to an independent activity | §10 | pass (desk) |
-| Verified device recovery | §6, #5 | pending |
+| Verified device recovery | §6, #5 | pass (USB reflash) |
 | Usable offline reader | §7 H1–H16, #6 | pending |
 | Recorded baseline (memory, page turn, power) | §9, #6 | pending |
 | Owner confirmation | — | pending |
