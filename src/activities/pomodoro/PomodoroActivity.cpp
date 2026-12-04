@@ -308,8 +308,7 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
       stop.action = ACTION_SECONDARY;
       stop.inputMask = fui::InputTouch;
       stop.text = theme.bodyText;
-      fui::button(screen.frame(),
-                  fui::Rect{nextX, buttonY, buttonWidth, buttonHeight}, stop);
+      fui::button(screen.frame(), fui::Rect{nextX, buttonY, buttonWidth, buttonHeight}, stop);
     }
   }
 }
