@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <vector>
 
 #include "FocusSession.h"
 
@@ -371,14 +372,14 @@ TEST(FocusSession, SkippedWorkPhaseCountsAsCompletedAndGatesNext) {
 TEST(FocusSession, EventSequenceIsDeterministic) {
   auto run = [] {
     FocusSession s;
-    int sequence = 0;
+    std::vector<int> sequence;
     s.startWork(kT0);
     for (int64_t t = kT0; t < kT0 + kWork + 120; t += 7) {
       const auto e = s.advance(t);
-      sequence = sequence * 5 + static_cast<int>(e.event) * 2 + (e.late ? 1 : 0);
+      sequence.push_back(static_cast<int>(e.event) * 2 + (e.late ? 1 : 0));
     }
     s.startNext(kT0 + kWork + 120);
-    sequence = sequence * 5 + static_cast<int>(s.advance(kT0 + kWork + 120 + kBreak).event);
+    sequence.push_back(static_cast<int>(s.advance(kT0 + kWork + 120 + kBreak).event));
     return sequence;
   };
   EXPECT_EQ(run(), run());
