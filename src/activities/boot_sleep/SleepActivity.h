@@ -11,6 +11,8 @@ class SleepActivity final : public Activity {
   explicit SleepActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, bool fromTimeout = false)
       : Activity("Sleep", renderer, mappedInput), fromTimeout(fromTimeout) {}
   void onEnter() override;
+  // Draws a screen-ready BMP full screen with the sleep-screen draw path; false if it is missing or not screen-ready.
+  bool renderScreenReadyBmp(const char* path) const;
 
  private:
   void renderDefaultSleepScreen() const;

@@ -74,6 +74,14 @@ class CrossPointWebServer {
   // Get the port number
   uint16_t getPort() const { return port; }
 
+  // POST /api/artwork/preview only records the request; the File Transfer screen takes it in its loop and draws.
+  enum class ArtworkPreviewRequest : uint8_t { None, Show, Close };
+  ArtworkPreviewRequest takeArtworkPreviewRequest() {
+    const auto request = artworkPreviewRequest;
+    artworkPreviewRequest = ArtworkPreviewRequest::None;
+    return request;
+  }
+
  private:
   std::unique_ptr<WebServer> server = nullptr;
   std::unique_ptr<WebSocketsServer> wsServer = nullptr;
@@ -85,6 +93,8 @@ class CrossPointWebServer {
   bool udpActive = false;
   std::function<bool()> uploadCancelCheck;
   bool dropUploadIfCancelled() const;
+  ArtworkPreviewRequest artworkPreviewRequest = ArtworkPreviewRequest::None;
+  void handleArtworkPreview();
 
   // WebSocket upload state
   void onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t length);
