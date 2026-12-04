@@ -70,7 +70,7 @@ bool HalClock::formatTime(char* buf, size_t bufSize, bool use12Hour) const {
 bool HalClock::formatEpoch(char* buf, size_t bufSize, time_t utcEpoch, bool use12Hour) {
   if (bufSize < (use12Hour ? 9u : 6u)) return false;
   struct tm local;
-  localtime_r(&utcEpoch, &local);
+  if (localtime_r(&utcEpoch, &local) == nullptr) return false;
   return formatLocal(buf, bufSize, local, use12Hour);
 }
 
