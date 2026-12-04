@@ -145,11 +145,10 @@ void PomodoroActivity::screenTrampoline(UiScreen& screen, void* user) {
 void PomodoroActivity::buildScreen(UiScreen& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  screen.setContentMarginFromScreen(
-      fui::Insets{static_cast<int16_t>(safe.y + metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing),
-                  static_cast<int16_t>(renderer.getScreenWidth() - (safe.x + safe.width)),
-                  static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height)),
-                  static_cast<int16_t>(safe.x)});
+  screen.setContentMarginFromScreen(fui::Insets{
+      static_cast<int16_t>(safe.y + metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing),
+      static_cast<int16_t>(renderer.getScreenWidth() - (safe.x + safe.width)),
+      static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height)), static_cast<int16_t>(safe.x)});
 
   // The minutes are the screen's hero: remap the title slot to the large sans.
   uiTarget.setFont(fui::GfxRendererTarget::FONT_TITLE, NOTOSANS_18_FONT_ID);
@@ -197,8 +196,8 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
 
   const int16_t buttonHeight = touch ? theme.rowHeight : 0;
   const bool showHoldHint = !touch && !idle;
-  const int16_t blockHeight = static_cast<int16_t>(bodyLine + gap + titleLine + gap + bodyLine +
-                                                   (showHoldHint ? gap + bodyLine : 0));
+  const int16_t blockHeight =
+      static_cast<int16_t>(bodyLine + gap + titleLine + gap + bodyLine + (showHoldHint ? gap + bodyLine : 0));
   const int16_t available = static_cast<int16_t>(body.height - buttonHeight);
   int16_t y = static_cast<int16_t>(body.y + std::max<int>(0, (available - blockHeight) / 2));
 
@@ -214,10 +213,9 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   screen.target().text(bigRect, bigText, bigStyle);
   if (paused) {
     // An obvious frame marks the frozen timer.
-    screen.target().stroke(
-        fui::Rect{static_cast<int16_t>(body.x + body.width / 8), static_cast<int16_t>(y - gap / 2),
-                  static_cast<int16_t>(body.width * 3 / 4), static_cast<int16_t>(titleLine + gap)},
-        fui::Paint::solid(fui::Color::Black), 3, theme.controlRadius);
+    screen.target().stroke(fui::Rect{static_cast<int16_t>(body.x + body.width / 8), static_cast<int16_t>(y - gap / 2),
+                                     static_cast<int16_t>(body.width * 3 / 4), static_cast<int16_t>(titleLine + gap)},
+                           fui::Paint::solid(fui::Color::Black), 3, theme.controlRadius);
   }
   y = static_cast<int16_t>(y + titleLine + gap);
 
@@ -246,8 +244,8 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
     } else if (paused) {
       primaryLabel = tr(STR_POMODORO_RESUME);
     } else if (awaiting) {
-      primaryLabel = session.phase() == FocusSession::Phase::Work ? tr(STR_POMODORO_START_BREAK)
-                                                                 : tr(STR_POMODORO_START_WORK);
+      primaryLabel =
+          session.phase() == FocusSession::Phase::Work ? tr(STR_POMODORO_START_BREAK) : tr(STR_POMODORO_START_WORK);
     } else {
       primaryLabel = tr(STR_POMODORO_PAUSE);
     }
@@ -289,8 +287,8 @@ void PomodoroActivity::render(RenderLock&&) {
     } else if (session.status() == FocusSession::Status::Paused) {
       confirmLabel = tr(STR_POMODORO_RESUME);
     } else {
-      confirmLabel = session.phase() == FocusSession::Phase::Work ? tr(STR_POMODORO_START_BREAK)
-                                                                 : tr(STR_POMODORO_START_WORK);
+      confirmLabel =
+          session.phase() == FocusSession::Phase::Work ? tr(STR_POMODORO_START_BREAK) : tr(STR_POMODORO_START_WORK);
     }
   }
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), confirmLabel, "", "");
