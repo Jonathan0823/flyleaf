@@ -767,10 +767,12 @@ void HomeActivity::renderFlyleaf() {
     if (hasContinueReading && !recentBooks.empty() && flyleafUi->coverAvailable()) {
       bool showingLoading = false;
       Rect popupRect;
+      const std::string shownCover = recentBooks[0].coverBmpPath;
       loadGridCover(recentBooks[0], FlyleafHomeUi::THUMB_HEIGHT, showingLoading, popupRect);
-      if (showingLoading) {
-        flyleafUi->setCoverPath(recentBooks[0].coverBmpPath);
-        requestUpdate();  // the popup covered the screen; repaint with the new thumbnail
+      // A thumbnail already on disk can fill in an empty path without the popup.
+      flyleafUi->setCoverPath(recentBooks[0].coverBmpPath);
+      if (showingLoading || recentBooks[0].coverBmpPath != shownCover) {
+        requestUpdate();  // repaint over the popup or with the newly found thumbnail
       }
     }
     recentsLoaded = true;
