@@ -124,6 +124,12 @@ EpdFont ui12RegularFont(&ubuntu_12_regular);
 EpdFont ui12BoldFont(&ubuntu_12_bold);
 EpdFontFamily ui12FontFamily(12, &ui12RegularFont, &ui12BoldFont);
 
+// Digits-and-colon-only faces for the Flyleaf Home clock and Pomodoro countdown.
+EpdFont clock50Font(&ubuntu_clock_50_bold);
+EpdFontFamily clock50FontFamily(50, &clock50Font);
+EpdFont clock16Font(&ubuntu_clock_16_bold);
+EpdFontFamily clock16FontFamily(16, &clock16Font);
+
 // Definitions for SilentRestart.h. RTC_NOINIT survives ESP.restart() but not power loss.
 RTC_NOINIT_ATTR uint32_t silentRebootMagic;
 RTC_NOINIT_ATTR uint32_t silentRebootTarget;
@@ -560,6 +566,8 @@ void setupDisplayAndFonts(bool seamless = false) {
   renderer.insertFont(UI_10_FONT_ID, ui10FontFamily);
   renderer.insertFont(UI_12_FONT_ID, ui12FontFamily);
   renderer.insertFont(SMALL_FONT_ID, smallFontFamily);
+  renderer.insertFont(CLOCK_50_FONT_ID, clock50FontFamily);
+  renderer.insertFont(CLOCK_16_FONT_ID, clock16FontFamily);
 
   // Discover and load SD card fonts
   sdFontSystem.begin(renderer);

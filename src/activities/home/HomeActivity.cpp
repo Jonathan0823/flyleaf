@@ -26,7 +26,33 @@
 #include "components/UITheme.h"
 #include "devicemode/DeviceModeService.h"
 #include "devicemode/DeviceModeUi.h"
+#include "focus/FocusService.h"
 #include "fontIds.h"
+
+namespace {
+homemodel::Action flyleafActionFor(const HomeMenuItem item, const bool hasPlugins) {
+  using homemodel::Action;
+  switch (item) {
+    case HomeMenuItem::FILE_BROWSER:
+      return Action::Files;
+    case HomeMenuItem::LIBRARY:
+      return Action::Library;
+    case HomeMenuItem::OPDS_BROWSER:  // the library slot
+      return hasPlugins ? Action::Plugins : Action::Opds;
+    case HomeMenuItem::FILE_TRANSFER:
+      return Action::Transfer;
+    case HomeMenuItem::POMODORO:
+      return Action::PomodoroPrimary;
+    case HomeMenuItem::SETTINGS_MENU:
+      return Action::Settings;
+    case HomeMenuItem::MODE_TOGGLE:
+      return Action::ToggleMode;
+    case HomeMenuItem::NONE:
+      break;
+  }
+  return Action::None;
+}
+}  // namespace
 
 int HomeActivity::getMenuItemCount() const {
   int count = 6;  // File Browser, Library, File transfer, Pomodoro, Settings, Desk/Handheld mode
@@ -243,8 +269,22 @@ void HomeActivity::onEnter() {
     coverGridUi = makeUniqueNoThrow<CoverGridHomeUi>(renderer);
     if (!coverGridUi) LOG_ERR("HOME", "OOM: cover grid UI; using standard home");
   }
-  loadRecentBooks(coverGridUi ? CoverGridHomeUi::MAX_BOOKS : metrics.homeRecentBooksCount);
+  // Flyleaf launcher: portrait only. Desk mode's landscape Home is its own screen (D07 #47).
+  if (!coverGridUi && UITheme::getInstance().hasFlyleafHome() &&
+      renderer.getScreenHeight() >= renderer.getScreenWidth()) {
+    flyleafUi = makeUniqueNoThrow<FlyleafHomeUi>(renderer);
+    if (!flyleafUi) LOG_ERR("HOME", "OOM: Flyleaf home UI; using standard home");
+  }
+  loadRecentBooks(coverGridUi ? CoverGridHomeUi::MAX_BOOKS : flyleafUi ? 1 : metrics.homeRecentBooksCount);
   hasContinueReading = !recentBooks.empty();
+  if (flyleafUi) {
+    resolveGridCoverPaths();
+    flyleafUi->begin(hasContinueReading ? &recentBooks.front() : nullptr, hasPlugins, hasOpdsServers);
+    const int initial = flyleafUi->focusIndexOf(flyleafActionFor(initialMenuItem, hasPlugins));
+    selectorIndex = initial >= 0 ? initial : 0;
+    requestUpdate();
+    return;
+  }
   if (coverGridUi) {
     fillCoverGridFromLibrary();
     resolveGridCoverPaths();
@@ -262,6 +302,7 @@ void HomeActivity::onExit() {
   Activity::onExit();
 
   coverGridUi.reset();
+  flyleafUi.reset();
 
   // Free the stored cover buffer if any
   freeCoverBuffer();
@@ -304,6 +345,10 @@ void HomeActivity::freeCoverBuffer() {
 }
 
 void HomeActivity::loop() {
+  if (flyleafUi) {
+    loopFlyleaf();
+    return;
+  }
   const int menuCount = getMenuItemCount();
   const auto& metrics = UITheme::getInstance().getMetrics();
 
@@ -472,6 +517,10 @@ void HomeActivity::loop() {
 }
 
 void HomeActivity::render(RenderLock&&) {
+  if (flyleafUi) {
+    renderFlyleaf();
+    return;
+  }
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto pageWidth = renderer.getScreenWidth();
   const auto pageHeight = renderer.getScreenHeight();
@@ -576,6 +625,139 @@ void HomeActivity::render(RenderLock&&) {
     recentsLoading = true;
     const int themeThumbHeight = GUI.homeCoverThumbHeight(renderer);
     loadRecentCovers(themeThumbHeight > 0 ? themeThumbHeight : metrics.homeCoverHeight);
+  }
+}
+
+void HomeActivity::moveFlyleafSelection(const int direction) {
+  const int count = flyleafUi->focusCount();
+  if (count <= 0) return;
+  selectorIndex = direction > 0 ? ButtonNavigator::nextIndex(selectorIndex, count)
+                                : ButtonNavigator::previousIndex(selectorIndex, count);
+  flyleafSelectionVisible = true;
+  requestUpdate();
+}
+
+void HomeActivity::runPomodoroCommand() {
+  using homemodel::PomodoroCommand;
+  const FocusSession& session = FOCUS.session();
+  switch (homemodel::pomodoroCommandFor(session.phase(), session.status())) {
+    case PomodoroCommand::Start:
+      FOCUS.startWork();  // fails without a clock: the bar then reads "Set the clock first"
+      break;
+    case PomodoroCommand::Pause:
+      FOCUS.pause();
+      break;
+    case PomodoroCommand::Resume:
+      FOCUS.resume();
+      break;
+    case PomodoroCommand::StartBreak:
+    case PomodoroCommand::StartWork:
+      FOCUS.startNext();
+      break;
+  }
+  requestUpdate();
+}
+
+void HomeActivity::performFlyleafAction(const homemodel::Action action) {
+  using homemodel::Action;
+  switch (action) {
+    case Action::OpenBook:
+      if (!recentBooks.empty()) onRecentBookSelected(recentBooks[0].path);
+      break;
+    case Action::ChooseBook:
+    case Action::Library:
+      onLibraryOpen();
+      break;
+    case Action::PomodoroPrimary:
+      runPomodoroCommand();
+      break;
+    case Action::PomodoroOpen:
+      onPomodoroOpen();
+      break;
+    case Action::Files:
+      onFileBrowserOpen();
+      break;
+    case Action::Transfer:
+      onFileTransferOpen();
+      break;
+    case Action::Settings:
+      onSettingsOpen();
+      break;
+    case Action::ToggleMode:
+      onModeToggle();
+      break;
+    case Action::Opds:
+      onOpdsBrowserOpen();
+      break;
+    case Action::Plugins:
+      onPluginsOpen();
+      break;
+    case Action::None:
+      break;
+  }
+}
+
+void HomeActivity::loopFlyleaf() {
+  buttonNavigator.onNext([this] { moveFlyleafSelection(+1); });
+  buttonNavigator.onPrevious([this] { moveFlyleafSelection(-1); });
+
+  // Same shortcut as the other Home themes: Back opens the most recent book.
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back) && hasContinueReading && !recentBooks.empty()) {
+    onRecentBookSelected(recentBooks[0].path);
+    return;
+  }
+
+  int touchX = 0;
+  int touchY = 0;
+  if (mappedInput.wasScreenTapped(touchX, touchY)) {
+    const auto action = flyleafUi->actionAt(touchX, touchY);
+    if (action != homemodel::Action::None) {
+      haptic_feedback::touchAction();
+      performFlyleafAction(action);
+    }
+    return;
+  }
+
+  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+    performFlyleafAction(flyleafUi->focusAt(selectorIndex));
+    return;
+  }
+
+  // The clock and the Pomodoro minutes redraw Home at most once a minute, and only while Home is
+  // the visible screen (loop() does not run for a covered activity). Checked once a second.
+  const unsigned long now = millis();
+  if (!flyleafRedrawRequested && now - flyleafLastCheckMs >= 1000) {
+    flyleafLastCheckMs = now;
+    if (flyleafUi->needsRedraw()) {
+      flyleafRedrawRequested = true;
+      requestUpdate();
+    }
+  }
+}
+
+void HomeActivity::renderFlyleaf() {
+  flyleafRedrawRequested = false;
+  renderer.clearScreen();
+  flyleafUi->render(selectorIndex, flyleafSelectionVisible);
+  // FAST_REFRESH is also the minute tick: no flashing full refresh for a clock change.
+  renderer.displayBuffer(cleanInitialRefresh && !firstRenderDone ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
+  firstRenderDone = true;
+
+  // The cover thumbnail is made after the first paint so Home appears at once. Without the PSRAM
+  // cache the card is text-only and no thumbnail is made.
+  if (!recentsLoaded && !recentsLoading) {
+    recentsLoading = true;
+    if (hasContinueReading && !recentBooks.empty() && flyleafUi->coverAvailable()) {
+      bool showingLoading = false;
+      Rect popupRect;
+      loadGridCover(recentBooks[0], FlyleafHomeUi::THUMB_HEIGHT, showingLoading, popupRect);
+      if (showingLoading) {
+        flyleafUi->setCoverPath(recentBooks[0].coverBmpPath);
+        requestUpdate();  // the popup covered the screen; repaint with the new thumbnail
+      }
+    }
+    recentsLoaded = true;
+    recentsLoading = false;
   }
 }
 

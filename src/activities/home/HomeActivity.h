@@ -6,12 +6,19 @@
 #include "RecentBooksStore.h"
 #include "activities/Activity.h"
 #include "components/CoverGridHomeUi.h"
+#include "home/FlyleafHomeUi.h"
 #include "util/ButtonNavigator.h"
 
 struct Rect;
 
 class HomeActivity final : public Activity {
   std::unique_ptr<CoverGridHomeUi> coverGridUi;
+  // Flyleaf launcher Home (handheld, portrait). Null on other themes and in landscape, where the
+  // list layout below still applies until the desk Home exists.
+  std::unique_ptr<FlyleafHomeUi> flyleafUi;
+  bool flyleafSelectionVisible = false;  // the ring shows only after a button press
+  bool flyleafRedrawRequested = false;
+  unsigned long flyleafLastCheckMs = 0;
   ButtonNavigator buttonNavigator;
   int selectorIndex = 0;
   bool recentsLoading = false;
@@ -69,6 +76,11 @@ class HomeActivity final : public Activity {
     if (idx == i) return HomeMenuItem::MODE_TOGGLE;
     return HomeMenuItem::NONE;
   }
+  void loopFlyleaf();
+  void renderFlyleaf();
+  void moveFlyleafSelection(int direction);
+  void performFlyleafAction(homemodel::Action action);
+  void runPomodoroCommand();
   void onRecentBookSelected(const std::string& path);
   void onFileBrowserOpen();
   void onLibraryOpen();
