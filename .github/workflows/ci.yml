@@ -176,7 +176,10 @@ jobs:
       - name: Cache build objects
         uses: actions/cache@v4
         with:
-          path: .pio/build/${{ matrix.env }}
+          # project.checksum too: without it PlatformIO wipes the build dir as if the config changed.
+          path: |
+            .pio/build/${{ matrix.env }}
+            .pio/build/project.checksum
           key: pio-build-${{ runner.os }}-${{ matrix.env }}-${{ hashFiles('platformio.ini', 'scripts/patch_pioarduino_cache.py') }}-${{ github.sha }}
           restore-keys: pio-build-${{ runner.os }}-${{ matrix.env }}-${{ hashFiles('platformio.ini', 'scripts/patch_pioarduino_cache.py') }}-
 
