@@ -160,8 +160,38 @@ TEST(ReleaseMatchIsNewer, RcOfNewerVersionIsOfferedToOlderRelease) {
 TEST(ReleaseMatchIsPreRelease, SuffixMarksPreRelease) {
   EXPECT_TRUE(release_match::isPreRelease("v0.2.0-rc1"));
   EXPECT_FALSE(release_match::isPreRelease("v0.2.0"));
+  EXPECT_FALSE(release_match::isPreRelease("v0.2.0+build5"));
+  EXPECT_TRUE(release_match::isPreRelease("v0.2.0-dev-main-abc1234"));
   EXPECT_FALSE(release_match::isPreRelease("garbage"));
   EXPECT_FALSE(release_match::isPreRelease(nullptr));
+}
+
+TEST(ReleaseMatchPickNewer, NewerStableBeatsOlderListItem) {
+  EXPECT_EQ(release_match::pickNewer("v0.3.0", "v0.3.0-rc1", "0.2.0"), 0);
+}
+
+TEST(ReleaseMatchPickNewer, NewerRcBeatsOlderStable) {
+  EXPECT_EQ(release_match::pickNewer("v0.2.0", "v0.3.0-rc1", "0.1.0"), 1);
+}
+
+TEST(ReleaseMatchPickNewer, TieGoesToFirst) {
+  EXPECT_EQ(release_match::pickNewer("v0.2.0", "v0.2.0", "0.1.0"), 0);
+}
+
+TEST(ReleaseMatchPickNewer, OnlyTheNewerThanRunningCandidateIsPicked) {
+  EXPECT_EQ(release_match::pickNewer("v0.1.0", "v0.3.0", "0.2.0"), 1);
+  EXPECT_EQ(release_match::pickNewer("v0.3.0", "v0.1.0", "0.2.0"), 0);
+}
+
+TEST(ReleaseMatchPickNewer, NoneNewerOrMissingGivesMinusOne) {
+  EXPECT_EQ(release_match::pickNewer("v0.1.0", "v0.2.0", "0.2.0"), -1);
+  EXPECT_EQ(release_match::pickNewer(nullptr, nullptr, "0.2.0"), -1);
+  EXPECT_EQ(release_match::pickNewer("", "garbage", "0.2.0"), -1);
+}
+
+TEST(ReleaseMatchPickNewer, MissingCandidateFallsToTheOther) {
+  EXPECT_EQ(release_match::pickNewer(nullptr, "v0.3.0", "0.2.0"), 1);
+  EXPECT_EQ(release_match::pickNewer("v0.3.0", nullptr, "0.2.0"), 0);
 }
 
 TEST(ReleaseMatchEndpoint, OffUsesLatestEndpoint) {

@@ -99,7 +99,16 @@ bool isNewer(const char* tag, const char* running) {
 
 bool isPreRelease(const char* tag) {
   Version v;
-  return parse(tag, v) && v.hasSuffix;
+  return parse(tag, v) && v.hasSuffix && v.text[strcspn(v.text, "-+")] == '-';
+}
+
+int pickNewer(const char* a, const char* b, const char* running) {
+  const bool aNewer = isNewer(a, running);
+  const bool bNewer = isNewer(b, running);
+  if (aNewer && bNewer) return isNewer(b, a) ? 1 : 0;
+  if (aNewer) return 0;
+  if (bNewer) return 1;
+  return -1;
 }
 
 const char* releaseEndpoint(bool includePreReleases) {

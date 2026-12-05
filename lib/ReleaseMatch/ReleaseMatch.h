@@ -23,8 +23,14 @@ bool assetName(const char* tag, const char* board, size_t boardLen, char* out, s
 //   - Every other equal case is not newer.
 bool isNewer(const char* tag, const char* running);
 
-// True when the tag is well formed and carries a suffix (for example "v0.2.0-rc1").
+// True when the tag is well formed and carries a "-" suffix (for example "v0.2.0-rc1").
+// A "+meta" suffix is build metadata, not a pre-release.
 bool isPreRelease(const char* tag);
+
+// Picks which of two candidate release tags to offer. Either may be null or empty (not found).
+// Returns 0 for a, 1 for b, or -1 when neither is newer than the running version. When both are
+// newer, the newer of the two wins; a tie goes to a.
+int pickNewer(const char* a, const char* b, const char* running);
 
 // GitHub API URL to read the offered release from: releases/latest (full releases only) when
 // includePreReleases is false, else the newest release of the list, pre-releases included.

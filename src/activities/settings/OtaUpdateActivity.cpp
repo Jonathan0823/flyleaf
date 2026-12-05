@@ -80,7 +80,8 @@ void OtaUpdateActivity::onEnter() {
   // Wi-Fi and BLE never run together: stop the page-turner radio before Wi-Fi starts.
   if (!bleturner::stopNow(1000)) {
     LOG_ERR("OTA", "BLE did not stop in time, not starting Wi-Fi");
-    finish();
+    state = FAILED;
+    requestUpdate();
     return;
   }
 
@@ -136,12 +137,16 @@ void OtaUpdateActivity::render(RenderLock&&) {
     // Version info sits in the upper part of the screen so the centered
     // Cancel/Update popup doesn't cover it (same layout as ConfirmationActivity).
     const int infoTop = pageHeight / 6;
-    renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, infoTop,
-                      (std::string(tr(STR_CURRENT_VERSION)) + FLYLEAF_VERSION).c_str());
-    renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, infoTop + height + metrics.verticalSpacing,
-                      (std::string(tr(STR_NEW_VERSION)) + updater.getLatestVersion() +
-                       (updater.isPreRelease() ? std::string(" (") + tr(STR_PRERELEASE) + ")" : std::string()))
-                          .c_str());
+    char line[96];
+    snprintf(line, sizeof(line), "%s%s", tr(STR_CURRENT_VERSION), FLYLEAF_VERSION);
+    renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, infoTop, line);
+    if (updater.isPreRelease()) {
+      snprintf(line, sizeof(line), "%s%s (%s)", tr(STR_NEW_VERSION), updater.getLatestVersion().c_str(),
+               tr(STR_PRERELEASE));
+    } else {
+      snprintf(line, sizeof(line), "%s%s", tr(STR_NEW_VERSION), updater.getLatestVersion().c_str());
+    }
+    renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, infoTop + height + metrics.verticalSpacing, line);
 
     if (confirmPopup.processRender(renderer, mappedInput)) return;
   } else if (state == UPDATE_IN_PROGRESS) {
