@@ -1,6 +1,6 @@
 #pragma once
 
-#include <string>
+#include <string_view>
 
 class GfxRenderer;
 
@@ -9,9 +9,10 @@ class GfxRenderer;
 // The header, sub header and button hints stay with the activity.
 struct FileTransferLandscapeView {
   bool apMode = false;
-  std::string ssid;          // AP mode: the network to join (also the Wi-Fi QR payload)
-  std::string primaryUrl;    // the address the QR code opens
-  std::string secondaryUrl;  // fallback address, already prefixed ("or http://...")
+  // Read-only views, not necessarily null-terminated: the caller keeps the storage alive for the call.
+  std::string_view ssid;          // AP mode: the network to join (also the Wi-Fi QR payload)
+  std::string_view primaryUrl;    // the address the QR code opens
+  std::string_view secondaryUrl;  // fallback address, already prefixed ("or http://...")
 };
 
 void drawFileTransferLandscape(GfxRenderer& renderer, const FileTransferLandscapeView& view);

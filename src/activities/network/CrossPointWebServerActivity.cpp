@@ -10,6 +10,7 @@
 #include <WiFi.h>
 
 #include <cstddef>
+#include <cstdio>
 
 #include "MappedInputManager.h"
 #include "NetworkModeSelectionActivity.h"
@@ -618,16 +619,20 @@ void CrossPointWebServerActivity::renderServerRunning() const {
   int height10 = renderer.getLineHeight(UI_10_FONT_ID);
   if (devicemodeui::isLandscape(renderer)) {
     // Wide viewport (desk mode): the stacked portrait layout would run off the bottom.
+    char primaryUrl[96];
+    char secondaryUrl[96];
     FileTransferLandscapeView view;
     view.apMode = isApMode;
     if (isApMode) {
       view.ssid = connectedSSID;
-      view.primaryUrl = std::string("http://") + AP_HOSTNAME + ".local/";
-      view.secondaryUrl = tr(STR_OR_HTTP_PREFIX) + connectedIP + "/";
+      snprintf(primaryUrl, sizeof(primaryUrl), "http://%s.local/", AP_HOSTNAME);
+      snprintf(secondaryUrl, sizeof(secondaryUrl), "%s%s/", tr(STR_OR_HTTP_PREFIX), connectedIP.c_str());
     } else {
-      view.primaryUrl = "http://" + connectedIP + "/";
-      view.secondaryUrl = std::string(tr(STR_OR_HTTP_PREFIX)) + AP_HOSTNAME + ".local/";
+      snprintf(primaryUrl, sizeof(primaryUrl), "http://%s/", connectedIP.c_str());
+      snprintf(secondaryUrl, sizeof(secondaryUrl), "%s%s.local/", tr(STR_OR_HTTP_PREFIX), AP_HOSTNAME);
     }
+    view.primaryUrl = primaryUrl;
+    view.secondaryUrl = secondaryUrl;
     drawFileTransferLandscape(renderer, view);
   } else if (isApMode) {
     // AP mode display

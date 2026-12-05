@@ -3,6 +3,9 @@
 #include <GfxRenderer.h>
 #include <I18n.h>
 
+#include <algorithm>
+#include <cstdio>
+
 #include "FileTransferLayout.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -18,6 +21,11 @@ void drawFitted(const GfxRenderer& renderer, const int fontId, const filetransfe
   const std::string fitted = renderer.truncatedText(fontId, text, box.w, style);
   renderer.drawText(fontId, box.x, box.y, fitted.c_str(), true, style);
 }
+
+// Views are not null-terminated: copy into a bounded, terminated buffer for the C-string APIs.
+void terminated(char* buf, const size_t size, const std::string_view text) {
+  snprintf(buf, size, "%.*s", static_cast<int>(std::min(text.size(), size - 1)), text.data());
+}
 }  // namespace
 
 void drawFileTransferLandscape(GfxRenderer& renderer, const FileTransferLandscapeView& view) {
@@ -30,9 +38,14 @@ void drawFileTransferLandscape(GfxRenderer& renderer, const FileTransferLandscap
       filetransferlayout::landscapeLayout(view.apMode, renderer.getScreenWidth(), top, bottom,
                                           metrics.contentSidePadding, metrics.verticalSpacing, lineHeight, QR_MAX_EDGE);
 
+  char primary[96];
+  char secondary[96];
+  terminated(primary, sizeof(primary), view.primaryUrl);
+  terminated(secondary, sizeof(secondary), view.secondaryUrl);
+
   if (!view.apMode) {
     const auto& qr = layout.columns[0].qr;
-    QrUtils::drawQrCode(renderer, Rect{qr.x, qr.y, qr.w, qr.h}, view.primaryUrl);
+    QrUtils::drawQrCode(renderer, Rect{qr.x, qr.y, qr.w, qr.h}, primary);
 
     filetransferlayout::Box line = layout.textColumn;
     line.h = lineHeight;
@@ -40,27 +53,30 @@ void drawFileTransferLandscape(GfxRenderer& renderer, const FileTransferLandscap
     line.y += lineHeight;
     drawFitted(renderer, UI_10_FONT_ID, line, tr(STR_SCAN_QR_HINT), true);
     line.y += lineHeight + metrics.verticalSpacing * 2;
-    drawFitted(renderer, UI_10_FONT_ID, line, view.primaryUrl.c_str(), true);
+    drawFitted(renderer, UI_10_FONT_ID, line, primary, true);
     line.y += lineHeight + 5;
-    drawFitted(renderer, SMALL_FONT_ID, line, view.secondaryUrl.c_str(), false);
+    drawFitted(renderer, SMALL_FONT_ID, line, secondary, false);
     return;
   }
 
   // Left: join the hotspot. Right: open the page.
-  const std::string wifiPayload = std::string("WIFI:T:nopass;S:") + view.ssid + ";;";
+  char ssid[40];
+  terminated(ssid, sizeof(ssid), view.ssid);
+  char wifiPayload[64];
+  snprintf(wifiPayload, sizeof(wifiPayload), "WIFI:T:nopass;S:%s;;", ssid);
   const char* headings[2] = {tr(STR_CONNECT_WIFI_HINT), tr(STR_OPEN_URL_HINT)};
-  const std::string* payloads[2] = {&wifiPayload, &view.primaryUrl};
+  const char* payloads[2] = {wifiPayload, primary};
   for (int i = 0; i < 2; i++) {
     const auto& column = layout.columns[i];
     drawFitted(renderer, UI_10_FONT_ID, column.heading, headings[i], true);
-    QrUtils::drawQrCode(renderer, Rect{column.qr.x, column.qr.y, column.qr.w, column.qr.h}, *payloads[i]);
+    QrUtils::drawQrCode(renderer, Rect{column.qr.x, column.qr.y, column.qr.w, column.qr.h}, payloads[i]);
 
     filetransferlayout::Box line = column.caption;
     line.h = lineHeight;
-    drawFitted(renderer, UI_10_FONT_ID, line, i == 0 ? view.ssid.c_str() : view.primaryUrl.c_str(), false);
+    drawFitted(renderer, UI_10_FONT_ID, line, i == 0 ? ssid : primary, false);
     if (i == 1) {
       line.y += lineHeight;
-      drawFitted(renderer, SMALL_FONT_ID, line, view.secondaryUrl.c_str(), false);
+      drawFitted(renderer, SMALL_FONT_ID, line, secondary, false);
     }
   }
 }
