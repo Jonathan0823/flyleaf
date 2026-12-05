@@ -191,7 +191,7 @@ TEST(DeskLayoutTest, TouchTargetsMapToTheModelActions) {
   EXPECT_EQ(hitTest(m, l, 200, 230), Action::OpenBook);
   EXPECT_EQ(hitTest(m, l, 700, 216), Action::PomodoroPrimary);
   EXPECT_EQ(hitTest(m, l, 500, 230), Action::PomodoroOpen);
-  const Action expected[5] = {Action::Library, Action::Files, Action::None, Action::Settings, Action::ToggleMode};
+  const Action expected[5] = {Action::Library, Action::Files, Action::Transfer, Action::Settings, Action::ToggleMode};
   for (int i = 0; i < m.tileCount; ++i) {
     const Box& t = l.tiles[i];
     EXPECT_EQ(hitTest(m, l, t.x + t.w / 2, t.y + t.h / 2), expected[i]) << i;

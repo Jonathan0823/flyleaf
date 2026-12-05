@@ -180,7 +180,7 @@ HomeModel buildDesk(const Inputs& in) {
   HomeModel model = buildCommon(in);
   addTile(model, Tile::Library);
   addTile(model, Tile::Files);
-  addTile(model, Tile::Tasks);
+  addTile(model, Tile::Transfer);
   addTile(model, Tile::Settings);
   addLibrarySlot(model, in);
   addTile(model, modeToggleTile(in));

@@ -387,9 +387,10 @@ TEST(HomeModelTest, ContentKeyChangesWithPomodoroState) {
 
 // ---- desk Home (D2) ----
 
-TEST(HomeModelDeskTest, TilesAreLibraryFilesTasksSettingsThenTheModeToggle) {
+TEST(HomeModelDeskTest, TilesAreLibraryFilesTransferSettingsThenTheModeToggle) {
   const auto m = buildDesk(Inputs{});
-  EXPECT_EQ(tilesOf(m), (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Tasks, Tile::Settings, Tile::DeskMode}));
+  EXPECT_EQ(tilesOf(m),
+            (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Transfer, Tile::Settings, Tile::DeskMode}));
 }
 
 TEST(HomeModelDeskTest, DeskModeOffersHandheldMode) {
@@ -400,9 +401,9 @@ TEST(HomeModelDeskTest, DeskModeOffersHandheldMode) {
   EXPECT_EQ(m.tiles[m.tileCount - 1].action, Action::ToggleMode);
 }
 
-TEST(HomeModelDeskTest, HasNoTransferTile) {
+TEST(HomeModelDeskTest, HasNoTasksPlaceholderUntilV02) {
   const auto tiles = tilesOf(buildDesk(Inputs{}));
-  for (const Tile t : tiles) EXPECT_NE(t, Tile::Transfer);
+  for (const Tile t : tiles) EXPECT_NE(t, Tile::Tasks);
 }
 
 TEST(HomeModelDeskTest, LibrarySlotSitsBeforeTheModeToggleAndPluginsWin) {
@@ -410,7 +411,7 @@ TEST(HomeModelDeskTest, LibrarySlotSitsBeforeTheModeToggleAndPluginsWin) {
   in.requestedMode = DeviceModeKind::Desk;
   in.hasOpds = true;
   auto m = buildDesk(in);
-  EXPECT_EQ(tilesOf(m), (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Tasks, Tile::Settings, Tile::Opds,
+  EXPECT_EQ(tilesOf(m), (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Transfer, Tile::Settings, Tile::Opds,
                                            Tile::HandheldMode}));
   in.hasPlugins = true;
   m = buildDesk(in);
@@ -419,26 +420,24 @@ TEST(HomeModelDeskTest, LibrarySlotSitsBeforeTheModeToggleAndPluginsWin) {
   EXPECT_EQ(m.tiles[5].tile, Tile::HandheldMode);
 }
 
-TEST(HomeModelDeskTest, TasksIsADimmedNonActionablePlaceholder) {
+TEST(HomeModelDeskTest, EveryDeskTileIsEnabledAndTransferOpensFileTransfer) {
   const auto m = buildDesk(Inputs{});
-  EXPECT_EQ(m.tiles[2].tile, Tile::Tasks);
-  EXPECT_EQ(m.tiles[2].action, Action::None);
-  EXPECT_FALSE(m.tiles[2].enabled);
-  for (int i = 0; i < m.tileCount; ++i) {
-    if (i != 2) EXPECT_TRUE(m.tiles[i].enabled) << i;
-  }
+  EXPECT_EQ(m.tiles[2].tile, Tile::Transfer);
+  EXPECT_EQ(m.tiles[2].action, Action::Transfer);
+  for (int i = 0; i < m.tileCount; ++i) EXPECT_TRUE(m.tiles[i].enabled) << i;
 }
 
-TEST(HomeModelDeskTest, FocusOrderIsBookPomodoroBarPomodoroButtonThenEnabledTilesSkippingTasks) {
+TEST(HomeModelDeskTest, FocusOrderIsBookPomodoroBarPomodoroButtonThenTiles) {
   const auto m = buildDesk(Inputs{});
-  ASSERT_EQ(m.focusCount, 7);
+  ASSERT_EQ(m.focusCount, 8);
   EXPECT_EQ(m.focusAt(0), Action::ChooseBook);
   EXPECT_EQ(m.focusAt(1), Action::PomodoroOpen);
   EXPECT_EQ(m.focusAt(2), Action::PomodoroPrimary);
   EXPECT_EQ(m.focusAt(3), Action::Library);
   EXPECT_EQ(m.focusAt(4), Action::Files);
-  EXPECT_EQ(m.focusAt(5), Action::Settings);
-  EXPECT_EQ(m.focusAt(6), Action::ToggleMode);
+  EXPECT_EQ(m.focusAt(5), Action::Transfer);
+  EXPECT_EQ(m.focusAt(6), Action::Settings);
+  EXPECT_EQ(m.focusAt(7), Action::ToggleMode);
   EXPECT_EQ(m.focusIndexOf(Action::None), -1);
 }
 
@@ -447,7 +446,7 @@ TEST(HomeModelDeskTest, FocusStaysWithinTheArrayWithAllSixTiles) {
   in.hasPlugins = true;
   const auto m = buildDesk(in);
   EXPECT_EQ(m.tileCount, 6);
-  EXPECT_EQ(m.focusCount, 8);  // book, Pomodoro bar and button, and five enabled tiles
+  EXPECT_EQ(m.focusCount, 9);  // book, Pomodoro bar and button, and six enabled tiles
   EXPECT_LE(m.focusCount, HomeModel::kMaxFocus);
 }
 
