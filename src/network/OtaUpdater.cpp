@@ -62,7 +62,12 @@ OtaUpdater::OtaUpdaterError fetchCandidate(const char* releaseUrl, Candidate& ou
     return true;
   });
   if (!ok) {
-    LOG_ERR("OTA", "Release check fetch failed");
+    // releases/latest answers 404 while every release is a pre-release: nothing on that channel, not a failure.
+    if (HttpDownloader::lastStatus() == 404) {
+      LOG_INF("OTA", "No release at %s", releaseUrl);
+      return OtaUpdater::NO_UPDATE;
+    }
+    LOG_ERR("OTA", "Release check fetch failed (status %d)", HttpDownloader::lastStatus());
     return OtaUpdater::HTTP_ERROR;
   }
 
