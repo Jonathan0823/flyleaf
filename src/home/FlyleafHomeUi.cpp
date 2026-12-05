@@ -320,7 +320,11 @@ void FlyleafHomeUi::draw(UiScreen& screen) {
                     DeskLayout::kButtonTouchSlop, deskLayout.tiles);
     return;
   }
-  const HandheldLayout layout = computeHandheldLayout(area);
+  HandheldLayout layout = computeHandheldLayout(area);
+  // Five tiles leave the slot before Settings empty, so Settings keeps the mockup's bottom-right corner.
+  if (drawn.tileCount == HomeModel::kMaxTiles - 1) {
+    layout.tiles[HomeModel::kMaxTiles - 2] = layout.tiles[HomeModel::kMaxTiles - 1];
+  }
   drawStatusBand(layout.area, HANDHELD_STATUS);
   renderer.fillRect(layout.divider.x, layout.divider.y, layout.divider.w, layout.divider.h, true);
   drawBookCard(layout.bookCard, layout.bookCover, selectedAction == drawn.book.action);
