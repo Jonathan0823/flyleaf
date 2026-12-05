@@ -14,9 +14,7 @@ std::string nameFor(const char* tag, const char* board) {
 
 }  // namespace
 
-TEST(ReleaseMatchAssetName, StripsLeadingV) {
-  EXPECT_EQ(nameFor("v0.1.0", "sticky"), "flyleaf-0.1.0-sticky.bin");
-}
+TEST(ReleaseMatchAssetName, StripsLeadingV) { EXPECT_EQ(nameFor("v0.1.0", "sticky"), "flyleaf-0.1.0-sticky.bin"); }
 
 TEST(ReleaseMatchAssetName, TagWithoutVIsAccepted) {
   EXPECT_EQ(nameFor("0.2.3", "sticky"), "flyleaf-0.2.3-sticky.bin");
@@ -134,9 +132,7 @@ TEST(ReleaseMatchIsNewer, LowerNumbersNeverBeatRcOrDevBuilds) {
   EXPECT_FALSE(release_match::isNewer("v0.1.0", "2.0.0-dev-main-abc1234"));
 }
 
-TEST(ReleaseMatchIsNewer, InstalledReleaseDoesNotLoop) {
-  EXPECT_FALSE(release_match::isNewer("v0.1.0", "0.1.0"));
-}
+TEST(ReleaseMatchIsNewer, InstalledReleaseDoesNotLoop) { EXPECT_FALSE(release_match::isNewer("v0.1.0", "0.1.0")); }
 
 TEST(ReleaseMatchIsNewer, RcSuffixComparesNumerically) {
   EXPECT_TRUE(release_match::isNewer("v0.2.0-rc2", "0.2.0-rc1"));

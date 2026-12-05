@@ -18,8 +18,8 @@
 
 #include "CrossPointSettings.h"
 #include "FirmwareBoardTag.h"
-#include "FlyleafVersion.h"
 #include "FirmwareFlasher.h"
+#include "FlyleafVersion.h"
 
 OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
   // This project's own releases only (never upstream CrossPoint); the setting picks full releases or the

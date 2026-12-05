@@ -669,7 +669,8 @@ TEST(ReleaseJsonParser, ReleaseListArrayReadsFirstRelease) {
 }
 
 TEST(ReleaseJsonParser, ReleaseListArrayByteByByte) {
-  const char* json = R"([{"tag_name": "v0.2.0-rc1", "assets": [{"name": "firmware.bin", "browser_download_url": "https://fwrc", "size": 7}]}])";
+  const char* json =
+      R"([{"tag_name": "v0.2.0-rc1", "assets": [{"name": "firmware.bin", "browser_download_url": "https://fwrc", "size": 7}]}])";
 
   ReleaseJsonParser p;
   for (size_t i = 0; json[i] != '\0'; i++) p.feed(json + i, 1);
