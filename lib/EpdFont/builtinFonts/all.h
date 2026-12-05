@@ -19,5 +19,7 @@
 #include <builtinFonts/ubuntu_10_bold.h>
 #include <builtinFonts/ubuntu_10_regular.h>
 #include <builtinFonts/ubuntu_12_bold.h>
+#include <builtinFonts/ubuntu_clock_16_bold.h>
+#include <builtinFonts/ubuntu_clock_50_bold.h>
 #include <builtinFonts/ubuntu_12_regular.h>
 #include <builtinFonts/ubuntu_8_regular.h>

@@ -1,0 +1,143 @@
+#include "FlyleafHomeIcons.h"
+
+#include <GfxRenderer.h>
+
+#include <cmath>
+#include <cstdlib>
+
+#include "components/icons/blocks.h"
+
+namespace flyleafhome {
+namespace {
+
+constexpr int STROKE = 3;
+constexpr double PI_VALUE = 3.14159265358979323846;
+
+// Draws in design units: (ox, oy) is the box origin, scale is percent.
+class Pen {
+ public:
+  Pen(const GfxRenderer& renderer, const int ox, const int oy, const int scalePercent, const bool black)
+      : renderer(renderer), ox(ox), oy(oy), scale(scalePercent / 100.0), black(black) {}
+
+  void line(const double x1, const double y1, const double x2, const double y2) const {
+    const int ax = px(x1);
+    const int ay = py(y1);
+    const int bx = px(x2);
+    const int by = py(y2);
+    // Thicken across the line's minor axis; the renderer's own width overload only thickens vertically.
+    const bool shallow = std::abs(bx - ax) >= std::abs(by - ay);
+    const int width = thickness();
+    for (int i = 0; i < width; ++i) {
+      const int o = i - width / 2;
+      if (shallow) {
+        renderer.drawLine(ax, ay + o, bx, by + o, black);
+      } else {
+        renderer.drawLine(ax + o, ay, bx + o, by, black);
+      }
+    }
+  }
+
+  void polyline(const double (*pts)[2], const int count, const bool closed) const {
+    for (int i = 0; i + 1 < count; ++i) line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+    if (closed && count > 2) line(pts[count - 1][0], pts[count - 1][1], pts[0][0], pts[0][1]);
+  }
+
+  void rect(const double x1, const double y1, const double x2, const double y2) const {
+    const double pts[4][2] = {{x1, y1}, {x2, y1}, {x2, y2}, {x1, y2}};
+    polyline(pts, 4, true);
+  }
+
+  void ellipse(const double cx, const double cy, const double rx, const double ry) const {
+    constexpr int SEGMENTS = 40;
+    double prevX = cx + rx;
+    double prevY = cy;
+    for (int i = 1; i <= SEGMENTS; ++i) {
+      const double t = 2.0 * PI_VALUE * i / SEGMENTS;
+      const double x = cx + rx * std::cos(t);
+      const double y = cy + ry * std::sin(t);
+      line(prevX, prevY, x, y);
+      prevX = x;
+      prevY = y;
+    }
+  }
+
+ private:
+  const GfxRenderer& renderer;
+  int ox;
+  int oy;
+  double scale;
+  bool black;
+
+  int px(const double v) const { return ox + static_cast<int>(std::lround(v * scale)); }
+  int py(const double v) const { return oy + static_cast<int>(std::lround(v * scale)); }
+  int thickness() const { return scale >= 1.1 ? STROKE + 1 : STROKE; }
+};
+
+}  // namespace
+
+void drawIcon(const GfxRenderer& renderer, const Icon icon, const int x, const int y, const bool black,
+              const int scalePercent) {
+  const Pen pen(renderer, x, y, scalePercent, black);
+  switch (icon) {
+    case Icon::Pomodoro:
+      pen.ellipse(24, 28, 16, 16);
+      pen.line(24, 28, 24, 18);
+      pen.line(24, 28, 31, 32);
+      pen.line(20, 6, 28, 6);
+      pen.line(24, 6, 24, 12);
+      break;
+    case Icon::Library: {
+      pen.rect(6, 8, 15, 40);
+      pen.rect(17, 8, 26, 40);
+      const double lean[4][2] = {{29, 12}, {37, 10}, {43, 38}, {35, 40}};
+      pen.polyline(lean, 4, true);
+      break;
+    }
+    case Icon::Files: {
+      const double folder[6][2] = {{4, 12}, {18, 12}, {22, 17}, {44, 17}, {44, 40}, {4, 40}};
+      pen.polyline(folder, 6, true);
+      break;
+    }
+    case Icon::Transfer: {
+      pen.line(16, 40, 16, 10);
+      const double up[3][2] = {{8, 18}, {16, 10}, {24, 18}};
+      pen.polyline(up, 3, false);
+      pen.line(32, 8, 32, 38);
+      const double down[3][2] = {{24, 30}, {32, 38}, {40, 30}};
+      pen.polyline(down, 3, false);
+      break;
+    }
+    case Icon::Settings: {
+      pen.ellipse(24, 24, 14, 14);
+      pen.ellipse(24, 24, 5, 5);
+      for (int i = 0; i < 8; ++i) {
+        const double a = PI_VALUE / 4.0 * i;
+        pen.line(24 + 14 * std::cos(a), 24 + 14 * std::sin(a), 24 + 20 * std::cos(a), 24 + 20 * std::sin(a));
+      }
+      break;
+    }
+    case Icon::Desk:
+      pen.rect(4, 11, 44, 33);
+      pen.line(18, 42, 30, 42);
+      pen.line(24, 33, 24, 42);
+      break;
+    case Icon::Globe:
+      pen.ellipse(24, 24, 18, 18);
+      pen.ellipse(24, 24, 8, 18);
+      pen.line(6, 24, 42, 24);
+      break;
+    case Icon::Plus:
+      pen.line(24, 8, 24, 40);
+      pen.line(8, 24, 40, 24);
+      break;
+    case Icon::Plugins:
+      // No mockup glyph: the stock 32x32 blocks icon, centred in the 48 box (stock icons are black ink).
+      if (black) {
+        const int inset = (48 * scalePercent / 100 - 32) / 2;
+        renderer.drawIcon(BlocksIcon, x + inset, y + inset, 32);
+      }
+      break;
+  }
+}
+
+}  // namespace flyleafhome
