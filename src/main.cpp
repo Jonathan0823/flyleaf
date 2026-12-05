@@ -46,6 +46,7 @@
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
 #include "devicemode/DeviceModeService.h"
+#include "devicemode/DeviceModeUi.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
 #include "platform/UsbSerialJtagHandoff.h"
@@ -691,7 +692,7 @@ void setup() {
   // Restore the monotonic clock floor before anything reads time() (event
   // timestamps, loan-expiry checks).
   trustedtime::init();
-  DEVICE_MODE.restore();  // desk/handheld mode (no rotation applied yet)
+  DEVICE_MODE.restore();  // desk/handheld mode; the UI orientation is applied once the display is up
   FOCUS.restore();  // a running or paused Pomodoro session survives restart and deep-sleep wake
   bleturner::begin(pageturner::host, SETTINGS.ble);
 
@@ -763,6 +764,8 @@ void setup() {
   bool needsWakeRefresh = false;
 
   setupDisplayAndFonts(resume != BootResume::Splash);
+  // Non-reader screens (splash included) draw in the mode's orientation; the reader sets its own.
+  devicemodeui::applyUiOrientation(renderer);
 
   switch (resume) {
     case BootResume::Silent:
@@ -1090,6 +1093,9 @@ void loop() {
   if (gpio.wasUsbStateChanged() && !activityManager.isReaderActivity()) {
     activityManager.requestUpdate();
   }
+
+  // A desk/handheld switch made on a non-reader screen rotates the UI before this pass paints.
+  devicemodeui::syncPendingUiOrientation(renderer);
 
   const unsigned long activityStartTime = millis();
   activityManager.loop();

@@ -36,10 +36,16 @@ class DeviceModeService {
     return static_cast<uint8_t>(state.readerOrientation(static_cast<ModeOrientation>(savedHandheld)));
   }
 
+  // The renderer orientation for non-reader screens follows active(). The mode applies its UI
+  // orientation once per change of active(); devicemodeui:: does the rendering side.
+  bool uiOrientationPending() const { return uiAppliedFor != state.active(); }
+  void markUiOrientationApplied() { uiAppliedFor = state.active(); }
+
  private:
   static DeviceModeService instance;
 
   DeviceMode state;
+  DeviceModeKind uiAppliedFor = DeviceModeKind::Handheld;  // the renderer boots in portrait
   bool readerOpen = false;
   uint32_t changeCount = 0;
 

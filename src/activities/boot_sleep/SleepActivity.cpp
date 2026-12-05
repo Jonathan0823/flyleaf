@@ -26,6 +26,7 @@
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "activities/reader/ReaderUtils.h"
+#include "devicemode/DeviceModeService.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "images/Logo120.h"
@@ -715,12 +716,11 @@ void SleepActivity::onEnter() {
     // polarity after the display driver returns to normal.
     if (frameWasInverted) renderer.invertScreen();
     if (APP_STATE.lastSleepFromReader) {
-      ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
+      ReaderUtils::applyOrientation(renderer, DEVICE_MODE.readerOrientation(SETTINGS.orientation));
     }
     drawSleepPopupPreservingFrame(renderer);
-    if (APP_STATE.lastSleepFromReader) {
-      renderer.setOrientation(GfxRenderer::Orientation::Portrait);
-    }
+    // Lock-screen artwork is portrait in every device mode (desk mode draws its UI in landscape).
+    renderer.setOrientation(GfxRenderer::Orientation::Portrait);
     releaseSdFontCachesForDecode(renderer);
     if (sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::COVER_TRANSPARENT) {
       return renderCoverSleepScreen();
@@ -730,12 +730,11 @@ void SleepActivity::onEnter() {
 
   // Show popup with reader orientation only when going to sleep from reader
   if (APP_STATE.lastSleepFromReader) {
-    ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
-    GUI.drawPopup(renderer, tr(STR_ENTERING_SLEEP));
-    renderer.setOrientation(GfxRenderer::Orientation::Portrait);
-  } else {
-    GUI.drawPopup(renderer, tr(STR_ENTERING_SLEEP));
+    ReaderUtils::applyOrientation(renderer, DEVICE_MODE.readerOrientation(SETTINGS.orientation));
   }
+  GUI.drawPopup(renderer, tr(STR_ENTERING_SLEEP));
+  // Lock-screen artwork is portrait in every device mode (desk mode draws its UI in landscape).
+  renderer.setOrientation(GfxRenderer::Orientation::Portrait);
 
   switch (SETTINGS.sleepScreen) {
     case (CrossPointSettings::SLEEP_SCREEN_MODE::BLANK):
@@ -934,6 +933,14 @@ void presentSleepBitmap(GfxRenderer& renderer, const Bitmap& bitmap, const bool 
 }  // namespace
 
 bool drawScreenReadySleepBmp(GfxRenderer& renderer, const char* path) {
+  // Sleep artwork is a portrait image whatever the UI orientation (desk mode is landscape).
+  struct OrientationRestore {
+    GfxRenderer& renderer;
+    GfxRenderer::Orientation saved;
+    ~OrientationRestore() { renderer.setOrientation(saved); }
+  } restore{renderer, renderer.getOrientation()};
+  renderer.setOrientation(GfxRenderer::Orientation::Portrait);
+
   HalFile file;
   if (!Storage.openFileForRead("SLP", path, file)) {
     LOG_ERR("SLP", "Cannot open %s", path);
