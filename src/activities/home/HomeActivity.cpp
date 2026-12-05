@@ -25,6 +25,7 @@
 #include "RecentBooksStore.h"
 #include "components/UITheme.h"
 #include "devicemode/DeviceModeService.h"
+#include "devicemode/DeviceModeUi.h"
 #include "fontIds.h"
 
 int HomeActivity::getMenuItemCount() const {
@@ -587,8 +588,13 @@ void HomeActivity::onFileTransferOpen() { activityManager.goToFileTransfer(); }
 void HomeActivity::onPomodoroOpen() { activityManager.goToPomodoro(); }
 
 void HomeActivity::onModeToggle() {
-  DEVICE_MODE.toggle();  // no rotation yet; the label follows the mode
-  requestUpdate();
+  DEVICE_MODE.toggle();
+  if (devicemodeui::syncPendingUiOrientation(renderer)) {
+    // Rotated: the cover/menu snapshot and layout belong to the old orientation, so rebuild Home.
+    activityManager.goHome(HomeMenuItem::MODE_TOGGLE);
+    return;
+  }
+  requestUpdate();  // deferred or unchanged: only the label follows the mode
 }
 
 void HomeActivity::onOpdsBrowserOpen() { activityManager.goToBrowser(); }
