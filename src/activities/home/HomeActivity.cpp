@@ -41,8 +41,8 @@ homemodel::Action flyleafActionFor(const HomeMenuItem item, const bool hasPlugin
       return hasPlugins ? Action::Plugins : Action::Opds;
     case HomeMenuItem::FILE_TRANSFER:
       return Action::Transfer;
-    case HomeMenuItem::POMODORO:
-      return Action::PomodoroPrimary;
+    case HomeMenuItem::POMODORO:  // coming back from the Pomodoro screen: the bar body that opens it
+      return Action::PomodoroOpen;
     case HomeMenuItem::SETTINGS_MENU:
       return Action::Settings;
     case HomeMenuItem::MODE_TOGGLE:
@@ -266,7 +266,7 @@ void HomeActivity::onEnter() {
   const auto& metrics = UITheme::getInstance().getMetrics();
   // Landscape is desk mode's screen. It always shows the Flyleaf desk Home whatever the theme: the list
   // themes' Home does not fit 480 high, and one desk Home keeps desk mode consistent.
-  const bool deskScreen = renderer.getScreenWidth() > renderer.getScreenHeight();
+  const bool deskScreen = devicemodeui::isLandscape(renderer);
   if (!deskScreen && UITheme::getInstance().hasCoverGridHome()) {
     // Screen-lifetime interaction tables and component properties exceed the stack budget.
     coverGridUi = makeUniqueNoThrow<CoverGridHomeUi>(renderer);

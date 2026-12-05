@@ -10,6 +10,7 @@
 #include "SilentRestart.h"
 #include "WifiSelectionActivity.h"
 #include "components/UITheme.h"
+#include "devicemode/DeviceModeUi.h"
 #include "fontIds.h"
 #include "util/TaskWatchdog.h"
 
@@ -192,7 +193,7 @@ void CalibreConnectActivity::render(RenderLock&&) {
                       connectedSSID.c_str(), (std::string(tr(STR_IP_ADDRESS_PREFIX)) + connectedIP).c_str());
 
     // A wide viewport (desk mode) is too short to stack Setup above Status: Status takes the right half.
-    const bool landscape = pageWidth > pageHeight;
+    const bool landscape = devicemodeui::isLandscape(renderer);
     int y = metrics.topPadding + metrics.headerHeight + metrics.tabBarHeight +
             metrics.verticalSpacing * (landscape ? 2 : 4);
     const int sectionTop = y;
@@ -200,10 +201,20 @@ void CalibreConnectActivity::render(RenderLock&&) {
     renderer.drawText(UI_12_FONT_ID, metrics.contentSidePadding, y, tr(STR_CALIBRE_SETUP), true, EpdFontFamily::BOLD);
     y += heightText12 + metrics.verticalSpacing * 2;
 
-    renderer.drawText(SMALL_FONT_ID, metrics.contentSidePadding, y, tr(STR_CALIBRE_INSTRUCTION_1));
-    renderer.drawText(SMALL_FONT_ID, metrics.contentSidePadding, y + height, tr(STR_CALIBRE_INSTRUCTION_2));
-    renderer.drawText(SMALL_FONT_ID, metrics.contentSidePadding, y + height * 2, tr(STR_CALIBRE_INSTRUCTION_3));
-    renderer.drawText(SMALL_FONT_ID, metrics.contentSidePadding, y + height * 3, tr(STR_CALIBRE_INSTRUCTION_4));
+    // In landscape the Setup lines share the screen with the Status column: keep them inside the left half.
+    const int setupWidth = landscape ? pageWidth / 2 - metrics.contentSidePadding * 2 : 0;
+    const auto drawInstruction = [&](const int line, const char* text) {
+      if (landscape) {
+        const std::string fitted = renderer.truncatedText(SMALL_FONT_ID, text, setupWidth, EpdFontFamily::REGULAR);
+        renderer.drawText(SMALL_FONT_ID, metrics.contentSidePadding, y + height * line, fitted.c_str());
+      } else {
+        renderer.drawText(SMALL_FONT_ID, metrics.contentSidePadding, y + height * line, text);
+      }
+    };
+    drawInstruction(0, tr(STR_CALIBRE_INSTRUCTION_1));
+    drawInstruction(1, tr(STR_CALIBRE_INSTRUCTION_2));
+    drawInstruction(2, tr(STR_CALIBRE_INSTRUCTION_3));
+    drawInstruction(3, tr(STR_CALIBRE_INSTRUCTION_4));
 
     int statusX = metrics.contentSidePadding;
     if (landscape) {

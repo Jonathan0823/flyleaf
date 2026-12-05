@@ -8,6 +8,9 @@
 // to the renderer for every non-reader screen. The reader sets its own orientation.
 namespace devicemodeui {
 
+// True when the renderer's current orientation is wider than tall (desk mode's UI, or a landscape reader).
+inline bool isLandscape(const GfxRenderer& renderer) { return renderer.getScreenWidth() > renderer.getScreenHeight(); }
+
 // CrossPointSettings orientation value -> renderer orientation (Portrait for unknown values).
 GfxRenderer::Orientation toRendererOrientation(uint8_t settingsOrientation);
 

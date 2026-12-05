@@ -51,6 +51,7 @@ void buildPomodoro(const Inputs::Focus& f, PomodoroView& out) {
     out.kind = running ? PomodoroKind::Break : PomodoroKind::BreakPaused;
   }
   out.inverted = running;
+  if (running && f.clockSet && f.endEpoch > 0) out.endEpoch = f.endEpoch;
   out.minutes = minutesLeft(f.remainingSeconds);
   const int64_t total = static_cast<int64_t>(work ? f.workMinutes : f.breakMinutes) * 60;
   if (total > 0) {
@@ -122,9 +123,11 @@ HomeModel buildCommon(const Inputs& in) {
   return model;
 }
 
-// Button order: book card, Pomodoro button, then every enabled tile.
+// Button order: book card, Pomodoro bar (opens the screen), Pomodoro button (runs the command), then every
+// enabled tile.
 void buildFocus(HomeModel& model) {
   model.focus[model.focusCount++] = model.book.action;
+  model.focus[model.focusCount++] = Action::PomodoroOpen;
   model.focus[model.focusCount++] = Action::PomodoroPrimary;
   for (int i = 0; i < model.tileCount; ++i) {
     if (model.tiles[i].enabled) model.focus[model.focusCount++] = model.tiles[i].action;
@@ -162,7 +165,7 @@ uint32_t HomeModel::contentKey() const {
   return key;
 }
 
-HomeModel build(const Inputs& in) {
+HomeModel buildHandheld(const Inputs& in) {
   HomeModel model = buildCommon(in);
   addTile(model, Tile::Library);
   addTile(model, Tile::Files);

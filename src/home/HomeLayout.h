@@ -25,6 +25,28 @@ struct HandheldLayout {
   static constexpr int kButtonRadius = 10;
   static constexpr int kButtonTouchSlop = 8;  // the Pomodoro button's touch box is a little larger than drawn
 
+  // Vertical positions, relative to the area's top. The tile rows follow the Pomodoro bar.
+  static constexpr int kDividerTop = 200;
+  static constexpr int kDividerHeight = 2;
+  static constexpr int kBookCardTop = 214;
+  static constexpr int kBookCardHeight = 132;
+  static constexpr int kCoverInsetX = 16;  // inside the book card
+  static constexpr int kCoverInsetY = 14;
+  static constexpr int kCoverWidth = 66;
+  static constexpr int kCoverHeight = 104;
+  static constexpr int kPomodoroTop = 358;
+  static constexpr int kPomodoroHeight = 112;
+  static constexpr int kButtonWidth = 112;
+  static constexpr int kButtonHeight = 64;
+  static constexpr int kButtonInsetRight = 16;  // inside the Pomodoro bar
+  static constexpr int kButtonInsetTop = 24;
+  static constexpr int kSectionGap = 16;  // Pomodoro bar to the tile rows
+  static constexpr int kTileColumns = 3;
+  static constexpr int kTileRows = 2;
+  static constexpr int kTileMaxHeight = 120;
+  static constexpr int kTileMinHeight = 72;  // below this the label no longer fits; shrinking continues anyway
+  static constexpr int kBottomMargin = 16;
+
   Box area;     // the content area everything is laid out in
   Box divider;  // thin rule under the date
   Box bookCard;
@@ -45,7 +67,7 @@ struct DeskLayout {
   static constexpr int kTileMaxHeight = 152;
   static constexpr int kTileMinHeight = 72;
   static constexpr int kBottomMargin = 20;
-  static constexpr int kCardRadius = 12;
+  static constexpr int kCardRadius = 12;  // the desk's own, equal to the handheld's today
   static constexpr int kButtonRadius = 10;
   static constexpr int kButtonTouchSlop = 8;
 
@@ -58,7 +80,9 @@ struct DeskLayout {
   std::array<Box, HomeModel::kMaxTiles> tiles{};
 };
 
-// area is the drawable content area (screen minus bezel insets), in logical coordinates.
+// area is the drawable content area (screen minus bezel insets), in logical coordinates. Every box is
+// derived from it and none leaves it vertically: when the area is too short for two full tile rows the
+// rows shrink (below kTileMinHeight tiles are cramped, but never overflow).
 HandheldLayout computeHandheldLayout(Box area);
 
 // The element under a touch, or Action::None. The Pomodoro button wins over the bar around it.

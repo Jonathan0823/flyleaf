@@ -19,6 +19,7 @@
 #include "activities/network/CalibreConnectActivity.h"
 #include "activities/network/FileTransferLandscape.h"
 #include "components/UITheme.h"
+#include "devicemode/DeviceModeUi.h"
 #include "fontIds.h"
 #include "util/ArtworkPreview.h"
 #include "util/PluginEvents.h"
@@ -615,7 +616,7 @@ void CrossPointWebServerActivity::renderServerRunning() const {
 
   int startY = metrics.topPadding + metrics.headerHeight + metrics.tabBarHeight + metrics.verticalSpacing * 2;
   int height10 = renderer.getLineHeight(UI_10_FONT_ID);
-  if (renderer.getScreenWidth() > renderer.getScreenHeight()) {
+  if (devicemodeui::isLandscape(renderer)) {
     // Wide viewport (desk mode): the stacked portrait layout would run off the bottom.
     FileTransferLandscapeView view;
     view.apMode = isApMode;
