@@ -4,7 +4,7 @@
 
 #include "HomeModel.h"
 
-// Pure geometry of the handheld Home (design B, docs/design/home-mockups/round2/handheld-B-*.svg)
+// Pure geometry of the handheld Home (design B, the approved mockup in issue #41)
 // and its touch hit-testing. The mockups are 480x800; everything is anchored to the content area's
 // top-left and the columns stretch with its width. No firmware headers.
 namespace homemodel {
@@ -56,7 +56,7 @@ struct HandheldLayout {
   std::array<Box, HomeModel::kMaxTiles> tiles{};
 };
 
-// Desk Home (design D2, docs/design/home-mockups/round3/desk-D2-*.svg): an 800x480 landscape screen,
+// Desk Home (design D2, the approved mockup in issue #41): an 800x480 landscape screen,
 // anchored to the content area's top-left like the handheld one. A top band (clock, battery, date),
 // the book card and the Pomodoro widget side by side, then one row of tiles.
 struct DeskLayout {

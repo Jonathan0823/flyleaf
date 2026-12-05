@@ -150,7 +150,7 @@ PomodoroCommand pomodoroCommandFor(FocusSession::Phase phase, FocusSession::Stat
 // Handheld launcher (design B): Library, Files, Transfer, Settings, the mode toggle, then the library slot.
 HomeModel buildHandheld(const Inputs& in);
 
-// Desk Home (design D2, docs/design/home-mockups/round3/desk-D2-*): Library, Files, Transfer (in place of the
+// Desk Home (design D2, the approved mockup in issue #41): Library, Files, Transfer (in place of the
 // v0.2 Tasks placeholder, owner decision 2026-12-05), Settings, the library slot when Plugins or OPDS is
 // available, then the mode toggle last. Same clock, battery, book, Pomodoro and focus rules as buildHandheld().
 HomeModel buildDesk(const Inputs& in);

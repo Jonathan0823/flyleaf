@@ -8,7 +8,7 @@ namespace {
 HandheldLayout sticky() { return computeHandheldLayout(Box{0, 0, 480, 800}); }
 }  // namespace
 
-// Coordinates from docs/design/home-mockups/round2/handheld-B-widgets-book.svg.
+// Coordinates from the approved mockup in issue #41.
 TEST(HomeLayoutTest, MatchesTheApprovedMockupAt480x800) {
   const auto l = sticky();
   EXPECT_EQ(l.bookCard.x, 20);
@@ -120,7 +120,7 @@ TEST(HomeLayoutTest, EmptyLibrarySlotAndGapsHitNothing) {
 }
 
 // ---- desk Home (D2) ----
-// Coordinates from docs/design/home-mockups/round3/desk-D2-*.svg (800x480).
+// Coordinates from the approved mockup in issue #41 (800x480).
 
 namespace {
 DeskLayout desk(int tiles = 5) { return computeDeskLayout(Box{0, 0, 800, 480}, tiles); }
