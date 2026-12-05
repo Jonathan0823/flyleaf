@@ -11,16 +11,17 @@ HandheldLayout computeHandheldLayout(const Box area) {
 
   const int cardW = area.w - 2 * L::kMargin;
   const int left = area.x + L::kMargin;
+  using C = CardMetrics;
   layout.divider = Box{left, area.y + L::kDividerTop, cardW, L::kDividerHeight};
-  layout.bookCard = Box{left, area.y + L::kBookCardTop, cardW, L::kBookCardHeight};
-  layout.bookCover = Box{left + L::kCoverInsetX, layout.bookCard.y + L::kCoverInsetY, L::kCoverWidth, L::kCoverHeight};
-  layout.pomodoroBar = Box{left, area.y + L::kPomodoroTop, cardW, L::kPomodoroHeight};
-  layout.pomodoroButton = Box{left + cardW - L::kButtonWidth - L::kButtonInsetRight,
-                              layout.pomodoroBar.y + L::kButtonInsetTop, L::kButtonWidth, L::kButtonHeight};
+  layout.bookCard = Box{left, area.y + L::kBookCardTop, cardW, C::kBookCardHeight};
+  layout.bookCover = Box{left + C::kCoverInset, layout.bookCard.y + C::kCoverInset, C::kCoverWidth, C::kCoverHeight};
+  layout.pomodoroBar = Box{left, area.y + L::kPomodoroTop, cardW, C::kPomodoroContentHeight};
+  layout.pomodoroButton = Box{left + cardW - C::kButtonWidth - C::kButtonInset, layout.pomodoroBar.y + C::kButtonInset,
+                              C::kButtonWidth, C::kButtonHeight};
 
-  // Tiles are 136x120 at 480 wide. The two rows get whatever height is left below the Pomodoro bar:
+  // Tiles are 136x150 at 480 wide. The two rows get whatever height is left below the Pomodoro bar:
   // up to kTileMaxHeight, shrinking on a short area rather than running past its bottom.
-  const int tileTop = L::kPomodoroTop + L::kPomodoroHeight + L::kSectionGap;
+  const int tileTop = L::kPomodoroTop + C::kPomodoroContentHeight + L::kSectionGap;
   const int tileW = (cardW - (L::kTileColumns - 1) * L::kTileGap) / L::kTileColumns;
   const int roomForRows = area.h - tileTop - L::kBottomMargin - (L::kTileRows - 1) * L::kTileGap;
   const int tileH = std::clamp(roomForRows / L::kTileRows, 0, L::kTileMaxHeight);
@@ -46,10 +47,15 @@ DeskLayout computeDeskLayout(const Box area, const int tileCount) {
   // 360 + 12 + 388 at 760 wide; the book card takes its share of any other width.
   const int bookW = (cardW - L::kCardGap) * 360 / 748;
   const int pomodoroW = cardW - L::kCardGap - bookW;
-  layout.bookCard = Box{left, area.y + 160, bookW, 132};
-  layout.bookCover = Box{left + 16, area.y + 174, 66, 104};
-  layout.pomodoroCard = Box{left + bookW + L::kCardGap, area.y + 160, pomodoroW, 132};
-  layout.pomodoroButton = Box{layout.pomodoroCard.x + pomodoroW - 124, area.y + 184, 112, 64};
+  using C = CardMetrics;
+  const int cardTop = area.y + L::kCardTop;
+  layout.bookCard = Box{left, cardTop, bookW, C::kBookCardHeight};
+  layout.bookCover = Box{left + C::kCoverInset, cardTop + C::kCoverInset, C::kCoverWidth, C::kCoverHeight};
+  layout.pomodoroCard = Box{left + bookW + L::kCardGap, cardTop, pomodoroW, C::kBookCardHeight};
+  // The bar's contents sit centred in the taller card, the button where the bar would put it.
+  const int contentTop = cardTop + (C::kBookCardHeight - C::kPomodoroContentHeight) / 2;
+  layout.pomodoroButton = Box{layout.pomodoroCard.x + pomodoroW - C::kButtonWidth - C::kButtonInset,
+                              contentTop + C::kButtonInset, C::kButtonWidth, C::kButtonHeight};
 
   const int count = std::clamp(tileCount, 1, HomeModel::kMaxTiles);
   const int tileW = (cardW - (count - 1) * L::kTileGap) / count;

@@ -21,8 +21,8 @@ struct RecentBook;
 // model stays I/O-free.
 class FlyleafHomeUi final : public UiAppHost {
  public:
-  static constexpr int COVER_WIDTH = 66;
-  static constexpr int COVER_HEIGHT = 104;
+  static constexpr int COVER_WIDTH = homemodel::CardMetrics::kCoverWidth;
+  static constexpr int COVER_HEIGHT = homemodel::CardMetrics::kCoverHeight;
   // Thumbs are generated at the drawn size plus a little bleed, like the cover grid's.
   static constexpr int THUMB_HEIGHT = COVER_HEIGHT + 8;
 
@@ -62,13 +62,16 @@ class FlyleafHomeUi final : public UiAppHost {
 
   // Where the status band's pieces sit; the handheld and desk forms differ only in these numbers.
   struct StatusOffsets {
+    int clockFont;
+    int clockX;
+    int clockBaseline;
+    int dateFont;
+    int dateX;  // left edge when left-aligned; also the right margin of the fitted date
+    int dateBaseline;
+    bool dateAtRight;       // right-aligned at the margin (desk) instead of left-aligned under the clock (handheld)
     int percentRightInset;  // battery percent text, right edge, from the area's right edge
     int percentBaseline;
-    int batteryRightInset;  // battery glyph, left edge, from the area's right edge
-    int batteryTop;
-    int clockBaseline;
-    int dateBaseline;
-    bool dateAtRight;  // right-aligned at the margin (desk) instead of left-aligned under the clock (handheld)
+    int batteryTop;  // the glyph sits left of the percent text
   };
   void drawStatusBand(const homemodel::Box& area, const StatusOffsets& offsets);
 
@@ -86,8 +89,7 @@ class FlyleafHomeUi final : public UiAppHost {
   };
   LiveKey liveKey() const;
   void drawBookCard(const homemodel::Box& card, const homemodel::Box& cover, bool selected);
-  void drawPomodoro(const homemodel::Box& bar, const homemodel::Box& button, int progressWidth, int readyIconY,
-                    bool barSelected, bool buttonSelected);
+  void drawPomodoro(const homemodel::Box& bar, const homemodel::Box& button, bool barSelected, bool buttonSelected);
   void drawTiles(const std::array<homemodel::Box, homemodel::HomeModel::kMaxTiles>& boxes,
                  homemodel::Action selectedAction, bool showSelection);
   void drawBattery(int x, int y, int percent);

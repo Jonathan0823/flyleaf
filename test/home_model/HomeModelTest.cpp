@@ -47,23 +47,23 @@ Inputs withFocus(FocusSession::Phase phase, FocusSession::Status status, int64_t
 TEST(HomeModelTest, TilesWithoutPluginsOrOpds) {
   const auto m = buildHandheld(Inputs{});
   EXPECT_EQ(tilesOf(m),
-            (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Transfer, Tile::Settings, Tile::DeskMode}));
+            (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Transfer, Tile::DeskMode, Tile::Settings}));
 }
 
-TEST(HomeModelTest, OpdsTileComesLastWhenServersExist) {
+TEST(HomeModelTest, OpdsTileSitsBeforeSettingsWhenServersExist) {
   Inputs in;
   in.hasOpds = true;
   const auto m = buildHandheld(in);
-  EXPECT_EQ(tilesOf(m), (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Transfer, Tile::Settings, Tile::DeskMode,
-                                           Tile::Opds}));
+  EXPECT_EQ(tilesOf(m), (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Transfer, Tile::DeskMode, Tile::Opds,
+                                           Tile::Settings}));
 }
 
-TEST(HomeModelTest, PluginsTileComesLastWhenEnabled) {
+TEST(HomeModelTest, PluginsTileSitsBeforeSettingsWhenEnabled) {
   Inputs in;
   in.hasPlugins = true;
   const auto m = buildHandheld(in);
-  EXPECT_EQ(tilesOf(m), (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Transfer, Tile::Settings, Tile::DeskMode,
-                                           Tile::Plugins}));
+  EXPECT_EQ(tilesOf(m), (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Transfer, Tile::DeskMode, Tile::Plugins,
+                                           Tile::Settings}));
 }
 
 TEST(HomeModelTest, PluginsTakeTheLibrarySlotFromOpds) {
@@ -72,7 +72,7 @@ TEST(HomeModelTest, PluginsTakeTheLibrarySlotFromOpds) {
   in.hasOpds = true;
   const auto m = buildHandheld(in);
   EXPECT_EQ(m.tileCount, 6);
-  EXPECT_EQ(m.tiles[5].tile, Tile::Plugins);
+  EXPECT_EQ(m.tiles[4].tile, Tile::Plugins);
 }
 
 TEST(HomeModelTest, NeverMoreTilesThanTheGridHolds) {
@@ -85,11 +85,11 @@ TEST(HomeModelTest, NeverMoreTilesThanTheGridHolds) {
 TEST(HomeModelTest, ToggleTileFollowsTheRequestedMode) {
   Inputs in;
   in.requestedMode = DeviceModeKind::Handheld;
-  EXPECT_EQ(buildHandheld(in).tiles[4].tile, Tile::DeskMode);
+  EXPECT_EQ(buildHandheld(in).tiles[3].tile, Tile::DeskMode);
   in.requestedMode = DeviceModeKind::Desk;
   const auto m = buildHandheld(in);
-  EXPECT_EQ(m.tiles[4].tile, Tile::HandheldMode);
-  EXPECT_EQ(m.tiles[4].action, Action::ToggleMode);
+  EXPECT_EQ(m.tiles[3].tile, Tile::HandheldMode);
+  EXPECT_EQ(m.tiles[3].action, Action::ToggleMode);
 }
 
 TEST(HomeModelTest, TileActionsMatchTheirTiles) {
@@ -99,9 +99,9 @@ TEST(HomeModelTest, TileActionsMatchTheirTiles) {
   EXPECT_EQ(m.tiles[0].action, Action::Library);
   EXPECT_EQ(m.tiles[1].action, Action::Files);
   EXPECT_EQ(m.tiles[2].action, Action::Transfer);
-  EXPECT_EQ(m.tiles[3].action, Action::Settings);
-  EXPECT_EQ(m.tiles[4].action, Action::ToggleMode);
-  EXPECT_EQ(m.tiles[5].action, Action::Opds);
+  EXPECT_EQ(m.tiles[3].action, Action::ToggleMode);
+  EXPECT_EQ(m.tiles[4].action, Action::Opds);
+  EXPECT_EQ(m.tiles[5].action, Action::Settings);
 }
 
 // ---- book card ----
@@ -149,7 +149,8 @@ TEST(HomeModelTest, FocusOrderIsBookPomodoroBarPomodoroButtonThenTiles) {
   EXPECT_EQ(m.focusAt(1), Action::PomodoroOpen);
   EXPECT_EQ(m.focusAt(2), Action::PomodoroPrimary);
   EXPECT_EQ(m.focusAt(3), Action::Library);
-  EXPECT_EQ(m.focusAt(8), Action::Opds);
+  EXPECT_EQ(m.focusAt(7), Action::Opds);
+  EXPECT_EQ(m.focusAt(8), Action::Settings);
   EXPECT_EQ(m.focusAt(9), Action::None);
   EXPECT_EQ(m.focusAt(-1), Action::None);
 }
@@ -161,7 +162,7 @@ TEST(HomeModelTest, ConfirmOnTheDefaultSelectionResumesReadingInOneAction) {
 
 TEST(HomeModelTest, FocusIndexOfFindsStopsAndMissesAbsentOnes) {
   const auto m = buildHandheld(Inputs{});
-  EXPECT_EQ(m.focusIndexOf(Action::Settings), 6);
+  EXPECT_EQ(m.focusIndexOf(Action::Settings), 7);
   EXPECT_EQ(m.focusIndexOf(Action::Opds), -1);
   EXPECT_EQ(m.focusIndexOf(Action::PomodoroOpen), 1);
   EXPECT_EQ(m.focusIndexOf(Action::PomodoroPrimary), 2);

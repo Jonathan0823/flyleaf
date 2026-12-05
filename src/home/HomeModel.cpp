@@ -167,12 +167,13 @@ uint32_t HomeModel::contentKey() const {
 
 HomeModel buildHandheld(const Inputs& in) {
   HomeModel model = buildCommon(in);
+  // The mockup's grid: Library, Files, Transfer / mode toggle, library slot (when there is one), Settings.
   addTile(model, Tile::Library);
   addTile(model, Tile::Files);
   addTile(model, Tile::Transfer);
-  addTile(model, Tile::Settings);
   addTile(model, modeToggleTile(in));
   addLibrarySlot(model, in);
+  addTile(model, Tile::Settings);
   buildFocus(model);
   return model;
 }

@@ -4,8 +4,8 @@
 
 #include "HomeModel.h"
 
-// Pure geometry of the handheld Home (design B, the approved mockup in issue #41). The mockups are 480x800; everything
-// is anchored to the content area's top-left and the columns stretch with its width. No firmware headers.
+// Pure geometry of the handheld Home (the 480x800 restyle mockup, measured to the pixel). Everything is anchored to the
+// content area's top-left and the columns stretch with its width. No firmware headers.
 namespace homemodel {
 
 struct Box {
@@ -16,32 +16,35 @@ struct Box {
   Box grownBy(const int d) const { return Box{x - d, y - d, w + 2 * d, h + 2 * d}; }
 };
 
+// Shared by both forms: the book card's cover and the Pomodoro bar's contents are drawn the same way.
+struct CardMetrics {
+  static constexpr int kBookCardHeight = 124;
+  static constexpr int kCoverInset = 16;  // inside the book card, both ways
+  static constexpr int kCoverWidth = 64;
+  static constexpr int kCoverHeight = 92;
+  static constexpr int kPomodoroContentHeight = 74;  // the handheld bar's height; the desk card centres it
+  static constexpr int kButtonWidth = 100;
+  static constexpr int kButtonHeight = 42;
+  static constexpr int kButtonInset = 16;         // from the Pomodoro content's top and right edges
+  static constexpr int kTileContentHeight = 150;  // tile icon and label are placed in a box this tall
+};
+
 struct HandheldLayout {
-  static constexpr int kMargin = 20;   // side margin of every card
-  static constexpr int kTileGap = 16;  // between tiles, both ways
+  static constexpr int kMargin = 24;   // side margin of every card
+  static constexpr int kTileGap = 12;  // between tiles, both ways
   static constexpr int kCardRadius = 12;
   static constexpr int kButtonRadius = 10;
   static constexpr int kButtonTouchSlop = 8;  // the Pomodoro button's touch box is a little larger than drawn
 
   // Vertical positions, relative to the area's top. The tile rows follow the Pomodoro bar.
-  static constexpr int kDividerTop = 200;
+  static constexpr int kDividerTop = 152;
   static constexpr int kDividerHeight = 2;
-  static constexpr int kBookCardTop = 214;
-  static constexpr int kBookCardHeight = 132;
-  static constexpr int kCoverInsetX = 16;  // inside the book card
-  static constexpr int kCoverInsetY = 14;
-  static constexpr int kCoverWidth = 66;
-  static constexpr int kCoverHeight = 104;
-  static constexpr int kPomodoroTop = 358;
-  static constexpr int kPomodoroHeight = 112;
-  static constexpr int kButtonWidth = 112;
-  static constexpr int kButtonHeight = 64;
-  static constexpr int kButtonInsetRight = 16;  // inside the Pomodoro bar
-  static constexpr int kButtonInsetTop = 24;
-  static constexpr int kSectionGap = 16;  // Pomodoro bar to the tile rows
+  static constexpr int kBookCardTop = 172;
+  static constexpr int kPomodoroTop = 310;
+  static constexpr int kSectionGap = 14;  // Pomodoro bar to the tile rows
   static constexpr int kTileColumns = 3;
   static constexpr int kTileRows = 2;
-  static constexpr int kTileMaxHeight = 120;
+  static constexpr int kTileMaxHeight = 150;
   static constexpr int kTileMinHeight = 72;  // below this the label no longer fits; shrinking continues anyway
   static constexpr int kBottomMargin = 16;
 
@@ -59,6 +62,7 @@ struct HandheldLayout {
 // the book card and the Pomodoro widget side by side, then one row of tiles.
 struct DeskLayout {
   static constexpr int kMargin = 20;
+  static constexpr int kCardTop = 164;  // book card and Pomodoro card, relative to the area
   static constexpr int kCardGap = 12;   // between the book card and the Pomodoro widget
   static constexpr int kTileGap = 11;   // between tiles
   static constexpr int kTileTop = 308;  // tile row top, relative to the area

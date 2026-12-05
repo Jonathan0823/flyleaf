@@ -8,30 +8,36 @@ namespace {
 HandheldLayout sticky() { return computeHandheldLayout(Box{0, 0, 480, 800}); }
 }  // namespace
 
-// Coordinates from the approved mockup in issue #41.
+// Coordinates measured from the 480x800 restyle mockup.
 TEST(HomeLayoutTest, MatchesTheApprovedMockupAt480x800) {
   const auto l = sticky();
-  EXPECT_EQ(l.bookCard.x, 20);
-  EXPECT_EQ(l.bookCard.y, 214);
-  EXPECT_EQ(l.bookCard.w, 440);
-  EXPECT_EQ(l.bookCard.h, 132);
-  EXPECT_EQ(l.bookCover.x, 36);
-  EXPECT_EQ(l.bookCover.y, 228);
-  EXPECT_EQ(l.bookCover.w, 66);
-  EXPECT_EQ(l.bookCover.h, 104);
-  EXPECT_EQ(l.pomodoroBar.y, 358);
-  EXPECT_EQ(l.pomodoroBar.h, 112);
-  EXPECT_EQ(l.pomodoroButton.x, 332);
-  EXPECT_EQ(l.pomodoroButton.y, 382);
-  EXPECT_EQ(l.pomodoroButton.w, 112);
-  EXPECT_EQ(l.pomodoroButton.h, 64);
-  const int xs[3] = {20, 172, 324};
-  const int ys[2] = {486, 622};
+  EXPECT_EQ(l.divider.x, 24);
+  EXPECT_EQ(l.divider.y, 152);
+  EXPECT_EQ(l.divider.w, 432);
+  EXPECT_EQ(l.divider.h, 2);
+  EXPECT_EQ(l.bookCard.x, 24);
+  EXPECT_EQ(l.bookCard.y, 172);
+  EXPECT_EQ(l.bookCard.w, 432);
+  EXPECT_EQ(l.bookCard.h, 124);
+  EXPECT_EQ(l.bookCover.x, 40);
+  EXPECT_EQ(l.bookCover.y, 188);
+  EXPECT_EQ(l.bookCover.w, 64);
+  EXPECT_EQ(l.bookCover.h, 92);
+  EXPECT_EQ(l.pomodoroBar.x, 24);
+  EXPECT_EQ(l.pomodoroBar.y, 310);
+  EXPECT_EQ(l.pomodoroBar.w, 432);
+  EXPECT_EQ(l.pomodoroBar.h, 74);
+  EXPECT_EQ(l.pomodoroButton.x, 340);
+  EXPECT_EQ(l.pomodoroButton.y, 326);
+  EXPECT_EQ(l.pomodoroButton.w, 100);
+  EXPECT_EQ(l.pomodoroButton.h, 42);
+  const int xs[3] = {24, 172, 320};
+  const int ys[2] = {398, 560};
   for (int i = 0; i < 6; ++i) {
     EXPECT_EQ(l.tiles[i].x, xs[i % 3]) << i;
     EXPECT_EQ(l.tiles[i].y, ys[i / 3]) << i;
     EXPECT_EQ(l.tiles[i].w, 136) << i;
-    EXPECT_EQ(l.tiles[i].h, 120) << i;
+    EXPECT_EQ(l.tiles[i].h, 150) << i;
   }
 }
 
@@ -44,15 +50,15 @@ TEST(HomeLayoutTest, EverythingFitsInsideTheContentArea) {
 }
 
 TEST(HomeLayoutTest, ShortScreenSqueezesTilesButKeepsThemOnScreen) {
-  const auto l = computeHandheldLayout(Box{0, 0, 480, 720});
-  EXPECT_LT(l.tiles[3].h, 120);
-  EXPECT_LE(l.tiles[3].y + l.tiles[3].h, 720);
+  const auto l = computeHandheldLayout(Box{0, 0, 480, 660});
+  EXPECT_LT(l.tiles[3].h, 150);
+  EXPECT_LE(l.tiles[3].y + l.tiles[3].h, 660);
 }
 
 TEST(HomeLayoutTest, TilesNeverOverflowAShortArea) {
-  // 560 high leaves 560 - 486 - 16 = 58 for two rows and their gap: the rows shrink, never reaching the old 72 minimum.
+  // 480 high leaves 480 - 398 - 16 = 66 for two rows and their gap: the rows shrink below the 72 minimum.
   for (const int y : {0, 6}) {
-    for (const int h : {800, 720, 662, 600, 560, 500}) {
+    for (const int h : {800, 720, 662, 600, 480, 420}) {
       const auto l = computeHandheldLayout(Box{0, y, 480, h});
       for (int i = 0; i < HomeModel::kMaxTiles; ++i) {
         EXPECT_GE(l.tiles[i].h, 0) << h << " tile " << i;
@@ -60,9 +66,9 @@ TEST(HomeLayoutTest, TilesNeverOverflowAShortArea) {
       }
     }
   }
-  const auto l = computeHandheldLayout(Box{0, 0, 480, 560});
+  const auto l = computeHandheldLayout(Box{0, 0, 480, 480});
   EXPECT_LT(l.tiles[0].h, HandheldLayout::kTileMinHeight);
-  EXPECT_EQ(l.tiles[0].y, 486);
+  EXPECT_EQ(l.tiles[0].y, 398);
   EXPECT_EQ(l.tiles[3].y, l.tiles[0].y + l.tiles[0].h + HandheldLayout::kTileGap);
 }
 
@@ -101,21 +107,22 @@ TEST(DeskLayoutTest, MatchesTheApprovedMockupAt800x480) {
   EXPECT_EQ(l.divider.y, 146);
   EXPECT_EQ(l.divider.w, 760);
   EXPECT_EQ(l.bookCard.x, 20);
-  EXPECT_EQ(l.bookCard.y, 160);
+  EXPECT_EQ(l.bookCard.y, 164);
   EXPECT_EQ(l.bookCard.w, 360);
-  EXPECT_EQ(l.bookCard.h, 132);
+  EXPECT_EQ(l.bookCard.h, 124);
   EXPECT_EQ(l.bookCover.x, 36);
-  EXPECT_EQ(l.bookCover.y, 174);
-  EXPECT_EQ(l.bookCover.w, 66);
-  EXPECT_EQ(l.bookCover.h, 104);
+  EXPECT_EQ(l.bookCover.y, 180);
+  EXPECT_EQ(l.bookCover.w, 64);
+  EXPECT_EQ(l.bookCover.h, 92);
   EXPECT_EQ(l.pomodoroCard.x, 392);
-  EXPECT_EQ(l.pomodoroCard.y, 160);
+  EXPECT_EQ(l.pomodoroCard.y, 164);
   EXPECT_EQ(l.pomodoroCard.w, 388);
-  EXPECT_EQ(l.pomodoroCard.h, 132);
-  EXPECT_EQ(l.pomodoroButton.x, 656);
-  EXPECT_EQ(l.pomodoroButton.y, 184);
-  EXPECT_EQ(l.pomodoroButton.w, 112);
-  EXPECT_EQ(l.pomodoroButton.h, 64);
+  EXPECT_EQ(l.pomodoroCard.h, 124);
+  // The handheld bar's 74 px of contents, centred: the button sits 16 px into them.
+  EXPECT_EQ(l.pomodoroButton.x, 664);
+  EXPECT_EQ(l.pomodoroButton.y, 205);
+  EXPECT_EQ(l.pomodoroButton.w, 100);
+  EXPECT_EQ(l.pomodoroButton.h, 42);
   const int xs[5] = {20, 174, 328, 482, 636};
   for (int i = 0; i < 5; ++i) {
     EXPECT_EQ(l.tiles[i].x, xs[i]) << i;

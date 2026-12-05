@@ -5,8 +5,6 @@
 #include <cmath>
 #include <cstdlib>
 
-#include "components/icons/blocks.h"
-
 namespace flyleafhome {
 namespace {
 
@@ -70,7 +68,11 @@ class Pen {
 
   int px(const double v) const { return ox + static_cast<int>(std::lround(v * scale)); }
   int py(const double v) const { return oy + static_cast<int>(std::lround(v * scale)); }
-  int thickness() const { return scale >= 1.1 ? STROKE + 1 : STROKE; }
+  // Half size and below (the Pomodoro button's play/pause glyph) keeps the mockup's 2 px stroke.
+  int thickness() const {
+    if (scale >= 1.1) return STROKE + 1;
+    return scale <= 0.5 ? STROKE - 1 : STROKE;
+  }
 };
 
 }  // namespace
@@ -80,11 +82,10 @@ void drawIcon(const GfxRenderer& renderer, const Icon icon, const int x, const i
   const Pen pen(renderer, x, y, scalePercent, black);
   switch (icon) {
     case Icon::Pomodoro:
+      // Lucide "timer" at twice its 24 px grid: the crown, the dial and a hand towards two o'clock.
+      pen.line(20, 4, 28, 4);
       pen.ellipse(24, 28, 16, 16);
-      pen.line(24, 28, 24, 18);
-      pen.line(24, 28, 31, 32);
-      pen.line(20, 6, 28, 6);
-      pen.line(24, 6, 24, 12);
+      pen.line(24, 28, 30, 22);
       break;
     case Icon::Library: {
       pen.rect(6, 8, 15, 40);
@@ -140,12 +141,21 @@ void drawIcon(const GfxRenderer& renderer, const Icon icon, const int x, const i
       pen.rect(13, 3, 35, 45);
       pen.line(21, 38, 27, 38);
       break;
-    case Icon::Plugins:
-      // No mockup glyph: the stock 32x32 blocks icon, centred in the 48 box (stock icons are black ink).
-      if (black) {
-        const int inset = (48 * scalePercent / 100 - 32) / 2;
-        renderer.drawIcon(BlocksIcon, x + inset, y + inset, 32);
-      }
+    case Icon::Plugins: {
+      // Lucide "blocks" at twice its grid, stroked so it also draws white on a selected tile.
+      pen.rect(28, 6, 42, 20);
+      const double blocks[7][2] = {{20, 42}, {20, 14}, {6, 14}, {6, 42}, {34, 42}, {34, 28}, {6, 28}};
+      pen.polyline(blocks, 7, false);
+      break;
+    }
+    case Icon::Play: {
+      const double play[3][2] = {{12, 6}, {40, 24}, {12, 42}};
+      pen.polyline(play, 3, true);
+      break;
+    }
+    case Icon::Pause:
+      pen.line(17, 8, 17, 40);
+      pen.line(31, 8, 31, 40);
       break;
   }
 }

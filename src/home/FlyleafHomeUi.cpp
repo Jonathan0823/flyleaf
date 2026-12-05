@@ -133,12 +133,6 @@ const char* commandLabel(const PomodoroCommand command) {
   return "";
 }
 
-// The Pomodoro widget differs between the two forms only in these two numbers.
-constexpr int HANDHELD_PROGRESS_WIDTH = 220;
-constexpr int HANDHELD_READY_ICON_Y = 32;
-constexpr int DESK_PROGRESS_WIDTH = 172;
-constexpr int DESK_READY_ICON_Y = 16;
-
 // A redraw waits for the battery to move this many percent (the minute tick refreshes it anyway).
 constexpr int BATTERY_BUCKET_PERCENT = 5;
 
@@ -165,7 +159,7 @@ void splitTileLabel(const GfxRenderer& r, const char* label, const int maxWidth,
                     std::string& second) {
   first = label;
   second.clear();
-  if (r.getTextWidth(UI_10_FONT_ID, label, BOLD) <= maxWidth) return;
+  if (r.getTextWidth(SMALL_FONT_ID, label) <= maxWidth) return;
   const size_t space = first.rfind(' ');
   if (space == std::string::npos) return;
   second = first.substr(space + 1);
@@ -307,9 +301,9 @@ void FlyleafHomeUi::draw(UiScreen& screen) {
   const Box area{content.x, content.y, content.width, content.height};
   drawnKey = liveKey();
   drawn = buildModel(gatherInputs());
-  // Offsets from the area's edges: handheld (design B) and desk (design D2).
-  static constexpr StatusOffsets HANDHELD_STATUS{HandheldLayout::kMargin, 52, 150, 34, 142, 184, false};
-  static constexpr StatusOffsets DESK_STATUS{40, 42, 170, 24, 126, 112, true};
+  // Offsets from the area's edges: handheld (the restyle mockup) and desk (design D2's band).
+  static constexpr StatusOffsets HANDHELD_STATUS{CLOCK_42_FONT_ID, 26, 95, SMALL_FONT_ID, 24, 130, false, 26, 127, 114};
+  static constexpr StatusOffsets DESK_STATUS{CLOCK_50_FONT_ID, 14, 126, UI_12_FONT_ID, 0, 112, true, 40, 42, 29};
   coverCache.prepare();
 
   const bool showSelection = selectionVisible;
@@ -317,11 +311,10 @@ void FlyleafHomeUi::draw(UiScreen& screen) {
   if (desk) {
     const DeskLayout deskLayout = computeDeskLayout(area, drawn.tileCount);
     drawStatusBand(deskLayout.area, DESK_STATUS);
-    renderer.fillRectDither(deskLayout.divider.x, deskLayout.divider.y, deskLayout.divider.w, deskLayout.divider.h,
-                            Color::LightGray);
+    renderer.fillRect(deskLayout.divider.x, deskLayout.divider.y, deskLayout.divider.w, deskLayout.divider.h, true);
     drawBookCard(deskLayout.bookCard, deskLayout.bookCover, selectedAction == drawn.book.action);
-    drawPomodoro(deskLayout.pomodoroCard, deskLayout.pomodoroButton, DESK_PROGRESS_WIDTH, DESK_READY_ICON_Y,
-                 selectedAction == Action::PomodoroOpen, selectedAction == Action::PomodoroPrimary);
+    drawPomodoro(deskLayout.pomodoroCard, deskLayout.pomodoroButton, selectedAction == Action::PomodoroOpen,
+                 selectedAction == Action::PomodoroPrimary);
     drawTiles(deskLayout.tiles, selectedAction, showSelection);
     publishControls(screen, deskLayout.bookCard, deskLayout.pomodoroCard, deskLayout.pomodoroButton,
                     DeskLayout::kButtonTouchSlop, deskLayout.tiles);
@@ -329,77 +322,84 @@ void FlyleafHomeUi::draw(UiScreen& screen) {
   }
   const HandheldLayout layout = computeHandheldLayout(area);
   drawStatusBand(layout.area, HANDHELD_STATUS);
-  renderer.fillRectDither(layout.divider.x, layout.divider.y, layout.divider.w, layout.divider.h, Color::LightGray);
+  renderer.fillRect(layout.divider.x, layout.divider.y, layout.divider.w, layout.divider.h, true);
   drawBookCard(layout.bookCard, layout.bookCover, selectedAction == drawn.book.action);
-  drawPomodoro(layout.pomodoroBar, layout.pomodoroButton, HANDHELD_PROGRESS_WIDTH, HANDHELD_READY_ICON_Y,
-               selectedAction == Action::PomodoroOpen, selectedAction == Action::PomodoroPrimary);
+  drawPomodoro(layout.pomodoroBar, layout.pomodoroButton, selectedAction == Action::PomodoroOpen,
+               selectedAction == Action::PomodoroPrimary);
   drawTiles(layout.tiles, selectedAction, showSelection);
   publishControls(screen, layout.bookCard, layout.pomodoroBar, layout.pomodoroButton, HandheldLayout::kButtonTouchSlop,
                   layout.tiles);
 }
 
 void FlyleafHomeUi::drawBattery(const int x, const int y, const int percent) {
-  // The mockup's 28x14 glyph at 1.5x: 42x21 body, 3px outline, nub, fill inside.
-  renderer.drawRoundedRect(x, y, 42, 21, 3, 3, true);
-  renderer.fillRect(x + 42, y + 6, 5, 9);
-  const int fill = 32 * std::clamp(percent, 0, 100) / 100;
-  if (fill > 0) renderer.fillRect(x + 5, y + 5, fill, 11);
+  // The mockup's 20x14 glyph: a 17x14 body with a nub, and up to three level bars inside.
+  renderer.drawRoundedRect(x, y, 17, 14, 2, 2, true);
+  renderer.fillRect(x + 17, y + 4, 2, 6);
+  const int bars = std::clamp((percent + 32) / 33, 0, 3);
+  for (int i = 0; i < bars; ++i) renderer.fillRect(x + 4 + i * 3, y + 4, 2, 6);
 }
 
 void FlyleafHomeUi::drawBookCard(const Box& card, const Box& cover, const bool selected) {
   const int radius = cardRadius(desk);
-  // Design B shows the book card with a heavier outline; a button selection heavier still.
-  const int outline = selected ? 5 : 3;
-
-  if (!drawn.book.present && desk) {
-    // Desk: a gray cover placeholder with a plus, then the same two lines plus a hint.
-    renderer.drawRoundedRect(card.x, card.y, card.w, card.h, outline, radius, true);
-    renderer.fillRectDither(cover.x, cover.y, cover.w, cover.h, Color::LightGray);
-    renderer.drawRect(cover.x, cover.y, cover.w, cover.h, 2, true);
-    flyleafhome::drawIcon(renderer, flyleafhome::Icon::Plus, cover.x + (cover.w - 29) / 2, cover.y + 36, true, 60);
-    const int textX = card.x + 98;
-    const int textW = card.x + card.w - 18 - textX;
-    textFitted(renderer, SMALL_FONT_ID, textX, card.y + 38, tr(STR_HOME_NO_BOOK_YET), textW);
-    textFitted(renderer, UI_12_FONT_ID, textX, card.y + 72, tr(STR_HOME_CHOOSE_BOOK), textW, BOLD);
-    textFitted(renderer, SMALL_FONT_ID, textX, card.y + 100, tr(STR_HOME_OPEN_LIBRARY_HINT), textW);
-    return;
-  }
+  const int outline = selected ? 5 : 2;
+  renderer.drawRoundedRect(card.x, card.y, card.w, card.h, outline, radius, true);
+  // Text baselines inside the card, from the mockup: label, title, author, progress.
+  constexpr int LABEL_BASELINE = 31;
+  constexpr int TITLE_BASELINE = 56;
+  constexpr int AUTHOR_BASELINE = 77;
+  constexpr int PROGRESS_TOP = 95;
+  constexpr int PERCENT_BASELINE = 104;
+  const int coverTextX = cover.x + cover.w + 16;
 
   if (!drawn.book.present) {
-    renderer.fillRoundedRect(card.x, card.y, card.w, card.h, radius, Color::LightGray);
-    renderer.drawRoundedRect(card.x, card.y, card.w, card.h, outline, radius, true);
-    flyleafhome::drawIcon(renderer, flyleafhome::Icon::Plus, card.x + 19, card.y + 37, true, 120);
-    textAt(renderer, SMALL_FONT_ID, card.x + 98, card.y + 58, tr(STR_HOME_NO_BOOK_YET));
-    textAt(renderer, UI_12_FONT_ID, card.x + 98, card.y + 92, tr(STR_HOME_CHOOSE_BOOK), true, BOLD);
+    // A gray cover placeholder with a plus, then the same lines as a book.
+    renderer.fillRectDither(cover.x, cover.y, cover.w, cover.h, Color::LightGray);
+    renderer.drawRect(cover.x, cover.y, cover.w, cover.h, 2, true);
+    flyleafhome::drawIcon(renderer, flyleafhome::Icon::Plus, cover.x + (cover.w - 29) / 2, cover.y + (cover.h - 29) / 2,
+                          true, 60);
+    const int textW = card.x + card.w - 16 - coverTextX;
+    textFitted(renderer, SMALL_FONT_ID, coverTextX, card.y + LABEL_BASELINE, tr(STR_HOME_NO_BOOK_YET), textW);
+    textFitted(renderer, UI_10_FONT_ID, coverTextX, card.y + TITLE_BASELINE, tr(STR_HOME_CHOOSE_BOOK), textW, BOLD);
+    textFitted(renderer, SMALL_FONT_ID, coverTextX, card.y + AUTHOR_BASELINE, tr(STR_HOME_OPEN_LIBRARY_HINT), textW);
     return;
   }
 
-  renderer.drawRoundedRect(card.x, card.y, card.w, card.h, outline, radius, true);
   const bool withCover = coverCache.ready();
   if (withCover) {
-    coverCache.paint(fui::Rect{static_cast<int16_t>(cover.x), static_cast<int16_t>(cover.y),
-                               static_cast<int16_t>(cover.w), static_cast<int16_t>(cover.h)},
-                     0, coverPath);
+    const bool painted = coverCache.paint(fui::Rect{static_cast<int16_t>(cover.x), static_cast<int16_t>(cover.y),
+                                                    static_cast<int16_t>(cover.w), static_cast<int16_t>(cover.h)},
+                                          0, coverPath);
+    if (!painted) {
+      // No thumbnail: the title stands in for the cover, as in the mockup.
+      UITheme::drawCenteredWrappedText(renderer, Rect{cover.x + 4, cover.y + 4, cover.w - 8, cover.h - 8},
+                                       SMALL_FONT_ID, title.c_str(), 4);
+    }
+    renderer.drawRect(cover.x, cover.y, cover.w, cover.h, 2, true);
   }
 
   // Text-only card (cache allocation failed): the text column starts at the card's own padding.
-  const int textX = card.x + (withCover ? 98 : 24);
-  const int textW = card.x + card.w - 18 - textX;
-  textAt(renderer, SMALL_FONT_ID, textX, card.y + 34, tr(STR_CONTINUE_READING));
-  textFitted(renderer, UI_12_FONT_ID, textX, card.y + 66, title.c_str(), textW, BOLD);
-  if (!drawn.book.author.empty()) textFitted(renderer, SMALL_FONT_ID, textX, card.y + 88, author.c_str(), textW);
+  const int textX = withCover ? coverTextX : card.x + 24;
+  const int right = card.x + card.w - 16;
+  const int textW = right - textX;
+  textAt(renderer, SMALL_FONT_ID, textX, card.y + LABEL_BASELINE, tr(STR_CONTINUE_READING));
+  textFitted(renderer, UI_10_FONT_ID, textX, card.y + TITLE_BASELINE, title.c_str(), textW, BOLD);
+  if (!drawn.book.author.empty()) {
+    textFitted(renderer, SMALL_FONT_ID, textX, card.y + AUTHOR_BASELINE, author.c_str(), textW);
+  }
   if (drawn.book.progressPercent >= 0) {
-    renderer.drawRect(textX, card.y + 94, textW, 10, 2, true);
-    const int fill = (textW - 4) * drawn.book.progressPercent / 100;
-    if (fill > 0) renderer.fillRect(textX + 2, card.y + 96, fill, 6);
+    // The percent sits right of the bar; the bar leaves room for "100%" so its length never changes.
+    const int barW = right - renderer.getTextWidth(SMALL_FONT_ID, "100%") - 12 - textX;
+    const int barY = card.y + PROGRESS_TOP;
+    renderer.drawRoundedRect(textX, barY, barW, 8, 2, 4, true);
+    const int fill = (barW - 4) * drawn.book.progressPercent / 100;
+    if (fill > 0) renderer.fillRect(textX + 2, barY + 2, fill, 4, true);
     char percent[8];
     snprintf(percent, sizeof(percent), "%d%%", drawn.book.progressPercent);
-    textAt(renderer, SMALL_FONT_ID, textX, card.y + 124, percent);
+    textRight(renderer, SMALL_FONT_ID, right, card.y + PERCENT_BASELINE, percent);
   }
 }
 
-void FlyleafHomeUi::drawPomodoro(const Box& bar, const Box& button, const int progressWidth, const int readyIconY,
-                                 const bool barSelected, const bool buttonSelected) {
+void FlyleafHomeUi::drawPomodoro(const Box& bar, const Box& button, const bool barSelected, const bool buttonSelected) {
   const PomodoroView& p = drawn.pomodoro;
   const bool ink = !p.inverted;  // true: black on white; false: white on black
   const int radius = cardRadius(desk);
@@ -415,12 +415,27 @@ void FlyleafHomeUi::drawPomodoro(const Box& bar, const Box& button, const int pr
     renderer.drawRoundedRect(bar.x, bar.y, bar.w, bar.h, barSelected ? 5 : 2, radius, true);
   }
 
-  // A running phase makes room for the progress bar below the text.
-  const int iconY = bar.y + (p.inverted ? 16 : readyIconY);
-  const int labelBaseline = bar.y + (p.inverted ? 38 : 46);
-  const int mainBaseline = bar.y + (p.inverted ? 78 : 80);
-  const int textX = bar.x + 80;
-  flyleafhome::drawIcon(renderer, flyleafhome::Icon::Pomodoro, bar.x + 16, iconY, ink);
+  // The contents are laid out in the handheld bar's 74 px; the taller desk card centres them.
+  const int top = bar.y + (bar.h - CardMetrics::kPomodoroContentHeight) / 2;
+  const int textX = bar.x + 67;
+  const int textRightEdge = button.x - 12;
+  flyleafhome::drawIcon(renderer, flyleafhome::Icon::Pomodoro, bar.x + 18, top + 20, ink, 75);
+
+  // A running phase says when it ends at the right of the label row ("Ends at 11:07"); with the clock
+  // missing the model has no end time and nothing is drawn.
+  int labelRight = textRightEdge;
+  if (p.endEpoch > 0) {
+    char endTime[16];
+    formatEndTime(endTime, sizeof(endTime), p.endEpoch);
+    if (endTime[0] != '\0') {
+      char ends[40];
+      snprintf(ends, sizeof(ends), tr(STR_POMODORO_ENDS_AT), endTime);
+      const int room = (textRightEdge - textX) / 2;
+      const char* text = renderer.getTextWidth(SMALL_FONT_ID, ends) <= room ? ends : endTime;
+      textRight(renderer, SMALL_FONT_ID, textRightEdge, top + 31, text, ink);
+      labelRight = textRightEdge - renderer.getTextWidth(SMALL_FONT_ID, text) - 8;
+    }
+  }
 
   char label[64];
   const char* name = tr(STR_POMODORO);
@@ -429,90 +444,84 @@ void FlyleafHomeUi::drawPomodoro(const Box& bar, const Box& button, const int pr
       snprintf(label, sizeof(label), "%s", name);
       break;
     case PomodoroKind::Working:
-      snprintf(label, sizeof(label), "%s - %s", name, tr(STR_POMODORO_WORK));
+      snprintf(label, sizeof(label), "%s · %s", name, tr(STR_POMODORO_WORK));
       break;
     case PomodoroKind::Break:
-      snprintf(label, sizeof(label), "%s - %s", name, tr(STR_POMODORO_BREAK));
+      snprintf(label, sizeof(label), "%s · %s", name, tr(STR_POMODORO_BREAK));
       break;
     case PomodoroKind::WorkPaused:
     case PomodoroKind::BreakPaused:
-      snprintf(label, sizeof(label), "%s - %s", name, tr(STR_POMODORO_PAUSED));
+      snprintf(label, sizeof(label), "%s · %s", name, tr(STR_POMODORO_PAUSED));
       break;
     case PomodoroKind::WorkEnded:
     case PomodoroKind::BreakEnded:
-      snprintf(label, sizeof(label), "%s - %s", name, tr(STR_POMODORO_ENDED));
+      snprintf(label, sizeof(label), "%s · %s", name, tr(STR_POMODORO_ENDED));
       break;
   }
-  const int textW = button.x - 8 - textX;
-  const std::string fittedLabel = renderer.truncatedText(SMALL_FONT_ID, label, textW);
-  textAt(renderer, SMALL_FONT_ID, textX, labelBaseline, fittedLabel.c_str(), ink);
+  const std::string fittedLabel = renderer.truncatedText(SMALL_FONT_ID, label, labelRight - textX);
+  textAt(renderer, SMALL_FONT_ID, textX, top + 31, fittedLabel.c_str(), ink);
 
+  char headline[48];
   switch (p.kind) {
-    case PomodoroKind::Ready: {
-      char ready[48];
+    case PomodoroKind::Ready:
       if (p.clockMissing) {
-        snprintf(ready, sizeof(ready), "%s", tr(STR_POMODORO_NO_CLOCK));
+        snprintf(headline, sizeof(headline), "%s", tr(STR_POMODORO_NO_CLOCK));
       } else {
-        snprintf(ready, sizeof(ready), tr(STR_HOME_POMODORO_READY), p.minutes);
+        snprintf(headline, sizeof(headline), tr(STR_HOME_POMODORO_READY), p.minutes);
       }
-      textFitted(renderer, UI_12_FONT_ID, textX, mainBaseline, ready, textW, BOLD);
       break;
-    }
     case PomodoroKind::WorkEnded:
     case PomodoroKind::BreakEnded:
-      textFitted(renderer, UI_12_FONT_ID, textX, mainBaseline, tr(STR_POMODORO_ENDED), textW, BOLD);
+      snprintf(headline, sizeof(headline), "%s", tr(STR_POMODORO_ENDED));
       break;
-    default: {
-      // Minutes left: the 33 px digit face, then the unit in the bold UI face.
-      char minutes[8];
-      snprintf(minutes, sizeof(minutes), "%d", p.minutes);
-      textAt(renderer, CLOCK_16_FONT_ID, textX, mainBaseline, minutes, ink);
-      const int after = textX + renderer.getTextWidth(CLOCK_16_FONT_ID, minutes) + 8;
-      textAt(renderer, UI_12_FONT_ID, after, mainBaseline, tr(STR_HOME_MIN_LEFT), ink, BOLD);
+    default:
+      snprintf(headline, sizeof(headline), "%d %s", p.minutes, tr(STR_HOME_MIN_LEFT));
       break;
-    }
   }
+  const std::string fittedMain = renderer.truncatedText(UI_10_FONT_ID, headline, textRightEdge - textX, BOLD);
+  textAt(renderer, UI_10_FONT_ID, textX, top + 52, fittedMain.c_str(), ink, BOLD);
 
   if (p.progressPermille >= 0) {
-    const int barX = bar.x + 80;
-    const int barY = bar.y + 92;
-    renderer.drawRect(barX, barY, progressWidth, 8, 2, ink);
-    const int fill = (progressWidth - 4) * p.progressPermille / 1000;
-    if (fill > 0) renderer.fillRect(barX + 2, barY + 2, fill, 4, ink);
+    // A thin bar under the main line keeps the running bar the same height as the ready one.
+    const int barW = button.x - 16 - textX;
+    const int barY = top + 60;
+    renderer.drawRect(textX, barY, barW, 6, 1, ink);
+    const int fill = (barW - 2) * p.progressPermille / 1000;
+    if (fill > 0) renderer.fillRect(textX + 1, barY + 1, fill, 4, ink);
   }
 
-  // A running phase also says when it ends, right of the progress bar ("Ends at 11:07"); with the clock
-  // missing the model has no end time and nothing is drawn.
-  if (p.endEpoch > 0) {
-    char endTime[16];
-    formatEndTime(endTime, sizeof(endTime), p.endEpoch);
-    if (endTime[0] != '\0') {
-      char ends[40];
-      snprintf(ends, sizeof(ends), tr(STR_POMODORO_ENDS_AT), endTime);
-      const int left = bar.x + 80 + progressWidth + 10;
-      const int right = bar.x + bar.w - 16;
-      // The full phrase when it fits beside the bar, else just the time.
-      const char* text = renderer.getTextWidth(SMALL_FONT_ID, ends) <= right - left ? ends : endTime;
-      const std::string fitted = renderer.truncatedText(SMALL_FONT_ID, text, right - left);
-      textRight(renderer, SMALL_FONT_ID, right, bar.y + 102, fitted.c_str(), ink);
-    }
-  }
-
-  // The action button inverts against the bar.
-  renderer.fillRoundedRect(button.x, button.y, button.w, button.h, buttonRadius(desk),
-                           p.inverted ? Color::White : Color::Black);
+  // The button is white in both states: outlined on the white bar, plain on the black one.
+  const int buttonR = buttonRadius(desk);
+  renderer.fillRoundedRect(button.x, button.y, button.w, button.h, buttonR, Color::White);
+  if (!p.inverted) renderer.drawRoundedRect(button.x, button.y, button.w, button.h, 2, buttonR, true);
   const char* command = commandLabel(p.primary);
-  int font = UI_12_FONT_ID;
-  if (renderer.getTextWidth(font, command, BOLD) > button.w - 12) font = UI_10_FONT_ID;
-  const std::string fitted = renderer.truncatedText(font, command, button.w - 8, BOLD);
-  const int lineH = renderer.getLineHeight(font);
-  renderer.drawText(font, button.x + (button.w - renderer.getTextWidth(font, fitted.c_str(), BOLD)) / 2,
-                    button.y + (button.h - lineH) / 2, fitted.c_str(), p.inverted, BOLD);
+  const flyleafhome::Icon glyph =
+      p.primary == PomodoroCommand::Pause ? flyleafhome::Icon::Pause : flyleafhome::Icon::Play;
+  constexpr int GLYPH_W = 14;  // the play/pause glyph at half the 48 px design size
+  constexpr int GLYPH_GAP = 10;
+  int font = UI_10_FONT_ID;
+  EpdFontFamily::Style style = BOLD;
+  int textW = renderer.getTextWidth(font, command, style);
+  const bool withGlyph = GLYPH_W + GLYPH_GAP + textW <= button.w - 16;
+  if (!withGlyph && textW > button.w - 12) {
+    font = SMALL_FONT_ID;
+    style = EpdFontFamily::REGULAR;
+  }
+  const std::string fitted = renderer.truncatedText(font, command, button.w - 8, style);
+  textW = renderer.getTextWidth(font, fitted.c_str(), style);
+  const int groupW = withGlyph ? GLYPH_W + GLYPH_GAP + textW : textW;
+  int x = button.x + (button.w - groupW) / 2;
+  if (withGlyph) {
+    // The glyph's 48 px box at 50% is 24 px; its strokes start 6 px in.
+    flyleafhome::drawIcon(renderer, glyph, x - 6, button.y + (button.h - 24) / 2, true, 50);
+    x += GLYPH_W + GLYPH_GAP;
+  }
+  renderer.drawText(font, x, button.y + (button.h - renderer.getLineHeight(font)) / 2, fitted.c_str(), true, style);
 
   if (buttonSelected) {
     // A ring just outside the button, in the colour that shows against the bar.
     const Box ring = button.grownBy(5);
-    renderer.drawRoundedRect(ring.x, ring.y, ring.w, ring.h, 3, buttonRadius(desk) + 4, ink);
+    renderer.drawRoundedRect(ring.x, ring.y, ring.w, ring.h, 3, buttonR + 4, ink);
   }
 }
 
@@ -522,16 +531,19 @@ void FlyleafHomeUi::drawStatusBand(const Box& area, const StatusOffsets& o) {
   if (drawn.battery.known) {
     char percent[8];
     snprintf(percent, sizeof(percent), "%d%%", drawn.battery.percent);
-    textRight(renderer, UI_12_FONT_ID, right - o.percentRightInset, area.y + o.percentBaseline, percent, true, BOLD);
-    drawBattery(right - o.batteryRightInset, area.y + o.batteryTop, drawn.battery.percent);
+    const int percentRight = right - o.percentRightInset;
+    textRight(renderer, SMALL_FONT_ID, percentRight, area.y + o.percentBaseline, percent);
+    // The glyph sits 9 px left of the percent text.
+    const int glyphX = percentRight - renderer.getTextWidth(SMALL_FONT_ID, percent) - 9 - 19;
+    drawBattery(glyphX, area.y + o.batteryTop, drawn.battery.percent);
   }
 
-  const int clockX = area.x + 14;
+  const int clockX = area.x + o.clockX;
   const int clockBaseline = area.y + o.clockBaseline;
-  textAt(renderer, CLOCK_50_FONT_ID, clockX, clockBaseline, drawn.clock.digits);
+  textAt(renderer, o.clockFont, clockX, clockBaseline, drawn.clock.digits);
   if (drawn.clock.suffix[0] != '\0') {
-    const int after = clockX + renderer.getTextWidth(CLOCK_50_FONT_ID, drawn.clock.digits) + 10;
-    textAt(renderer, UI_12_FONT_ID, after, clockBaseline, drawn.clock.suffix, true, BOLD);
+    const int after = clockX + renderer.getTextWidth(o.clockFont, drawn.clock.digits) + 10;
+    textAt(renderer, UI_10_FONT_ID, after, clockBaseline, drawn.clock.suffix, true, BOLD);
   }
 
   if (drawn.clock.weekday >= 0 && drawn.clock.month > 0) {
@@ -539,43 +551,52 @@ void FlyleafHomeUi::drawStatusBand(const Box& area, const StatusOffsets& o) {
     snprintf(date, sizeof(date), tr(STR_HOME_DATE_FORMAT), weekdayName(drawn.clock.weekday), drawn.clock.day,
              monthName(drawn.clock.month));
     if (o.dateAtRight) {
-      textRight(renderer, UI_12_FONT_ID, right - DeskLayout::kMargin, area.y + o.dateBaseline, date);
+      textRight(renderer, o.dateFont, right - DeskLayout::kMargin, area.y + o.dateBaseline, date);
     } else {
-      textFitted(renderer, UI_12_FONT_ID, area.x + 22, area.y + o.dateBaseline, date, area.w - 44);
+      textFitted(renderer, o.dateFont, area.x + o.dateX, area.y + o.dateBaseline, date, area.w - 2 * o.dateX);
     }
   }
 }
 
 void FlyleafHomeUi::drawTiles(const std::array<Box, HomeModel::kMaxTiles>& boxes, const Action selectedAction,
                               const bool showSelection) {
-  // Desk tiles are taller: the label sits 18 px above the bottom edge, a second line 24 px above that.
-  const int bottomGap = desk ? 18 : 16;
-  constexpr int LINE_STEP = 24;
+  // Icon and label sit where the mockup's 150 px tile puts them, centred in a taller tile and
+  // scaled up the tile in a shorter one.
+  constexpr int DESIGN_H = CardMetrics::kTileContentHeight;
+  constexpr int ICON_TOP = 38;
+  constexpr int LABEL_BASELINE = 105;
+  constexpr int ICON_SIZE = 36;  // the 48 px design box at 75%
+  constexpr int LINE_STEP = 16;
   for (int i = 0; i < drawn.tileCount; ++i) {
     const Box& t = boxes[i];
     const TileView& tile = drawn.tiles[i];
     const bool selected = showSelection && tile.enabled && selectedAction == tile.action;
-    renderer.drawRoundedRect(t.x, t.y, t.w, t.h, selected ? 5 : 2, cardRadius(desk), true);
-    flyleafhome::drawIcon(renderer, tileIcon(tile.tile), t.x + (t.w - 48) / 2, t.y + 14);
+    if (selected) {
+      renderer.fillRoundedRect(t.x, t.y, t.w, t.h, cardRadius(desk), Color::Black);
+    } else {
+      renderer.drawRoundedRect(t.x, t.y, t.w, t.h, 2, cardRadius(desk), true);
+    }
+    const bool ink = !selected;
+    const int designH = std::min(t.h, DESIGN_H);
+    const int top = t.y + std::max(0, (t.h - DESIGN_H) / 2);
+    flyleafhome::drawIcon(renderer, tileIcon(tile.tile), t.x + (t.w - ICON_SIZE) / 2,
+                          top + ICON_TOP * designH / DESIGN_H, ink, 75);
 
     const std::string label = tileLabel(tile.tile, desk);
     std::string first = label;
     std::string second;
     if (tile.tile == Tile::Tasks) {
       second = tr(STR_HOME_TASKS_SOON);
-    } else if (desk) {
+    } else {
       splitTileLabel(renderer, label.c_str(), t.w - 12, first, second);
     }
     const int cx = t.x + t.w / 2;
-    const int lastBaseline = t.y + t.h - bottomGap;
-    if (second.empty()) {
-      const std::string fitted = renderer.truncatedText(UI_10_FONT_ID, first.c_str(), t.w - 12, BOLD);
-      textCentered(renderer, UI_10_FONT_ID, cx, lastBaseline, fitted.c_str(), true, BOLD);
-    } else {
-      const std::string fittedFirst = renderer.truncatedText(UI_10_FONT_ID, first.c_str(), t.w - 12, BOLD);
-      const std::string fittedSecond = renderer.truncatedText(UI_10_FONT_ID, second.c_str(), t.w - 12, BOLD);
-      textCentered(renderer, UI_10_FONT_ID, cx, lastBaseline - LINE_STEP, fittedFirst.c_str(), true, BOLD);
-      textCentered(renderer, UI_10_FONT_ID, cx, lastBaseline, fittedSecond.c_str(), true, BOLD);
+    const int baseline = top + LABEL_BASELINE * designH / DESIGN_H;
+    const std::string fittedFirst = renderer.truncatedText(SMALL_FONT_ID, first.c_str(), t.w - 12);
+    textCentered(renderer, SMALL_FONT_ID, cx, baseline, fittedFirst.c_str(), ink);
+    if (!second.empty()) {
+      const std::string fittedSecond = renderer.truncatedText(SMALL_FONT_ID, second.c_str(), t.w - 12);
+      textCentered(renderer, SMALL_FONT_ID, cx, baseline + LINE_STEP, fittedSecond.c_str(), ink);
     }
     if (!tile.enabled) dimRegion(renderer, t);
   }
