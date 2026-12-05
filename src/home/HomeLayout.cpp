@@ -34,19 +34,6 @@ HandheldLayout computeHandheldLayout(const Box area) {
   return layout;
 }
 
-Action hitTest(const HomeModel& model, const HandheldLayout& layout, const int x, const int y) {
-  if (layout.pomodoroButton.grownBy(HandheldLayout::kButtonTouchSlop).contains(x, y) &&
-      layout.pomodoroBar.contains(x, y)) {
-    return Action::PomodoroPrimary;
-  }
-  if (layout.pomodoroBar.contains(x, y)) return Action::PomodoroOpen;
-  if (layout.bookCard.contains(x, y)) return model.book.action;
-  for (int i = 0; i < model.tileCount; ++i) {
-    if (layout.tiles[i].contains(x, y)) return model.tiles[i].action;
-  }
-  return Action::None;
-}
-
 DeskLayout computeDeskLayout(const Box area, const int tileCount) {
   using L = DeskLayout;
   DeskLayout layout;
@@ -71,19 +58,6 @@ DeskLayout computeDeskLayout(const Box area, const int tileCount) {
     layout.tiles[i] = Box{left + i * (tileW + L::kTileGap), area.y + L::kTileTop, tileW, tileH};
   }
   return layout;
-}
-
-Action hitTest(const HomeModel& model, const DeskLayout& layout, const int x, const int y) {
-  if (layout.pomodoroButton.grownBy(DeskLayout::kButtonTouchSlop).contains(x, y) &&
-      layout.pomodoroCard.contains(x, y)) {
-    return Action::PomodoroPrimary;
-  }
-  if (layout.pomodoroCard.contains(x, y)) return Action::PomodoroOpen;
-  if (layout.bookCard.contains(x, y)) return model.book.action;
-  for (int i = 0; i < model.tileCount; ++i) {
-    if (layout.tiles[i].contains(x, y)) return model.tiles[i].action;  // None for the dimmed Tasks tile
-  }
-  return Action::None;
 }
 
 }  // namespace homemodel

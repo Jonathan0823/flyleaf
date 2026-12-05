@@ -4,9 +4,8 @@
 
 #include "HomeModel.h"
 
-// Pure geometry of the handheld Home (design B, the approved mockup in issue #41)
-// and its touch hit-testing. The mockups are 480x800; everything is anchored to the content area's
-// top-left and the columns stretch with its width. No firmware headers.
+// Pure geometry of the handheld Home (design B, the approved mockup in issue #41). The mockups are 480x800; everything
+// is anchored to the content area's top-left and the columns stretch with its width. No firmware headers.
 namespace homemodel {
 
 struct Box {
@@ -14,7 +13,6 @@ struct Box {
   int y = 0;
   int w = 0;
   int h = 0;
-  bool contains(const int px, const int py) const { return px >= x && px < x + w && py >= y && py < y + h; }
   Box grownBy(const int d) const { return Box{x - d, y - d, w + 2 * d, h + 2 * d}; }
 };
 
@@ -85,13 +83,7 @@ struct DeskLayout {
 // rows shrink (below kTileMinHeight tiles are cramped, but never overflow).
 HandheldLayout computeHandheldLayout(Box area);
 
-// The element under a touch, or Action::None. The Pomodoro button wins over the bar around it.
-Action hitTest(const HomeModel& model, const HandheldLayout& layout, int x, int y);
-
 // tileCount is the model's tile count: the row splits the width evenly between that many tiles.
 DeskLayout computeDeskLayout(Box area, int tileCount);
-
-// Same rules as the handheld hit test. The dimmed Tasks tile and gaps hit nothing.
-Action hitTest(const HomeModel& model, const DeskLayout& layout, int x, int y);
 
 }  // namespace homemodel

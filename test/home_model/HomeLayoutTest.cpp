@@ -78,45 +78,14 @@ TEST(HomeLayoutTest, ContentAreaOffsetMovesEverything) {
   EXPECT_EQ(shifted.tiles[5].y, base.tiles[5].y + 6);
 }
 
-TEST(HomeLayoutTest, EveryTileTheBookCardAndThePomodoroButtonAreTappable) {
-  Inputs in = Inputs{};
-  in.book.present = true;
-  in.hasOpds = true;
-  const auto m = buildHandheld(in);
+TEST(HomeLayoutTest, ButtonTouchBoxGrowsByTheSlopButStaysInsideTheBar) {
   const auto l = sticky();
-  for (int i = 0; i < m.tileCount; ++i) {
-    const Box& t = l.tiles[i];
-    EXPECT_EQ(hitTest(m, l, t.x + t.w / 2, t.y + t.h / 2), m.tiles[i].action) << i;
-    EXPECT_EQ(hitTest(m, l, t.x + 1, t.y + 1), m.tiles[i].action) << i;
-  }
-  EXPECT_EQ(hitTest(m, l, 240, 280), Action::OpenBook);
-  EXPECT_EQ(hitTest(m, l, 388, 414), Action::PomodoroPrimary);
-}
-
-TEST(HomeLayoutTest, NoBookCardTapChoosesABook) {
-  const auto m = buildHandheld(Inputs{});
-  EXPECT_EQ(hitTest(m, sticky(), 240, 280), Action::ChooseBook);
-}
-
-TEST(HomeLayoutTest, PomodoroBarOutsideTheButtonOpensThePomodoroScreen) {
-  const auto m = buildHandheld(Inputs{});
-  EXPECT_EQ(hitTest(m, sticky(), 120, 414), Action::PomodoroOpen);
-}
-
-TEST(HomeLayoutTest, ButtonTouchBoxIsSlightlyLargerThanDrawnButNeverLeavesTheBar) {
-  const auto m = buildHandheld(Inputs{});
-  const auto l = sticky();
-  EXPECT_EQ(hitTest(m, l, l.pomodoroButton.x - 4, l.pomodoroButton.y + 10), Action::PomodoroPrimary);
-  EXPECT_EQ(hitTest(m, l, l.pomodoroButton.x - 20, l.pomodoroButton.y + 10), Action::PomodoroOpen);
-}
-
-TEST(HomeLayoutTest, EmptyLibrarySlotAndGapsHitNothing) {
-  const auto m = buildHandheld(Inputs{});  // five tiles: the sixth cell is empty
-  const auto l = sticky();
-  EXPECT_EQ(hitTest(m, l, l.tiles[5].x + 10, l.tiles[5].y + 10), Action::None);
-  EXPECT_EQ(hitTest(m, l, 100, 100), Action::None);  // the clock
-  EXPECT_EQ(hitTest(m, l, 164, 540), Action::None);  // gap between tiles
-  EXPECT_EQ(hitTest(m, l, 240, 780), Action::None);  // below the tiles
+  const Box touch = l.pomodoroButton.grownBy(HandheldLayout::kButtonTouchSlop);
+  EXPECT_EQ(touch.w, l.pomodoroButton.w + 2 * HandheldLayout::kButtonTouchSlop);
+  EXPECT_GE(touch.x, l.pomodoroBar.x);
+  EXPECT_GE(touch.y, l.pomodoroBar.y);
+  EXPECT_LE(touch.x + touch.w, l.pomodoroBar.x + l.pomodoroBar.w);
+  EXPECT_LE(touch.y + touch.h, l.pomodoroBar.y + l.pomodoroBar.h);
 }
 
 // ---- desk Home (D2) ----
@@ -182,39 +151,11 @@ TEST(DeskLayoutTest, ContentAreaOffsetMovesEverything) {
   EXPECT_EQ(shifted.pomodoroButton.x, base.pomodoroButton.x + 6);
 }
 
-TEST(DeskLayoutTest, TouchTargetsMapToTheModelActions) {
-  Inputs in;
-  in.book.present = true;
-  in.requestedMode = DeviceModeKind::Desk;
-  const auto m = buildDesk(in);
-  const auto l = desk(m.tileCount);
-  EXPECT_EQ(hitTest(m, l, 200, 230), Action::OpenBook);
-  EXPECT_EQ(hitTest(m, l, 700, 216), Action::PomodoroPrimary);
-  EXPECT_EQ(hitTest(m, l, 500, 230), Action::PomodoroOpen);
-  const Action expected[5] = {Action::Library, Action::Files, Action::Transfer, Action::Settings, Action::ToggleMode};
-  for (int i = 0; i < m.tileCount; ++i) {
-    const Box& t = l.tiles[i];
-    EXPECT_EQ(hitTest(m, l, t.x + t.w / 2, t.y + t.h / 2), expected[i]) << i;
-  }
-}
-
-TEST(DeskLayoutTest, NoBookCardTapChoosesABook) {
-  const auto m = buildDesk(Inputs{});
-  EXPECT_EQ(hitTest(m, desk(m.tileCount), 200, 230), Action::ChooseBook);
-}
-
-TEST(DeskLayoutTest, PomodoroButtonTouchBoxIsSlightlyLargerButStaysInsideTheCard) {
-  const auto m = buildDesk(Inputs{});
-  const auto l = desk(m.tileCount);
-  EXPECT_EQ(hitTest(m, l, l.pomodoroButton.x - 4, l.pomodoroButton.y + 10), Action::PomodoroPrimary);
-  EXPECT_EQ(hitTest(m, l, l.pomodoroButton.x - 20, l.pomodoroButton.y + 10), Action::PomodoroOpen);
-}
-
-TEST(DeskLayoutTest, GapsTopBandAndTheSixthCellHitNothing) {
-  const auto m = buildDesk(Inputs{});
-  const auto l = desk(m.tileCount);
-  EXPECT_EQ(hitTest(m, l, 100, 80), Action::None);   // the clock
-  EXPECT_EQ(hitTest(m, l, 386, 230), Action::None);  // gap between the cards
-  EXPECT_EQ(hitTest(m, l, 168, 380), Action::None);  // gap between tiles
-  EXPECT_EQ(hitTest(m, l, 400, 470), Action::None);  // below the tiles
+TEST(DeskLayoutTest, PomodoroButtonTouchBoxGrowsByTheSlopButStaysInsideTheCard) {
+  const auto l = desk();
+  const Box touch = l.pomodoroButton.grownBy(DeskLayout::kButtonTouchSlop);
+  EXPECT_GE(touch.x, l.pomodoroCard.x);
+  EXPECT_GE(touch.y, l.pomodoroCard.y);
+  EXPECT_LE(touch.x + touch.w, l.pomodoroCard.x + l.pomodoroCard.w);
+  EXPECT_LE(touch.y + touch.h, l.pomodoroCard.y + l.pomodoroCard.h);
 }

@@ -114,4 +114,8 @@ class HomeActivity final : public Activity {
   void loop() override;
   void render(RenderLock&&) override;
   bool isHomeActivity() const override { return true; }
+  void closeTouchRouting() override {
+    if (coverGridUi) coverGridUi->closeRouting();
+    if (flyleafUi) flyleafUi->closeRouting();
+  }
 };

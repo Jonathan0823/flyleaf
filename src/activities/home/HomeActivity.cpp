@@ -724,14 +724,10 @@ void HomeActivity::loopFlyleaf() {
     return;
   }
 
-  int touchX = 0;
-  int touchY = 0;
-  if (mappedInput.wasScreenTapped(touchX, touchY)) {
-    const auto action = flyleafUi->actionAt(touchX, touchY);
-    if (action != homemodel::Action::None) {
-      haptic_feedback::touchAction();
-      performFlyleafAction(action);
-    }
+  // The host routes the tap against the controls the last render published (and fires the haptic).
+  const auto tapped = flyleafUi->tappedAction(mappedInput);
+  if (tapped != homemodel::Action::None) {
+    performFlyleafAction(tapped);
     return;
   }
 

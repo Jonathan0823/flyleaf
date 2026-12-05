@@ -14,6 +14,7 @@
 #endif
 
 #include "CrossPointSettings.h"
+#include "MappedInputManager.h"
 #include "RecentBooksStore.h"
 #include "components/UITheme.h"
 #include "devicemode/DeviceModeService.h"
@@ -29,6 +30,7 @@ using namespace homemodel;
 namespace {
 
 constexpr auto BOLD = EpdFontFamily::BOLD;
+constexpr fui::ActionId ACTION_HOME = 1;  // every control; the homemodel::Action rides in the event value
 
 // The mockups give text baselines; GfxRenderer::drawText wants the line top.
 void textAt(const GfxRenderer& r, const int font, const int x, const int baseline, const char* text,
@@ -179,7 +181,7 @@ void dimRegion(const GfxRenderer& r, const Box& b) {
 
 }  // namespace
 
-FlyleafHomeUi::FlyleafHomeUi(GfxRenderer& renderer) : renderer(renderer), coverCache(renderer) {}
+FlyleafHomeUi::FlyleafHomeUi(GfxRenderer& renderer) : UiAppHost(renderer), renderer(renderer), coverCache(renderer) {}
 
 void FlyleafHomeUi::begin(const RecentBook* book, const bool plugins, const bool opds) {
   // Landscape is desk mode's screen (the only landscape UI); the layout and model follow the screen.
@@ -199,7 +201,25 @@ void FlyleafHomeUi::begin(const RecentBook* book, const bool plugins, const bool
   }
   // The focus order is known before the first paint (the initial selection needs it).
   drawn = buildModel(gatherInputs());
+  drawnKey = liveKey();
+  resetUi();
+  app.on(ACTION_HOME, &FlyleafHomeUi::onAction, this);
+  app.setScreen(&FlyleafHomeUi::screenFn, this);
 }
+
+void FlyleafHomeUi::onAction(const fui::ActionEvent& event, void* user) {
+  auto& self = *static_cast<FlyleafHomeUi*>(user);
+  self.pending = static_cast<Action>(event.value);
+  self.app.clearTapFlash();
+}
+
+Action FlyleafHomeUi::tappedAction(const MappedInputManager& input) {
+  pending = Action::None;
+  const auto touch = routeTouch(input);
+  return touch.snap.touchReleased ? pending : Action::None;
+}
+
+void FlyleafHomeUi::screenFn(UiScreen& screen, void* user) { static_cast<FlyleafHomeUi*>(user)->draw(screen); }
 
 HomeModel FlyleafHomeUi::buildModel(const Inputs& in) const { return desk ? buildDesk(in) : buildHandheld(in); }
 
@@ -260,31 +280,42 @@ FlyleafHomeUi::LiveKey FlyleafHomeUi::liveKey() const {
   return key;
 }
 
-bool FlyleafHomeUi::needsRedraw() const { return !hasDrawn || !(liveKey() == drawnKey); }
-
-Action FlyleafHomeUi::actionAt(const int x, const int y) const {
-  if (!hasDrawn) return Action::None;
-  return desk ? hitTest(drawn, deskLayout, x, y) : hitTest(drawn, layout, x, y);
-}
+bool FlyleafHomeUi::needsRedraw() const { return !(liveKey() == drawnKey); }
 
 void FlyleafHomeUi::render(const int selected, const bool showSelection) {
+  selectedIndex = selected;
+  selectionVisible = showSelection;
+  renderUi();
+}
+
+void FlyleafHomeUi::publishControls(UiScreen& screen, const Box& book, const Box& pomodoro, const Box& button,
+                                    const int buttonSlop, const std::array<Box, HomeModel::kMaxTiles>& tiles) {
+  auto& frame = screen.frame();
+  // Later controls win a touch, so the button sits above the bar around it. Boxes with no area are skipped.
+  const auto publish = [&frame](const Box& box, const Action action) {
+    if (box.w <= 0 || box.h <= 0 || action == Action::None) return;
+    frame.hit(fui::makeRect(box.x, box.y, box.w, box.h), ACTION_HOME, static_cast<int16_t>(action), fui::InputTouch);
+  };
+  publish(pomodoro, Action::PomodoroOpen);
+  publish(book, drawn.book.action);
+  for (int i = 0; i < drawn.tileCount; ++i) publish(tiles[i], drawn.tiles[i].action);  // None for the dimmed Tasks tile
+  publish(button.grownBy(buttonSlop), Action::PomodoroPrimary);
+}
+
+void FlyleafHomeUi::draw(UiScreen& screen) {
   const Rect content = UITheme::getContentArea(renderer);
   const Box area{content.x, content.y, content.width, content.height};
   drawnKey = liveKey();
   drawn = buildModel(gatherInputs());
-  if (desk) {
-    deskLayout = computeDeskLayout(area, drawn.tileCount);
-  } else {
-    layout = computeHandheldLayout(area);
-  }
-  hasDrawn = true;
   // Offsets from the area's edges: handheld (design B) and desk (design D2).
   static constexpr StatusOffsets HANDHELD_STATUS{HandheldLayout::kMargin, 52, 150, 34, 142, 184, false};
   static constexpr StatusOffsets DESK_STATUS{40, 42, 170, 24, 126, 112, true};
   coverCache.prepare();
 
-  const Action selectedAction = showSelection ? drawn.focusAt(selected) : Action::None;
+  const bool showSelection = selectionVisible;
+  const Action selectedAction = showSelection ? drawn.focusAt(selectedIndex) : Action::None;
   if (desk) {
+    const DeskLayout deskLayout = computeDeskLayout(area, drawn.tileCount);
     drawStatusBand(deskLayout.area, DESK_STATUS);
     renderer.fillRectDither(deskLayout.divider.x, deskLayout.divider.y, deskLayout.divider.w, deskLayout.divider.h,
                             Color::LightGray);
@@ -292,14 +323,19 @@ void FlyleafHomeUi::render(const int selected, const bool showSelection) {
     drawPomodoro(deskLayout.pomodoroCard, deskLayout.pomodoroButton, DESK_PROGRESS_WIDTH, DESK_READY_ICON_Y,
                  selectedAction == Action::PomodoroOpen, selectedAction == Action::PomodoroPrimary);
     drawTiles(deskLayout.tiles, selectedAction, showSelection);
+    publishControls(screen, deskLayout.bookCard, deskLayout.pomodoroCard, deskLayout.pomodoroButton,
+                    DeskLayout::kButtonTouchSlop, deskLayout.tiles);
     return;
   }
+  const HandheldLayout layout = computeHandheldLayout(area);
   drawStatusBand(layout.area, HANDHELD_STATUS);
   renderer.fillRectDither(layout.divider.x, layout.divider.y, layout.divider.w, layout.divider.h, Color::LightGray);
   drawBookCard(layout.bookCard, layout.bookCover, selectedAction == drawn.book.action);
   drawPomodoro(layout.pomodoroBar, layout.pomodoroButton, HANDHELD_PROGRESS_WIDTH, HANDHELD_READY_ICON_Y,
                selectedAction == Action::PomodoroOpen, selectedAction == Action::PomodoroPrimary);
   drawTiles(layout.tiles, selectedAction, showSelection);
+  publishControls(screen, layout.bookCard, layout.pomodoroBar, layout.pomodoroButton, HandheldLayout::kButtonTouchSlop,
+                  layout.tiles);
 }
 
 void FlyleafHomeUi::drawBattery(const int x, const int y, const int percent) {

@@ -5,18 +5,21 @@
 #include <string>
 
 #include "components/HomeCoverCache.h"
+#include "components/UiAppHost.h"
 #include "home/HomeLayout.h"
 #include "home/HomeModel.h"
 
 class GfxRenderer;
+class MappedInputManager;
 struct RecentBook;
 
-// Draws the Flyleaf Home from a HomeModel and answers touch hit-tests against the layout it drew:
-// the handheld launcher (design B) on a portrait screen, the desk Home (design D2) on a landscape
-// one (desk mode), both from the same pure model and with the same drawing helpers. Owns no navigation: HomeActivity
+// Draws the Flyleaf Home from a HomeModel: the handheld launcher (design B) on a portrait screen, the desk
+// Home (design D2) on a landscape one (desk mode), both from the same pure model and with the same drawing
+// helpers. Each render publishes the book card, Pomodoro bar and button and the tiles as controls carrying their
+// homemodel::Action; UiAppHost owns the interaction table and the uiReady handshake. Owns no navigation: HomeActivity
 // maps the returned Actions. Gathers the live Inputs (clock, battery, focus session, device mode) itself so the pure
 // model stays I/O-free.
-class FlyleafHomeUi {
+class FlyleafHomeUi final : public UiAppHost {
  public:
   static constexpr int COVER_WIDTH = 66;
   static constexpr int COVER_HEIGHT = 104;
@@ -32,8 +35,8 @@ class FlyleafHomeUi {
   void setCoverPath(const std::string& coverBmpPath);
   bool coverAvailable() const { return coverCache.ready(); }
 
-  // Draws the whole screen into the framebuffer (the caller clears first and displays after).
-  // selected is an index into the model's focus order; the ring shows only when showSelection.
+  // Draws the whole screen into the framebuffer (the caller clears first and displays after) and publishes its
+  // controls. selected is an index into the model's focus order; the ring shows only when showSelection.
   void render(int selected, bool showSelection);
 
   // True when the live state would draw differently from the last render: the minute, the Pomodoro
@@ -41,12 +44,19 @@ class FlyleafHomeUi {
   // integers: no drawing, no I/O, no model rebuild.
   bool needsRedraw() const;
 
-  homemodel::Action actionAt(int x, int y) const;
+  // The control tapped this pass (on touch release), or Action::None. Routes through the published table.
+  homemodel::Action tappedAction(const MappedInputManager& input);
   int focusCount() const { return drawn.focusCount; }
   homemodel::Action focusAt(int index) const { return drawn.focusAt(index); }
   int focusIndexOf(homemodel::Action action) const { return drawn.focusIndexOf(action); }
 
  private:
+  static void screenFn(UiScreen& screen, void* user);
+  static void onAction(const freeink::ui::ActionEvent& event, void* user);
+  void draw(UiScreen& screen);
+  void publishControls(UiScreen& screen, const homemodel::Box& book, const homemodel::Box& pomodoro,
+                       const homemodel::Box& button, int buttonSlop,
+                       const std::array<homemodel::Box, homemodel::HomeModel::kMaxTiles>& tiles);
   homemodel::Inputs gatherInputs() const;
   homemodel::HomeModel buildModel(const homemodel::Inputs& in) const;
 
@@ -92,11 +102,11 @@ class FlyleafHomeUi {
   bool hasPlugins = false;
   bool hasOpds = false;
 
-  homemodel::HomeModel drawn;
-  bool desk = false;  // landscape screen: the desk form of the model and layout
-  homemodel::HandheldLayout layout;
-  homemodel::DeskLayout deskLayout;
+  homemodel::HomeModel drawn;  // the model of the last paint (the focus order); rebuilt by each paint
+  bool desk = false;           // landscape screen: the desk form of the model and layout
+  int selectedIndex = 0;       // render() arguments, read by the paint on the render task
+  bool selectionVisible = false;
+  homemodel::Action pending = homemodel::Action::None;
   uint32_t bookIdentity = 0;  // hash of the current book's path and progress, set by begin()
   LiveKey drawnKey;
-  bool hasDrawn = false;
 };
