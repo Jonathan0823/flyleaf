@@ -200,8 +200,8 @@ Build: unmodified `sticky` (`LOG_LEVEL=2`). Monitor: `python3 scripts/debugging_
 | Min-free (internal) over the scenario | 201,304 B (after reopening the book) | pass |
 | Heap change after reopening the book (leak check) | Internal 208,536 → 208,540 B at the same page: no leak. PSRAM 8,331,160 → 8,307,728 B (−23 KB, one sample; likely the cached image payload) | pass |
 | Page render total: median / max | Text pages: 988.5 ms / 998 ms (12 pages logged, pages 9–20). Page with a 372×245 JPEG: 2,132 ms first view (decode + cache), 2,318 ms on reopen | pass |
-| Battery drain per reading hour | | deferred to Phase 1 |
-| Standby drain per 8 h | | deferred to Phase 1 |
+| Battery drain per reading hour | ~4 %/h on 0.1.0-rc5 (see §13) | measured in Phase 1 |
+| Standby drain per 8 h | ~0 % overnight on 0.1.0-rc5 (see §13) | measured in Phase 1 |
 
 Scenario run on 2026-12-04 with "Atomic Habits" (EPUB): 20+ pages forward with the button, then home and reopen at the same page. The log covers pages 9–21; the dictionary step (3) was skipped (no dictionary installed), and sleep/wake (5) was checked separately under H5/H10. Each text page turn takes ~1 s, about half of it `wait` in the grayscale (anti-aliased) refresh; a UX observation, not a failure. Power is deferred: measure it before the first feature that changes power behaviour (Pomodoro, sync).
 
@@ -238,3 +238,33 @@ PSRAM "Min Free" logs `0` even though nearly all PSRAM is free, so that field lo
 | Usable offline reader | §7 H1–H16, #6 | pass (H13, H15 skipped) |
 | Recorded baseline (memory, page turn, power) | §9, #6 | pass (memory, page turn); power deferred to Phase 1 |
 | Owner confirmation | — | pass (2026-12-04) |
+
+## 13. Phase 1 gate (v0.1, #14)
+
+Build: `0.1.0-rc5` (`d6ba0c0`), `sticky` env. Results reported by the owner on 2026-12-06.
+
+**Power method:** the battery % shown on the status bar at the start and end of each run, unplugged (USB would charge the battery), with Wi-Fi and BLE off. The % comes from battery voltage and moves in 1 % steps, so short runs are coarse.
+
+**Baseline decision:** Pomodoro (#12) landed before a power baseline was taken, so these rc5 runs are the baseline. Drain is low enough that the owner chose not to re-measure the Phase 0 build for a before/after comparison.
+
+| Measure | Result | Status |
+|---|---|---|
+| Standby drain, overnight sleep | ~0 % | pass |
+| Reading drain | ~2 % over 30 min with frequent page turns (~4 %/h) | pass |
+| Idle on Home until auto-sleep | ~0 %; auto-sleep triggered | pass |
+| Sleep/wake cycles | 20 of 20, no failures | pass |
+| Reader regression (open, page turn, resume, bookmarks) | Owner: OK | pass |
+| Pomodoro device checks (#27) | Owner: full cycle, cue while reading, auto-sleep rules, sleep and restart mid-phase, both modes all pass. Finding: the phase-end cue (two 120 ms beeps / one 500 ms beep) is too short to notice; known limitation for v0.1, longer cue planned for v0.1.1 | pass |
+| Heap/PSRAM with Pomodoro open and closed (#27) | Internal free 204,548 B, largest block 155,636 B, min free 201,396 B; PSRAM free 8,279,656 B, largest block 8,257,524 B. Identical with the timer running and not, so no leak. Against the Phase 0 Home baseline (218,656 B free) the rc5 firmware uses ~14 KB more internal RAM; the largest block is unchanged | pass |
+
+**Not measured, waived by the owner:** desk-mode battery drain (same panel and SoC as handheld), heap after 20 pages in both modes, and battery drain of a Pomodoro spanning sleep (#27 checked that it works across sleep; deep sleep drain is ~0 %).
+
+| Roadmap criterion | Evidence | Status |
+|---|---|---|
+| Independently usable e-reader | Reader regression above | pass |
+| Working Pomodoro | #27 | pass (short cue is a known limitation) |
+| Fixed artwork | #11 | pass |
+| Manual desk/handheld switch that does not interrupt books | #13 | pass |
+| Reliable sleep/wake | 20/20 cycles above | pass |
+| Compared against baseline | Power table above | pass |
+| Tag v0.1 | `v0.1.0` | pending (after this lands on main) |
