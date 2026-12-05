@@ -107,6 +107,12 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
 
   const int pick = release_match::pickNewer(haveLatest ? latest.tag.c_str() : nullptr,
                                             haveNewest ? newest.tag.c_str() : nullptr, FLYLEAF_VERSION);
+  if (pick < 0) {
+    // Nothing newer among what was fetched: a failed channel makes the check incomplete, so report its error
+    // instead of "no update".
+    if (latestRes != OK && latestRes != NO_UPDATE) return latestRes;
+    if (newestRes != OK && newestRes != NO_UPDATE) return newestRes;
+  }
   // Nothing newer: keep a candidate so the caller reports "no update" rather than an error.
   const Candidate& chosen = pick == 1 || (pick < 0 && !haveLatest) ? newest : latest;
 
