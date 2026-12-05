@@ -37,6 +37,29 @@ constexpr int mainMenuIconSize = 32;
 constexpr int mainMenuColumns = 2;
 int coverWidth = 0;
 
+// drawIcon plots bitmap (row, col) at screen (size-1-row, col), so the legacy
+// Lyra icons are stored rotated. The Lucide bits in listIcons.h are upright:
+// rotate them once into that layout (stored[r][c] = upright[c][31-r]).
+const uint8_t* legacyLayout(const uint8_t* upright, uint8_t (&rotated)[32 * 4], bool& ready) {
+  if (!ready) {
+    for (int r = 0; r < 32; r++) {
+      for (int c = 0; c < 32; c++) {
+        const int srcRow = c;
+        const int srcCol = 31 - r;
+        const bool white = (upright[srcRow * 4 + (srcCol >> 3)] >> (7 - (srcCol & 7))) & 1;
+        const uint8_t bit = static_cast<uint8_t>(0x80 >> (c & 7));
+        if (white) {
+          rotated[r * 4 + (c >> 3)] |= bit;
+        } else {
+          rotated[r * 4 + (c >> 3)] &= static_cast<uint8_t>(~bit);
+        }
+      }
+    }
+    ready = true;
+  }
+  return rotated;
+}
+
 const uint8_t* iconForName(UIIcon icon) {
   switch (icon) {
     case UIIcon::Folder:
@@ -61,13 +84,22 @@ const uint8_t* iconForName(UIIcon icon) {
       return BookmarkIcon;
     case UIIcon::Blocks:
       return BlocksIcon;
-    // Lucide icons from listIcons.h: their 1-bpp bits share the legacy icons' layout.
-    case UIIcon::Timer:
-      return icon_timer_32_bits;
-    case UIIcon::Desk:
-      return icon_lamp_desk_32_bits;
-    case UIIcon::Handheld:
-      return icon_tablet_smartphone_32_bits;
+    // Lucide icons from listIcons.h share the legacy bit format but are upright.
+    case UIIcon::Timer: {
+      static uint8_t bits[32 * 4];
+      static bool ready = false;
+      return legacyLayout(icon_timer_32_bits, bits, ready);
+    }
+    case UIIcon::Desk: {
+      static uint8_t bits[32 * 4];
+      static bool ready = false;
+      return legacyLayout(icon_lamp_desk_32_bits, bits, ready);
+    }
+    case UIIcon::Handheld: {
+      static uint8_t bits[32 * 4];
+      static bool ready = false;
+      return legacyLayout(icon_tablet_smartphone_32_bits, bits, ready);
+    }
     default:
       return nullptr;
   }
