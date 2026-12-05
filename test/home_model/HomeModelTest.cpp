@@ -342,8 +342,7 @@ TEST(HomeModelTest, ContentKeyChangesWithPomodoroState) {
 
 TEST(HomeModelDeskTest, TilesAreLibraryFilesTasksSettingsThenTheModeToggle) {
   const auto m = buildDesk(Inputs{});
-  EXPECT_EQ(tilesOf(m),
-            (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Tasks, Tile::Settings, Tile::DeskMode}));
+  EXPECT_EQ(tilesOf(m), (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Tasks, Tile::Settings, Tile::DeskMode}));
 }
 
 TEST(HomeModelDeskTest, DeskModeOffersHandheldMode) {

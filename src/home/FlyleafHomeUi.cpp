@@ -344,7 +344,7 @@ void FlyleafHomeUi::drawBookCard(const Box& card, const Box& cover, const bool s
 }
 
 void FlyleafHomeUi::drawPomodoro(const Box& bar, const Box& button, const int progressWidth, const int readyIconY,
-                                const bool buttonSelected) {
+                                 const bool buttonSelected) {
   const PomodoroView& p = drawn.pomodoro;
   const bool ink = !p.inverted;  // true: black on white; false: white on black
   const int radius = HandheldLayout::kCardRadius;

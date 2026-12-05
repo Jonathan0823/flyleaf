@@ -13,8 +13,9 @@ struct RecentBook;
 
 // Draws the Flyleaf Home from a HomeModel and answers touch hit-tests against the layout it drew:
 // the handheld launcher (design B) on a portrait screen, the desk Home (design D2) on a landscape
-// one (desk mode), both from the same pure model and with the same drawing helpers. Owns no navigation: HomeActivity maps the returned Actions. Gathers the live
-// Inputs (clock, battery, focus session, device mode) itself so the pure model stays I/O-free.
+// one (desk mode), both from the same pure model and with the same drawing helpers. Owns no navigation: HomeActivity
+// maps the returned Actions. Gathers the live Inputs (clock, battery, focus session, device mode) itself so the pure
+// model stays I/O-free.
 class FlyleafHomeUi {
  public:
   static constexpr int COVER_WIDTH = 66;
