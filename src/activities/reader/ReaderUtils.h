@@ -12,6 +12,7 @@
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
+#include "devicemode/DeviceModeService.h"
 
 namespace ReaderUtils {
 
@@ -37,6 +38,13 @@ inline bool isRtlBookLanguage(std::string_view tag) {
   return (first == 'h' && second == 'e') || (first == 'i' && second == 'w') || (first == 'a' && second == 'r') ||
          (first == 'f' && second == 'a');
 }
+
+// The orientation a book opens in: the saved handheld choice, or Landscape CCW in desk mode.
+// Desk mode never writes SETTINGS.orientation, so the owner's own choice survives.
+inline uint8_t readerOrientation() { return DEVICE_MODE.readerOrientation(SETTINGS.orientation); }
+
+// Desk mode pins the reader orientation; the in-reader orientation controls do nothing there.
+inline bool orientationLocked() { return DEVICE_MODE.isDesk(); }
 
 inline void applyOrientation(GfxRenderer& renderer, const uint8_t orientation) {
   switch (orientation) {
