@@ -174,9 +174,7 @@ TEST(ReleaseMatchPickNewer, NewerRcBeatsOlderStable) {
   EXPECT_EQ(release_match::pickNewer("v0.2.0", "v0.3.0-rc1", "0.1.0"), 1);
 }
 
-TEST(ReleaseMatchPickNewer, TieGoesToFirst) {
-  EXPECT_EQ(release_match::pickNewer("v0.2.0", "v0.2.0", "0.1.0"), 0);
-}
+TEST(ReleaseMatchPickNewer, TieGoesToFirst) { EXPECT_EQ(release_match::pickNewer("v0.2.0", "v0.2.0", "0.1.0"), 0); }
 
 TEST(ReleaseMatchPickNewer, OnlyTheNewerThanRunningCandidateIsPicked) {
   EXPECT_EQ(release_match::pickNewer("v0.1.0", "v0.3.0", "0.2.0"), 1);
