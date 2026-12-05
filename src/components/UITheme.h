@@ -47,7 +47,7 @@ class UITheme {
   static bool hasFlyleafHome();
   static void drawCoverGridHome(CoverGridHomeUi& home);
   void reload();
-  void setTheme(CrossPointSettings::UI_THEME type);
+  void setTheme(CrossPointSettings::UI_THEME type, bool clampSetting = true);
   static std::string getCoverThumbPath(std::string coverBmpPath, int coverHeight);
   static UIIcon getFileIcon(const std::string& filename);
   static int getStatusBarHeight();

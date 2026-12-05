@@ -21,8 +21,10 @@
 UITheme UITheme::instance;
 
 UITheme::UITheme() {
+  // Static construction can run before the PSRAM heap is registered, so leave the setting alone here: a false
+  // "no PSRAM" would move the Flyleaf default to Lyra. reload() after the settings load applies the fallback.
   auto themeType = static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme);
-  setTheme(themeType);
+  setTheme(themeType, /*clampSetting=*/false);
 }
 
 void UITheme::reload() {
@@ -38,11 +40,11 @@ bool UITheme::hasFlyleafHome() { return SETTINGS.uiTheme == CrossPointSettings::
 
 void UITheme::drawCoverGridHome(CoverGridHomeUi& home) { home.renderUi(); }
 
-void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
+void UITheme::setTheme(CrossPointSettings::UI_THEME type, const bool clampSetting) {
   if ((type == CrossPointSettings::COVER_GRID || type == CrossPointSettings::FLYLEAF) && !supportsCoverGrid()) {
     type = CrossPointSettings::LYRA;
     // Keep the stored value inside the list the Settings row offers; not saved here.
-    SETTINGS.uiTheme = CrossPointSettings::LYRA;
+    if (clampSetting) SETTINGS.uiTheme = CrossPointSettings::LYRA;
   }
 
   switch (type) {
