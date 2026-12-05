@@ -65,7 +65,12 @@ class UiAppHost {
 
   // Close the routing gate outside a render, e.g. when the data the
   // interaction table indexes is released mid-state. Reopens on renderUi().
-  void closeRouting() { uiReady = false; }
+  // A contact held across the close stays unbound through its release: its old rect and index belong to the
+  // layout being replaced.
+  void closeRouting() {
+    uiReady = false;
+    app.cancelTouch();
+  }
   bool routingReady() const { return uiReady.load(); }
 
   freeink::ui::GfxRendererTarget uiTarget;  // must precede `app`: the app holds a reference to it
