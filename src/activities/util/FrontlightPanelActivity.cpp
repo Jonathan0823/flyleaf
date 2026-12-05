@@ -13,6 +13,7 @@
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
+#include "activities/reader/ReaderUtils.h"
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/icons/customListIcons.h"
@@ -161,6 +162,8 @@ void FrontlightPanelActivity::runTile(const int idx) {
       close();
       break;
     case 2:  // Cycle the reading orientation
+      // Desk mode pins the reader orientation; do not change the saved handheld choice there.
+      if (ReaderUtils::orientationLocked()) break;
       SETTINGS.orientation = static_cast<uint8_t>((SETTINGS.orientation + 1) % 4);
       SETTINGS.saveToFile();
       // Only the setting changes: turning the renderer cropped the portrait-only

@@ -71,6 +71,7 @@ class FrontlightPanelActivity final : public Activity, private UiAppHost {
   bool cleanRefreshPending = false;
 
  public:
+  void closeTouchRouting() override { closeRouting(); }
   explicit FrontlightPanelActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
   void onEnter() override;
   void onExit() override;

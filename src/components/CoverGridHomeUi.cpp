@@ -10,10 +10,12 @@
 
 #include "MappedInputManager.h"
 #include "UITheme.h"
+#include "devicemode/DeviceModeUi.h"
 #include "icons/blocks.h"
 #include "icons/book.h"
 #include "icons/folder.h"
 #include "icons/library.h"
+#include "icons/listIcons.h"
 #include "icons/recent.h"
 #include "icons/settings2.h"
 #include "icons/transfer.h"
@@ -110,7 +112,7 @@ void CoverGridHomeUi::draw(UiScreen& screen) {
   const int16_t topInset =
       BoardConfig::hasTouch() ? static_cast<int16_t>(theme.spaceLg) : static_cast<int16_t>(theme.spaceSm + 4);
   screen.insetContent(fui::Insets{topInset, hInset, theme.spaceSm, hInset});
-  const bool landscape = renderer.getScreenWidth() > renderer.getScreenHeight();
+  const bool landscape = devicemodeui::isLandscape(renderer);
   // Reserve the band's slot in the flow (its content draws at a fixed screen
   // position in drawHeaderBand); the slot doubles as padding above the heading.
   screen.takeTop(UITheme::getInstance().getMetrics().batteryBarHeight, theme.spaceSm);
@@ -208,7 +210,7 @@ void CoverGridHomeUi::drawCurrent(UiScreen& screen, fui::Rect rect, const int co
   card.styles.selected.radius = theme.listRowRadius;
   card.styles.active = card.styles.selected;
   card.titleText = theme.bodyText;
-  card.titleText.maxLines = renderer.getScreenWidth() > renderer.getScreenHeight() ? 1 : 2;
+  card.titleText.maxLines = devicemodeui::isLandscape(renderer) ? 1 : 2;
   card.authorText = theme.smallText;
   card.progressText = theme.smallText;
   card.progressHeight = 6;
@@ -284,10 +286,10 @@ void CoverGridHomeUi::drawGrid(UiScreen& screen) {
 }
 
 void CoverGridHomeUi::drawTabs(UiScreen& screen, fui::Rect rect) {
-  static constexpr const uint8_t* ICONS[] = {FolderIcon,   LibraryIcon, BlocksIcon,
-                                             TransferIcon, RecentIcon,  Settings2Icon};
+  static constexpr const uint8_t* ICONS[] = {
+      FolderIcon, LibraryIcon, BlocksIcon, TransferIcon, RecentIcon, Settings2Icon, icon_refresh_cw_32_bits};
   int count = 0;
-  for (int i = 0; i < 6; ++i) {
+  for (int i = 0; i < 7; ++i) {
     if (i == 2 && !hasOpds) continue;
     auto& tab = tabItems[count];
     tab.value = books->size() + count;

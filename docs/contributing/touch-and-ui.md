@@ -109,6 +109,21 @@ One exception to "always go through a host": `KeyboardEntryActivity` drives the 
 
 ---
 
+## Orientation: handheld portrait, desk landscape
+
+Non-reader screens render in the device mode's UI orientation: Portrait in handheld mode, Landscape CCW
+(800x480 on the Sticky; the X3 portrait panel gives 792x528) in desk mode (`src/devicemode/DeviceModeUi.h`). The main loop applies a pending switch before
+the next paint; the reader sets its own orientation; newly drawn sleep artwork is portrait, but Quick Resume keeps the current frame and its orientation.
+
+- Lay out from `renderer.getScreenWidth()/getScreenHeight()` and `UITheme::getContentArea()/getScreenSafeArea()`;
+  never assume 480 wide or 800 high. Stacked content that fits 800 high often does not fit 480 high.
+- Touch needs no per-screen mapping: `MappedInputManager` converts taps and swipes with
+  `GfxRenderer::tapToLogical`, which follows the current orientation.
+- Themes switch to portrait only while drawing physical button hints (the buttons do not move).
+  Touch boards draw no hints (`buttonHintsHeight` is 0).
+
+---
+
 ## Global gestures: do not reimplement these
 
 Three gestures are handled once, for every screen. Activities must not add their own edge-swipe handling:

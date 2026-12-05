@@ -21,8 +21,10 @@
 UITheme UITheme::instance;
 
 UITheme::UITheme() {
+  // Static construction can run before the PSRAM heap is registered, so leave the setting alone here: a false
+  // "no PSRAM" would move the Flyleaf default to Lyra. reload() after the settings load applies the fallback.
   auto themeType = static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme);
-  setTheme(themeType);
+  setTheme(themeType, /*clampSetting=*/false);
 }
 
 void UITheme::reload() {
@@ -34,10 +36,16 @@ bool UITheme::supportsCoverGrid() { return HalMemory::getPsramHeap().totalBytes 
 
 bool UITheme::hasCoverGridHome() { return SETTINGS.uiTheme == CrossPointSettings::COVER_GRID && supportsCoverGrid(); }
 
+bool UITheme::hasFlyleafHome() { return SETTINGS.uiTheme == CrossPointSettings::FLYLEAF && supportsCoverGrid(); }
+
 void UITheme::drawCoverGridHome(CoverGridHomeUi& home) { home.renderUi(); }
 
-void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
-  if (type == CrossPointSettings::COVER_GRID && !supportsCoverGrid()) type = CrossPointSettings::LYRA;
+void UITheme::setTheme(CrossPointSettings::UI_THEME type, const bool clampSetting) {
+  if ((type == CrossPointSettings::COVER_GRID || type == CrossPointSettings::FLYLEAF) && !supportsCoverGrid()) {
+    type = CrossPointSettings::LYRA;
+    // Keep the stored value inside the list the Settings row offers; not saved here.
+    if (clampSetting) SETTINGS.uiTheme = CrossPointSettings::LYRA;
+  }
 
   switch (type) {
     case CrossPointSettings::UI_THEME::CLASSIC:
@@ -46,8 +54,9 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
       currentMetrics = &BaseMetrics::values;
       break;
     case CrossPointSettings::UI_THEME::COVER_GRID:
+    case CrossPointSettings::UI_THEME::FLYLEAF:
     case CrossPointSettings::UI_THEME::LYRA: {
-      // The cover home owns its screen-lifetime UI state; other screens retain Lyra styling.
+      // The cover and Flyleaf homes own their screen-lifetime UI state; other screens retain Lyra styling.
       auto theme = makeUniqueNoThrow<LyraTheme>();
       if (!theme) {
         LOG_ERR("UI", "OOM: Lyra theme");

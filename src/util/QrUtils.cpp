@@ -4,27 +4,14 @@
 #include <qrcode.h>
 
 #include <algorithm>
+#include <cstring>
 #include <memory>
 
 #include "Logging.h"
 
-void QrUtils::drawQrCode(const GfxRenderer& renderer, const Rect& bounds, const std::string& textPayload) {
-  // Dynamically calculate the QR code version based on text length
-  // Version 4 holds ~114 bytes, Version 10 ~395, Version 20 ~1066, up to 40
-  // qrcode.h max version is 40.
-  // Formula: approx version = size / 26 + 1 (very rough estimate, better to find best fit)
-  size_t len = textPayload.length();
-
-  // Truncate to max QR capacity at a UTF-8 safe boundary to avoid splitting multi-byte sequences
-  static constexpr size_t MAX_QR_CAPACITY = 2953;  // Version 40, ECC_LOW, byte mode
-  std::string truncated;
-  const char* payload = textPayload.c_str();
-  if (len > MAX_QR_CAPACITY) {
-    len = utf8SafeTruncateBuffer(textPayload.c_str(), static_cast<int>(MAX_QR_CAPACITY));
-    truncated = textPayload.substr(0, len);
-    payload = truncated.c_str();
-  }
-
+namespace {
+void drawQr(const GfxRenderer& renderer, const Rect& bounds, const char* payload, const size_t len) {
+  // Pick the QR version from the payload length: version 4 holds ~114 bytes, 10 ~395, 20 ~1066, up to 40.
   int version = 4;
   if (len > 114) version = 10;
   if (len > 395) version = 20;
@@ -63,4 +50,24 @@ void QrUtils::drawQrCode(const GfxRenderer& renderer, const Rect& bounds, const 
     // If it fails (e.g. text too large), log an error
     LOG_ERR("QR", "Text too large for QR Code version %d", version);
   }
+}
+}  // namespace
+
+void QrUtils::drawQrCode(const GfxRenderer& renderer, const Rect& bounds, const std::string& textPayload) {
+  size_t len = textPayload.length();
+
+  // Truncate to max QR capacity at a UTF-8 safe boundary to avoid splitting multi-byte sequences
+  static constexpr size_t MAX_QR_CAPACITY = 2953;  // Version 40, ECC_LOW, byte mode
+  std::string truncated;
+  const char* payload = textPayload.c_str();
+  if (len > MAX_QR_CAPACITY) {
+    len = utf8SafeTruncateBuffer(textPayload.c_str(), static_cast<int>(MAX_QR_CAPACITY));
+    truncated = textPayload.substr(0, len);
+    payload = truncated.c_str();
+  }
+  drawQr(renderer, bounds, payload, len);
+}
+
+void QrUtils::drawQrCode(const GfxRenderer& renderer, const Rect& bounds, const char* textPayload) {
+  drawQr(renderer, bounds, textPayload, strlen(textPayload));
 }

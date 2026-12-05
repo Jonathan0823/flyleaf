@@ -16,6 +16,8 @@ class HomeCoverCache {
   static constexpr size_t MAX_COVERS = 7;
   explicit HomeCoverCache(GfxRenderer& renderer) : renderer(renderer) {}
   void begin();
+  // False when begin() could not get PSRAM: callers show a text-only card instead of decoding covers uncached.
+  bool ready() const { return static_cast<bool>(coverCache); }
   void prepare();
   void invalidate();
   void invalidate(size_t index);

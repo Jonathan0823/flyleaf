@@ -11,6 +11,7 @@
 #include "KeyboardLayoutSet.h"
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
+#include "devicemode/DeviceModeUi.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -20,14 +21,46 @@ namespace {
 constexpr fui::ActionId ACTION_KEY = 1;
 constexpr int KEYBOARD_MIN_GAP = 6;
 constexpr int KEYBOARD_PANEL_PADDING = 4;
+constexpr int FIELD_UNDERLINE_RESERVE = 4;    // the text-field underline (cursor thickness 3) plus a pixel
+constexpr int LANDSCAPE_MIN_KEY_HEIGHT = 40;  // shortest landscape key that still takes a fingertip
 constexpr int BUTTON_KEY_HEIGHT = 42;
 constexpr int BUTTON_KEYBOARD_HINT_GAP = 4;
+
+// Gap between the header and the text field. A wide viewport has less height than room for the portrait gap
+// (the 800x480 field would run into the keyboard), so it uses a quarter of it.
+int inputTopGap(const ThemeMetrics& metrics, const bool landscape) {
+  return metrics.verticalSpacing * (landscape ? 1 : 4);
+}
+
+// Top of the text field's first line; drawing, hit-testing and the keyboard placement share it.
+int fieldTopY(const ThemeMetrics& metrics, const GfxRenderer& renderer) {
+  return metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing +
+         inputTopGap(metrics, devicemodeui::isLandscape(renderer)) + metrics.keyboardVerticalOffset;
+}
 
 int keyboardGap(const ThemeMetrics& metrics) { return std::max(metrics.keyboardKeySpacing, KEYBOARD_MIN_GAP); }
 
 int keyboardKeysHeight(const ThemeMetrics& metrics, const int rows, const bool hasTouch) {
   const int keyHeight = hasTouch ? metrics.keyboardKeyHeight : BUTTON_KEY_HEIGHT;
   return rows * keyHeight + (rows > 1 ? (rows - 1) * keyboardGap(metrics) : 0) + KEYBOARD_PANEL_PADDING * 2;
+}
+
+int keyboardHintGap(const ThemeMetrics& metrics, const bool hasTouch) {
+  return hasTouch ? metrics.verticalSpacing - metrics.keyboardVerticalOffset : BUTTON_KEYBOARD_HINT_GAP;
+}
+
+// Landscape is too short for full-height keys under the field: keep one text line and its
+// underline clear (see visibleLineWindow) by shortening the keys, never below LANDSCAPE_MIN_KEY_HEIGHT.
+int fittedKeysHeight(const ThemeMetrics& metrics, const GfxRenderer& renderer, const int rows, const bool hasTouch) {
+  const int height = keyboardKeysHeight(metrics, rows, hasTouch);
+  if (!hasTouch || rows <= 0 || !devicemodeui::isLandscape(renderer)) return height;
+  const int fieldBottom = fieldTopY(metrics, renderer) + renderer.getLineHeight(UI_12_FONT_ID) +
+                          metrics.verticalSpacing + FIELD_UNDERLINE_RESERVE;
+  const int available =
+      renderer.getScreenHeight() - metrics.buttonHintsHeight - keyboardHintGap(metrics, hasTouch) - fieldBottom;
+  if (height <= available) return height;
+  const int fixed = (rows > 1 ? (rows - 1) * keyboardGap(metrics) : 0) + KEYBOARD_PANEL_PADDING * 2;
+  return rows * std::max(LANDSCAPE_MIN_KEY_HEIGHT, (available - fixed) / rows) + fixed;
 }
 
 // ---------------------------------------------------------------------------
@@ -429,6 +462,31 @@ int KeyboardEntryActivity::lineBreakEnd(std::string& s, const int start, const i
   return best < firstCharEnd ? firstCharEnd : best;
 }
 
+// A long wrapped entry must not run under the keyboard: show at most the lines that fit above it,
+// scrolled so the cursor line stays visible. Draw and tap hit-testing share this window.
+void KeyboardEntryActivity::visibleLineWindow(std::string& s, const int maxLineWidth, const int lineHeight,
+                                              const int inputStartY, int& firstLine, int& maxLines) const {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  maxLines = std::max(1, (keyboardRect().y - inputStartY - metrics.verticalSpacing - FIELD_UNDERLINE_RESERVE) /
+                             std::max(1, lineHeight));
+  firstLine = 0;
+  if (measureRange(s, 0, static_cast<int>(s.length())) <= maxLineWidth) return;
+  int lineStartIdx = 0;
+  int lineIdx = 0;
+  while (true) {
+    const int lineEndIdx = lineBreakEnd(s, lineStartIdx, maxLineWidth);
+    const bool isLastLine = lineEndIdx == static_cast<int>(s.length());
+    if (static_cast<int>(cursorPos) >= lineStartIdx &&
+        (isLastLine ? static_cast<int>(cursorPos) <= lineEndIdx : static_cast<int>(cursorPos) < lineEndIdx)) {
+      firstLine = std::max(0, lineIdx - maxLines + 1);
+      return;
+    }
+    if (isLastLine) return;
+    lineStartIdx = lineEndIdx;
+    ++lineIdx;
+  }
+}
+
 bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, size_t& position) const {
   // Key taps are the overwhelmingly common case; they land on the keyboard,
   // never the text field, so skip the wrap/measure work entirely.
@@ -442,8 +500,7 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
   const Rect content = UITheme::getContentArea(renderer);
 
   const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
-  const int inputStartY = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing +
-                          metrics.verticalSpacing * 4 + metrics.keyboardVerticalOffset;
+  const int inputStartY = fieldTopY(metrics, renderer);
 
   int availableWidth = content.width;
   if (gpio.deviceIsX3()) {
@@ -463,6 +520,10 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
 
   int lineStartIdx = 0;
   int lineY = inputStartY;
+  int lineIdx = 0;
+  int firstLine = 0;
+  int maxLines = 0;
+  visibleLineWindow(displayText, maxLineWidth, lineHeight, inputStartY, firstLine, maxLines);
   int lastLineStartIdx = 0;
   int lastLineEndIdx = static_cast<int>(displayText.length());
   int lastLineStartX = textLeft;
@@ -473,6 +534,12 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
     const int textWidth = measureRange(displayText, lineStartIdx, lineEndIdx);
     const int lineStartX = centerText ? textLeft + (maxLineWidth - textWidth) / 2 : textLeft;
     const bool isRtl = rangeIsRtl(displayText, lineStartIdx, lineEndIdx);
+    if (lineIdx < firstLine || lineIdx >= firstLine + maxLines) {
+      if (lineEndIdx == static_cast<int>(displayText.length())) break;
+      lineStartIdx = lineEndIdx;
+      ++lineIdx;
+      continue;
+    }
     lastLineStartIdx = lineStartIdx;
     lastLineEndIdx = lineEndIdx;
     lastLineStartX = lineStartX;
@@ -481,6 +548,11 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
     if (y >= lineY - metrics.verticalSpacing && y < lineY + lineHeight + metrics.verticalSpacing) {
       if (x <= lineStartX) {
         position = static_cast<size_t>(isRtl ? lineEndIdx : lineStartIdx);
+        // Lines above the window are reachable by touch: a tap at the start of the top visible line, with
+        // the cursor already there, steps back one character, and the window scrolls to follow it.
+        if (!isRtl && lineIdx == firstLine && firstLine > 0 && cursorPos == static_cast<size_t>(lineStartIdx)) {
+          position = utf8Prev(displayText, static_cast<size_t>(lineStartIdx));
+        }
         return true;
       }
       if (x >= lineStartX + textWidth) {
@@ -506,12 +578,14 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
       return true;
     }
 
-    if (lineEndIdx == static_cast<int>(displayText.length())) {
+    // Stop after the last visible line so the underline sits right under it.
+    if (lineEndIdx == static_cast<int>(displayText.length()) || lineIdx + 1 >= firstLine + maxLines) {
       break;
     }
 
     lineY += lineHeight;
     lineStartIdx = lineEndIdx;
+    ++lineIdx;
   }
 
   const int underlineBottom = lineY + lineHeight + metrics.verticalSpacing + 8;
@@ -532,8 +606,8 @@ fui::Rect KeyboardEntryActivity::keyboardRect() const {
   const int pageHeight = renderer.getScreenHeight();
   const int rows = currentLayout().rowCount;
   const bool hasTouch = mappedInput.hasTouch();
-  const int height = keyboardKeysHeight(metrics, rows, hasTouch);
-  const int hintGap = hasTouch ? metrics.verticalSpacing - metrics.keyboardVerticalOffset : BUTTON_KEYBOARD_HINT_GAP;
+  const int height = fittedKeysHeight(metrics, renderer, rows, hasTouch);
+  const int hintGap = keyboardHintGap(metrics, hasTouch);
   const int y = pageHeight - metrics.buttonHintsHeight - height - hintGap;
   return fui::Rect{static_cast<int16_t>(content.x), static_cast<int16_t>(y), static_cast<int16_t>(content.width),
                    static_cast<int16_t>(hasTouch ? pageHeight - y : height)};
@@ -747,8 +821,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, title.c_str());
 
   const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
-  const int inputStartY = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing +
-                          metrics.verticalSpacing * 4 + metrics.keyboardVerticalOffset;
+  const int inputStartY = fieldTopY(metrics, renderer);
   int inputHeight = 0;
 
   std::string displayText = displayTextForCurrentState();
@@ -794,11 +867,21 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   int cursorPixelX = textLeft;
   int cursorLineY = inputStartY;
   bool cursorDrawn = false;
+  int lineIdx = 0;
+  int firstLine = 0;
+  int maxLines = 0;
+  visibleLineWindow(displayText, maxLineWidth, lineHeight, inputStartY, firstLine, maxLines);
 
   while (true) {
     const int lineEndIdx = lineBreakEnd(displayText, lineStartIdx, maxLineWidth);
     const std::string lineText = displayText.substr(lineStartIdx, lineEndIdx - lineStartIdx);
     textWidth = renderer.getTextAdvanceX(UI_12_FONT_ID, lineText.c_str(), EpdFontFamily::REGULAR);
+    if (lineIdx < firstLine || lineIdx >= firstLine + maxLines) {
+      if (lineEndIdx == static_cast<int>(displayText.length())) break;
+      lineStartIdx = lineEndIdx;
+      ++lineIdx;
+      continue;
+    }
     {
       const bool isRtl = rangeIsRtl(displayText, lineStartIdx, lineEndIdx);
       const int lineStartX = centerText ? textLeft + (maxLineWidth - textWidth) / 2 : textLeft;
@@ -849,12 +932,14 @@ void KeyboardEntryActivity::render(RenderLock&&) {
       } else {
         renderer.drawText(UI_12_FONT_ID, lineStartX, inputStartY + inputHeight, lineText.c_str());
       }
-      if (lineEndIdx == static_cast<int>(displayText.length())) {
+      // Stop after the last visible line so the underline sits right under it.
+      if (lineEndIdx == static_cast<int>(displayText.length()) || lineIdx + 1 >= firstLine + maxLines) {
         break;
       }
 
       inputHeight += lineHeight;
       lineStartIdx = lineEndIdx;
+      ++lineIdx;
     }
   }
 
@@ -918,7 +1003,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   }
 
   const fui::Rect kbRect = keyboardRect();
-  const int keysHeight = keyboardKeysHeight(metrics, currentLayout().rowCount, mappedInput.hasTouch());
+  const int keysHeight = fittedKeysHeight(metrics, renderer, currentLayout().rowCount, mappedInput.hasTouch());
   const fui::Rect keysRect{kbRect.x, static_cast<int16_t>(kbRect.y + (kbRect.height - keysHeight) / 2), kbRect.width,
                            static_cast<int16_t>(keysHeight)};
 

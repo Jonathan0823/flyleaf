@@ -43,9 +43,11 @@ class UITheme {
                                       TextVerticalAlignment verticalAlignment = TextVerticalAlignment::CENTER);
   static bool supportsCoverGrid();
   static bool hasCoverGridHome();
+  // The Flyleaf launcher Home (handheld design B); other screens keep Lyra styling.
+  static bool hasFlyleafHome();
   static void drawCoverGridHome(CoverGridHomeUi& home);
   void reload();
-  void setTheme(CrossPointSettings::UI_THEME type);
+  void setTheme(CrossPointSettings::UI_THEME type, bool clampSetting = true);
   static std::string getCoverThumbPath(std::string coverBmpPath, int coverHeight);
   static UIIcon getFileIcon(const std::string& filename);
   static int getStatusBarHeight();

@@ -20,6 +20,7 @@
 #include "ReaderLineSpacing.h"
 #include "activities/settings/SettingsActivity.h"
 #include "components/UITheme.h"
+#include "devicemode/DeviceModeService.h"
 #include "util/DictionaryRegistry.h"
 #include "util/SlideSwitch.h"
 
@@ -193,6 +194,17 @@ inline std::vector<StrId> buildLongPressMenuValues() {
   return values;
 }
 
+// Desk/handheld mode lives in the Flyleaf-owned DeviceModeService, not in CrossPointSettings.
+inline SettingInfo buildDeviceModeSetting() {
+  SettingInfo s = SettingInfo::DynamicEnum(
+      StrId::STR_DEVICE_MODE, {StrId::STR_MODE_HANDHELD, StrId::STR_MODE_DESK},
+      [] { return static_cast<uint8_t>(DEVICE_MODE.requested()); },
+      [](const uint8_t value) { DEVICE_MODE.setMode(value == 0 ? DeviceModeKind::Handheld : DeviceModeKind::Desk); },
+      "deviceMode", StrId::STR_CAT_DISPLAY);
+  s.withWebHidden();
+  return s;
+}
+
 inline uint8_t longPressMenuDisplayValue() {
   const uint8_t raw = SETTINGS.longPressMenuFunction;
   if (raw <= CrossPointSettings::LP_MENU_DICTIONARY) return raw;
@@ -268,9 +280,11 @@ inline SettingInfo buildShortPowerButtonSetting() {
 }
 
 inline std::vector<StrId> homeThemeValues() {
-  static constexpr StrId VALUES[] = {StrId::STR_THEME_CLASSIC, StrId::STR_THEME_LYRA, StrId::STR_THEME_LYRA_EXTENDED,
-                                     StrId::STR_THEME_ROUNDEDRAFF, StrId::STR_THEME_COVER_GRID};
-  const size_t count = UITheme::supportsCoverGrid() ? std::size(VALUES) : std::size(VALUES) - 1;
+  // Index = stored UI_THEME value. Cover Grid and Flyleaf need PSRAM (cover cache), so they trail the list.
+  static constexpr StrId VALUES[] = {StrId::STR_THEME_CLASSIC,       StrId::STR_THEME_LYRA,
+                                     StrId::STR_THEME_LYRA_EXTENDED, StrId::STR_THEME_ROUNDEDRAFF,
+                                     StrId::STR_THEME_COVER_GRID,    StrId::STR_THEME_FLYLEAF};
+  const size_t count = UITheme::supportsCoverGrid() ? std::size(VALUES) : std::size(VALUES) - 2;
   return {VALUES, VALUES + count};
 }
 

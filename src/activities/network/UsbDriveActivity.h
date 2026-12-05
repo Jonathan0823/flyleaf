@@ -7,6 +7,7 @@
 
 class UsbDriveActivity final : public Activity, private UiAppHost {
  public:
+  void closeTouchRouting() override { closeRouting(); }
   UsbDriveActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
       : Activity("UsbDrive", renderer, mappedInput), UiAppHost(renderer) {}
 

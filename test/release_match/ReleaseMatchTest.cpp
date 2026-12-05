@@ -201,3 +201,42 @@ TEST(ReleaseMatchEndpoint, OnUsesReleaseList) {
   EXPECT_STREQ(release_match::releaseEndpoint(true),
                "https://api.github.com/repos/Jonathan0823/flyleaf/releases?per_page=1");
 }
+
+TEST(ReleaseMatchHttpDate, ParsesImfFixdate) {
+  long long t = 0;
+  ASSERT_TRUE(release_match::parseHttpDate("Sun, 06 Nov 1994 08:49:37 GMT", t));
+  EXPECT_EQ(t, 784111777);
+  ASSERT_TRUE(release_match::parseHttpDate("Sat, 05 Dec 2026 14:41:49 GMT", t));
+  EXPECT_EQ(t, 1796481709);
+}
+
+TEST(ReleaseMatchHttpDate, RejectsMalformed) {
+  long long t = 0;
+  EXPECT_FALSE(release_match::parseHttpDate(nullptr, t));
+  EXPECT_FALSE(release_match::parseHttpDate("", t));
+  EXPECT_FALSE(release_match::parseHttpDate("Sun, 06 Foo 1994 08:49:37 GMT", t));
+  EXPECT_FALSE(release_match::parseHttpDate("Sun, 06 eb 1994 08:49:37 GMT", t));
+  EXPECT_FALSE(release_match::parseHttpDate("1994-11-06T08:49:37Z", t));
+}
+
+TEST(ReleaseMatchRateLimit, MinutesUntilResetRoundUp) {
+  // 14:41:49 to the 14:56:52 reset is 903 s: 16 minutes, rounded up.
+  EXPECT_EQ(release_match::rateLimitWaitMinutes(403, "0", "1796482612", "Sat, 05 Dec 2026 14:41:49 GMT"), 16);
+  EXPECT_EQ(release_match::rateLimitWaitMinutes(429, "0", "1796481769", "Sat, 05 Dec 2026 14:41:49 GMT"), 1);
+}
+
+TEST(ReleaseMatchRateLimit, NotTheRateLimit) {
+  EXPECT_EQ(release_match::rateLimitWaitMinutes(404, "0", "1796482612", "Sat, 05 Dec 2026 14:41:49 GMT"), -1);
+  EXPECT_EQ(release_match::rateLimitWaitMinutes(403, "12", "1796482612", "Sat, 05 Dec 2026 14:41:49 GMT"), -1);
+  EXPECT_EQ(release_match::rateLimitWaitMinutes(403, nullptr, nullptr, nullptr), -1);
+}
+
+TEST(ReleaseMatchRateLimit, ClampsAndDefaults) {
+  // Reset already passed (clock skew between requests): at least a minute.
+  EXPECT_EQ(release_match::rateLimitWaitMinutes(403, "0", "1796481000", "Sat, 05 Dec 2026 14:41:49 GMT"), 1);
+  // Unknown reset or date: the limit's hour window.
+  EXPECT_EQ(release_match::rateLimitWaitMinutes(403, "0", nullptr, "Sat, 05 Dec 2026 14:41:49 GMT"), 60);
+  EXPECT_EQ(release_match::rateLimitWaitMinutes(403, "0", "1796482612", nullptr), 60);
+  // A far reset is capped at the window.
+  EXPECT_EQ(release_match::rateLimitWaitMinutes(403, "0", "1796581709", "Sat, 05 Dec 2026 14:41:49 GMT"), 60);
+}

@@ -21,8 +21,12 @@ void UiAppHost::renderUi() {
 UiAppHost::TouchRoute UiAppHost::routeTouch(const MappedInputManager& input, const bool withLongPress,
                                             const bool routeHeld) {
   TouchRoute result;  // named apart from route() — cppcheck flags the shadow
-  if (!uiReady) return result;
   result.snap = touchSnapshotFrom(input, withLongPress);
+  if (!uiReady) {
+    // A release while closed still ends the contact, or a cancelled drag would swallow the next touch.
+    if (result.snap.touchReleased) app.touchReleasedUnrouted();
+    return result;
+  }
   if (!result.snap.touchPressed && !result.snap.touchReleased && !(routeHeld && result.snap.touchHeld)) {
     return result;
   }
@@ -32,7 +36,10 @@ UiAppHost::TouchRoute UiAppHost::routeTouch(const MappedInputManager& input, con
 }
 
 fui::ActionEvent UiAppHost::route(const fui::InputSnapshot& snap) {
-  if (!uiReady) return {};
+  if (!uiReady) {
+    if (snap.touchReleased) app.touchReleasedUnrouted();
+    return {};
+  }
   const auto event = app.route(snap);
   // Releases activate controls; held/pressed frames only highlight or drag.
   // Empty/disabled hit regions produce no event and therefore no feedback.

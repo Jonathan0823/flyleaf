@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <functional>
 #include <memory>
@@ -66,6 +67,10 @@ class CrossPointWebServerActivity final : public Activity, public ArtworkPreview
   bool backClosedPreview = false;
   bool previewOnScreen() const;
   bool exitRequested();
+
+  // Lock-screen artwork is portrait whatever the UI orientation (desk mode is landscape).
+  int portraitWidth() const { return std::min(renderer.getScreenWidth(), renderer.getScreenHeight()); }
+  int portraitHeight() const { return std::max(renderer.getScreenWidth(), renderer.getScreenHeight()); }
 
   void renderServerRunning() const;
   void renderWifiIndicator(int subHeaderTop) const;

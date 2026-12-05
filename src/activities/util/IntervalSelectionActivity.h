@@ -13,6 +13,7 @@ class GfxRenderer;
 
 class IntervalSelectionActivity final : public Activity, private UiAppHost {
  public:
+  void closeTouchRouting() override { closeRouting(); }
   explicit IntervalSelectionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const char* activityName,
                                      StrId titleId, int initialValue, int minValue, int maxValue, int smallStep,
                                      int largeStep, StrId valueFormatId = StrId::STR_NONE_OPT,

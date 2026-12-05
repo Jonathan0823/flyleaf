@@ -45,6 +45,8 @@
 #include "activities/ActivityManager.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
+#include "devicemode/DeviceModeService.h"
+#include "devicemode/DeviceModeUi.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
 #include "platform/UsbSerialJtagHandoff.h"
@@ -121,6 +123,14 @@ EpdFontFamily ui10FontFamily(10, &ui10RegularFont, &ui10BoldFont);
 EpdFont ui12RegularFont(&ubuntu_12_regular);
 EpdFont ui12BoldFont(&ubuntu_12_bold);
 EpdFontFamily ui12FontFamily(12, &ui12RegularFont, &ui12BoldFont);
+
+// Digits-and-colon-only faces for the Flyleaf Home clock and Pomodoro countdown.
+EpdFont clock50Font(&ubuntu_clock_50_bold);
+EpdFontFamily clock50FontFamily(50, &clock50Font);
+EpdFont clock16Font(&ubuntu_clock_16_bold);
+EpdFontFamily clock16FontFamily(16, &clock16Font);
+EpdFont clock42Font(&ubuntu_clock_42_bold);
+EpdFontFamily clock42FontFamily(42, &clock42Font);
 
 // Definitions for SilentRestart.h. RTC_NOINIT survives ESP.restart() but not power loss.
 RTC_NOINIT_ATTR uint32_t silentRebootMagic;
@@ -558,6 +568,9 @@ void setupDisplayAndFonts(bool seamless = false) {
   renderer.insertFont(UI_10_FONT_ID, ui10FontFamily);
   renderer.insertFont(UI_12_FONT_ID, ui12FontFamily);
   renderer.insertFont(SMALL_FONT_ID, smallFontFamily);
+  renderer.insertFont(CLOCK_50_FONT_ID, clock50FontFamily);
+  renderer.insertFont(CLOCK_16_FONT_ID, clock16FontFamily);
+  renderer.insertFont(CLOCK_42_FONT_ID, clock42FontFamily);
 
   // Discover and load SD card fonts
   sdFontSystem.begin(renderer);
@@ -690,7 +703,8 @@ void setup() {
   // Restore the monotonic clock floor before anything reads time() (event
   // timestamps, loan-expiry checks).
   trustedtime::init();
-  FOCUS.restore();  // a running or paused Pomodoro session survives restart and deep-sleep wake
+  DEVICE_MODE.restore();  // desk/handheld mode; the UI orientation is applied once the display is up
+  FOCUS.restore();        // a running or paused Pomodoro session survives restart and deep-sleep wake
   bleturner::begin(pageturner::host, SETTINGS.ble);
 
   // Brightness and warmth are always restored. A normal wake starts with the
@@ -761,6 +775,8 @@ void setup() {
   bool needsWakeRefresh = false;
 
   setupDisplayAndFonts(resume != BootResume::Splash);
+  // Non-reader screens (splash included) draw in the mode's orientation; the reader sets its own.
+  devicemodeui::applyUiOrientation(renderer);
 
   switch (resume) {
     case BootResume::Silent:
@@ -1088,6 +1104,9 @@ void loop() {
   if (gpio.wasUsbStateChanged() && !activityManager.isReaderActivity()) {
     activityManager.requestUpdate();
   }
+
+  // A desk/handheld switch made on a non-reader screen rotates the UI before this pass paints.
+  devicemodeui::syncPendingUiOrientation(renderer);
 
   const unsigned long activityStartTime = millis();
   activityManager.loop();

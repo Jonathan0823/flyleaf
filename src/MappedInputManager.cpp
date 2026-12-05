@@ -67,7 +67,7 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
 
 bool MappedInputManager::isNavDirectionSwapped() const {
   // Touch boards always follow the rendered orientation; button-only boards keep the user toggle.
-  // Home and settings render in portrait, so neither path swaps them.
+  // Handheld non-reader screens render in portrait, so neither path swaps them; desk mode (Landscape CCW) swaps.
   const auto orientation = renderer.getOrientation();
   return (gpio.hasTouch() || SETTINGS.frontButtonFollowOrientation) &&
          (orientation == GfxRenderer::PortraitInverted || orientation == GfxRenderer::LandscapeCounterClockwise);

@@ -350,12 +350,12 @@ void EpubReaderActivity::openReaderMenu() {
 
   startActivityForResult(std::make_unique<EpubReaderMenuActivity>(
                              renderer, mappedInput, epub->getTitle(), position.displayPage(), position.totalPages,
-                             bookProgressPercent, SETTINGS.orientation, !currentPageFootnotes.empty(),
+                             bookProgressPercent, ReaderUtils::readerOrientation(), !currentPageFootnotes.empty(),
                              !cachedBookmarks.empty(), CLIPPINGS.hasClippings(), selectedMenuAction),
                          [this](const ActivityResult& result) {
                            const auto& menu = std::get<MenuResult>(result.data);
 
-                           if (SETTINGS.orientation != menu.orientation) {
+                           if (ReaderUtils::readerOrientation() != menu.orientation) {
                              applyOrientation(menu.orientation);
                            }
 
@@ -664,8 +664,8 @@ void EpubReaderActivity::loop() {
   // Someone else turned the screen while this reader was stacked (the control
   // center's orientation tile). Reflow before the next render, or the page
   // would be drawn with a layout built for the previous frame size.
-  if (appliedOrientation != SETTINGS.orientation) {
-    applyOrientation(SETTINGS.orientation);
+  if (appliedOrientation != ReaderUtils::readerOrientation()) {
+    applyOrientation(ReaderUtils::readerOrientation());
     requestUpdate();
     return;
   }
@@ -1372,10 +1372,22 @@ bool EpubReaderActivity::launchKOReaderSync() {
 
 void EpubReaderActivity::applyInitialOrientation() {
   ReaderActivity::applyInitialOrientation();
-  appliedOrientation = SETTINGS.orientation;
+  appliedOrientation = ReaderUtils::readerOrientation();
 }
 
 void EpubReaderActivity::applyOrientation(const uint8_t orientation) {
+  if (ReaderUtils::orientationLocked()) {
+    // Desk mode pins the orientation: undo any preview the menu applied to the renderer, drop a page
+    // snapshot taken under it and repaint so the screen does not keep the previewed layout.
+    {
+      RenderLock lock(*this);
+      ReaderUtils::applyOrientation(renderer, appliedOrientation);
+      discardOverlayPage();
+    }
+    requestUpdate();
+    return;
+  }
+
   // Also runs when SETTINGS already holds the new value but this layout was
   // built for the old one — that is what an external change looks like here.
   if (SETTINGS.orientation == orientation && appliedOrientation == orientation) {
@@ -3102,7 +3114,7 @@ std::string EpubReaderActivity::moreRowValue(int row) const {
   if (row < 0 || row >= static_cast<int>(moreItems.size())) return "";
   switch (moreItems[row].action) {
     case MA::ROTATE_SCREEN:
-      return I18N.get(kOrient[SETTINGS.orientation % CrossPointSettings::ORIENTATION_COUNT]);
+      return I18N.get(kOrient[ReaderUtils::readerOrientation() % CrossPointSettings::ORIENTATION_COUNT]);
     case MA::AUTO_PAGE_TURN:
       return (autoTurnOption == 0 || autoTurnOption >= static_cast<int>(std::size(PAGE_TURN_RATES)))
                  ? std::string(tr(STR_STATE_OFF))
@@ -3127,8 +3139,8 @@ void EpubReaderActivity::activateMoreRow(int row) {
                                              StrId::STR_ORIENTATION_INVERTED, StrId::STR_LANDSCAPE_CCW};
       static_assert(std::size(kOrientIds) == CrossPointSettings::ORIENTATION_COUNT, "orientation options");
       overlayPopup.show(StrId::STR_ORIENTATION, kOrientIds, static_cast<int>(std::size(kOrientIds)),
-                        SETTINGS.orientation % CrossPointSettings::ORIENTATION_COUNT, [this](int idx) {
-                          if (idx == SETTINGS.orientation) return;
+                        ReaderUtils::readerOrientation() % CrossPointSettings::ORIENTATION_COUNT, [this](int idx) {
+                          if (idx == ReaderUtils::readerOrientation() || ReaderUtils::orientationLocked()) return;
                           applyOrientation(static_cast<uint8_t>(idx));
                           // The stored page is laid out for the old orientation.
                           discardOverlayPage();

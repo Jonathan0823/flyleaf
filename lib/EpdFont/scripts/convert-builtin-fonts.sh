@@ -78,6 +78,16 @@ python fontconvert.py ubuntu_8_regular 8 \
   ../builtinFonts/source/Ubuntu/Ubuntu-Vietnamese-Regular.ttf \
   --additional-intervals 0x05D0,0x05EA "${ARABIC_INTERVALS[@]}" > ../builtinFonts/ubuntu_8_regular.h
 
+# Digits-and-colon-only faces for the Flyleaf Home clock and Pomodoro countdown
+# (--only-intervals: space, '-', 0-9 and ':'). ~5 KB of flash for both; a full
+# Ubuntu face at this size would be hundreds of KB.
+python fontconvert.py ubuntu_clock_50_bold 50 ../builtinFonts/source/Ubuntu/Ubuntu-Bold.ttf \
+  --only-intervals 0x20,0x20 --only-intervals 0x2D,0x2D --only-intervals 0x30,0x3A > ../builtinFonts/ubuntu_clock_50_bold.h
+python fontconvert.py ubuntu_clock_42_bold 42 ../builtinFonts/source/Ubuntu/Ubuntu-Bold.ttf \
+  --only-intervals 0x20,0x20 --only-intervals 0x2D,0x2D --only-intervals 0x30,0x3A > ../builtinFonts/ubuntu_clock_42_bold.h
+python fontconvert.py ubuntu_clock_16_bold 16 ../builtinFonts/source/Ubuntu/Ubuntu-Bold.ttf \
+  --only-intervals 0x20,0x20 --only-intervals 0x2D,0x2D --only-intervals 0x30,0x3A > ../builtinFonts/ubuntu_clock_16_bold.h
+
 echo ""
 echo "Running compression verification..."
 python verify_compression.py ../builtinFonts/

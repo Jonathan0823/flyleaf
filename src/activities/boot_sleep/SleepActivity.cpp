@@ -27,6 +27,7 @@
 #include "CrossPointState.h"
 #include "activities/reader/ReaderUtils.h"
 #include "components/UITheme.h"
+#include "devicemode/DeviceModeService.h"
 #include "fontIds.h"
 #include "images/Logo120.h"
 #include "images/MoonIcon.h"
@@ -714,13 +715,10 @@ void SleepActivity::onEnter() {
     // output-level inversion first so the retained content keeps its visible
     // polarity after the display driver returns to normal.
     if (frameWasInverted) renderer.invertScreen();
-    if (APP_STATE.lastSleepFromReader) {
-      ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
-    }
+    renderer.setOrientation(frameOrientation);
     drawSleepPopupPreservingFrame(renderer);
-    if (APP_STATE.lastSleepFromReader) {
-      renderer.setOrientation(GfxRenderer::Orientation::Portrait);
-    }
+    // Lock-screen artwork is portrait in every device mode (desk mode draws its UI in landscape).
+    renderer.setOrientation(GfxRenderer::Orientation::Portrait);
     releaseSdFontCachesForDecode(renderer);
     if (sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::COVER_TRANSPARENT) {
       return renderCoverSleepScreen();
@@ -728,14 +726,11 @@ void SleepActivity::onEnter() {
     return renderTransparentCustomSleepScreen();
   }
 
-  // Show popup with reader orientation only when going to sleep from reader
-  if (APP_STATE.lastSleepFromReader) {
-    ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
-    GUI.drawPopup(renderer, tr(STR_ENTERING_SLEEP));
-    renderer.setOrientation(GfxRenderer::Orientation::Portrait);
-  } else {
-    GUI.drawPopup(renderer, tr(STR_ENTERING_SLEEP));
-  }
+  // The popup lands on the retained frame, so it takes that frame's orientation.
+  renderer.setOrientation(frameOrientation);
+  GUI.drawPopup(renderer, tr(STR_ENTERING_SLEEP));
+  // Lock-screen artwork is portrait in every device mode (desk mode draws its UI in landscape).
+  renderer.setOrientation(GfxRenderer::Orientation::Portrait);
 
   switch (SETTINGS.sleepScreen) {
     case (CrossPointSettings::SLEEP_SCREEN_MODE::BLANK):
@@ -934,6 +929,14 @@ void presentSleepBitmap(GfxRenderer& renderer, const Bitmap& bitmap, const bool 
 }  // namespace
 
 bool drawScreenReadySleepBmp(GfxRenderer& renderer, const char* path) {
+  // Sleep artwork is a portrait image whatever the UI orientation (desk mode is landscape).
+  struct OrientationRestore {
+    GfxRenderer& renderer;
+    GfxRenderer::Orientation saved;
+    ~OrientationRestore() { renderer.setOrientation(saved); }
+  } restore{renderer, renderer.getOrientation()};
+  renderer.setOrientation(GfxRenderer::Orientation::Portrait);
+
   HalFile file;
   if (!Storage.openFileForRead("SLP", path, file)) {
     LOG_ERR("SLP", "Cannot open %s", path);
@@ -1146,6 +1149,8 @@ void SleepActivity::renderCoverSleepScreen() const {
 }
 
 void SleepActivity::renderLastScreenSleepScreen() const {
+  // The previous activity's exit may have restored the UI orientation; the moon goes on the retained frame.
+  renderer.setOrientation(frameOrientation);
   const auto pageHeight = renderer.getScreenHeight();
   renderer.drawImage(MoonIcon, 0, pageHeight - MOONICON_HEIGHT, MOONICON_WIDTH, MOONICON_HEIGHT);
   // Only the moon differs from the displayed frame, so a differential FAST

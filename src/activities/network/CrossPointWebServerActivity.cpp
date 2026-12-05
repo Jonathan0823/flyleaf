@@ -10,6 +10,7 @@
 #include <WiFi.h>
 
 #include <cstddef>
+#include <cstdio>
 
 #include "MappedInputManager.h"
 #include "NetworkModeSelectionActivity.h"
@@ -17,7 +18,9 @@
 #include "WifiSelectionActivity.h"
 #include "activities/boot_sleep/SleepActivity.h"
 #include "activities/network/CalibreConnectActivity.h"
+#include "activities/network/FileTransferLandscape.h"
 #include "components/UITheme.h"
+#include "devicemode/DeviceModeUi.h"
 #include "fontIds.h"
 #include "util/ArtworkPreview.h"
 #include "util/PluginEvents.h"
@@ -310,7 +313,8 @@ void CrossPointWebServerActivity::startWebServer() {
 
   // Create the web server instance
   webServer.reset(new CrossPointWebServer());
-  webServer->setScreenSize(renderer.getScreenWidth(), renderer.getScreenHeight());
+  // Lock-screen artwork is always portrait, whatever the UI orientation (desk mode is landscape).
+  webServer->setScreenSize(portraitWidth(), portraitHeight());
   webServer->setArtworkPreviewHost(this);
   // An upload holds loop() inside handleClient(), so input is sampled on each received chunk instead. On a slow
   // link chunks come ~0.5 s apart, so a button found down gets a second sample past the SDK's 5 ms debounce.
@@ -517,7 +521,7 @@ CrossPointWebServerActivity::Result CrossPointWebServerActivity::showArtworkPrev
     LOG_ERR("WEBACT", "Artwork preview still drawing; show refused");
     return Result::Busy;
   }
-  if (artworkpreview::checkFile(artworkpreview::PREVIEW_PATH, renderer.getScreenWidth(), renderer.getScreenHeight()) !=
+  if (artworkpreview::checkFile(artworkpreview::PREVIEW_PATH, portraitWidth(), portraitHeight()) !=
       artworkpreview::Check::Ok) {
     LOG_ERR("WEBACT", "Artwork preview rejected: %s", artworkpreview::PREVIEW_PATH);
     if (Storage.exists(artworkpreview::PREVIEW_PATH) && !Storage.remove(artworkpreview::PREVIEW_PATH)) {
@@ -546,8 +550,7 @@ CrossPointWebServerActivity::Result CrossPointWebServerActivity::applyArtworkPre
     LOG_ERR("WEBACT", "No artwork preview is shown; apply refused");
     return Result::NotOpen;
   }
-  const auto check =
-      artworkpreview::checkFile(artworkpreview::PREVIEW_PATH, renderer.getScreenWidth(), renderer.getScreenHeight());
+  const auto check = artworkpreview::checkFile(artworkpreview::PREVIEW_PATH, portraitWidth(), portraitHeight());
   if (check != artworkpreview::Check::Ok) {
     LOG_ERR("WEBACT", "Artwork preview not applicable; %s left unchanged", artworkpreview::SLEEP_PATH);
     return check == artworkpreview::Check::Missing ? Result::NotOpen : Result::Invalid;
@@ -614,7 +617,24 @@ void CrossPointWebServerActivity::renderServerRunning() const {
 
   int startY = metrics.topPadding + metrics.headerHeight + metrics.tabBarHeight + metrics.verticalSpacing * 2;
   int height10 = renderer.getLineHeight(UI_10_FONT_ID);
-  if (isApMode) {
+  if (devicemodeui::isLandscape(renderer)) {
+    // Wide viewport (desk mode): the stacked portrait layout would run off the bottom.
+    char primaryUrl[96];
+    char secondaryUrl[96];
+    FileTransferLandscapeView view;
+    view.apMode = isApMode;
+    if (isApMode) {
+      view.ssid = connectedSSID;
+      snprintf(primaryUrl, sizeof(primaryUrl), "http://%s.local/", AP_HOSTNAME);
+      snprintf(secondaryUrl, sizeof(secondaryUrl), "%s%s/", tr(STR_OR_HTTP_PREFIX), connectedIP.c_str());
+    } else {
+      snprintf(primaryUrl, sizeof(primaryUrl), "http://%s/", connectedIP.c_str());
+      snprintf(secondaryUrl, sizeof(secondaryUrl), "%s%s.local/", tr(STR_OR_HTTP_PREFIX), AP_HOSTNAME);
+    }
+    view.primaryUrl = primaryUrl;
+    view.secondaryUrl = secondaryUrl;
+    drawFileTransferLandscape(renderer, view);
+  } else if (isApMode) {
     // AP mode display
     renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, startY, tr(STR_CONNECT_WIFI_HINT), true,
                       EpdFontFamily::BOLD);

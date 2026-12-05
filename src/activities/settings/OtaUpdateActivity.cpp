@@ -5,6 +5,8 @@
 #include <I18n.h>
 #include <WiFi.h>
 
+#include <cstdio>
+
 #include "FlyleafVersion.h"
 #include "MappedInputManager.h"
 #include "SilentRestart.h"
@@ -37,6 +39,14 @@ void OtaUpdateActivity::onWifiSelectionComplete(const bool success) {
       RenderLock lock(*this);
       state = NO_UPDATE;
     }
+    return;
+  }
+  if (res == OtaUpdater::RATE_LIMITED) {
+    RenderLock lock(*this);
+    failedTitle = tr(STR_GITHUB_RATE_LIMITED);
+    snprintf(failedDetailBuf, sizeof(failedDetailBuf), tr(STR_TRY_AGAIN_IN_MINUTES), updater.getRateLimitMinutes());
+    failedDetail = failedDetailBuf;
+    state = FAILED;
     return;
   }
   if (res != OtaUpdater::OK) {
@@ -170,7 +180,8 @@ void OtaUpdateActivity::render(RenderLock&&) {
     const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   } else if (state == FAILED) {
-    renderer.drawCenteredText(UI_10_FONT_ID, top, tr(STR_UPDATE_FAILED), true, EpdFontFamily::BOLD);
+    renderer.drawCenteredText(UI_10_FONT_ID, top, failedTitle != nullptr ? failedTitle : tr(STR_UPDATE_FAILED), true,
+                              EpdFontFamily::BOLD);
     if (failedDetail != nullptr) {
       renderer.drawCenteredText(UI_10_FONT_ID, top + height + metrics.verticalSpacing, failedDetail);
     }
@@ -208,6 +219,7 @@ void OtaUpdateActivity::runUpdateInstall() {
     LOG_DBG("OTA", "Update failed: %d", res);
     {
       RenderLock lock(*this);
+      failedTitle = nullptr;
       failedDetail = res == OtaUpdater::WRONG_DEVICE_ERROR ? tr(STR_FIRMWARE_WRONG_DEVICE) : nullptr;
       state = FAILED;
     }

@@ -10,6 +10,7 @@ class OtaUpdater {
   size_t otaSize = 0;
   size_t processedSize = 0;
   size_t totalSize = 0;
+  int rateLimitMinutes = 0;
 
  public:
   using ProgressCallback = void (*)(void* ctx);
@@ -23,6 +24,7 @@ class OtaUpdater {
     INTERNAL_UPDATE_ERROR,
     OOM_ERROR,
     WRONG_DEVICE_ERROR,
+    RATE_LIMITED,  // GitHub's anonymous API limit is used up; see getRateLimitMinutes()
   };
 
   size_t getOtaSize() const { return otaSize; }
@@ -35,6 +37,8 @@ class OtaUpdater {
   bool isUpdateNewer() const;
   const std::string& getLatestVersion() const;
   bool isPreRelease() const { return preRelease; }
+  // Minutes until GitHub's API limit resets, after checkForUpdate() returned RATE_LIMITED.
+  int getRateLimitMinutes() const { return rateLimitMinutes; }
   OtaUpdaterError checkForUpdate();
   OtaUpdaterError installUpdate(ProgressCallback onProgress = nullptr, void* ctx = nullptr);
 };

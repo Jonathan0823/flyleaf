@@ -18,6 +18,7 @@
 #include "RecentBooksStore.h"
 #include "SdCardFontSystem.h"
 #include "XtcReaderActivity.h"
+#include "devicemode/DeviceModeService.h"
 #include "util/PluginEvents.h"
 
 ReaderActivity::ReaderActivity(const char* name, GfxRenderer& renderer, MappedInputManager& mappedInput,
@@ -45,7 +46,9 @@ std::unique_ptr<ReaderActivity> ReaderActivity::create(GfxRenderer& renderer, Ma
   return activity;
 }
 
-void ReaderActivity::applyInitialOrientation() { ReaderUtils::applyOrientation(renderer, SETTINGS.orientation); }
+void ReaderActivity::applyInitialOrientation() {
+  ReaderUtils::applyOrientation(renderer, ReaderUtils::readerOrientation());
+}
 
 void ReaderActivity::disableFastInitialRefresh() { pagesUntilFullRefresh = 0; }
 
@@ -56,6 +59,8 @@ void ReaderActivity::notePageTurn(const bool forward, const bool succeeded) {
 
 void ReaderActivity::onEnter() {
   Activity::onEnter();
+  // A mode switch made while a book is open is deferred until onExit().
+  DEVICE_MODE.setReaderOpen(true);
 
   // Heap ledger for field crash reports: free vs largest block distinguishes a
   // leak (free falls) from fragmentation (free stable, largest collapses).
@@ -118,7 +123,9 @@ void ReaderActivity::onExit() {
     pluginevents::emit(pluginevents::Event::ReaderExit, vars, 3);
   }
 
-  renderer.setOrientation(GfxRenderer::Orientation::Portrait);
+  // Applies a deferred mode switch, then restores the UI orientation of the (possibly new) mode.
+  DEVICE_MODE.onReaderClosed();
+  ReaderUtils::applyOrientation(renderer, DEVICE_MODE.uiOrientation());
   APP_STATE.readerActivityLoadCount = 0;
   APP_STATE.saveToFile();
 

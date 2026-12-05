@@ -109,6 +109,12 @@ inline freeink::ui::BitmapRef listIconFor(const UIIcon icon, const int size = 24
         return freeink::ui::bitmapFromIcon(icon_bookmark_32);
       case UIIcon::Blocks:
         return freeink::ui::bitmapFromIcon(icon_blocks_32);
+      case UIIcon::Timer:
+        return freeink::ui::bitmapFromIcon(icon_timer_32);
+      case UIIcon::Desk:
+        return freeink::ui::bitmapFromIcon(icon_lamp_desk_32);
+      case UIIcon::Handheld:
+        return freeink::ui::bitmapFromIcon(icon_tablet_smartphone_32);
       default:
         return {};
     }
@@ -138,6 +144,12 @@ inline freeink::ui::BitmapRef listIconFor(const UIIcon icon, const int size = 24
       return freeink::ui::bitmapFromIcon(icon_bookmark_24);
     case UIIcon::Blocks:
       return freeink::ui::bitmapFromIcon(icon_blocks_24);
+    case UIIcon::Timer:
+      return freeink::ui::bitmapFromIcon(icon_timer_24);
+    case UIIcon::Desk:
+      return freeink::ui::bitmapFromIcon(icon_lamp_desk_24);
+    case UIIcon::Handheld:
+      return freeink::ui::bitmapFromIcon(icon_tablet_smartphone_24);
     default:
       return {};
   }
