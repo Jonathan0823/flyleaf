@@ -548,6 +548,11 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
     if (y >= lineY - metrics.verticalSpacing && y < lineY + lineHeight + metrics.verticalSpacing) {
       if (x <= lineStartX) {
         position = static_cast<size_t>(isRtl ? lineEndIdx : lineStartIdx);
+        // Lines above the window are reachable by touch: a tap at the start of the top visible line, with
+        // the cursor already there, steps back one character, and the window scrolls to follow it.
+        if (!isRtl && lineIdx == firstLine && firstLine > 0 && cursorPos == static_cast<size_t>(lineStartIdx)) {
+          position = utf8Prev(displayText, static_cast<size_t>(lineStartIdx));
+        }
         return true;
       }
       if (x >= lineStartX + textWidth) {
