@@ -12,6 +12,9 @@
 #include <variant>
 
 #include "CrossPointSettings.h"
+#ifdef SIMULATOR
+#include <SimHalClock.h>
+#endif
 #include "activities/util/IntervalSelectionActivity.h"
 #include "components/UITheme.h"
 #include "focus/FocusService.h"
@@ -29,7 +32,11 @@ constexpr fui::ActionId ACTION_SOUND = 6;
 constexpr unsigned long STOP_HOLD_MS = 800;
 
 void formatClock(char* buf, const size_t size, const int64_t epoch) {
+#ifdef SIMULATOR  // the simulator's HalClock has no formatEpoch
+  if (!simflyleaf::formatEpoch(buf, size, static_cast<time_t>(epoch), SETTINGS.clockFormat == 1)) buf[0] = '\0';
+#else
   if (!HalClock::formatEpoch(buf, size, static_cast<time_t>(epoch), SETTINGS.clockFormat == 1)) buf[0] = '\0';
+#endif
 }
 }  // namespace
 
