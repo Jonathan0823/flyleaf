@@ -143,9 +143,8 @@ constexpr int BUTTON_RADIUS = HandheldLayout::kButtonRadius;
 // ASCII capitals for the desk's small labels; other letters stay as they are.
 std::string upper(const char* text) {
   std::string out(text);
-  for (char& c : out) {
-    if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
-  }
+  std::transform(out.begin(), out.end(), out.begin(),
+                 [](const char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; });
   return out;
 }
 
