@@ -59,6 +59,7 @@ bool XtcReaderActivity::handleFormatInput() {
   return false;
 }
 
+// XTC pages are fixed portrait bitmaps, so they stay portrait in desk mode too.
 void XtcReaderActivity::applyInitialOrientation() { renderer.setOrientation(GfxRenderer::Orientation::Portrait); }
 
 void XtcReaderActivity::renderBook() {
