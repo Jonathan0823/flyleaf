@@ -195,8 +195,8 @@ void FlyleafHomeUi::begin(const RecentBook* book, const bool plugins, const bool
     setCoverPath(book->coverBmpPath);
   }
   // The focus order is known before the first paint (the initial selection needs it).
-  drawn = buildModel(gatherInputs());
   drawnKey = liveKey();
+  drawn = buildModel(gatherInputs(drawnKey.charging));
   resetUi();
   app.on(ACTION_HOME, &FlyleafHomeUi::onAction, this);
   app.setScreen(&FlyleafHomeUi::screenFn, this);
@@ -223,7 +223,7 @@ void FlyleafHomeUi::setCoverPath(const std::string& coverBmpPath) {
   coverPath = coverBmpPath.empty() ? std::string() : UITheme::getCoverThumbPath(coverBmpPath, THUMB_HEIGHT);
 }
 
-Inputs FlyleafHomeUi::gatherInputs() const {
+Inputs FlyleafHomeUi::gatherInputs(const bool charging) const {
   Inputs in;
   in.requestedMode = DEVICE_MODE.requested();
   in.book.present = hasBook;
@@ -250,7 +250,7 @@ Inputs FlyleafHomeUi::gatherInputs() const {
     }
   }
   in.batteryPercent = static_cast<int>(powerManager.getBatteryPercentage());
-  in.charging = gpio.isUsbConnected();  // same signal the other themes use for their bolt
+  in.charging = charging;
 
   const FocusSession& session = FOCUS.session();
   in.focus.phase = session.phase();
@@ -303,7 +303,7 @@ void FlyleafHomeUi::draw(UiScreen& screen) {
   const Rect content = UITheme::getContentArea(renderer);
   const Box area{content.x, content.y, content.width, content.height};
   drawnKey = liveKey();
-  drawn = buildModel(gatherInputs());
+  drawn = buildModel(gatherInputs(drawnKey.charging));
   // Offsets from the area's edges: handheld (the restyle mockup) and desk (design D2's band).
   static constexpr StatusOffsets HANDHELD_STATUS{CLOCK_42_FONT_ID, 26, 95, SMALL_FONT_ID, 24, 130, false, 26, 127, 114};
   static constexpr StatusOffsets DESK_STATUS{CLOCK_50_FONT_ID, 14, 126, UI_12_FONT_ID, 0, 112, true, 40, 42, 29};
