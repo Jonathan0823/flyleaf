@@ -10,11 +10,11 @@ permissions:
   contents: read
 
 jobs:
-  release:
-    name: Build and publish Sticky firmware
+  build:
+    name: Build Sticky firmware
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     env:
       PIO_ENV: sticky-gh_release
     steps:
@@ -96,8 +96,22 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download firmware artifact
+        uses: actions/download-artifact@v6
+        with:
+          pattern: flyleaf-*-sticky
+          path: dist
+          merge-multiple: true
+
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*
