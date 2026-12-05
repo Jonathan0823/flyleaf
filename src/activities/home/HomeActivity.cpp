@@ -494,12 +494,13 @@ void HomeActivity::loop() {
   // Row height from the theme, not the metrics table: RoundedRaff draws
   // font-derived rows and the touch grid must match the visuals exactly.
   const int menuRowHeight = GUI.getMenuRowHeight(renderer);
-  const int touchableRows =
-      menuVisibleRows > 0 ? std::min(renderedMenuCount - menuFirstRow, menuVisibleRows) : renderedMenuCount;
+  const int touchableRows = displayedMenuRows > 0
+                                ? std::min(renderedMenuCount - displayedMenuFirstRow, displayedMenuRows)
+                                : renderedMenuCount;
   const auto menuTouch = mappedInput.rowTouch(menuRow, menuTop, menuRowHeight + metrics.menuSpacing, touchableRows, 0,
                                               INT32_MAX, menuRowHeight);
   if (menuTouch != MappedInputManager::RowTouch::None) {
-    menuRow += menuFirstRow;
+    menuRow += displayedMenuFirstRow;
     const int touchedIndex =
         metrics.homeContinueReadingInMenu ? menuRow : menuRow + static_cast<int>(recentBooks.size());
     if (menuTouch == MappedInputManager::RowTouch::Down) {
@@ -635,6 +636,8 @@ void HomeActivity::render(RenderLock&&) {
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 
   renderer.displayBuffer(cleanInitialRefresh && !firstRenderDone ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
+  displayedMenuFirstRow = menuFirstRow;
+  displayedMenuRows = shownRows;
 
   if (!firstRenderDone) {
     firstRenderDone = true;

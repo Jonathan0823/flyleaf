@@ -23,6 +23,9 @@ class HomeActivity final : public Activity {
   int selectorIndex = 0;
   int menuFirstRow = 0;     // first visible row of the legacy-theme menu when it is taller than the screen
   int menuVisibleRows = 0;  // rows the legacy-theme menu fits on screen, set by render()
+  // The menu window on the panel: taps hit-test against it, not a window render() has moved but not yet shown.
+  int displayedMenuFirstRow = 0;
+  int displayedMenuRows = 0;
   bool recentsLoading = false;
   bool recentsLoaded = false;
   bool firstRenderDone = false;
