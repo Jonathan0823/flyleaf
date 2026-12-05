@@ -83,6 +83,8 @@ python fontconvert.py ubuntu_8_regular 8 \
 # Ubuntu face at this size would be hundreds of KB.
 python fontconvert.py ubuntu_clock_50_bold 50 ../builtinFonts/source/Ubuntu/Ubuntu-Bold.ttf \
   --only-intervals 0x20,0x20 --only-intervals 0x2D,0x2D --only-intervals 0x30,0x3A > ../builtinFonts/ubuntu_clock_50_bold.h
+python fontconvert.py ubuntu_clock_42_bold 42 ../builtinFonts/source/Ubuntu/Ubuntu-Bold.ttf \
+  --only-intervals 0x20,0x20 --only-intervals 0x2D,0x2D --only-intervals 0x30,0x3A > ../builtinFonts/ubuntu_clock_42_bold.h
 python fontconvert.py ubuntu_clock_16_bold 16 ../builtinFonts/source/Ubuntu/Ubuntu-Bold.ttf \
   --only-intervals 0x20,0x20 --only-intervals 0x2D,0x2D --only-intervals 0x30,0x3A > ../builtinFonts/ubuntu_clock_16_bold.h
 

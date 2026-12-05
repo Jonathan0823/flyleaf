@@ -129,6 +129,8 @@ EpdFont clock50Font(&ubuntu_clock_50_bold);
 EpdFontFamily clock50FontFamily(50, &clock50Font);
 EpdFont clock16Font(&ubuntu_clock_16_bold);
 EpdFontFamily clock16FontFamily(16, &clock16Font);
+EpdFont clock42Font(&ubuntu_clock_42_bold);
+EpdFontFamily clock42FontFamily(42, &clock42Font);
 
 // Definitions for SilentRestart.h. RTC_NOINIT survives ESP.restart() but not power loss.
 RTC_NOINIT_ATTR uint32_t silentRebootMagic;
@@ -568,6 +570,7 @@ void setupDisplayAndFonts(bool seamless = false) {
   renderer.insertFont(SMALL_FONT_ID, smallFontFamily);
   renderer.insertFont(CLOCK_50_FONT_ID, clock50FontFamily);
   renderer.insertFont(CLOCK_16_FONT_ID, clock16FontFamily);
+  renderer.insertFont(CLOCK_42_FONT_ID, clock42FontFamily);
 
   // Discover and load SD card fonts
   sdFontSystem.begin(renderer);
