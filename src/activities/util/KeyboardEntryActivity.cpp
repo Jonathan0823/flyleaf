@@ -436,6 +436,30 @@ int KeyboardEntryActivity::lineBreakEnd(std::string& s, const int start, const i
   return best < firstCharEnd ? firstCharEnd : best;
 }
 
+// A long wrapped entry must not run under the keyboard: show at most the lines that fit above it,
+// scrolled so the cursor line stays visible. Draw and tap hit-testing share this window.
+void KeyboardEntryActivity::visibleLineWindow(std::string& s, const int maxLineWidth, const int lineHeight,
+                                              const int inputStartY, int& firstLine, int& maxLines) const {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  maxLines = std::max(1, (keyboardRect().y - inputStartY - metrics.verticalSpacing - 4) / std::max(1, lineHeight));
+  firstLine = 0;
+  if (measureRange(s, 0, static_cast<int>(s.length())) <= maxLineWidth) return;
+  int lineStartIdx = 0;
+  int lineIdx = 0;
+  while (true) {
+    const int lineEndIdx = lineBreakEnd(s, lineStartIdx, maxLineWidth);
+    const bool isLastLine = lineEndIdx == static_cast<int>(s.length());
+    if (static_cast<int>(cursorPos) >= lineStartIdx &&
+        (isLastLine ? static_cast<int>(cursorPos) <= lineEndIdx : static_cast<int>(cursorPos) < lineEndIdx)) {
+      firstLine = std::max(0, lineIdx - maxLines + 1);
+      return;
+    }
+    if (isLastLine) return;
+    lineStartIdx = lineEndIdx;
+    ++lineIdx;
+  }
+}
+
 bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, size_t& position) const {
   // Key taps are the overwhelmingly common case; they land on the keyboard,
   // never the text field, so skip the wrap/measure work entirely.
@@ -470,6 +494,10 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
 
   int lineStartIdx = 0;
   int lineY = inputStartY;
+  int lineIdx = 0;
+  int firstLine = 0;
+  int maxLines = 0;
+  visibleLineWindow(displayText, maxLineWidth, lineHeight, inputStartY, firstLine, maxLines);
   int lastLineStartIdx = 0;
   int lastLineEndIdx = static_cast<int>(displayText.length());
   int lastLineStartX = textLeft;
@@ -480,6 +508,12 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
     const int textWidth = measureRange(displayText, lineStartIdx, lineEndIdx);
     const int lineStartX = centerText ? textLeft + (maxLineWidth - textWidth) / 2 : textLeft;
     const bool isRtl = rangeIsRtl(displayText, lineStartIdx, lineEndIdx);
+    if (lineIdx < firstLine || lineIdx >= firstLine + maxLines) {
+      if (lineEndIdx == static_cast<int>(displayText.length())) break;
+      lineStartIdx = lineEndIdx;
+      ++lineIdx;
+      continue;
+    }
     lastLineStartIdx = lineStartIdx;
     lastLineEndIdx = lineEndIdx;
     lastLineStartX = lineStartX;
@@ -519,6 +553,7 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
 
     lineY += lineHeight;
     lineStartIdx = lineEndIdx;
+    ++lineIdx;
   }
 
   const int underlineBottom = lineY + lineHeight + metrics.verticalSpacing + 8;
@@ -801,11 +836,21 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   int cursorPixelX = textLeft;
   int cursorLineY = inputStartY;
   bool cursorDrawn = false;
+  int lineIdx = 0;
+  int firstLine = 0;
+  int maxLines = 0;
+  visibleLineWindow(displayText, maxLineWidth, lineHeight, inputStartY, firstLine, maxLines);
 
   while (true) {
     const int lineEndIdx = lineBreakEnd(displayText, lineStartIdx, maxLineWidth);
     const std::string lineText = displayText.substr(lineStartIdx, lineEndIdx - lineStartIdx);
     textWidth = renderer.getTextAdvanceX(UI_12_FONT_ID, lineText.c_str(), EpdFontFamily::REGULAR);
+    if (lineIdx < firstLine || lineIdx >= firstLine + maxLines) {
+      if (lineEndIdx == static_cast<int>(displayText.length())) break;
+      lineStartIdx = lineEndIdx;
+      ++lineIdx;
+      continue;
+    }
     {
       const bool isRtl = rangeIsRtl(displayText, lineStartIdx, lineEndIdx);
       const int lineStartX = centerText ? textLeft + (maxLineWidth - textWidth) / 2 : textLeft;
@@ -862,6 +907,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
 
       inputHeight += lineHeight;
       lineStartIdx = lineEndIdx;
+      ++lineIdx;
     }
   }
 

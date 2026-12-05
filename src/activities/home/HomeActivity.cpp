@@ -494,9 +494,12 @@ void HomeActivity::loop() {
   // Row height from the theme, not the metrics table: RoundedRaff draws
   // font-derived rows and the touch grid must match the visuals exactly.
   const int menuRowHeight = GUI.getMenuRowHeight(renderer);
-  const auto menuTouch = mappedInput.rowTouch(menuRow, menuTop, menuRowHeight + metrics.menuSpacing, renderedMenuCount,
-                                              0, INT32_MAX, menuRowHeight);
+  const int touchableRows =
+      menuVisibleRows > 0 ? std::min(renderedMenuCount - menuFirstRow, menuVisibleRows) : renderedMenuCount;
+  const auto menuTouch = mappedInput.rowTouch(menuRow, menuTop, menuRowHeight + metrics.menuSpacing, touchableRows, 0,
+                                              INT32_MAX, menuRowHeight);
   if (menuTouch != MappedInputManager::RowTouch::None) {
+    menuRow += menuFirstRow;
     const int touchedIndex =
         metrics.homeContinueReadingInMenu ? menuRow : menuRow + static_cast<int>(recentBooks.size());
     if (menuTouch == MappedInputManager::RowTouch::Down) {
@@ -603,15 +606,28 @@ void HomeActivity::render(RenderLock&&) {
     menuIcons.insert(menuIcons.begin(), Book);
   }
 
+  // Tall cover tiles leave room for fewer rows than the menu has: scroll a window that follows the selection.
+  const int menuTop = metrics.homeTopPadding + metrics.homeCoverTileHeight + metrics.homeMenuTopOffset;
+  const int rowStep = GUI.getMenuRowHeight(renderer) + metrics.menuSpacing;
+  const int totalRows = static_cast<int>(menuItems.size());
+  menuVisibleRows = std::max(1, (pageHeight - metrics.buttonHintsHeight - menuTop + metrics.menuSpacing) / rowStep);
+  const int menuSelected =
+      metrics.homeContinueReadingInMenu ? selectorIndex : selectorIndex - static_cast<int>(recentBooks.size());
+  if (menuSelected >= 0) {
+    if (menuSelected < menuFirstRow) menuFirstRow = menuSelected;
+    if (menuSelected >= menuFirstRow + menuVisibleRows) menuFirstRow = menuSelected - menuVisibleRows + 1;
+  }
+  menuFirstRow = std::clamp(menuFirstRow, 0, std::max(0, totalRows - menuVisibleRows));
+  const int shownRows = std::min(menuVisibleRows, totalRows - menuFirstRow);
+
   GUI.drawButtonMenu(
       renderer,
-      Rect{content.x, metrics.homeTopPadding + metrics.homeCoverTileHeight + metrics.homeMenuTopOffset, content.width,
+      Rect{content.x, menuTop, content.width,
            pageHeight - (metrics.headerHeight + metrics.homeTopPadding + metrics.verticalSpacing +
                          metrics.homeMenuTopOffset + metrics.buttonHintsHeight)},
-      static_cast<int>(menuItems.size()),
-      metrics.homeContinueReadingInMenu ? selectorIndex : selectorIndex - recentBooks.size(),
-      [&menuItems](int index) { return std::string(menuItems[index]); },
-      [&menuIcons](int index) { return menuIcons[index]; });
+      shownRows, menuSelected - menuFirstRow,
+      [&menuItems, this](int index) { return std::string(menuItems[index + menuFirstRow]); },
+      [&menuIcons, this](int index) { return menuIcons[index + menuFirstRow]; });
 
   const auto labels = mappedInput.mapLabels(recentBooks.empty() ? "" : tr(STR_RESUME), tr(STR_SELECT), tr(STR_DIR_UP),
                                             tr(STR_DIR_DOWN));

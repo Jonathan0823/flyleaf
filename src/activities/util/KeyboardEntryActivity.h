@@ -107,6 +107,8 @@ class KeyboardEntryActivity : public Activity {
   void onComplete(std::string text);
   void onCancel();
   bool cursorPositionFromPoint(int x, int y, size_t& position) const;
+  void visibleLineWindow(std::string& s, int maxLineWidth, int lineHeight, int inputStartY, int& firstLine,
+                         int& maxLines) const;
   std::string displayTextForCurrentState() const;
   // Advance of s[start, end) measured in place by temporarily null-terminating
   // at `end` — avoids a substr temporary per measurement.
