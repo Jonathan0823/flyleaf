@@ -16,20 +16,15 @@
 #include <cstring>
 #include <string>
 
+#include "CrossPointSettings.h"
 #include "FirmwareBoardTag.h"
 #include "FlyleafVersion.h"
 #include "FirmwareFlasher.h"
 
-namespace {
-// This project's own releases/latest API: it skips pre-releases and never reaches upstream CrossPoint.
-constexpr char latestReleaseUrl[] = "https://api.github.com/repos/Jonathan0823/flyleaf/releases/latest";
-}  // namespace
-
 OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
-  if (latestReleaseUrl[0] == '\0') {
-    LOG_INF("OTA", "Update check disabled");
-    return NO_UPDATE;
-  }
+  // This project's own releases only (never upstream CrossPoint); the setting picks full releases or the
+  // newest release including pre-releases.
+  const char* const releaseUrl = release_match::releaseEndpoint(SETTINGS.includePreReleases != 0);
 
   LOG_DBG("OTA", "Checking for update (current: %s)", FLYLEAF_VERSION);
 
@@ -49,7 +44,7 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
   // The board updates from flyleaf-<version>-<board>.bin (release_match::assetName).
   char assetName[64] = {};
   bool assetNameSet = false;
-  const bool ok = HttpDownloader::fetchUrl(latestReleaseUrl, [&](const uint8_t* data, size_t len) {
+  const bool ok = HttpDownloader::fetchUrl(releaseUrl, [&](const uint8_t* data, size_t len) {
     size_t offset = 0;
     while (!assetNameSet && offset < len) {
       releaseParser.feed(reinterpret_cast<const char*>(data + offset), 1);
@@ -86,6 +81,7 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
   }
 
   latestVersion = releaseParser.getTagName();
+  preRelease = release_match::isPreRelease(releaseParser.getTagName());
   otaUrl = releaseParser.getFirmwareUrl();
   otaSize = releaseParser.getFirmwareSize();
   totalSize = otaSize;

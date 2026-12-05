@@ -58,6 +58,7 @@ class ReleaseJsonParser {
   LastKey lastKey;
   uint8_t depth;
   uint8_t assetDepth;
+  bool rootArray;  // body is a release list (/releases?per_page=N); its first object is read
 
   char tagName[32];
   char firmwareUrl[512];

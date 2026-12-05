@@ -4,6 +4,7 @@
 
 class OtaUpdater {
   bool updateAvailable = false;
+  bool preRelease = false;
   std::string latestVersion;
   std::string otaUrl;
   size_t otaSize = 0;
@@ -33,6 +34,7 @@ class OtaUpdater {
   OtaUpdater() = default;
   bool isUpdateNewer() const;
   const std::string& getLatestVersion() const;
+  bool isPreRelease() const { return preRelease; }
   OtaUpdaterError checkForUpdate();
   OtaUpdaterError installUpdate(ProgressCallback onProgress = nullptr, void* ctx = nullptr);
 };
