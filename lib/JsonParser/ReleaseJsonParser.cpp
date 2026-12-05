@@ -30,6 +30,7 @@ void ReleaseJsonParser::reset() {
   lastKey = LastKey::NONE;
   depth = 0;
   assetDepth = 0;
+  rootArray = false;
   tagName[0] = '\0';
   firmwareUrl[0] = '\0';
   firmwareSize = 0;
@@ -181,6 +182,9 @@ void ReleaseJsonParser::sOnArrayStart(void* ctx) {
     case Position::TOP_LEVEL:
       if (self->lastKey == LastKey::ASSETS && self->depth == 1) {
         self->position = Position::IN_ASSETS_ARRAY;
+      } else if (self->depth == 0 && !self->rootArray) {
+        // A release list: treat the array as a wrapper around the release objects.
+        self->rootArray = true;
       } else {
         self->depth++;
       }
