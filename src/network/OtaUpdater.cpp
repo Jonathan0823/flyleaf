@@ -38,7 +38,9 @@ bool repositoryReachable() {
 
 // Fetches one release endpoint; fills out when it carries this board's firmware asset.
 // The parser is heap-allocated (it embeds a 2 KB JSON token buffer) and freed on return.
-OtaUpdater::OtaUpdaterError fetchCandidate(const char* releaseUrl, const bool stableChannel, Candidate& out) {
+// waitMinutes receives the minutes until GitHub's API limit resets when the fetch returns RATE_LIMITED.
+OtaUpdater::OtaUpdaterError fetchCandidate(const char* releaseUrl, const bool stableChannel, Candidate& out,
+                                           int& waitMinutes) {
   auto releaseParserPtr = makeUniqueNoThrow<ReleaseJsonParser>();
   if (!releaseParserPtr) {
     LOG_ERR("OTA", "OOM: release parser");
@@ -49,26 +51,44 @@ OtaUpdater::OtaUpdaterError fetchCandidate(const char* releaseUrl, const bool st
   // The board updates from flyleaf-<version>-<board>.bin (release_match::assetName).
   char assetName[64] = {};
   bool assetNameSet = false;
+  // GitHub answers an exhausted anonymous limit (60 requests an hour per IP) with 403 and these headers.
+  std::vector<HttpDownloader::Header> rateHeaders = {
+      {"x-ratelimit-remaining", ""}, {"x-ratelimit-reset", ""}, {"date", ""}};
+  HttpDownloader::FetchOptions fetchOptions;
+  fetchOptions.captureHeaders = &rateHeaders;
   // Stream the release JSON straight into the parser; buffering it would add a growing allocation on top of TLS.
-  const bool ok = HttpDownloader::fetchUrl(releaseUrl, [&](const uint8_t* data, size_t len) {
-    size_t offset = 0;
-    while (!assetNameSet && offset < len) {
-      releaseParser.feed(reinterpret_cast<const char*>(data + offset), 1);
-      offset++;
-      if (releaseParser.foundTag()) {
-        // A malformed tag leaves assetName empty, so no asset matches and the check ends as NO_UPDATE.
-        if (!release_match::assetName(releaseParser.getTagName(), board_tag::boardName(), board_tag::boardNameLen(),
-                                      assetName, sizeof(assetName))) {
-          LOG_ERR("OTA", "Unusable release tag: %s", releaseParser.getTagName());
+  const bool ok = HttpDownloader::fetchUrl(
+      releaseUrl,
+      [&](const uint8_t* data, size_t len) {
+        size_t offset = 0;
+        while (!assetNameSet && offset < len) {
+          releaseParser.feed(reinterpret_cast<const char*>(data + offset), 1);
+          offset++;
+          if (releaseParser.foundTag()) {
+            // A malformed tag leaves assetName empty, so no asset matches and the check ends as NO_UPDATE.
+            if (!release_match::assetName(releaseParser.getTagName(), board_tag::boardName(), board_tag::boardNameLen(),
+                                          assetName, sizeof(assetName))) {
+              LOG_ERR("OTA", "Unusable release tag: %s", releaseParser.getTagName());
+            }
+            releaseParser.setFirmwareAssetName(assetName);
+            assetNameSet = true;
+          }
         }
-        releaseParser.setFirmwareAssetName(assetName);
-        assetNameSet = true;
-      }
-    }
-    if (offset < len) releaseParser.feed(reinterpret_cast<const char*>(data + offset), len - offset);
-    return true;
-  });
+        if (offset < len) releaseParser.feed(reinterpret_cast<const char*>(data + offset), len - offset);
+        return true;
+      },
+      fetchOptions);
   if (!ok) {
+    const auto headerOrNull = [&](const size_t i) {
+      return rateHeaders[i].second.empty() ? nullptr : rateHeaders[i].second.c_str();
+    };
+    const int wait = release_match::rateLimitWaitMinutes(HttpDownloader::lastStatus(), headerOrNull(0), headerOrNull(1),
+                                                         headerOrNull(2));
+    if (wait >= 0) {
+      LOG_ERR("OTA", "GitHub API rate limit reached; resets in %d min", wait);
+      waitMinutes = wait;
+      return OtaUpdater::RATE_LIMITED;
+    }
     // releases/latest answers 404 while every release is a pre-release: nothing on that channel, not a failure.
     // A 404 from the release list means the repository is unreachable, so it stays an error.
     if (stableChannel && HttpDownloader::lastStatus() == 404 && repositoryReachable()) {
@@ -103,14 +123,18 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
   // This project's own releases only, never upstream CrossPoint.
   LOG_DBG("OTA", "Checking for update (current: %s)", FLYLEAF_VERSION);
 
+  rateLimitMinutes = 0;
   Candidate latest;
   const OtaUpdaterError latestRes =
-      fetchCandidate(release_match::releaseEndpoint(false), /*stableChannel=*/true, latest);
+      fetchCandidate(release_match::releaseEndpoint(false), /*stableChannel=*/true, latest, rateLimitMinutes);
+  // The limit covers every API call from this IP, so the second channel would be refused too.
+  if (latestRes == RATE_LIMITED) return RATE_LIMITED;
   Candidate newest;
   OtaUpdaterError newestRes = NO_UPDATE;
   if (SETTINGS.includePreReleases != 0) {
     // releases/latest skips pre-releases and the list is ordered by creation, so check both.
-    newestRes = fetchCandidate(release_match::releaseEndpoint(true), /*stableChannel=*/false, newest);
+    newestRes = fetchCandidate(release_match::releaseEndpoint(true), /*stableChannel=*/false, newest, rateLimitMinutes);
+    if (newestRes == RATE_LIMITED) return RATE_LIMITED;
   }
 
   const bool haveLatest = latestRes == OK;

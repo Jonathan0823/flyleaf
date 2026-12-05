@@ -26,6 +26,9 @@ class OtaUpdateActivity : public Activity {
   // Points into the i18n string table (flash-resident, so no lifetime concern);
   // nullptr means no extra detail.
   const char* failedDetail = nullptr;
+  // Replaces "Update failed" when the check never reached a verdict (GitHub's rate limit).
+  const char* failedTitle = nullptr;
+  char failedDetailBuf[64] = {};
   // Cancel/Update confirmation over the version info (replaces the old
   // hand-rolled bottom tap rects).
   OptionPopup confirmPopup;

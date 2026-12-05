@@ -36,6 +36,15 @@ int pickNewer(const char* a, const char* b, const char* running);
 // includePreReleases is false, else the newest release of the list, pre-releases included.
 const char* releaseEndpoint(bool includePreReleases);
 
+// Parses an HTTP Date header ("Sun, 06 Nov 1994 08:49:37 GMT") to Unix seconds. False when malformed.
+bool parseHttpDate(const char* date, long long& epochOut);
+
+// Minutes until GitHub's API rate limit resets, from a response's status, X-RateLimit-Remaining,
+// X-RateLimit-Reset (Unix seconds) and Date headers; null for a missing header. -1 when the response is not
+// the rate limit (any other status, or requests remaining). Measured against the server's own Date so the
+// device clock does not matter; rounds up, at least 1, and 60 (the limit's window) when the reset is unknown.
+int rateLimitWaitMinutes(int status, const char* remaining, const char* reset, const char* date);
+
 // GitHub API URL of the repository itself: answers while the repository is reachable, even with no releases.
 const char* repoEndpoint();
 

@@ -86,6 +86,9 @@ class HttpDownloader {
     std::vector<Header> headers;
     int* statusOut = nullptr;
     bool captureErrorBody = false;
+    // Response headers to read back: fill each pair's first with a lower-case header name; its second
+    // receives that header's value from the final response (empty when absent).
+    std::vector<Header>* captureHeaders = nullptr;
   };
 
   static bool fetchUrl(const std::string& url, const DataCallback& onData, const FetchOptions& options);
