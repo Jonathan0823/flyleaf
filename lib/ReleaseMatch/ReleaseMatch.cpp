@@ -111,6 +111,8 @@ int pickNewer(const char* a, const char* b, const char* running) {
   return -1;
 }
 
+const char* repoEndpoint() { return "https://api.github.com/repos/Jonathan0823/flyleaf"; }
+
 const char* releaseEndpoint(bool includePreReleases) {
   // /releases/latest skips pre-releases and drafts; the list endpoint is newest first and
   // includes pre-releases (drafts are not visible to anonymous callers).

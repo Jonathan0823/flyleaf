@@ -29,9 +29,16 @@ struct Candidate {
   size_t size = 0;
 };
 
+// releases/latest answers 404 both when every release is a pre-release and when the repository is gone. Only a
+// reachable repository makes that 404 an empty stable channel.
+bool repositoryReachable() {
+  const bool ok = HttpDownloader::fetchUrl(release_match::repoEndpoint(), [](const uint8_t*, size_t) { return true; });
+  return ok && HttpDownloader::lastStatus() == 200;
+}
+
 // Fetches one release endpoint; fills out when it carries this board's firmware asset.
 // The parser is heap-allocated (it embeds a 2 KB JSON token buffer) and freed on return.
-OtaUpdater::OtaUpdaterError fetchCandidate(const char* releaseUrl, Candidate& out) {
+OtaUpdater::OtaUpdaterError fetchCandidate(const char* releaseUrl, const bool stableChannel, Candidate& out) {
   auto releaseParserPtr = makeUniqueNoThrow<ReleaseJsonParser>();
   if (!releaseParserPtr) {
     LOG_ERR("OTA", "OOM: release parser");
@@ -63,7 +70,8 @@ OtaUpdater::OtaUpdaterError fetchCandidate(const char* releaseUrl, Candidate& ou
   });
   if (!ok) {
     // releases/latest answers 404 while every release is a pre-release: nothing on that channel, not a failure.
-    if (HttpDownloader::lastStatus() == 404) {
+    // A 404 from the release list means the repository is unreachable, so it stays an error.
+    if (stableChannel && HttpDownloader::lastStatus() == 404 && repositoryReachable()) {
       LOG_INF("OTA", "No release at %s", releaseUrl);
       return OtaUpdater::NO_UPDATE;
     }
@@ -96,12 +104,13 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
   LOG_DBG("OTA", "Checking for update (current: %s)", FLYLEAF_VERSION);
 
   Candidate latest;
-  const OtaUpdaterError latestRes = fetchCandidate(release_match::releaseEndpoint(false), latest);
+  const OtaUpdaterError latestRes =
+      fetchCandidate(release_match::releaseEndpoint(false), /*stableChannel=*/true, latest);
   Candidate newest;
   OtaUpdaterError newestRes = NO_UPDATE;
   if (SETTINGS.includePreReleases != 0) {
     // releases/latest skips pre-releases and the list is ordered by creation, so check both.
-    newestRes = fetchCandidate(release_match::releaseEndpoint(true), newest);
+    newestRes = fetchCandidate(release_match::releaseEndpoint(true), /*stableChannel=*/false, newest);
   }
 
   const bool haveLatest = latestRes == OK;

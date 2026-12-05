@@ -36,4 +36,7 @@ int pickNewer(const char* a, const char* b, const char* running);
 // includePreReleases is false, else the newest release of the list, pre-releases included.
 const char* releaseEndpoint(bool includePreReleases);
 
+// GitHub API URL of the repository itself: answers while the repository is reachable, even with no releases.
+const char* repoEndpoint();
+
 }  // namespace release_match
