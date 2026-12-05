@@ -1,6 +1,7 @@
 #pragma once
 
 #include <CrossPointSettings.h>
+#include <FsHelpers.h>
 #include <GfxRenderer.h>
 #include <HalGPIO.h>
 #include <HalTiltSensor.h>
@@ -11,6 +12,7 @@
 
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
+#include "CrossPointState.h"
 #include "activities/ActivityManager.h"
 #include "devicemode/DeviceModeService.h"
 
@@ -45,6 +47,12 @@ inline uint8_t readerOrientation() { return DEVICE_MODE.readerOrientation(SETTIN
 
 // Desk mode pins the reader orientation; the in-reader orientation controls do nothing there.
 inline bool orientationLocked() { return DEVICE_MODE.isDesk(); }
+
+// Xtc pages are pre-rendered portrait, so the XTC reader ignores the orientation setting.
+inline uint8_t lastReaderFrameOrientation() {
+  if (FsHelpers::hasXtcExtension(APP_STATE.openEpubPath)) return CrossPointSettings::PORTRAIT;
+  return readerOrientation();
+}
 
 inline void applyOrientation(GfxRenderer& renderer, const uint8_t orientation) {
   switch (orientation) {

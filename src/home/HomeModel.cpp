@@ -53,7 +53,8 @@ void buildPomodoro(const Inputs::Focus& f, PomodoroView& out) {
   out.inverted = running;
   if (running && f.clockSet && f.endEpoch > 0) out.endEpoch = f.endEpoch;
   out.minutes = minutesLeft(f.remainingSeconds);
-  const int64_t total = static_cast<int64_t>(work ? f.workMinutes : f.breakMinutes) * 60;
+  const int64_t total =
+      f.phaseSeconds > 0 ? f.phaseSeconds : static_cast<int64_t>(work ? f.workMinutes : f.breakMinutes) * 60;
   if (total > 0) {
     const int64_t remaining = std::clamp<int64_t>(f.remainingSeconds, 0, total);
     out.progressPermille = static_cast<int>((total - remaining) * 1000 / total);

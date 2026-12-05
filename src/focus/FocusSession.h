@@ -34,6 +34,8 @@ class FocusSession {
   void setLengths(uint32_t workMinutes, uint32_t breakMinutes);
   uint16_t workMinutes() const { return workMin; }
   uint16_t breakMinutes() const { return breakMin; }
+  // Length of the active phase, which may predate the current lengths; 0 when idle.
+  uint32_t phaseLengthSeconds() const { return phaseSeconds; }
 
   // Commands. Each is ignored when it does not apply to the current state.
   void startWork(int64_t now);

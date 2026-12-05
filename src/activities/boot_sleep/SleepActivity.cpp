@@ -716,7 +716,7 @@ void SleepActivity::onEnter() {
     // polarity after the display driver returns to normal.
     if (frameWasInverted) renderer.invertScreen();
     if (APP_STATE.lastSleepFromReader) {
-      ReaderUtils::applyOrientation(renderer, DEVICE_MODE.readerOrientation(SETTINGS.orientation));
+      ReaderUtils::applyOrientation(renderer, ReaderUtils::lastReaderFrameOrientation());
     }
     drawSleepPopupPreservingFrame(renderer);
     // Lock-screen artwork is portrait in every device mode (desk mode draws its UI in landscape).
@@ -730,7 +730,7 @@ void SleepActivity::onEnter() {
 
   // Show popup with reader orientation only when going to sleep from reader
   if (APP_STATE.lastSleepFromReader) {
-    ReaderUtils::applyOrientation(renderer, DEVICE_MODE.readerOrientation(SETTINGS.orientation));
+    ReaderUtils::applyOrientation(renderer, ReaderUtils::lastReaderFrameOrientation());
   }
   GUI.drawPopup(renderer, tr(STR_ENTERING_SLEEP));
   // Lock-screen artwork is portrait in every device mode (desk mode draws its UI in landscape).
@@ -1153,6 +1153,10 @@ void SleepActivity::renderCoverSleepScreen() const {
 }
 
 void SleepActivity::renderLastScreenSleepScreen() const {
+  // The reader's exit restored the UI orientation; the retained frame still has the reader's.
+  if (APP_STATE.lastSleepFromReader) {
+    ReaderUtils::applyOrientation(renderer, ReaderUtils::lastReaderFrameOrientation());
+  }
   const auto pageHeight = renderer.getScreenHeight();
   renderer.drawImage(MoonIcon, 0, pageHeight - MOONICON_HEIGHT, MOONICON_WIDTH, MOONICON_HEIGHT);
   // Only the moon differs from the displayed frame, so a differential FAST

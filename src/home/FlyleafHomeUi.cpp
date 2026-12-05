@@ -46,9 +46,9 @@ void textRight(const GfxRenderer& r, const int font, const int right, const int 
   textAt(r, font, right - r.getTextWidth(font, text, style), baseline, text, black, style);
 }
 
-void textFitted(const GfxRenderer& r, const int font, const int x, const int baseline, const std::string& text,
+void textFitted(const GfxRenderer& r, const int font, const int x, const int baseline, const char* text,
                 const int maxWidth, const EpdFontFamily::Style style = EpdFontFamily::REGULAR) {
-  const std::string fitted = r.truncatedText(font, text.c_str(), maxWidth, style);
+  const std::string fitted = r.truncatedText(font, text, maxWidth, style);
   textAt(r, font, x, baseline, fitted.c_str(), true, style);
 }
 
@@ -242,6 +242,7 @@ Inputs FlyleafHomeUi::gatherInputs() const {
   in.focus.remainingSeconds = session.remainingSeconds(now);
   in.focus.workMinutes = session.workMinutes();
   in.focus.breakMinutes = session.breakMinutes();
+  in.focus.phaseSeconds = session.phaseLengthSeconds();
   in.focus.clockSet = now != 0;
   in.focus.endEpoch = session.endTime();
   return in;
@@ -349,8 +350,8 @@ void FlyleafHomeUi::drawBookCard(const Box& card, const Box& cover, const bool s
   const int textX = card.x + (withCover ? 98 : 24);
   const int textW = card.x + card.w - 18 - textX;
   textAt(renderer, SMALL_FONT_ID, textX, card.y + 34, tr(STR_CONTINUE_READING));
-  textFitted(renderer, UI_12_FONT_ID, textX, card.y + 66, drawn.book.title, textW, BOLD);
-  if (!drawn.book.author.empty()) textFitted(renderer, SMALL_FONT_ID, textX, card.y + 88, drawn.book.author, textW);
+  textFitted(renderer, UI_12_FONT_ID, textX, card.y + 66, title.c_str(), textW, BOLD);
+  if (!drawn.book.author.empty()) textFitted(renderer, SMALL_FONT_ID, textX, card.y + 88, author.c_str(), textW);
   if (drawn.book.progressPercent >= 0) {
     renderer.drawRect(textX, card.y + 94, textW, 10, 2, true);
     const int fill = (textW - 4) * drawn.book.progressPercent / 100;

@@ -258,6 +258,13 @@ TEST(HomeModelTest, RunningWorkIsInvertedWithMinutesLeftRoundedUpAndProgress) {
   EXPECT_EQ(m.pomodoro.progressPermille, 252);
 }
 
+TEST(HomeModelTest, ProgressUsesTheActivePhaseLengthNotTheConfiguredOne) {
+  auto in = withFocus(FocusSession::Phase::Work, FocusSession::Status::Running, 10 * 60);
+  in.focus.workMinutes = 50;
+  in.focus.phaseSeconds = 25 * 60;
+  EXPECT_EQ(buildHandheld(in).pomodoro.progressPermille, 600);
+}
+
 TEST(HomeModelTest, PausedWorkOffersResumeAndIsNotInverted) {
   const auto m = buildHandheld(withFocus(FocusSession::Phase::Work, FocusSession::Status::Paused, 600));
   EXPECT_EQ(m.pomodoro.kind, PomodoroKind::WorkPaused);

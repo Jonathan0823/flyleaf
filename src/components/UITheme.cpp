@@ -41,6 +41,8 @@ void UITheme::drawCoverGridHome(CoverGridHomeUi& home) { home.renderUi(); }
 void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
   if ((type == CrossPointSettings::COVER_GRID || type == CrossPointSettings::FLYLEAF) && !supportsCoverGrid()) {
     type = CrossPointSettings::LYRA;
+    // Keep the stored value inside the list the Settings row offers; not saved here.
+    SETTINGS.uiTheme = CrossPointSettings::LYRA;
   }
 
   switch (type) {
