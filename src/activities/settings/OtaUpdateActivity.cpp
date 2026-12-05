@@ -1,9 +1,11 @@
 #include "OtaUpdateActivity.h"
 
+#include <BlePageTurner.h>
 #include <GfxRenderer.h>
 #include <I18n.h>
 #include <WiFi.h>
 
+#include "FlyleafVersion.h"
 #include "MappedInputManager.h"
 #include "SilentRestart.h"
 #include "activities/network/WifiSelectionActivity.h"
@@ -75,6 +77,13 @@ void OtaUpdateActivity::onWifiSelectionComplete(const bool success) {
 void OtaUpdateActivity::onEnter() {
   Activity::onEnter();
 
+  // Wi-Fi and BLE never run together: stop the page-turner radio before Wi-Fi starts.
+  if (!bleturner::stopNow(1000)) {
+    LOG_ERR("OTA", "BLE did not stop in time, not starting Wi-Fi");
+    finish();
+    return;
+  }
+
   // Turn on WiFi immediately
   LOG_DBG("OTA", "Turning on WiFi...");
   WiFi.mode(WIFI_STA);
@@ -128,7 +137,7 @@ void OtaUpdateActivity::render(RenderLock&&) {
     // Cancel/Update popup doesn't cover it (same layout as ConfirmationActivity).
     const int infoTop = pageHeight / 6;
     renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, infoTop,
-                      (std::string(tr(STR_CURRENT_VERSION)) + CROSSPOINT_VERSION).c_str());
+                      (std::string(tr(STR_CURRENT_VERSION)) + FLYLEAF_VERSION).c_str());
     renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, infoTop + height + metrics.verticalSpacing,
                       (std::string(tr(STR_NEW_VERSION)) + updater.getLatestVersion()).c_str());
 
