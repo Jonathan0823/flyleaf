@@ -6,7 +6,7 @@
 2. Commit and merge to `main`.
 3. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
 
-The release workflow (`.github/workflows/release.yml`) builds `sticky-gh_release`, checks that the tag minus its `v` equals the `[flyleaf]` version exactly, and publishes `flyleaf-<version>-sticky.bin` plus a `.sha256` file. A tag containing `-` is published as a pre-release, which the Wi-Fi updater ignores (it reads `releases/latest`).
+The release workflow (`.github/workflows/release.yml`) builds `sticky-gh_release`, checks that the tag minus its `v` equals the `[flyleaf]` version exactly, and publishes `flyleaf-<version>-sticky.bin` plus a `.sha256` file. A tag containing `-` is published as a pre-release, which the Wi-Fi updater ignores by default (it reads `releases/latest`). Turn on **Settings → System → Include pre-releases** to have it offer the newest release including pre-releases, for testing RCs without a PC.
 
 A pre-release tag therefore needs a matching version. For `v0.1.0-rc1`, set `[flyleaf] version = 0.1.0-rc1` first, or CI refuses to publish.
 
