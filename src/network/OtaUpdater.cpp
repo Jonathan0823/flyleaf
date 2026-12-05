@@ -133,8 +133,9 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
   OtaUpdaterError newestRes = NO_UPDATE;
   if (SETTINGS.includePreReleases != 0) {
     // releases/latest skips pre-releases and the list is ordered by creation, so check both.
+    // A rate-limited pre-release request falls through like any failed channel: a newer stable release still
+    // wins, and with nothing newer the incomplete check reports RATE_LIMITED below.
     newestRes = fetchCandidate(release_match::releaseEndpoint(true), /*stableChannel=*/false, newest, rateLimitMinutes);
-    if (newestRes == RATE_LIMITED) return RATE_LIMITED;
   }
 
   const bool haveLatest = latestRes == OK;
