@@ -8,6 +8,7 @@
 #include <Logging.h>
 #include <Memory.h>
 #include <ReleaseJsonParser.h>
+#include <ReleaseMatch.h>
 #include <esp_ota_ops.h>
 // clang-format on
 
@@ -15,53 +16,44 @@
 #include <cstring>
 #include <string>
 
+#include "CrossPointSettings.h"
 #include "FirmwareBoardTag.h"
 #include "FirmwareFlasher.h"
+#include "FlyleafVersion.h"
 
 namespace {
-// Empty disables OTA: upstream releases would replace this firmware. Set to this
-// project's own releases/latest API URL once it publishes matching assets.
-constexpr char latestReleaseUrl[] = "";
-}  // namespace
 
-OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
-  if (latestReleaseUrl[0] == '\0') {
-    LOG_INF("OTA", "Update check disabled");
-    return NO_UPDATE;
-  }
+struct Candidate {
+  std::string tag;
+  std::string url;
+  size_t size = 0;
+};
 
-  LOG_DBG("OTA", "Checking for update (current: %s)", CROSSPOINT_VERSION);
-
-  // Stream the ~32KB release JSON straight into the parser as it arrives.
-  // Buffering the whole body in a std::string would add a growing allocation
-  // on top of the TLS session's heap during the fetch; with -fno-exceptions an
-  // OOM there aborts. fetchUrl handles the verified-https GET, redirects, and
-  // User-Agent (see HttpDownloader).
-  // Heap-allocated: the parser embeds a 2 KB JSON token buffer.
+// Fetches one release endpoint; fills out when it carries this board's firmware asset.
+// The parser is heap-allocated (it embeds a 2 KB JSON token buffer) and freed on return.
+OtaUpdater::OtaUpdaterError fetchCandidate(const char* releaseUrl, Candidate& out) {
   auto releaseParserPtr = makeUniqueNoThrow<ReleaseJsonParser>();
   if (!releaseParserPtr) {
     LOG_ERR("OTA", "OOM: release parser");
-    return OOM_ERROR;
+    return OtaUpdater::OOM_ERROR;
   }
   ReleaseJsonParser& releaseParser = *releaseParserPtr;
   releaseParser.setFirmwareAssetName("");
-  // Each board updates from crosspoint-<version>-<device>.bin. The combined
-  // C3 image uses x3-x4; other asset suffixes match their firmware board tag.
-  const bool isX4 = board_tag::boardNameLen() == 2 && memcmp(board_tag::boardName(), "x4", 2) == 0;
-  char assetSuffix[20] = "-x3-x4";
-  if (!isX4) {
-    snprintf(assetSuffix, sizeof(assetSuffix), "-%.*s", static_cast<int>(board_tag::boardNameLen()),
-             board_tag::boardName());
-  }
-  char assetName[48] = {};
+  // The board updates from flyleaf-<version>-<board>.bin (release_match::assetName).
+  char assetName[64] = {};
   bool assetNameSet = false;
-  const bool ok = HttpDownloader::fetchUrl(latestReleaseUrl, [&](const uint8_t* data, size_t len) {
+  // Stream the release JSON straight into the parser; buffering it would add a growing allocation on top of TLS.
+  const bool ok = HttpDownloader::fetchUrl(releaseUrl, [&](const uint8_t* data, size_t len) {
     size_t offset = 0;
     while (!assetNameSet && offset < len) {
       releaseParser.feed(reinterpret_cast<const char*>(data + offset), 1);
       offset++;
       if (releaseParser.foundTag()) {
-        snprintf(assetName, sizeof(assetName), "crosspoint-%s%s.bin", releaseParser.getTagName(), assetSuffix);
+        // A malformed tag leaves assetName empty, so no asset matches and the check ends as NO_UPDATE.
+        if (!release_match::assetName(releaseParser.getTagName(), board_tag::boardName(), board_tag::boardNameLen(),
+                                      assetName, sizeof(assetName))) {
+          LOG_ERR("OTA", "Unusable release tag: %s", releaseParser.getTagName());
+        }
         releaseParser.setFirmwareAssetName(assetName);
         assetNameSet = true;
       }
@@ -71,7 +63,7 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
   });
   if (!ok) {
     LOG_ERR("OTA", "Release check fetch failed");
-    return HTTP_ERROR;
+    return OtaUpdater::HTTP_ERROR;
   }
 
   LOG_DBG("OTA", "Parser results: tag=%s firmware=%s", releaseParser.foundTag() ? "yes" : "no",
@@ -79,17 +71,55 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
 
   if (!releaseParser.foundTag()) {
     LOG_ERR("OTA", "No tag_name in release JSON");
-    return JSON_PARSE_ERROR;
+    return OtaUpdater::JSON_PARSE_ERROR;
   }
-
   if (!releaseParser.foundFirmware()) {
-    LOG_INF("OTA", "No %s asset in latest release", assetName);
-    return NO_UPDATE;
+    LOG_INF("OTA", "No %s asset in release %s", assetName, releaseParser.getTagName());
+    return OtaUpdater::NO_UPDATE;
   }
 
-  latestVersion = releaseParser.getTagName();
-  otaUrl = releaseParser.getFirmwareUrl();
-  otaSize = releaseParser.getFirmwareSize();
+  out.tag = releaseParser.getTagName();
+  out.url = releaseParser.getFirmwareUrl();
+  out.size = releaseParser.getFirmwareSize();
+  return OtaUpdater::OK;
+}
+
+}  // namespace
+
+OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
+  // This project's own releases only, never upstream CrossPoint.
+  LOG_DBG("OTA", "Checking for update (current: %s)", FLYLEAF_VERSION);
+
+  Candidate latest;
+  const OtaUpdaterError latestRes = fetchCandidate(release_match::releaseEndpoint(false), latest);
+  Candidate newest;
+  OtaUpdaterError newestRes = NO_UPDATE;
+  if (SETTINGS.includePreReleases != 0) {
+    // releases/latest skips pre-releases and the list is ordered by creation, so check both.
+    newestRes = fetchCandidate(release_match::releaseEndpoint(true), newest);
+  }
+
+  const bool haveLatest = latestRes == OK;
+  const bool haveNewest = newestRes == OK;
+  if (!haveLatest && !haveNewest) {
+    return (newestRes != OK && newestRes != NO_UPDATE) ? newestRes : latestRes;
+  }
+
+  const int pick = release_match::pickNewer(haveLatest ? latest.tag.c_str() : nullptr,
+                                            haveNewest ? newest.tag.c_str() : nullptr, FLYLEAF_VERSION);
+  if (pick < 0) {
+    // Nothing newer among what was fetched: a failed channel makes the check incomplete, so report its error
+    // instead of "no update".
+    if (latestRes != OK && latestRes != NO_UPDATE) return latestRes;
+    if (newestRes != OK && newestRes != NO_UPDATE) return newestRes;
+  }
+  // Nothing newer: keep a candidate so the caller reports "no update" rather than an error.
+  const Candidate& chosen = pick == 1 || (pick < 0 && !haveLatest) ? newest : latest;
+
+  latestVersion = chosen.tag;
+  preRelease = release_match::isPreRelease(chosen.tag.c_str());
+  otaUrl = chosen.url;
+  otaSize = chosen.size;
   totalSize = otaSize;
   updateAvailable = true;
 
@@ -99,46 +129,8 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
 }
 
 bool OtaUpdater::isUpdateNewer() const {
-  if (!updateAvailable || latestVersion.empty() || latestVersion == CROSSPOINT_VERSION) {
-    return false;
-  }
-
-  int currentMajor, currentMinor, currentPatch;
-  int latestMajor, latestMinor, latestPatch;
-
-  const auto currentVersion = CROSSPOINT_VERSION;
-
-  // semantic version check (only match on 3 segments)
-  sscanf(latestVersion.c_str(), "%d.%d.%d", &latestMajor, &latestMinor, &latestPatch);
-  sscanf(currentVersion, "%d.%d.%d", &currentMajor, &currentMinor, &currentPatch);
-
-  /*
-   * Compare major versions.
-   * If they differ, return true if latest major version greater than current major version
-   * otherwise return false.
-   */
-  if (latestMajor != currentMajor) return latestMajor > currentMajor;
-
-  /*
-   * Compare minor versions.
-   * If they differ, return true if latest minor version greater than current minor version
-   * otherwise return false.
-   */
-  if (latestMinor != currentMinor) return latestMinor > currentMinor;
-
-  /*
-   * Check patch versions.
-   */
-  if (latestPatch != currentPatch) return latestPatch > currentPatch;
-
-  // If we reach here, it means all segments are equal.
-  // One final check, if we're on an RC build (contains "-rc"), we should consider the latest version as newer even if
-  // the segments are equal, since RC builds are pre-release versions.
-  if (strstr(currentVersion, "-rc") != nullptr) {
-    return true;
-  }
-
-  return false;
+  if (!updateAvailable) return false;
+  return release_match::isNewer(latestVersion.c_str(), FLYLEAF_VERSION);
 }
 
 const std::string& OtaUpdater::getLatestVersion() const { return latestVersion; }

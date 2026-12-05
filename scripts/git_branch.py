@@ -1,9 +1,10 @@
 """
 PlatformIO pre-build script: inject git branch and short SHA into
-CROSSPOINT_VERSION for development environments.
+CROSSPOINT_VERSION and FLYLEAF_VERSION for development environments.
 
-Results in a version string like:  1.1.0-dev-feat-kosync-xpath-05c6cf8
-Release environments are unaffected; they set CROSSPOINT_VERSION in the ini.
+Results in version strings like:  2.0.0-dev-feat-kosync-xpath-05c6cf8 (CrossPoint)
+and 0.1.0-dev-feat-kosync-xpath-05c6cf8 (Flyleaf).
+Release environments are unaffected; they set both in the ini.
 """
 
 import configparser
@@ -63,17 +64,17 @@ def get_git_short_sha(project_dir):
     )
 
 
-def get_base_version(project_dir):
+def get_base_version(project_dir, section='crosspoint'):
     ini_path = os.path.join(project_dir, 'platformio.ini')
     if not os.path.isfile(ini_path):
         warn(f'platformio.ini not found at {ini_path}; base version will be "0.0.0"')
         return '0.0.0'
     config = configparser.ConfigParser()
     config.read(ini_path, encoding='utf-8')
-    if not config.has_option('crosspoint', 'version'):
-        warn('No [crosspoint] version in platformio.ini; base version will be "0.0.0"')
+    if not config.has_option(section, 'version'):
+        warn(f'No [{section}] version in platformio.ini; base version will be "0.0.0"')
         return '0.0.0'
-    return config.get('crosspoint', 'version')
+    return config.get(section, 'version')
 
 
 def inject_version(env):
@@ -87,18 +88,26 @@ def inject_version(env):
     branch = get_git_branch(project_dir)
     short_sha = get_git_short_sha(project_dir)
     version_string = f'{base_version}-dev-{branch}-{short_sha}'
+    flyleaf_version_string = (
+        f"{get_base_version(project_dir, 'flyleaf')}-dev-{branch}-{short_sha}"
+    )
 
     def add_version(build_env, node):
         # Only these translation units depend on Git metadata. Keep library and
         # reader objects reusable when the branch or commit changes.
-        if b'CROSSPOINT_VERSION' not in node.srcnode().get_contents():
+        contents = node.srcnode().get_contents()
+        if b'CROSSPOINT_VERSION' not in contents and b'FLYLEAF_VERSION' not in contents:
             return node
         version_env = build_env.Clone()
-        version_env.Append(CPPDEFINES=[('CROSSPOINT_VERSION', f'\\"{version_string}\\"')])
+        version_env.Append(CPPDEFINES=[
+            ('CROSSPOINT_VERSION', f'\\"{version_string}\\"'),
+            ('FLYLEAF_VERSION', f'\\"{flyleaf_version_string}\\"'),
+        ])
         return version_env.Object(node)
 
     env.AddBuildMiddleware(add_version)
     print(f'CrossPoint build version: {version_string}')
+    print(f'Flyleaf build version: {flyleaf_version_string}')
 
 
 # PlatformIO/SCons entry point — Import and env are SCons builtins injected at runtime.

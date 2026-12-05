@@ -650,3 +650,32 @@ TEST(ReleaseJsonParser, ChunkedRealisticEveryBoundary) {
     EXPECT_EQ(p.getFirmwareSize(), 9999u) << "split=" << split;
   }
 }
+
+TEST(ReleaseJsonParser, ReleaseListArrayReadsFirstRelease) {
+  const char* json = R"([{
+      "tag_name": "v0.2.0-rc1",
+      "prerelease": true,
+      "assets": [{"name": "firmware.bin", "browser_download_url": "https://fwrc", "size": 4242}]
+    }])";
+
+  ReleaseJsonParser p;
+  p.feed(json, strlen(json));
+
+  EXPECT_TRUE(p.foundTag());
+  EXPECT_TRUE(p.foundFirmware());
+  EXPECT_STREQ(p.getTagName(), "v0.2.0-rc1");
+  EXPECT_STREQ(p.getFirmwareUrl(), "https://fwrc");
+  EXPECT_EQ(p.getFirmwareSize(), 4242u);
+}
+
+TEST(ReleaseJsonParser, ReleaseListArrayByteByByte) {
+  const char* json =
+      R"([{"tag_name": "v0.2.0-rc1", "assets": [{"name": "firmware.bin", "browser_download_url": "https://fwrc", "size": 7}]}])";
+
+  ReleaseJsonParser p;
+  for (size_t i = 0; json[i] != '\0'; i++) p.feed(json + i, 1);
+
+  EXPECT_TRUE(p.foundTag());
+  EXPECT_TRUE(p.foundFirmware());
+  EXPECT_STREQ(p.getTagName(), "v0.2.0-rc1");
+}
