@@ -150,9 +150,9 @@ PomodoroCommand pomodoroCommandFor(FocusSession::Phase phase, FocusSession::Stat
 }
 
 int HomeModel::focusIndexOf(const Action action) const {
-  const auto* end = focus + focusCount;
-  const auto* it = std::find_if(focus, end, [action](const Action a) { return a == action; });
-  return it == end ? -1 : static_cast<int>(it - focus);
+  const auto end = focus.begin() + focusCount;
+  const auto it = std::find_if(focus.begin(), end, [action](const Action a) { return a == action; });
+  return it == end ? -1 : static_cast<int>(it - focus.begin());
 }
 
 uint32_t HomeModel::contentKey() const {
