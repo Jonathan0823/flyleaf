@@ -12,8 +12,8 @@
 #include "RecentBooksStore.h"
 #include "components/UITheme.h"
 #include "devicemode/DeviceModeService.h"
-#include "fontIds.h"
 #include "focus/FocusService.h"
+#include "fontIds.h"
 #include "home/FlyleafHomeIcons.h"
 #include "util/BookProgress.h"
 
@@ -47,18 +47,17 @@ void textFitted(const GfxRenderer& r, const int font, const int x, const int bas
 }
 
 const char* weekdayName(const int weekday) {
-  static constexpr StrId NAMES[7] = {StrId::STR_WEEKDAY_SUNDAY,    StrId::STR_WEEKDAY_MONDAY,
-                                     StrId::STR_WEEKDAY_TUESDAY,   StrId::STR_WEEKDAY_WEDNESDAY,
-                                     StrId::STR_WEEKDAY_THURSDAY,  StrId::STR_WEEKDAY_FRIDAY,
-                                     StrId::STR_WEEKDAY_SATURDAY};
+  static constexpr StrId NAMES[7] = {
+      StrId::STR_WEEKDAY_SUNDAY,   StrId::STR_WEEKDAY_MONDAY, StrId::STR_WEEKDAY_TUESDAY, StrId::STR_WEEKDAY_WEDNESDAY,
+      StrId::STR_WEEKDAY_THURSDAY, StrId::STR_WEEKDAY_FRIDAY, StrId::STR_WEEKDAY_SATURDAY};
   return I18N.get(NAMES[std::clamp(weekday, 0, 6)]);
 }
 
 const char* monthName(const int month) {
-  static constexpr StrId NAMES[12] = {StrId::STR_MONTH_JANUARY,  StrId::STR_MONTH_FEBRUARY, StrId::STR_MONTH_MARCH,
-                                      StrId::STR_MONTH_APRIL,    StrId::STR_MONTH_MAY,      StrId::STR_MONTH_JUNE,
-                                      StrId::STR_MONTH_JULY,     StrId::STR_MONTH_AUGUST,   StrId::STR_MONTH_SEPTEMBER,
-                                      StrId::STR_MONTH_OCTOBER,  StrId::STR_MONTH_NOVEMBER, StrId::STR_MONTH_DECEMBER};
+  static constexpr StrId NAMES[12] = {StrId::STR_MONTH_JANUARY, StrId::STR_MONTH_FEBRUARY, StrId::STR_MONTH_MARCH,
+                                      StrId::STR_MONTH_APRIL,   StrId::STR_MONTH_MAY,      StrId::STR_MONTH_JUNE,
+                                      StrId::STR_MONTH_JULY,    StrId::STR_MONTH_AUGUST,   StrId::STR_MONTH_SEPTEMBER,
+                                      StrId::STR_MONTH_OCTOBER, StrId::STR_MONTH_NOVEMBER, StrId::STR_MONTH_DECEMBER};
   return I18N.get(NAMES[std::clamp(month, 1, 12) - 1]);
 }
 
@@ -160,7 +159,7 @@ Inputs FlyleafHomeUi::gatherInputs() const {
   const int64_t now = FocusService::now();
   if (now != 0) {
     const time_t epoch = static_cast<time_t>(now);
-    struct tm local {};
+    struct tm local{};
     if (localtime_r(&epoch, &local) != nullptr) {
       in.time.known = true;
       in.time.hour = local.tm_hour;

@@ -281,9 +281,9 @@ inline SettingInfo buildShortPowerButtonSetting() {
 
 inline std::vector<StrId> homeThemeValues() {
   // Index = stored UI_THEME value. Cover Grid and Flyleaf need PSRAM (cover cache), so they trail the list.
-  static constexpr StrId VALUES[] = {StrId::STR_THEME_CLASSIC,     StrId::STR_THEME_LYRA,
+  static constexpr StrId VALUES[] = {StrId::STR_THEME_CLASSIC,       StrId::STR_THEME_LYRA,
                                      StrId::STR_THEME_LYRA_EXTENDED, StrId::STR_THEME_ROUNDEDRAFF,
-                                     StrId::STR_THEME_COVER_GRID,  StrId::STR_THEME_FLYLEAF};
+                                     StrId::STR_THEME_COVER_GRID,    StrId::STR_THEME_FLYLEAF};
   const size_t count = UITheme::supportsCoverGrid() ? std::size(VALUES) : std::size(VALUES) - 2;
   return {VALUES, VALUES + count};
 }

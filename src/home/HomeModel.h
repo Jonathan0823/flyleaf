@@ -101,7 +101,7 @@ struct PomodoroView {
   PomodoroCommand primary = PomodoroCommand::Start;
   bool inverted = false;  // a running phase draws the bar white on black
   bool clockMissing = false;
-  int minutes = 0;  // Ready: the work length; running or paused: minutes left, rounded up
+  int minutes = 0;            // Ready: the work length; running or paused: minutes left, rounded up
   int progressPermille = -1;  // elapsed share of the phase, -1 when there is no bar
 };
 

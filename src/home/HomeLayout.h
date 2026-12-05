@@ -19,16 +19,16 @@ struct Box {
 };
 
 struct HandheldLayout {
-  static constexpr int kMargin = 20;     // side margin of every card
-  static constexpr int kTileGap = 16;    // between tiles, both ways
+  static constexpr int kMargin = 20;   // side margin of every card
+  static constexpr int kTileGap = 16;  // between tiles, both ways
   static constexpr int kCardRadius = 12;
   static constexpr int kButtonRadius = 10;
   static constexpr int kButtonTouchSlop = 8;  // the Pomodoro button's touch box is a little larger than drawn
 
-  Box area;         // the content area everything is laid out in
-  Box divider;      // thin rule under the date
+  Box area;     // the content area everything is laid out in
+  Box divider;  // thin rule under the date
   Box bookCard;
-  Box bookCover;    // inside bookCard
+  Box bookCover;  // inside bookCard
   Box pomodoroBar;
   Box pomodoroButton;
   std::array<Box, HomeModel::kMaxTiles> tiles{};
