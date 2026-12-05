@@ -321,8 +321,11 @@ TEST(HomeModelTest, NoEndTimeUnlessAPhaseIsRunning) {
     P phase;
     S status;
   };
-  const Case cases[] = {{P::Idle, S::AwaitingNext},  {P::Work, S::Paused},        {P::Break, S::Paused},
-                        {P::Work, S::AwaitingNext}, {P::Break, S::AwaitingNext}};
+  const Case cases[] = {{P::Idle, S::AwaitingNext},
+                        {P::Work, S::Paused},
+                        {P::Break, S::Paused},
+                        {P::Work, S::AwaitingNext},
+                        {P::Break, S::AwaitingNext}};
   for (const Case& c : cases) {
     auto in = withFocus(c.phase, c.status, 600);
     in.focus.endEpoch = 1700000000;  // a stale end time must not leak into a state that has none
@@ -371,11 +374,14 @@ TEST(HomeModelTest, ContentKeyIgnoresBatteryAndSeconds) {
 
 TEST(HomeModelTest, ContentKeyChangesWithPomodoroState) {
   const auto idle = buildHandheld(Inputs{}).contentKey();
-  const auto running = buildHandheld(withFocus(FocusSession::Phase::Work, FocusSession::Status::Running, 600)).contentKey();
-  const auto paused = buildHandheld(withFocus(FocusSession::Phase::Work, FocusSession::Status::Paused, 600)).contentKey();
+  const auto running =
+      buildHandheld(withFocus(FocusSession::Phase::Work, FocusSession::Status::Running, 600)).contentKey();
+  const auto paused =
+      buildHandheld(withFocus(FocusSession::Phase::Work, FocusSession::Status::Paused, 600)).contentKey();
   EXPECT_NE(idle, running);
   EXPECT_NE(running, paused);
-  const auto later = buildHandheld(withFocus(FocusSession::Phase::Work, FocusSession::Status::Running, 540)).contentKey();
+  const auto later =
+      buildHandheld(withFocus(FocusSession::Phase::Work, FocusSession::Status::Running, 540)).contentKey();
   EXPECT_NE(running, later);
 }
 

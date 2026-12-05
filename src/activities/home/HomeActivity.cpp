@@ -41,8 +41,8 @@ homemodel::Action flyleafActionFor(const HomeMenuItem item, const bool hasPlugin
       return hasPlugins ? Action::Plugins : Action::Opds;
     case HomeMenuItem::FILE_TRANSFER:
       return Action::Transfer;
-    case HomeMenuItem::POMODORO:
-      return Action::PomodoroPrimary;
+    case HomeMenuItem::POMODORO:  // coming back from the Pomodoro screen: the bar body that opens it
+      return Action::PomodoroOpen;
     case HomeMenuItem::SETTINGS_MENU:
       return Action::Settings;
     case HomeMenuItem::MODE_TOGGLE:

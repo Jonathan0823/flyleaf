@@ -450,8 +450,7 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
 
   const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
   const int inputStartY = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing +
-                          inputTopGap(metrics, devicemodeui::isLandscape(renderer)) +
-                          metrics.keyboardVerticalOffset;
+                          inputTopGap(metrics, devicemodeui::isLandscape(renderer)) + metrics.keyboardVerticalOffset;
 
   int availableWidth = content.width;
   if (gpio.deviceIsX3()) {
@@ -756,8 +755,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
 
   const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
   const int inputStartY = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing +
-                          inputTopGap(metrics, devicemodeui::isLandscape(renderer)) +
-                          metrics.keyboardVerticalOffset;
+                          inputTopGap(metrics, devicemodeui::isLandscape(renderer)) + metrics.keyboardVerticalOffset;
   int inputHeight = 0;
 
   std::string displayText = displayTextForCurrentState();

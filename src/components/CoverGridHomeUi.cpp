@@ -286,8 +286,8 @@ void CoverGridHomeUi::drawGrid(UiScreen& screen) {
 }
 
 void CoverGridHomeUi::drawTabs(UiScreen& screen, fui::Rect rect) {
-  static constexpr const uint8_t* ICONS[] = {FolderIcon, LibraryIcon,   BlocksIcon,   TransferIcon,
-                                             RecentIcon, Settings2Icon, icon_refresh_cw_32_bits};
+  static constexpr const uint8_t* ICONS[] = {
+      FolderIcon, LibraryIcon, BlocksIcon, TransferIcon, RecentIcon, Settings2Icon, icon_refresh_cw_32_bits};
   int count = 0;
   for (int i = 0; i < 7; ++i) {
     if (i == 2 && !hasOpds) continue;
