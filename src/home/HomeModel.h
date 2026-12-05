@@ -86,6 +86,7 @@ struct ClockView {
   int weekday = -1;          // 0 = Sunday, -1 unknown
   int month = 0;             // 1..12, 0 unknown
   int day = 0;
+  int year = 0;  // full year, 0 unknown
 };
 
 struct BatteryView {
@@ -154,9 +155,9 @@ PomodoroCommand pomodoroCommandFor(FocusSession::Phase phase, FocusSession::Stat
 // Handheld launcher (design B): Library, Files, Transfer, Settings, the mode toggle, then the library slot.
 HomeModel buildHandheld(const Inputs& in);
 
-// Desk Home (design D2, the approved mockup in issue #41): Library, Files, Transfer (in place of the
-// v0.2 Tasks placeholder, owner decision 2026-12-05), Settings, the library slot when Plugins or OPDS is
-// available, then the mode toggle last. Same clock, battery, book, Pomodoro and focus rules as buildHandheld().
+// Desk Home (design M2, issue #52): a big clock and one info column, no tiles. Button order: the Pomodoro
+// command (default), the book, then the Home icon (back to handheld mode). Same clock, battery, book and
+// Pomodoro views as buildHandheld().
 HomeModel buildDesk(const Inputs& in);
 
 }  // namespace homemodel

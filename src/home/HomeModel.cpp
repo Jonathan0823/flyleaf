@@ -16,6 +16,7 @@ void buildClock(const Inputs::Time& t, ClockView& out) {
   out.weekday = std::clamp(t.weekday, 0, 6);
   out.month = std::clamp(t.month, 1, 12);
   out.day = std::clamp(t.day, 1, 31);
+  out.year = std::max(t.year, 0);
   if (t.use12h) {
     int hour12 = hour % 12;
     if (hour12 == 0) hour12 = 12;
@@ -181,13 +182,10 @@ HomeModel buildHandheld(const Inputs& in) {
 
 HomeModel buildDesk(const Inputs& in) {
   HomeModel model = buildCommon(in);
-  addTile(model, Tile::Library);
-  addTile(model, Tile::Files);
-  addTile(model, Tile::Transfer);
-  addTile(model, Tile::Settings);
-  addLibrarySlot(model, in);
-  addTile(model, modeToggleTile(in));
-  buildFocus(model);
+  // M2 has no tiles: the Home icon switches to the handheld launcher, which has them all.
+  model.focus[model.focusCount++] = Action::PomodoroPrimary;
+  model.focus[model.focusCount++] = model.book.action;
+  model.focus[model.focusCount++] = Action::ToggleMode;
   return model;
 }
 

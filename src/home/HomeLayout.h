@@ -57,29 +57,41 @@ struct HandheldLayout {
   std::array<Box, HomeModel::kMaxTiles> tiles{};
 };
 
-// Desk Home (design D2, the approved mockup in issue #41): an 800x480 landscape screen,
-// anchored to the content area's top-left like the handheld one. A top band (clock, battery, date),
-// the book card and the Pomodoro widget side by side, then one row of tiles.
+// Desk Home (design M2, issue #52): an 800x480 landscape screen. The Home icon and the battery on top; the
+// weekday, date and a large clock bottom-left; one info column at the right behind a thin rule: the Pomodoro block,
+// the reading block and the command hint. Vertical positions hang from the area's bottom, so a shorter area keeps
+// the bottom margin and only shrinks the empty space above.
 struct DeskLayout {
-  static constexpr int kMargin = 20;
-  static constexpr int kCardTop = 164;  // book card and Pomodoro card, relative to the area
-  static constexpr int kCardGap = 12;   // between the book card and the Pomodoro widget
-  static constexpr int kTileGap = 11;   // between tiles
-  static constexpr int kTileTop = 308;  // tile row top, relative to the area
-  static constexpr int kTileMaxHeight = 152;
-  static constexpr int kTileMinHeight = 72;
-  static constexpr int kBottomMargin = 20;
-  static constexpr int kCardRadius = 12;  // the desk's own, equal to the handheld's today
-  static constexpr int kButtonRadius = 10;
-  static constexpr int kButtonTouchSlop = 8;
+  static constexpr int kMargin = 40;
+  static constexpr int kStatusBaseline = 46;  // battery percent, from the area's top
+  static constexpr int kHomeIconTop = 28;
+  static constexpr int kHomeIconSize = 24;  // the 48 px design box at 50%
+  static constexpr int kHomeTouchSlop = 10;
+  static constexpr int kColumnWidth = 177;
+  static constexpr int kRuleGap = 23;  // rule to the column's text
+  static constexpr int kRuleWidth = 2;
+  static constexpr int kBottom = 28;           // the rule's and hint's bottom, from the area's bottom
+  static constexpr int kColumnHeight = 224;    // rule height; the column's blocks share it
+  static constexpr int kPomodoroHeight = 104;  // label, minutes, bar, end time
+  static constexpr int kReadingTop = 108;      // from the column's top
+  static constexpr int kReadingHeight = 72;
+  static constexpr int kHintHeight = 38;
+  static constexpr int kClockLift = 10;         // clock baseline above the column's bottom
+  static constexpr int kClockDigitHeight = 74;  // CLOCK_50_FONT_ID's digits
+  static constexpr int kDateGap = 26;           // clock top to the date's baseline
+  static constexpr int kWeekdayStep = 28;       // date baseline to the weekday's baseline
 
   Box area;
-  Box divider;  // thin rule under the top band
-  Box bookCard;
-  Box bookCover;  // inside bookCard
-  Box pomodoroCard;
-  Box pomodoroButton;  // inside pomodoroCard
-  std::array<Box, HomeModel::kMaxTiles> tiles{};
+  Box homeIcon;   // where the icon is drawn
+  Box homeTouch;  // the icon's touch box
+  Box rule;
+  Box pomodoro;  // opens the Pomodoro screen
+  Box reading;   // opens the book (or the Library)
+  Box hint;      // runs the Pomodoro command
+  int left = 0;  // x of the weekday, date and clock
+  int clockBaseline = 0;
+  int dateBaseline = 0;
+  int weekdayBaseline = 0;
 };
 
 // area is the drawable content area (screen minus bezel insets), in logical coordinates. Every box is
@@ -87,7 +99,6 @@ struct DeskLayout {
 // rows shrink (below kTileMinHeight tiles are cramped, but never overflow).
 HandheldLayout computeHandheldLayout(Box area);
 
-// tileCount is the model's tile count: the row splits the width evenly between that many tiles.
-DeskLayout computeDeskLayout(Box area, int tileCount);
+DeskLayout computeDeskLayout(Box area);
 
 }  // namespace homemodel

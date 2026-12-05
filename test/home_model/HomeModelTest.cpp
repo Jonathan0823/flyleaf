@@ -402,69 +402,30 @@ TEST(HomeModelTest, ContentKeyChangesWithPomodoroState) {
   EXPECT_NE(running, later);
 }
 
-// ---- desk Home (D2) ----
+// ---- desk Home (M2, #52) ----
 
-TEST(HomeModelDeskTest, TilesAreLibraryFilesTransferSettingsThenTheModeToggle) {
-  const auto m = buildDesk(Inputs{});
-  EXPECT_EQ(tilesOf(m),
-            (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Transfer, Tile::Settings, Tile::DeskMode}));
-}
-
-TEST(HomeModelDeskTest, DeskModeOffersHandheldMode) {
+TEST(HomeModelDeskTest, HasNoTiles) {
   Inputs in;
-  in.requestedMode = DeviceModeKind::Desk;
-  const auto m = buildDesk(in);
-  EXPECT_EQ(m.tiles[m.tileCount - 1].tile, Tile::HandheldMode);
-  EXPECT_EQ(m.tiles[m.tileCount - 1].action, Action::ToggleMode);
-}
-
-TEST(HomeModelDeskTest, HasNoTasksPlaceholderUntilV02) {
-  const auto tiles = tilesOf(buildDesk(Inputs{}));
-  for (const Tile t : tiles) EXPECT_NE(t, Tile::Tasks);
-}
-
-TEST(HomeModelDeskTest, LibrarySlotSitsBeforeTheModeToggleAndPluginsWin) {
-  Inputs in;
-  in.requestedMode = DeviceModeKind::Desk;
-  in.hasOpds = true;
-  auto m = buildDesk(in);
-  EXPECT_EQ(tilesOf(m), (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Transfer, Tile::Settings, Tile::Opds,
-                                           Tile::HandheldMode}));
   in.hasPlugins = true;
-  m = buildDesk(in);
-  EXPECT_EQ(m.tileCount, 6);
-  EXPECT_EQ(m.tiles[4].tile, Tile::Plugins);
-  EXPECT_EQ(m.tiles[5].tile, Tile::HandheldMode);
+  in.hasOpds = true;
+  EXPECT_EQ(buildDesk(in).tileCount, 0);
 }
 
-TEST(HomeModelDeskTest, EveryDeskTileIsEnabledAndTransferOpensFileTransfer) {
+TEST(HomeModelDeskTest, FocusOrderIsPomodoroCommandThenBookThenHomeIcon) {
   const auto m = buildDesk(Inputs{});
-  EXPECT_EQ(m.tiles[2].tile, Tile::Transfer);
-  EXPECT_EQ(m.tiles[2].action, Action::Transfer);
-  for (int i = 0; i < m.tileCount; ++i) EXPECT_TRUE(m.tiles[i].enabled) << i;
-}
-
-TEST(HomeModelDeskTest, FocusOrderIsBookPomodoroBarPomodoroButtonThenTiles) {
-  const auto m = buildDesk(Inputs{});
-  ASSERT_EQ(m.focusCount, 8);
-  EXPECT_EQ(m.focusAt(0), Action::ChooseBook);
-  EXPECT_EQ(m.focusAt(1), Action::PomodoroOpen);
-  EXPECT_EQ(m.focusAt(2), Action::PomodoroPrimary);
-  EXPECT_EQ(m.focusAt(3), Action::Library);
-  EXPECT_EQ(m.focusAt(4), Action::Files);
-  EXPECT_EQ(m.focusAt(5), Action::Transfer);
-  EXPECT_EQ(m.focusAt(6), Action::Settings);
-  EXPECT_EQ(m.focusAt(7), Action::ToggleMode);
+  ASSERT_EQ(m.focusCount, 3);
+  EXPECT_EQ(m.focusAt(0), Action::PomodoroPrimary);
+  EXPECT_EQ(m.focusAt(1), Action::ChooseBook);
+  EXPECT_EQ(m.focusAt(2), Action::ToggleMode);
+  EXPECT_EQ(m.focusIndexOf(Action::PomodoroOpen), -1);  // touch only: the Pomodoro block
   EXPECT_EQ(m.focusIndexOf(Action::None), -1);
 }
 
-TEST(HomeModelDeskTest, FocusStaysWithinTheArrayWithAllSixTiles) {
-  Inputs in;
-  in.hasPlugins = true;
-  const auto m = buildDesk(in);
-  EXPECT_EQ(m.tileCount, 6);
-  EXPECT_EQ(m.focusCount, 9);  // book, Pomodoro bar and button, and six enabled tiles
-  EXPECT_LE(m.focusCount, HomeModel::kMaxFocus);
+TEST(HomeModelDeskTest, ClockCarriesTheYearForTheDate) {
+  Inputs in = withTime(21, 56);
+  in.time.year = 2026;
+  EXPECT_EQ(buildDesk(in).clock.year, 2026);
+  EXPECT_EQ(buildDesk(Inputs{}).clock.year, 0);
 }
 
 TEST(HomeModelDeskTest, ReadingCardPresentWithABookAndConfirmResumesIt) {
@@ -472,7 +433,7 @@ TEST(HomeModelDeskTest, ReadingCardPresentWithABookAndConfirmResumesIt) {
   EXPECT_TRUE(m.book.present);
   EXPECT_EQ(m.book.title, "Dune");
   EXPECT_EQ(m.book.progressPercent, 42);
-  EXPECT_EQ(m.focusAt(0), Action::OpenBook);
+  EXPECT_EQ(m.focusAt(1), Action::OpenBook);
 }
 
 TEST(HomeModelDeskTest, ReadingCardAbsentWithoutABookOffersTheLibrary) {
@@ -480,7 +441,7 @@ TEST(HomeModelDeskTest, ReadingCardAbsentWithoutABookOffersTheLibrary) {
   EXPECT_FALSE(m.book.present);
   EXPECT_EQ(m.book.action, Action::ChooseBook);
   EXPECT_TRUE(m.book.title.empty());
-  EXPECT_EQ(m.focusAt(0), Action::ChooseBook);
+  EXPECT_EQ(m.focusAt(1), Action::ChooseBook);
 }
 
 TEST(HomeModelDeskTest, FocusRowIsReadyWithNoSession) {
