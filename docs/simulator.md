@@ -25,7 +25,7 @@ incremental. The binary is `.pio/build/simulator_sticky/program`.
 
 Put EPUBs in `./fs_/books/` (this stands in for the SD card; `fs_` is git-ignored). Keys: Up/Down
 page buttons, Left/Right front buttons, Return confirm, Escape back, P power, S sleep; the mouse
-taps and swipes. Delete `./fs_/.crosspoint/` after layout changes to clear stale caches.
+taps and swipes. After layout changes delete the `./fs_/.crosspoint/epub_*` (and other per-book) cache directories; keep the settings files (`settings.json`, `focus.bin`, `pomodoro.bin`, `device_mode.bin`).
 
 For scripted screenshots set `CROSSPOINT_SIM_INPUT_SCRIPT`, `CROSSPOINT_SIM_SCREENSHOTS` and
 `CROSSPOINT_SIM_WINDOW_SCALE`; see the simulator README for the full list.

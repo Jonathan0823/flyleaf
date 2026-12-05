@@ -8,8 +8,8 @@
 #define UI_10_FONT_ID (1322569422)
 #define UI_12_FONT_ID (1831230762)
 #define SMALL_FONT_ID (-1769521860)
-#define CLOCK_50_FONT_ID (-1023061255)
-#define CLOCK_16_FONT_ID (-1726249321)
+#define CLOCK_50_FONT_ID (-546142671)
+#define CLOCK_16_FONT_ID (-243042167)
 
 // Font ID 0 is reserved as the "not found" sentinel.
 // Guard against any hash accidentally producing 0.
