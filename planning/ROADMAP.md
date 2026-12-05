@@ -30,13 +30,13 @@ IDs are local tracking identifiers, not external issue tickets. The phase column
 | R08 | Personal newspaper | P3 | 7 | Finite, sourced reading edition delivered to library; offline reading; no infinite feed. |
 | R09 | Send highlight to brain dump *(new)* | P2 | 4 | From a highlight, add the passage plus book/location to the capture inbox in one action; reading position unchanged. |
 | P01 | Universal voice and text capture (brain dump) | P1 | 4 | Save free text or audio offline from a quick shortcut; text plus saved audio first, transcription later; preserve original until confirmed. |
-| P02 | Personal to-do list | P1 | 2 | Small personal list (project work stays in Jira): add, complete, edit and persist tasks locally; simple Today view. |
+| P02 | Personal to-do list | P1 | 2 | Small personal list (project work stays in Jira): add, complete, edit and persist tasks locally; simple Today view. One item type with P03 and P04 (optional repeat rule); add/edit from a phone browser via the web server, tick on device. |
 | P03 | Recurring tasks | P1 | 2 | Generate due items using owner-defined schedules; no duplicates on restart. |
 | P04 | Habit tracker | P1 | 2 | Configure and complete habits locally; reading/exercise/expenses supported; no automatic obligations. |
 | P05 | Pomodoro timer | P1 | 1 | First custom feature; start/pause/stop, work/break durations, buzzer completion cue; preserve timing across navigation/sleep as supported. |
 | P06 | Distraction parking lot | P1 | 4 | Capture an unrelated thought into the brain dump during focus and return to the session without losing the timer. |
 | P07 | Daily and weekly review | P3 | 6 | Summarize actual recorded reading, focus, habits, tasks, expenses and ideas; optional reflection. |
-| P08 | Focus session tied to intent *(new)* | P1 | 2 | Before a Pomodoro, pick a task or write one line; on finish, log the outcome (done / partly / not) with the session. |
+| P08 | Focus session tied to intent *(new)* | P1 | 2 | Optional: Start stays one tap; the owner may pick an item from Today (no typing gate). On finish, log the outcome (done / partly / not) with the session. Voice intents wait for P01. |
 | P09 | Shutdown ritual *(new)* | P1 | 3 | End-of-day flow of about 2 minutes: tick habits, confirm expenses, (from phase 4) review the brain dump inbox; triggers a batch sync when a companion is reachable. |
 | P10 | Automatic habit ticks *(new)* | P1 | 2 | A reading session or completed focus session can tick its linked habit; owner can undo; thresholds configurable. |
 | P11 | Buzzer nudges *(new)* | P1 | 2 | Short buzzer patterns for timers, reminders and habits instead of screen takeover; quiet hours and off switch; respects reading. |
