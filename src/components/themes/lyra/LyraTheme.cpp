@@ -20,6 +20,7 @@
 #include "components/icons/folder.h"
 #include "components/icons/hotspot.h"
 #include "components/icons/library.h"
+#include "components/icons/listIcons.h"
 #include "components/icons/recent.h"
 #include "components/icons/settings2.h"
 #include "components/icons/transfer.h"
@@ -60,6 +61,13 @@ const uint8_t* iconForName(UIIcon icon) {
       return BookmarkIcon;
     case UIIcon::Blocks:
       return BlocksIcon;
+    // Lucide icons from listIcons.h: their 1-bpp bits share the legacy icons' layout.
+    case UIIcon::Timer:
+      return icon_timer_32_bits;
+    case UIIcon::Desk:
+      return icon_lamp_desk_32_bits;
+    case UIIcon::Handheld:
+      return icon_tablet_smartphone_32_bits;
     default:
       return nullptr;
   }

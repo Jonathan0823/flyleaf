@@ -592,8 +592,9 @@ void HomeActivity::render(RenderLock&&) {
       tr(STR_POMODORO),
       tr(STR_SETTINGS_TITLE),
       DEVICE_MODE.requested() == DeviceModeKind::Desk ? tr(STR_HANDHELD_MODE) : tr(STR_DESK_MODE)};
-  // The Recent icon is a placeholder for Pomodoro until it gets its own glyph.
-  std::vector<UIIcon> menuIcons = {Folder, Library, Transfer, Recent, Settings, Settings};
+  // The last row switches modes, so its icon names the mode it switches to.
+  const UIIcon modeIcon = DEVICE_MODE.requested() == DeviceModeKind::Desk ? Handheld : Desk;
+  std::vector<UIIcon> menuIcons = {Folder, Library, Transfer, Timer, Settings, modeIcon};
 
   if (hasLibrarySlot()) {
     menuItems.insert(menuItems.begin() + 2, hasPlugins ? tr(STR_PLUGINS) : tr(STR_OPDS_BROWSER));
