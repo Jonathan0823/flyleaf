@@ -130,6 +130,16 @@ void drawIcon(const GfxRenderer& renderer, const Icon icon, const int x, const i
       pen.line(24, 8, 24, 40);
       pen.line(8, 24, 40, 24);
       break;
+    case Icon::Tasks: {
+      pen.rect(6, 6, 42, 42);
+      const double tick[3][2] = {{14, 25}, {21, 32}, {34, 16}};
+      pen.polyline(tick, 3, false);
+      break;
+    }
+    case Icon::Handheld:
+      pen.rect(13, 3, 35, 45);
+      pen.line(21, 38, 27, 38);
+      break;
     case Icon::Plugins:
       // No mockup glyph: the stock 32x32 blocks icon, centred in the 48 box (stock icons are black ink).
       if (black) {

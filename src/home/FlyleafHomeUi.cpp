@@ -61,7 +61,7 @@ const char* monthName(const int month) {
   return I18N.get(NAMES[std::clamp(month, 1, 12) - 1]);
 }
 
-const char* tileLabel(const Tile tile) {
+const char* tileLabel(const Tile tile, const bool desk) {
   switch (tile) {
     case Tile::Library:
       return tr(STR_LIBRARY);
@@ -74,11 +74,13 @@ const char* tileLabel(const Tile tile) {
     case Tile::DeskMode:
       return tr(STR_DESK_MODE);
     case Tile::HandheldMode:
-      return tr(STR_MODE_HANDHELD);
+      return desk ? tr(STR_HANDHELD_MODE) : tr(STR_MODE_HANDHELD);
     case Tile::Opds:
       return tr(STR_HOME_OPDS);
     case Tile::Plugins:
       return tr(STR_PLUGINS);
+    case Tile::Tasks:
+      return tr(STR_HOME_TASKS);
   }
   return "";
 }
@@ -94,12 +96,15 @@ flyleafhome::Icon tileIcon(const Tile tile) {
     case Tile::Settings:
       return flyleafhome::Icon::Settings;
     case Tile::DeskMode:
-    case Tile::HandheldMode:
       return flyleafhome::Icon::Desk;
+    case Tile::HandheldMode:
+      return flyleafhome::Icon::Handheld;
     case Tile::Opds:
       return flyleafhome::Icon::Globe;
     case Tile::Plugins:
       return flyleafhome::Icon::Plugins;
+    case Tile::Tasks:
+      return flyleafhome::Icon::Tasks;
   }
   return flyleafhome::Icon::Library;
 }
@@ -120,11 +125,38 @@ const char* commandLabel(const PomodoroCommand command) {
   return "";
 }
 
+// The Pomodoro widget differs between the two forms only in these two numbers.
+constexpr int HANDHELD_PROGRESS_WIDTH = 220;
+constexpr int HANDHELD_READY_ICON_Y = 32;
+constexpr int DESK_PROGRESS_WIDTH = 172;
+constexpr int DESK_READY_ICON_Y = 16;
+
+// Breaks a tile label that does not fit one line at its last space ("Handheld mode").
+void splitTileLabel(const GfxRenderer& r, const char* label, const int maxWidth, std::string& first,
+                    std::string& second) {
+  first = label;
+  second.clear();
+  if (r.getTextWidth(UI_10_FONT_ID, label, BOLD) <= maxWidth) return;
+  const size_t space = first.rfind(' ');
+  if (space == std::string::npos) return;
+  second = first.substr(space + 1);
+  first.resize(space);
+}
+
+// Grays a drawn region by whitening every other pixel (the renderer has no gray ink for strokes and text).
+void dimRegion(const GfxRenderer& r, const Box& b) {
+  for (int y = b.y; y < b.y + b.h; ++y) {
+    for (int x = b.x + ((y + b.x) & 1); x < b.x + b.w; x += 2) r.drawPixel(x, y, false);
+  }
+}
+
 }  // namespace
 
 FlyleafHomeUi::FlyleafHomeUi(GfxRenderer& renderer) : renderer(renderer), coverCache(renderer) {}
 
 void FlyleafHomeUi::begin(const RecentBook* book, const bool plugins, const bool opds) {
+  // Landscape is desk mode's screen (the only landscape UI); the layout and model follow the screen.
+  desk = renderer.getScreenWidth() > renderer.getScreenHeight();
   hasPlugins = plugins;
   hasOpds = opds;
   hasBook = book != nullptr;
@@ -137,8 +169,10 @@ void FlyleafHomeUi::begin(const RecentBook* book, const bool plugins, const bool
     setCoverPath(book->coverBmpPath);
   }
   // The focus order is known before the first paint (the initial selection needs it).
-  drawn = build(gatherInputs());
+  drawn = buildModel(gatherInputs());
 }
+
+HomeModel FlyleafHomeUi::buildModel(const Inputs& in) const { return desk ? buildDesk(in) : build(in); }
 
 void FlyleafHomeUi::setCoverPath(const std::string& coverBmpPath) {
   coverCache.invalidate();
@@ -183,26 +217,43 @@ Inputs FlyleafHomeUi::gatherInputs() const {
   return in;
 }
 
-bool FlyleafHomeUi::needsRedraw() const { return !hasDrawn || build(gatherInputs()).contentKey() != drawnKey; }
+bool FlyleafHomeUi::needsRedraw() const { return !hasDrawn || buildModel(gatherInputs()).contentKey() != drawnKey; }
 
 Action FlyleafHomeUi::actionAt(const int x, const int y) const {
-  return hasDrawn ? hitTest(drawn, layout, x, y) : Action::None;
+  if (!hasDrawn) return Action::None;
+  return desk ? hitTest(drawn, deskLayout, x, y) : hitTest(drawn, layout, x, y);
 }
 
 void FlyleafHomeUi::render(const int selected, const bool showSelection) {
   const Rect content = UITheme::getContentArea(renderer);
-  layout = computeHandheldLayout(Box{content.x, content.y, content.width, content.height});
-  drawn = build(gatherInputs());
+  const Box area{content.x, content.y, content.width, content.height};
+  drawn = buildModel(gatherInputs());
+  if (desk) {
+    deskLayout = computeDeskLayout(area, drawn.tileCount);
+  } else {
+    layout = computeHandheldLayout(area);
+  }
   drawnKey = drawn.contentKey();
   hasDrawn = true;
   coverCache.prepare();
 
   const Action selectedAction = showSelection ? drawn.focusAt(selected) : Action::None;
+  if (desk) {
+    drawDeskStatus();
+    renderer.fillRectDither(deskLayout.divider.x, deskLayout.divider.y, deskLayout.divider.w, deskLayout.divider.h,
+                            Color::LightGray);
+    drawBookCard(deskLayout.bookCard, deskLayout.bookCover, selectedAction == drawn.book.action);
+    drawPomodoro(deskLayout.pomodoroCard, deskLayout.pomodoroButton, DESK_PROGRESS_WIDTH, DESK_READY_ICON_Y,
+                 selectedAction == Action::PomodoroPrimary);
+    drawTiles(deskLayout.tiles, selectedAction, showSelection);
+    return;
+  }
   drawStatus();
   renderer.fillRectDither(layout.divider.x, layout.divider.y, layout.divider.w, layout.divider.h, Color::LightGray);
-  drawBookCard(selectedAction == drawn.book.action);
-  drawPomodoro(selectedAction == Action::PomodoroPrimary);
-  drawTiles(selectedAction, showSelection);
+  drawBookCard(layout.bookCard, layout.bookCover, selectedAction == drawn.book.action);
+  drawPomodoro(layout.pomodoroBar, layout.pomodoroButton, HANDHELD_PROGRESS_WIDTH, HANDHELD_READY_ICON_Y,
+               selectedAction == Action::PomodoroPrimary);
+  drawTiles(layout.tiles, selectedAction, showSelection);
 }
 
 void FlyleafHomeUi::drawBattery(const int x, const int y, const int percent) {
@@ -240,11 +291,24 @@ void FlyleafHomeUi::drawStatus() {
   }
 }
 
-void FlyleafHomeUi::drawBookCard(const bool selected) {
-  const Box& card = layout.bookCard;
+void FlyleafHomeUi::drawBookCard(const Box& card, const Box& cover, const bool selected) {
   const int radius = HandheldLayout::kCardRadius;
   // Design B shows the book card with a heavier outline; a button selection heavier still.
   const int outline = selected ? 5 : 3;
+
+  if (!drawn.book.present && desk) {
+    // Desk: a gray cover placeholder with a plus, then the same two lines plus a hint.
+    renderer.drawRoundedRect(card.x, card.y, card.w, card.h, outline, radius, true);
+    renderer.fillRectDither(cover.x, cover.y, cover.w, cover.h, Color::LightGray);
+    renderer.drawRect(cover.x, cover.y, cover.w, cover.h, 2, true);
+    flyleafhome::drawIcon(renderer, flyleafhome::Icon::Plus, cover.x + (cover.w - 29) / 2, cover.y + 36, true, 60);
+    const int textX = card.x + 98;
+    const int textW = card.x + card.w - 18 - textX;
+    textFitted(renderer, SMALL_FONT_ID, textX, card.y + 38, tr(STR_HOME_NO_BOOK_YET), textW);
+    textFitted(renderer, UI_12_FONT_ID, textX, card.y + 72, tr(STR_HOME_CHOOSE_BOOK), textW, BOLD);
+    textFitted(renderer, SMALL_FONT_ID, textX, card.y + 100, tr(STR_HOME_OPEN_LIBRARY_HINT), textW);
+    return;
+  }
 
   if (!drawn.book.present) {
     renderer.fillRoundedRect(card.x, card.y, card.w, card.h, radius, Color::LightGray);
@@ -258,9 +322,8 @@ void FlyleafHomeUi::drawBookCard(const bool selected) {
   renderer.drawRoundedRect(card.x, card.y, card.w, card.h, outline, radius, true);
   const bool withCover = coverCache.ready();
   if (withCover) {
-    const Box& c = layout.bookCover;
-    coverCache.paint(fui::Rect{static_cast<int16_t>(c.x), static_cast<int16_t>(c.y), static_cast<int16_t>(c.w),
-                               static_cast<int16_t>(c.h)},
+    coverCache.paint(fui::Rect{static_cast<int16_t>(cover.x), static_cast<int16_t>(cover.y),
+                               static_cast<int16_t>(cover.w), static_cast<int16_t>(cover.h)},
                      0, coverPath);
   }
 
@@ -280,9 +343,8 @@ void FlyleafHomeUi::drawBookCard(const bool selected) {
   }
 }
 
-void FlyleafHomeUi::drawPomodoro(const bool buttonSelected) {
-  const Box& bar = layout.pomodoroBar;
-  const Box& button = layout.pomodoroButton;
+void FlyleafHomeUi::drawPomodoro(const Box& bar, const Box& button, const int progressWidth, const int readyIconY,
+                                const bool buttonSelected) {
   const PomodoroView& p = drawn.pomodoro;
   const bool ink = !p.inverted;  // true: black on white; false: white on black
   const int radius = HandheldLayout::kCardRadius;
@@ -294,7 +356,7 @@ void FlyleafHomeUi::drawPomodoro(const bool buttonSelected) {
   }
 
   // A running phase makes room for the progress bar below the text.
-  const int iconY = bar.y + (p.inverted ? 16 : 32);
+  const int iconY = bar.y + (p.inverted ? 16 : readyIconY);
   const int labelBaseline = bar.y + (p.inverted ? 38 : 46);
   const int mainBaseline = bar.y + (p.inverted ? 78 : 80);
   const int textX = bar.x + 80;
@@ -321,7 +383,7 @@ void FlyleafHomeUi::drawPomodoro(const bool buttonSelected) {
       snprintf(label, sizeof(label), "%s - %s", name, tr(STR_POMODORO_ENDED));
       break;
   }
-  const int textW = button.x - 16 - textX;
+  const int textW = button.x - 8 - textX;
   const std::string fittedLabel = renderer.truncatedText(SMALL_FONT_ID, label, textW);
   textAt(renderer, SMALL_FONT_ID, textX, labelBaseline, fittedLabel.c_str(), ink);
 
@@ -354,9 +416,8 @@ void FlyleafHomeUi::drawPomodoro(const bool buttonSelected) {
   if (p.progressPermille >= 0) {
     const int barX = bar.x + 80;
     const int barY = bar.y + 92;
-    constexpr int BAR_W = 220;
-    renderer.drawRect(barX, barY, BAR_W, 8, 2, ink);
-    const int fill = (BAR_W - 4) * p.progressPermille / 1000;
+    renderer.drawRect(barX, barY, progressWidth, 8, 2, ink);
+    const int fill = (progressWidth - 4) * p.progressPermille / 1000;
     if (fill > 0) renderer.fillRect(barX + 2, barY + 2, fill, 4, ink);
   }
 
@@ -378,14 +439,63 @@ void FlyleafHomeUi::drawPomodoro(const bool buttonSelected) {
   }
 }
 
-void FlyleafHomeUi::drawTiles(const Action selectedAction, const bool showSelection) {
+void FlyleafHomeUi::drawDeskStatus() {
+  const Box& area = deskLayout.area;
+
+  if (drawn.battery.known) {
+    char percent[8];
+    snprintf(percent, sizeof(percent), "%d%%", drawn.battery.percent);
+    textRight(renderer, UI_12_FONT_ID, area.x + area.w - 40, area.y + 42, percent, true, BOLD);
+    drawBattery(area.x + area.w - 170, area.y + 24, drawn.battery.percent);
+  }
+
+  const int clockX = area.x + 14;
+  const int clockBaseline = area.y + 126;
+  textAt(renderer, CLOCK_50_FONT_ID, clockX, clockBaseline, drawn.clock.digits);
+  if (drawn.clock.suffix[0] != '\0') {
+    const int after = clockX + renderer.getTextWidth(CLOCK_50_FONT_ID, drawn.clock.digits) + 10;
+    textAt(renderer, UI_12_FONT_ID, after, clockBaseline, drawn.clock.suffix, true, BOLD);
+  }
+
+  if (drawn.clock.weekday >= 0 && drawn.clock.month > 0) {
+    char date[64];
+    snprintf(date, sizeof(date), tr(STR_HOME_DATE_FORMAT), weekdayName(drawn.clock.weekday), drawn.clock.day,
+             monthName(drawn.clock.month));
+    textRight(renderer, UI_12_FONT_ID, area.x + area.w - DeskLayout::kMargin, area.y + 112, date);
+  }
+}
+
+void FlyleafHomeUi::drawTiles(const std::array<Box, HomeModel::kMaxTiles>& boxes, const Action selectedAction,
+                              const bool showSelection) {
+  // Desk tiles are taller: the label sits 18 px above the bottom edge, a second line 24 px above that.
+  const int bottomGap = desk ? 18 : 16;
+  constexpr int LINE_STEP = 24;
   for (int i = 0; i < drawn.tileCount; ++i) {
-    const Box& t = layout.tiles[i];
-    const bool selected = showSelection && selectedAction == drawn.tiles[i].action;
+    const Box& t = boxes[i];
+    const TileView& tile = drawn.tiles[i];
+    const bool selected = showSelection && tile.enabled && selectedAction == tile.action;
     renderer.drawRoundedRect(t.x, t.y, t.w, t.h, selected ? 5 : 2, HandheldLayout::kCardRadius, true);
-    flyleafhome::drawIcon(renderer, tileIcon(drawn.tiles[i].tile), t.x + (t.w - 48) / 2, t.y + 14);
-    const char* label = tileLabel(drawn.tiles[i].tile);
-    const std::string fitted = renderer.truncatedText(UI_10_FONT_ID, label, t.w - 12, BOLD);
-    textCentered(renderer, UI_10_FONT_ID, t.x + t.w / 2, t.y + t.h - 16, fitted.c_str(), true, BOLD);
+    flyleafhome::drawIcon(renderer, tileIcon(tile.tile), t.x + (t.w - 48) / 2, t.y + 14);
+
+    const std::string label = tileLabel(tile.tile, desk);
+    std::string first = label;
+    std::string second;
+    if (tile.tile == Tile::Tasks) {
+      second = tr(STR_HOME_TASKS_SOON);
+    } else if (desk) {
+      splitTileLabel(renderer, label.c_str(), t.w - 12, first, second);
+    }
+    const int cx = t.x + t.w / 2;
+    const int lastBaseline = t.y + t.h - bottomGap;
+    if (second.empty()) {
+      const std::string fitted = renderer.truncatedText(UI_10_FONT_ID, first.c_str(), t.w - 12, BOLD);
+      textCentered(renderer, UI_10_FONT_ID, cx, lastBaseline, fitted.c_str(), true, BOLD);
+    } else {
+      const std::string fittedFirst = renderer.truncatedText(UI_10_FONT_ID, first.c_str(), t.w - 12, BOLD);
+      const std::string fittedSecond = renderer.truncatedText(UI_10_FONT_ID, second.c_str(), t.w - 12, BOLD);
+      textCentered(renderer, UI_10_FONT_ID, cx, lastBaseline - LINE_STEP, fittedFirst.c_str(), true, BOLD);
+      textCentered(renderer, UI_10_FONT_ID, cx, lastBaseline, fittedSecond.c_str(), true, BOLD);
+    }
+    if (!tile.enabled) dimRegion(renderer, t);
   }
 }

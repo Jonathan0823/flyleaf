@@ -6,7 +6,7 @@ class GfxRenderer;
 // renderer's line primitives: orientation-independent, no bitmap flash, and exact to the SVGs.
 namespace flyleafhome {
 
-enum class Icon { Pomodoro, Library, Files, Transfer, Settings, Desk, Globe, Plus, Plugins };
+enum class Icon { Pomodoro, Library, Files, Transfer, Settings, Desk, Globe, Plus, Plugins, Tasks, Handheld };
 
 // (x, y) is the top-left of the 48x48 design box; scalePercent 100 is the design size.
 // black=false draws white ink for icons on a black card.
