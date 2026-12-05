@@ -2,6 +2,7 @@
 
 #include <GfxRenderer.h>
 #include <HalClock.h>
+#include <HalGPIO.h>
 #include <HalPowerManager.h>
 #include <I18n.h>
 
@@ -194,8 +195,8 @@ void FlyleafHomeUi::begin(const RecentBook* book, const bool plugins, const bool
     setCoverPath(book->coverBmpPath);
   }
   // The focus order is known before the first paint (the initial selection needs it).
-  drawn = buildModel(gatherInputs());
   drawnKey = liveKey();
+  drawn = buildModel(gatherInputs(drawnKey.charging));
   resetUi();
   app.on(ACTION_HOME, &FlyleafHomeUi::onAction, this);
   app.setScreen(&FlyleafHomeUi::screenFn, this);
@@ -222,7 +223,7 @@ void FlyleafHomeUi::setCoverPath(const std::string& coverBmpPath) {
   coverPath = coverBmpPath.empty() ? std::string() : UITheme::getCoverThumbPath(coverBmpPath, THUMB_HEIGHT);
 }
 
-Inputs FlyleafHomeUi::gatherInputs() const {
+Inputs FlyleafHomeUi::gatherInputs(const bool charging) const {
   Inputs in;
   in.requestedMode = DEVICE_MODE.requested();
   in.book.present = hasBook;
@@ -249,6 +250,7 @@ Inputs FlyleafHomeUi::gatherInputs() const {
     }
   }
   in.batteryPercent = static_cast<int>(powerManager.getBatteryPercentage());
+  in.charging = charging;
 
   const FocusSession& session = FOCUS.session();
   in.focus.phase = session.phase();
@@ -270,6 +272,7 @@ FlyleafHomeUi::LiveKey FlyleafHomeUi::liveKey() const {
   key.revision = FOCUS.revision();
   if (session.isRunning()) key.pomodoroMinutes = static_cast<int>((session.remainingSeconds(now) + 59) / 60);
   key.batteryBucket = static_cast<int>(powerManager.getBatteryPercentage()) / BATTERY_BUCKET_PERCENT;
+  key.charging = gpio.isUsbConnected();
   key.book = bookIdentity;
   return key;
 }
@@ -300,7 +303,7 @@ void FlyleafHomeUi::draw(UiScreen& screen) {
   const Rect content = UITheme::getContentArea(renderer);
   const Box area{content.x, content.y, content.width, content.height};
   drawnKey = liveKey();
-  drawn = buildModel(gatherInputs());
+  drawn = buildModel(gatherInputs(drawnKey.charging));
   // Offsets from the area's edges: handheld (the restyle mockup) and desk (design D2's band).
   static constexpr StatusOffsets HANDHELD_STATUS{CLOCK_42_FONT_ID, 26, 95, SMALL_FONT_ID, 24, 130, false, 26, 127, 114};
   static constexpr StatusOffsets DESK_STATUS{CLOCK_50_FONT_ID, 14, 126, UI_12_FONT_ID, 0, 112, true, 40, 42, 29};
@@ -335,10 +338,16 @@ void FlyleafHomeUi::draw(UiScreen& screen) {
                   layout.tiles);
 }
 
-void FlyleafHomeUi::drawBattery(const int x, const int y, const int percent) {
+void FlyleafHomeUi::drawBattery(const int x, const int y, const int percent, const bool charging) {
   // The mockup's 20x14 glyph: a 17x14 body with a nub, and up to three level bars inside.
   renderer.drawRoundedRect(x, y, 17, 14, 2, 2, true);
   renderer.fillRect(x + 17, y + 4, 2, 6);
+  if (charging) {
+    // Solid body with the shared 6x8 bolt knocked out in white, centred in the 13x10 inside.
+    renderer.fillRect(x + 2, y + 2, 13, 10);
+    BaseTheme::drawBatteryLightningBolt(renderer, x + 5, y + 3);
+    return;
+  }
   const int bars = std::clamp((percent + 32) / 33, 0, 3);
   for (int i = 0; i < bars; ++i) renderer.fillRect(x + 4 + i * 3, y + 4, 2, 6);
 }
@@ -539,7 +548,7 @@ void FlyleafHomeUi::drawStatusBand(const Box& area, const StatusOffsets& o) {
     textRight(renderer, SMALL_FONT_ID, percentRight, area.y + o.percentBaseline, percent);
     // The glyph sits 9 px left of the percent text.
     const int glyphX = percentRight - renderer.getTextWidth(SMALL_FONT_ID, percent) - 9 - 19;
-    drawBattery(glyphX, area.y + o.batteryTop, drawn.battery.percent);
+    drawBattery(glyphX, area.y + o.batteryTop, drawn.battery.percent, drawn.battery.charging);
   }
 
   const int clockX = area.x + o.clockX;

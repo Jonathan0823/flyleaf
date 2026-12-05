@@ -57,7 +57,8 @@ class FlyleafHomeUi final : public UiAppHost {
   void publishControls(UiScreen& screen, const homemodel::Box& book, const homemodel::Box& pomodoro,
                        const homemodel::Box& button, int buttonSlop,
                        const std::array<homemodel::Box, homemodel::HomeModel::kMaxTiles>& tiles);
-  homemodel::Inputs gatherInputs() const;
+  // charging comes from the LiveKey sampled for the same draw, so the bolt and the redraw check never disagree.
+  homemodel::Inputs gatherInputs(bool charging) const;
   homemodel::HomeModel buildModel(const homemodel::Inputs& in) const;
 
   // Where the status band's pieces sit; the handheld and desk forms differ only in these numbers.
@@ -81,10 +82,11 @@ class FlyleafHomeUi final : public UiAppHost {
     uint32_t revision = 0;     // FocusService revision: every session change
     int pomodoroMinutes = -1;  // minutes left of a running phase (ticks off the wall-clock minute), else -1
     int batteryBucket = -1;
+    bool charging = false;  // plugging in or out redraws the bolt
     uint32_t book = 0;
     bool operator==(const LiveKey& o) const {
       return minute == o.minute && revision == o.revision && pomodoroMinutes == o.pomodoroMinutes &&
-             batteryBucket == o.batteryBucket && book == o.book;
+             batteryBucket == o.batteryBucket && charging == o.charging && book == o.book;
     }
   };
   LiveKey liveKey() const;
@@ -92,7 +94,7 @@ class FlyleafHomeUi final : public UiAppHost {
   void drawPomodoro(const homemodel::Box& bar, const homemodel::Box& button, bool barSelected, bool buttonSelected);
   void drawTiles(const std::array<homemodel::Box, homemodel::HomeModel::kMaxTiles>& boxes,
                  homemodel::Action selectedAction, bool showSelection);
-  void drawBattery(int x, int y, int percent);
+  void drawBattery(int x, int y, int percent, bool charging);
 
   GfxRenderer& renderer;
   HomeCoverCache coverCache;

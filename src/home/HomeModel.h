@@ -64,6 +64,7 @@ struct Inputs {
   } time;
 
   int batteryPercent = -1;  // 0..100, -1 unknown
+  bool charging = false;    // USB power connected
 
   struct Focus {
     FocusSession::Phase phase = FocusSession::Phase::Idle;
@@ -90,6 +91,7 @@ struct ClockView {
 struct BatteryView {
   bool known = false;
   int percent = 0;
+  bool charging = false;  // draws the bolt; only set when the level is known
 };
 
 struct BookCardView {

@@ -229,6 +229,15 @@ TEST(HomeModelTest, BatteryKnownOnlyWhenReported) {
   EXPECT_EQ(buildHandheld(in).battery.percent, 100);
 }
 
+TEST(HomeModelTest, ChargingFollowsInputOnBothForms) {
+  Inputs in;
+  in.batteryPercent = 50;
+  EXPECT_FALSE(buildHandheld(in).battery.charging);
+  in.charging = true;
+  EXPECT_TRUE(buildHandheld(in).battery.charging);
+  EXPECT_TRUE(buildDesk(in).battery.charging);
+}
+
 // ---- Pomodoro bar ----
 
 TEST(HomeModelTest, IdlePomodoroIsReadyWithTheWorkLength) {
