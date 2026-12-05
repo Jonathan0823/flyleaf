@@ -121,7 +121,6 @@ TEST(ReleaseMatchIsNewer, ReleaseOfSameNumbersBeatsDevBuild) {
 
 TEST(ReleaseMatchIsNewer, PreReleaseTagIsNotNewerThanSameNumbers) {
   EXPECT_FALSE(release_match::isNewer("v0.2.0-rc1", "0.2.0"));
-  EXPECT_FALSE(release_match::isNewer("v0.2.0-rc2", "0.2.0-rc1"));
   EXPECT_FALSE(release_match::isNewer("v0.2.0-rc1", "0.2.0-dev-main-abc1234"));
 }
 
@@ -137,4 +136,44 @@ TEST(ReleaseMatchIsNewer, LowerNumbersNeverBeatRcOrDevBuilds) {
 
 TEST(ReleaseMatchIsNewer, InstalledReleaseDoesNotLoop) {
   EXPECT_FALSE(release_match::isNewer("v0.1.0", "0.1.0"));
+}
+
+TEST(ReleaseMatchIsNewer, RcSuffixComparesNumerically) {
+  EXPECT_TRUE(release_match::isNewer("v0.2.0-rc2", "0.2.0-rc1"));
+  EXPECT_TRUE(release_match::isNewer("v0.2.0-rc10", "0.2.0-rc9"));
+  EXPECT_FALSE(release_match::isNewer("v0.2.0-rc1", "0.2.0-rc2"));
+  EXPECT_FALSE(release_match::isNewer("v0.2.0-rc1", "0.2.0-rc1"));
+}
+
+TEST(ReleaseMatchIsNewer, RcIsNeverNewerThanItsPlainRelease) {
+  EXPECT_FALSE(release_match::isNewer("v0.2.0-rc1", "0.2.0"));
+  EXPECT_FALSE(release_match::isNewer("v0.2.0-rc9", "0.2.0"));
+  EXPECT_TRUE(release_match::isNewer("v0.2.0", "0.2.0-rc9"));
+}
+
+TEST(ReleaseMatchIsNewer, DevBuildIsNotOfferedRcOfSameVersion) {
+  EXPECT_FALSE(release_match::isNewer("v0.2.0-rc1", "0.2.0-dev-main-abc1234"));
+}
+
+TEST(ReleaseMatchIsNewer, RcOfNewerVersionIsOfferedToOlderRelease) {
+  EXPECT_TRUE(release_match::isNewer("v0.2.0-rc1", "0.1.0"));
+  EXPECT_FALSE(release_match::isNewer("v0.1.0-rc1", "0.1.0"));
+  EXPECT_TRUE(release_match::isNewer("v0.2.0-rc1", "0.1.0-dev-main-abc1234"));
+}
+
+TEST(ReleaseMatchIsPreRelease, SuffixMarksPreRelease) {
+  EXPECT_TRUE(release_match::isPreRelease("v0.2.0-rc1"));
+  EXPECT_FALSE(release_match::isPreRelease("v0.2.0"));
+  EXPECT_FALSE(release_match::isPreRelease("garbage"));
+  EXPECT_FALSE(release_match::isPreRelease(nullptr));
+}
+
+TEST(ReleaseMatchEndpoint, OffUsesLatestEndpoint) {
+  EXPECT_STREQ(release_match::releaseEndpoint(false),
+               "https://api.github.com/repos/Jonathan0823/flyleaf/releases/latest");
+}
+
+TEST(ReleaseMatchEndpoint, OnUsesReleaseList) {
+  EXPECT_STREQ(release_match::releaseEndpoint(true),
+               "https://api.github.com/repos/Jonathan0823/flyleaf/releases?per_page=1");
 }

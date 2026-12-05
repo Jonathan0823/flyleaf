@@ -9,6 +9,8 @@ struct Version {
   unsigned minor = 0;
   unsigned patch = 0;
   bool hasSuffix = false;
+  bool isRc = false;  // suffix is exactly "-rc<N>"
+  unsigned rc = 0;
   const char* text = nullptr;  // the version without a leading 'v'
 };
 
@@ -40,6 +42,14 @@ bool parse(const char* s, Version& v) {
   }
   if ((*p == '-' || *p == '+') && p[1] != '\0') {
     v.hasSuffix = true;
+    if (p[0] == '-' && p[1] == 'r' && p[2] == 'c') {
+      const char* q = p + 3;
+      unsigned n = 0;
+      if (readNumber(q, n) && *q == '\0') {
+        v.isRc = true;
+        v.rc = n;
+      }
+    }
     return true;
   }
   return false;
@@ -81,7 +91,22 @@ bool isNewer(const char* tag, const char* running) {
   if (latest.major != current.major) return latest.major > current.major;
   if (latest.minor != current.minor) return latest.minor > current.minor;
   if (latest.patch != current.patch) return latest.patch > current.patch;
-  return !latest.hasSuffix && current.hasSuffix;
+  if (!latest.hasSuffix) return current.hasSuffix;
+  // An RC is newer only than a lower RC of the same numbers; never than a plain or dev build.
+  if (latest.isRc && current.isRc) return latest.rc > current.rc;
+  return false;
+}
+
+bool isPreRelease(const char* tag) {
+  Version v;
+  return parse(tag, v) && v.hasSuffix;
+}
+
+const char* releaseEndpoint(bool includePreReleases) {
+  // /releases/latest skips pre-releases and drafts; the list endpoint is newest first and
+  // includes pre-releases (drafts are not visible to anonymous callers).
+  return includePreReleases ? "https://api.github.com/repos/Jonathan0823/flyleaf/releases?per_page=1"
+                            : "https://api.github.com/repos/Jonathan0823/flyleaf/releases/latest";
 }
 
 }  // namespace release_match
