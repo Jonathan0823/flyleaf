@@ -53,6 +53,9 @@ class Activity {
   // Returns true when the activity schedules its own forced refresh.
   virtual bool handleForcedRefresh() { return false; }
   virtual bool isHomeActivity() const { return false; }
+  // Closes the touch-routing gate of a hosted FreeInkUI screen until its next render publishes a layout,
+  // so input cannot be routed against hit rects from before an orientation change.
+  virtual void closeTouchRouting() {}
   virtual bool handleHomeGesture() { return false; }
   virtual ScreenshotInfo getScreenshotInfo() const { return {}; }
 

@@ -22,6 +22,7 @@
  */
 class KOReaderSyncActivity final : public Activity, private UiAppHost {
  public:
+  void closeTouchRouting() override { closeRouting(); }
   explicit KOReaderSyncActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const std::string& epubPath,
                                 CrossPointPosition localPosition, SavedProgressPosition localKoPos,
                                 std::string localChapterName, const bool pluginEventsOnly = false);

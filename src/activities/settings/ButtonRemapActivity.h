@@ -7,6 +7,7 @@
 
 class ButtonRemapActivity final : public Activity, private UiAppHost {
  public:
+  void closeTouchRouting() override { closeRouting(); }
   explicit ButtonRemapActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
       : Activity("ButtonRemap", renderer, mappedInput), UiAppHost(renderer) {}
 

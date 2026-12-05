@@ -141,6 +141,7 @@ class WifiSelectionActivity final : public Activity, private UiAppHost {
   void onComplete(bool connected);
 
  public:
+  void closeTouchRouting() override { closeRouting(); }
   explicit WifiSelectionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, bool autoConnect = true);
   void onEnter() override;
   void onExit() override;

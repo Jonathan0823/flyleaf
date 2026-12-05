@@ -33,6 +33,7 @@ struct DetailsSpec {
 // dictionary's EPUB-engine layout; when that fails they fall back to plain text.
 class DetailsActivity final : public Activity, private UiAppHost {
  public:
+  void closeTouchRouting() override { closeRouting(); }
   DetailsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, DetailsSpec spec);
 
   void onEnter() override;

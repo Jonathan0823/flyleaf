@@ -15,6 +15,7 @@ class GfxRenderer;
 // commands the session; leaving the screen never touches the running timer.
 class PomodoroActivity final : public Activity, private UiAppHost {
  public:
+  void closeTouchRouting() override { closeRouting(); }
   explicit PomodoroActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
 
   void onEnter() override;

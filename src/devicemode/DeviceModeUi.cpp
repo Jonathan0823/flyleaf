@@ -36,6 +36,8 @@ bool syncPendingUiOrientation(GfxRenderer& renderer) {
     RenderLock lock;
     const GfxRenderer::Orientation target = toRendererOrientation(DEVICE_MODE.uiOrientation());
     if (renderer.getOrientation() != target) {
+      // Stale hit rects must not meet the new coordinate transform: the next render reopens routing.
+      activityManager.closeTouchRouting();
       renderer.setOrientation(target);
       // The old frame is in the other orientation: clear its ghost with the next refresh.
       renderer.promoteNextRefresh(HalDisplay::HALF_REFRESH);
