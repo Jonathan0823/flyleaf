@@ -21,8 +21,8 @@ class HomeActivity final : public Activity {
   unsigned long flyleafLastCheckMs = 0;
   ButtonNavigator buttonNavigator;
   int selectorIndex = 0;
-  int menuFirstRow = 0;      // first visible row of the legacy-theme menu when it is taller than the screen
-  int menuVisibleRows = 0;   // rows the legacy-theme menu fits on screen, set by render()
+  int menuFirstRow = 0;     // first visible row of the legacy-theme menu when it is taller than the screen
+  int menuVisibleRows = 0;  // rows the legacy-theme menu fits on screen, set by render()
   bool recentsLoading = false;
   bool recentsLoaded = false;
   bool firstRenderDone = false;

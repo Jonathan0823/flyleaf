@@ -10,9 +10,9 @@
 #include <cctype>
 #include <string_view>
 
+#include "CrossPointState.h"
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
-#include "CrossPointState.h"
 #include "activities/ActivityManager.h"
 #include "devicemode/DeviceModeService.h"
 

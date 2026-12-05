@@ -71,9 +71,9 @@ struct Inputs {
     int64_t remainingSeconds = 0;  // of the running or paused phase
     uint16_t workMinutes = FocusSession::kDefaultWorkMinutes;
     uint16_t breakMinutes = FocusSession::kDefaultBreakMinutes;
-    bool clockSet = true;  // a focus session needs the trusted clock
+    bool clockSet = true;      // a focus session needs the trusted clock
     int64_t phaseSeconds = 0;  // length of the running or paused phase; 0 falls back to the configured lengths
-    int64_t endEpoch = 0;  // UTC epoch the running phase ends (FocusSession::endTime()); 0 when unknown
+    int64_t endEpoch = 0;      // UTC epoch the running phase ends (FocusSession::endTime()); 0 when unknown
   } focus;
 };
 
@@ -95,7 +95,7 @@ struct BatteryView {
 struct BookCardView {
   bool present = false;
   Action action = Action::ChooseBook;  // OpenBook with a book, else ChooseBook
-  std::string_view title;  // borrowed from Inputs::Book
+  std::string_view title;              // borrowed from Inputs::Book
   std::string_view author;
   int progressPercent = -1;  // no bar when -1
 };
