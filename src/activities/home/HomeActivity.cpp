@@ -24,10 +24,11 @@
 #include "OpdsServerStore.h"
 #include "RecentBooksStore.h"
 #include "components/UITheme.h"
+#include "devicemode/DeviceModeService.h"
 #include "fontIds.h"
 
 int HomeActivity::getMenuItemCount() const {
-  int count = 5;  // File Browser, Library, File transfer, Pomodoro, Settings
+  int count = 6;  // File Browser, Library, File transfer, Pomodoro, Settings, Desk/Handheld mode
   if (!recentBooks.empty()) {
     count += recentBooks.size();
   }
@@ -330,6 +331,9 @@ void HomeActivity::loop() {
       case HomeMenuItem::SETTINGS_MENU:
         onSettingsOpen();
         break;
+      case HomeMenuItem::MODE_TOGGLE:
+        onModeToggle();
+        break;
       default:
         break;
     }
@@ -528,9 +532,10 @@ void HomeActivity::render(RenderLock&&) {
 
   // Build menu items dynamically
   std::vector<const char*> menuItems = {tr(STR_BROWSE_FILES), tr(STR_LIBRARY), tr(STR_FILE_TRANSFER), tr(STR_POMODORO),
-                                        tr(STR_SETTINGS_TITLE)};
+                                        tr(STR_SETTINGS_TITLE),
+                                        DEVICE_MODE.requested() == DeviceModeKind::Desk ? tr(STR_HANDHELD_MODE) : tr(STR_DESK_MODE)};
   // The Recent icon is a placeholder for Pomodoro until it gets its own glyph.
-  std::vector<UIIcon> menuIcons = {Folder, Library, Transfer, Recent, Settings};
+  std::vector<UIIcon> menuIcons = {Folder, Library, Transfer, Recent, Settings, Settings};
 
   if (hasLibrarySlot()) {
     menuItems.insert(menuItems.begin() + 2, hasPlugins ? tr(STR_PLUGINS) : tr(STR_OPDS_BROWSER));
@@ -580,6 +585,11 @@ void HomeActivity::onSettingsOpen() { activityManager.goToSettings(); }
 void HomeActivity::onFileTransferOpen() { activityManager.goToFileTransfer(); }
 
 void HomeActivity::onPomodoroOpen() { activityManager.goToPomodoro(); }
+
+void HomeActivity::onModeToggle() {
+  DEVICE_MODE.toggle();  // no rotation yet; the label follows the mode
+  requestUpdate();
+}
 
 void HomeActivity::onOpdsBrowserOpen() { activityManager.goToBrowser(); }
 

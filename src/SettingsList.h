@@ -20,6 +20,7 @@
 #include "ReaderLineSpacing.h"
 #include "activities/settings/SettingsActivity.h"
 #include "components/UITheme.h"
+#include "devicemode/DeviceModeService.h"
 #include "util/DictionaryRegistry.h"
 #include "util/SlideSwitch.h"
 
@@ -191,6 +192,17 @@ inline std::vector<StrId> buildLongPressMenuValues() {
   values.push_back(StrId::STR_SAVE_CLIPPING);
   values.push_back(StrId::STR_FOOTNOTES);
   return values;
+}
+
+// Desk/handheld mode lives in the Flyleaf-owned DeviceModeService, not in CrossPointSettings.
+inline SettingInfo buildDeviceModeSetting() {
+  SettingInfo s = SettingInfo::DynamicEnum(
+      StrId::STR_DEVICE_MODE, {StrId::STR_MODE_HANDHELD, StrId::STR_MODE_DESK},
+      [] { return static_cast<uint8_t>(DEVICE_MODE.requested()); },
+      [](const uint8_t value) { DEVICE_MODE.setMode(value == 0 ? DeviceModeKind::Handheld : DeviceModeKind::Desk); },
+      "deviceMode", StrId::STR_CAT_DISPLAY);
+  s.withWebHidden();
+  return s;
 }
 
 inline uint8_t longPressMenuDisplayValue() {
