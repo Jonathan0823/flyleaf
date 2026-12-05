@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <string>
 
@@ -10,8 +11,9 @@
 class GfxRenderer;
 struct RecentBook;
 
-// Draws the handheld Flyleaf Home (design B) from a HomeModel and answers touch hit-tests against
-// the layout it drew. Owns no navigation: HomeActivity maps the returned Actions. Gathers the live
+// Draws the Flyleaf Home from a HomeModel and answers touch hit-tests against the layout it drew:
+// the handheld launcher (design B) on a portrait screen, the desk Home (design D2) on a landscape
+// one (desk mode), both from the same pure model and with the same drawing helpers. Owns no navigation: HomeActivity maps the returned Actions. Gathers the live
 // Inputs (clock, battery, focus session, device mode) itself so the pure model stays I/O-free.
 class FlyleafHomeUi {
  public:
@@ -44,10 +46,14 @@ class FlyleafHomeUi {
 
  private:
   homemodel::Inputs gatherInputs() const;
+  homemodel::HomeModel buildModel(const homemodel::Inputs& in) const;
   void drawStatus();
-  void drawBookCard(bool selected);
-  void drawPomodoro(bool buttonSelected);
-  void drawTiles(homemodel::Action selectedAction, bool showSelection);
+  void drawDeskStatus();
+  void drawBookCard(const homemodel::Box& card, const homemodel::Box& cover, bool selected);
+  void drawPomodoro(const homemodel::Box& bar, const homemodel::Box& button, int progressWidth, int readyIconY,
+                    bool buttonSelected);
+  void drawTiles(const std::array<homemodel::Box, homemodel::HomeModel::kMaxTiles>& boxes,
+                 homemodel::Action selectedAction, bool showSelection);
   void drawBattery(int x, int y, int percent);
 
   GfxRenderer& renderer;
@@ -61,7 +67,9 @@ class FlyleafHomeUi {
   bool hasOpds = false;
 
   homemodel::HomeModel drawn;
+  bool desk = false;  // landscape screen: the desk form of the model and layout
   homemodel::HandheldLayout layout;
+  homemodel::DeskLayout deskLayout;
   uint32_t drawnKey = 0;
   bool hasDrawn = false;
 };

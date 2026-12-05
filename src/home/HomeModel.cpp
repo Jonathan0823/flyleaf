@@ -76,8 +76,59 @@ Action actionForTile(Tile tile) {
       return Action::Opds;
     case Tile::Plugins:
       return Action::Plugins;
+    case Tile::Tasks:
+      return Action::None;
   }
   return Action::None;
+}
+
+void addTile(HomeModel& model, const Tile tile) {
+  if (model.tileCount >= HomeModel::kMaxTiles) return;
+  const Action action = actionForTile(tile);
+  model.tiles[model.tileCount++] = TileView{tile, action, action != Action::None};
+}
+
+Tile modeToggleTile(const Inputs& in) {
+  return in.requestedMode == DeviceModeKind::Desk ? Tile::HandheldMode : Tile::DeskMode;
+}
+
+// One library slot, as on the other themes: Plugins wins (its screen also lists OPDS).
+void addLibrarySlot(HomeModel& model, const Inputs& in) {
+  if (in.hasPlugins) {
+    addTile(model, Tile::Plugins);
+  } else if (in.hasOpds) {
+    addTile(model, Tile::Opds);
+  }
+}
+
+// Everything the two Home forms share, tiles and focus order excluded.
+HomeModel buildCommon(const Inputs& in) {
+  HomeModel model;
+  buildClock(in.time, model.clock);
+  if (in.batteryPercent >= 0) {
+    model.battery.known = true;
+    model.battery.percent = std::min(in.batteryPercent, 100);
+  }
+
+  model.book.present = in.book.present;
+  model.book.action = in.book.present ? Action::OpenBook : Action::ChooseBook;
+  if (in.book.present) {
+    model.book.title = in.book.title;
+    model.book.author = in.book.author;
+    model.book.progressPercent = in.book.progressPercent < 0 ? -1 : std::min(in.book.progressPercent, 100);
+  }
+
+  buildPomodoro(in.focus, model.pomodoro);
+  return model;
+}
+
+// Button order: book card, Pomodoro button, then every enabled tile.
+void buildFocus(HomeModel& model) {
+  model.focus[model.focusCount++] = model.book.action;
+  model.focus[model.focusCount++] = Action::PomodoroPrimary;
+  for (int i = 0; i < model.tileCount; ++i) {
+    if (model.tiles[i].enabled) model.focus[model.focusCount++] = model.tiles[i].action;
+  }
 }
 
 }  // namespace
@@ -112,42 +163,26 @@ uint32_t HomeModel::contentKey() const {
 }
 
 HomeModel build(const Inputs& in) {
-  HomeModel model;
-  buildClock(in.time, model.clock);
-  if (in.batteryPercent >= 0) {
-    model.battery.known = true;
-    model.battery.percent = std::min(in.batteryPercent, 100);
-  }
+  HomeModel model = buildCommon(in);
+  addTile(model, Tile::Library);
+  addTile(model, Tile::Files);
+  addTile(model, Tile::Transfer);
+  addTile(model, Tile::Settings);
+  addTile(model, modeToggleTile(in));
+  addLibrarySlot(model, in);
+  buildFocus(model);
+  return model;
+}
 
-  model.book.present = in.book.present;
-  model.book.action = in.book.present ? Action::OpenBook : Action::ChooseBook;
-  if (in.book.present) {
-    model.book.title = in.book.title;
-    model.book.author = in.book.author;
-    model.book.progressPercent = in.book.progressPercent < 0 ? -1 : std::min(in.book.progressPercent, 100);
-  }
-
-  buildPomodoro(in.focus, model.pomodoro);
-
-  const auto addTile = [&model](const Tile tile) {
-    if (model.tileCount >= HomeModel::kMaxTiles) return;
-    model.tiles[model.tileCount++] = TileView{tile, actionForTile(tile)};
-  };
-  addTile(Tile::Library);
-  addTile(Tile::Files);
-  addTile(Tile::Transfer);
-  addTile(Tile::Settings);
-  addTile(in.requestedMode == DeviceModeKind::Desk ? Tile::HandheldMode : Tile::DeskMode);
-  // One library slot, as on the other themes: Plugins wins (its screen also lists OPDS).
-  if (in.hasPlugins) {
-    addTile(Tile::Plugins);
-  } else if (in.hasOpds) {
-    addTile(Tile::Opds);
-  }
-
-  model.focus[model.focusCount++] = model.book.action;
-  model.focus[model.focusCount++] = Action::PomodoroPrimary;
-  for (int i = 0; i < model.tileCount; ++i) model.focus[model.focusCount++] = model.tiles[i].action;
+HomeModel buildDesk(const Inputs& in) {
+  HomeModel model = buildCommon(in);
+  addTile(model, Tile::Library);
+  addTile(model, Tile::Files);
+  addTile(model, Tile::Tasks);
+  addTile(model, Tile::Settings);
+  addLibrarySlot(model, in);
+  addTile(model, modeToggleTile(in));
+  buildFocus(model);
   return model;
 }
 

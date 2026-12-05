@@ -9,8 +9,9 @@
 
 // Pure Home model: plain inputs in, what Home shows out. No I/O, no firmware headers, no
 // strings from the translation table (views carry ids and numbers; the renderer owns
-// wording). The handheld launcher (FlyleafHomeUi) draws this; the desk Home (#47) adds its own
-// output from the same Inputs and reuses everything below.
+// wording). The handheld launcher and the desk Home (both drawn by FlyleafHomeUi) are two outputs
+// of the same Inputs: build() and buildDesk() share the clock, battery, book and Pomodoro views
+// and differ only in the tile set.
 namespace homemodel {
 
 // What a touch or Confirm on a Home element does. Rendering and input both speak this.
@@ -29,7 +30,7 @@ enum class Action : uint8_t {
   Plugins,
 };
 
-enum class Tile : uint8_t { Library, Files, Transfer, Settings, DeskMode, HandheldMode, Opds, Plugins };
+enum class Tile : uint8_t { Library, Files, Transfer, Settings, DeskMode, HandheldMode, Opds, Plugins, Tasks };
 
 enum class PomodoroKind : uint8_t { Ready, Working, WorkPaused, Break, BreakPaused, WorkEnded, BreakEnded };
 enum class PomodoroCommand : uint8_t { Start, Pause, Resume, StartBreak, StartWork };
@@ -108,6 +109,8 @@ struct PomodoroView {
 struct TileView {
   Tile tile = Tile::Library;
   Action action = Action::Library;
+  // A dimmed placeholder (desk Tasks, "coming in v0.2"): drawn grayed, no action, not a focus stop.
+  bool enabled = true;
 };
 
 class HomeModel {
@@ -141,6 +144,12 @@ class HomeModel {
 // Which command the Pomodoro button runs for a session in this state.
 PomodoroCommand pomodoroCommandFor(FocusSession::Phase phase, FocusSession::Status status);
 
+// Handheld launcher (design B): Library, Files, Transfer, Settings, the mode toggle, then the library slot.
 HomeModel build(const Inputs& in);
+
+// Desk Home (design D2, docs/design/home-mockups/round3/desk-D2-*): Library, Files, Tasks (a dimmed
+// placeholder), Settings, the library slot when Plugins or OPDS is available, then the mode toggle last.
+// There is no Transfer tile on the desk. Same clock, battery, book, Pomodoro and focus rules as build().
+HomeModel buildDesk(const Inputs& in);
 
 }  // namespace homemodel

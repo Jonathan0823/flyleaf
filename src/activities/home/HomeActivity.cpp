@@ -264,14 +264,15 @@ void HomeActivity::onEnter() {
   hasPlugins = SETTINGS.pluginsEnabled != 0;
 
   const auto& metrics = UITheme::getInstance().getMetrics();
-  if (UITheme::getInstance().hasCoverGridHome()) {
+  // Landscape is desk mode's screen. It always shows the Flyleaf desk Home whatever the theme: the list
+  // themes' Home does not fit 480 high, and one desk Home keeps desk mode consistent.
+  const bool deskScreen = renderer.getScreenWidth() > renderer.getScreenHeight();
+  if (!deskScreen && UITheme::getInstance().hasCoverGridHome()) {
     // Screen-lifetime interaction tables and component properties exceed the stack budget.
     coverGridUi = makeUniqueNoThrow<CoverGridHomeUi>(renderer);
     if (!coverGridUi) LOG_ERR("HOME", "OOM: cover grid UI; using standard home");
   }
-  // Flyleaf launcher: portrait only. Desk mode's landscape Home is its own screen (D07 #47).
-  if (!coverGridUi && UITheme::getInstance().hasFlyleafHome() &&
-      renderer.getScreenHeight() >= renderer.getScreenWidth()) {
+  if (deskScreen || (!coverGridUi && UITheme::getInstance().hasFlyleafHome())) {
     flyleafUi = makeUniqueNoThrow<FlyleafHomeUi>(renderer);
     if (!flyleafUi) LOG_ERR("HOME", "OOM: Flyleaf home UI; using standard home");
   }

@@ -13,8 +13,8 @@ struct Rect;
 
 class HomeActivity final : public Activity {
   std::unique_ptr<CoverGridHomeUi> coverGridUi;
-  // Flyleaf launcher Home (handheld, portrait). Null on other themes and in landscape, where the
-  // list layout below still applies until the desk Home exists.
+  // Flyleaf Home: the handheld launcher in portrait (Flyleaf theme) and the desk Home in landscape (any
+  // theme). Null on the other themes' portrait Home, and if allocation fails.
   std::unique_ptr<FlyleafHomeUi> flyleafUi;
   bool flyleafSelectionVisible = false;  // the ring shows only after a button press
   bool flyleafRedrawRequested = false;

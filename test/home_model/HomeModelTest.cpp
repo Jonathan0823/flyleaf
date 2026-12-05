@@ -337,3 +337,157 @@ TEST(HomeModelTest, ContentKeyChangesWithPomodoroState) {
   const auto later = build(withFocus(FocusSession::Phase::Work, FocusSession::Status::Running, 540)).contentKey();
   EXPECT_NE(running, later);
 }
+
+// ---- desk Home (D2) ----
+
+TEST(HomeModelDeskTest, TilesAreLibraryFilesTasksSettingsThenTheModeToggle) {
+  const auto m = buildDesk(Inputs{});
+  EXPECT_EQ(tilesOf(m),
+            (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Tasks, Tile::Settings, Tile::DeskMode}));
+}
+
+TEST(HomeModelDeskTest, DeskModeOffersHandheldMode) {
+  Inputs in;
+  in.requestedMode = DeviceModeKind::Desk;
+  const auto m = buildDesk(in);
+  EXPECT_EQ(m.tiles[m.tileCount - 1].tile, Tile::HandheldMode);
+  EXPECT_EQ(m.tiles[m.tileCount - 1].action, Action::ToggleMode);
+}
+
+TEST(HomeModelDeskTest, HasNoTransferTile) {
+  const auto tiles = tilesOf(buildDesk(Inputs{}));
+  for (const Tile t : tiles) EXPECT_NE(t, Tile::Transfer);
+}
+
+TEST(HomeModelDeskTest, LibrarySlotSitsBeforeTheModeToggleAndPluginsWin) {
+  Inputs in;
+  in.requestedMode = DeviceModeKind::Desk;
+  in.hasOpds = true;
+  auto m = buildDesk(in);
+  EXPECT_EQ(tilesOf(m), (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Tasks, Tile::Settings, Tile::Opds,
+                                           Tile::HandheldMode}));
+  in.hasPlugins = true;
+  m = buildDesk(in);
+  EXPECT_EQ(m.tileCount, 6);
+  EXPECT_EQ(m.tiles[4].tile, Tile::Plugins);
+  EXPECT_EQ(m.tiles[5].tile, Tile::HandheldMode);
+}
+
+TEST(HomeModelDeskTest, TasksIsADimmedNonActionablePlaceholder) {
+  const auto m = buildDesk(Inputs{});
+  EXPECT_EQ(m.tiles[2].tile, Tile::Tasks);
+  EXPECT_EQ(m.tiles[2].action, Action::None);
+  EXPECT_FALSE(m.tiles[2].enabled);
+  for (int i = 0; i < m.tileCount; ++i) {
+    if (i != 2) EXPECT_TRUE(m.tiles[i].enabled) << i;
+  }
+}
+
+TEST(HomeModelDeskTest, FocusOrderIsBookPomodoroThenEnabledTilesSkippingTasks) {
+  const auto m = buildDesk(Inputs{});
+  ASSERT_EQ(m.focusCount, 6);
+  EXPECT_EQ(m.focusAt(0), Action::ChooseBook);
+  EXPECT_EQ(m.focusAt(1), Action::PomodoroPrimary);
+  EXPECT_EQ(m.focusAt(2), Action::Library);
+  EXPECT_EQ(m.focusAt(3), Action::Files);
+  EXPECT_EQ(m.focusAt(4), Action::Settings);
+  EXPECT_EQ(m.focusAt(5), Action::ToggleMode);
+  EXPECT_EQ(m.focusIndexOf(Action::None), -1);
+}
+
+TEST(HomeModelDeskTest, FocusStaysWithinTheArrayWithAllSixTiles) {
+  Inputs in;
+  in.hasPlugins = true;
+  const auto m = buildDesk(in);
+  EXPECT_EQ(m.tileCount, 6);
+  EXPECT_EQ(m.focusCount, 7);  // book, Pomodoro and five enabled tiles
+  EXPECT_LE(m.focusCount, HomeModel::kMaxFocus);
+}
+
+TEST(HomeModelDeskTest, ReadingCardPresentWithABookAndConfirmResumesIt) {
+  const auto m = buildDesk(withBook());
+  EXPECT_TRUE(m.book.present);
+  EXPECT_EQ(m.book.title, "Dune");
+  EXPECT_EQ(m.book.progressPercent, 42);
+  EXPECT_EQ(m.focusAt(0), Action::OpenBook);
+}
+
+TEST(HomeModelDeskTest, ReadingCardAbsentWithoutABookOffersTheLibrary) {
+  const auto m = buildDesk(Inputs{});
+  EXPECT_FALSE(m.book.present);
+  EXPECT_EQ(m.book.action, Action::ChooseBook);
+  EXPECT_TRUE(m.book.title.empty());
+  EXPECT_EQ(m.focusAt(0), Action::ChooseBook);
+}
+
+TEST(HomeModelDeskTest, FocusRowIsReadyWithNoSession) {
+  const auto m = buildDesk(Inputs{});
+  EXPECT_EQ(m.pomodoro.kind, PomodoroKind::Ready);
+  EXPECT_EQ(m.pomodoro.primary, PomodoroCommand::Start);
+  EXPECT_EQ(m.pomodoro.minutes, FocusSession::kDefaultWorkMinutes);
+  EXPECT_FALSE(m.pomodoro.inverted);
+}
+
+TEST(HomeModelDeskTest, FocusRowWithoutAClockSaysSo) {
+  Inputs in;
+  in.focus.clockSet = false;
+  EXPECT_TRUE(buildDesk(in).pomodoro.clockMissing);
+}
+
+TEST(HomeModelDeskTest, FocusRowPerSessionState) {
+  using Phase = FocusSession::Phase;
+  using Status = FocusSession::Status;
+  struct Case {
+    Phase phase;
+    Status status;
+    PomodoroKind kind;
+    PomodoroCommand command;
+    bool inverted;
+  };
+  const Case cases[] = {
+      {Phase::Work, Status::Running, PomodoroKind::Working, PomodoroCommand::Pause, true},
+      {Phase::Work, Status::Paused, PomodoroKind::WorkPaused, PomodoroCommand::Resume, false},
+      {Phase::Work, Status::AwaitingNext, PomodoroKind::WorkEnded, PomodoroCommand::StartBreak, false},
+      {Phase::Break, Status::Running, PomodoroKind::Break, PomodoroCommand::Pause, true},
+      {Phase::Break, Status::Paused, PomodoroKind::BreakPaused, PomodoroCommand::Resume, false},
+      {Phase::Break, Status::AwaitingNext, PomodoroKind::BreakEnded, PomodoroCommand::StartWork, false},
+  };
+  for (const Case& c : cases) {
+    const auto m = buildDesk(withFocus(c.phase, c.status, 600));
+    EXPECT_EQ(m.pomodoro.kind, c.kind);
+    EXPECT_EQ(m.pomodoro.primary, c.command);
+    EXPECT_EQ(m.pomodoro.inverted, c.inverted);
+  }
+}
+
+TEST(HomeModelDeskTest, RunningFocusRowCarriesMinutesLeftAndProgress) {
+  const auto m = buildDesk(withFocus(FocusSession::Phase::Work, FocusSession::Status::Running, 18 * 60 + 42));
+  EXPECT_EQ(m.pomodoro.minutes, 19);
+  const int total = FocusSession::kDefaultWorkMinutes * 60;
+  EXPECT_EQ(m.pomodoro.progressPermille, (total - (18 * 60 + 42)) * 1000 / total);
+}
+
+TEST(HomeModelDeskTest, SharesClockBatteryAndPomodoroWithTheHandheldModel) {
+  Inputs in = withTime(10, 42);
+  in.batteryPercent = 72;
+  in.focus.phase = FocusSession::Phase::Work;
+  in.focus.status = FocusSession::Status::Running;
+  in.focus.remainingSeconds = 1200;
+  const auto handheld = build(in);
+  const auto desk = buildDesk(in);
+  EXPECT_STREQ(desk.clock.digits, handheld.clock.digits);
+  EXPECT_EQ(desk.battery.percent, handheld.battery.percent);
+  EXPECT_EQ(desk.pomodoro.minutes, handheld.pomodoro.minutes);
+  EXPECT_EQ(desk.contentKey(), handheld.contentKey());
+}
+
+TEST(HomeModelDeskTest, ContentKeyChangesPerMinuteButNotWithBattery) {
+  Inputs a = withTime(10, 42);
+  a.batteryPercent = 72;
+  Inputs b = withTime(10, 43);
+  b.batteryPercent = 72;
+  Inputs c = withTime(10, 42);
+  c.batteryPercent = 40;
+  EXPECT_NE(buildDesk(a).contentKey(), buildDesk(b).contentKey());
+  EXPECT_EQ(buildDesk(a).contentKey(), buildDesk(c).contentKey());
+}
