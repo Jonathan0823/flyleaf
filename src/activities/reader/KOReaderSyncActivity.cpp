@@ -446,7 +446,9 @@ void KOReaderSyncActivity::performUpload() {
 
 void KOReaderSyncActivity::onEnter() {
   Activity::onEnter();
-  ReaderUtils::applyOrientation(renderer, ReaderUtils::readerOrientation());
+  // A non-reader screen: the mode's UI orientation (portrait handheld, landscape desk). The reader
+  // re-applies its own orientation when silentRestartToReader() reopens it.
+  ReaderUtils::applyOrientation(renderer, DEVICE_MODE.uiOrientation());
 
   resetUi();
   app.on(ACTION_ROW, &KOReaderSyncActivity::onResultRow, this);
