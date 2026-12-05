@@ -2,6 +2,7 @@
 
 #include <GfxRenderer.h>
 #include <HalClock.h>
+#include <HalGPIO.h>
 #include <HalPowerManager.h>
 #include <I18n.h>
 
@@ -249,6 +250,7 @@ Inputs FlyleafHomeUi::gatherInputs() const {
     }
   }
   in.batteryPercent = static_cast<int>(powerManager.getBatteryPercentage());
+  in.charging = gpio.isUsbConnected();  // same signal the other themes use for their bolt
 
   const FocusSession& session = FOCUS.session();
   in.focus.phase = session.phase();
@@ -270,6 +272,7 @@ FlyleafHomeUi::LiveKey FlyleafHomeUi::liveKey() const {
   key.revision = FOCUS.revision();
   if (session.isRunning()) key.pomodoroMinutes = static_cast<int>((session.remainingSeconds(now) + 59) / 60);
   key.batteryBucket = static_cast<int>(powerManager.getBatteryPercentage()) / BATTERY_BUCKET_PERCENT;
+  key.charging = gpio.isUsbConnected();
   key.book = bookIdentity;
   return key;
 }
@@ -335,10 +338,16 @@ void FlyleafHomeUi::draw(UiScreen& screen) {
                   layout.tiles);
 }
 
-void FlyleafHomeUi::drawBattery(const int x, const int y, const int percent) {
+void FlyleafHomeUi::drawBattery(const int x, const int y, const int percent, const bool charging) {
   // The mockup's 20x14 glyph: a 17x14 body with a nub, and up to three level bars inside.
   renderer.drawRoundedRect(x, y, 17, 14, 2, 2, true);
   renderer.fillRect(x + 17, y + 4, 2, 6);
+  if (charging) {
+    // Solid body with the shared 6x8 bolt knocked out in white, centred in the 13x10 inside.
+    renderer.fillRect(x + 2, y + 2, 13, 10);
+    BaseTheme::drawBatteryLightningBolt(renderer, x + 5, y + 3);
+    return;
+  }
   const int bars = std::clamp((percent + 32) / 33, 0, 3);
   for (int i = 0; i < bars; ++i) renderer.fillRect(x + 4 + i * 3, y + 4, 2, 6);
 }
@@ -539,7 +548,7 @@ void FlyleafHomeUi::drawStatusBand(const Box& area, const StatusOffsets& o) {
     textRight(renderer, SMALL_FONT_ID, percentRight, area.y + o.percentBaseline, percent);
     // The glyph sits 9 px left of the percent text.
     const int glyphX = percentRight - renderer.getTextWidth(SMALL_FONT_ID, percent) - 9 - 19;
-    drawBattery(glyphX, area.y + o.batteryTop, drawn.battery.percent);
+    drawBattery(glyphX, area.y + o.batteryTop, drawn.battery.percent, drawn.battery.charging);
   }
 
   const int clockX = area.x + o.clockX;

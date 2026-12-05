@@ -110,6 +110,7 @@ HomeModel buildCommon(const Inputs& in) {
   if (in.batteryPercent >= 0) {
     model.battery.known = true;
     model.battery.percent = std::min(in.batteryPercent, 100);
+    model.battery.charging = in.charging;
   }
 
   model.book.present = in.book.present;

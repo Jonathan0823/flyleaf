@@ -81,10 +81,11 @@ class FlyleafHomeUi final : public UiAppHost {
     uint32_t revision = 0;     // FocusService revision: every session change
     int pomodoroMinutes = -1;  // minutes left of a running phase (ticks off the wall-clock minute), else -1
     int batteryBucket = -1;
+    bool charging = false;  // plugging in or out redraws the bolt
     uint32_t book = 0;
     bool operator==(const LiveKey& o) const {
       return minute == o.minute && revision == o.revision && pomodoroMinutes == o.pomodoroMinutes &&
-             batteryBucket == o.batteryBucket && book == o.book;
+             batteryBucket == o.batteryBucket && charging == o.charging && book == o.book;
     }
   };
   LiveKey liveKey() const;
@@ -92,7 +93,7 @@ class FlyleafHomeUi final : public UiAppHost {
   void drawPomodoro(const homemodel::Box& bar, const homemodel::Box& button, bool barSelected, bool buttonSelected);
   void drawTiles(const std::array<homemodel::Box, homemodel::HomeModel::kMaxTiles>& boxes,
                  homemodel::Action selectedAction, bool showSelection);
-  void drawBattery(int x, int y, int percent);
+  void drawBattery(int x, int y, int percent, bool charging);
 
   GfxRenderer& renderer;
   HomeCoverCache coverCache;
