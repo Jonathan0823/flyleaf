@@ -11,6 +11,7 @@
 #include "KeyboardLayoutSet.h"
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
+#include "devicemode/DeviceModeUi.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -449,7 +450,7 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
 
   const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
   const int inputStartY = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing +
-                          inputTopGap(metrics, renderer.getScreenWidth() > renderer.getScreenHeight()) +
+                          inputTopGap(metrics, devicemodeui::isLandscape(renderer)) +
                           metrics.keyboardVerticalOffset;
 
   int availableWidth = content.width;
@@ -755,7 +756,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
 
   const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
   const int inputStartY = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing +
-                          inputTopGap(metrics, renderer.getScreenWidth() > renderer.getScreenHeight()) +
+                          inputTopGap(metrics, devicemodeui::isLandscape(renderer)) +
                           metrics.keyboardVerticalOffset;
   int inputHeight = 0;
 

@@ -156,7 +156,7 @@ FlyleafHomeUi::FlyleafHomeUi(GfxRenderer& renderer) : renderer(renderer), coverC
 
 void FlyleafHomeUi::begin(const RecentBook* book, const bool plugins, const bool opds) {
   // Landscape is desk mode's screen (the only landscape UI); the layout and model follow the screen.
-  desk = renderer.getScreenWidth() > renderer.getScreenHeight();
+  desk = devicemodeui::isLandscape(renderer);
   hasPlugins = plugins;
   hasOpds = opds;
   hasBook = book != nullptr;
