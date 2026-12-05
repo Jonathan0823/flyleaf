@@ -23,6 +23,12 @@ constexpr int KEYBOARD_PANEL_PADDING = 4;
 constexpr int BUTTON_KEY_HEIGHT = 42;
 constexpr int BUTTON_KEYBOARD_HINT_GAP = 4;
 
+// Gap between the header and the text field. A wide viewport has less height than room for the portrait gap
+// (the 800x480 field would run into the keyboard), so it uses a quarter of it.
+int inputTopGap(const ThemeMetrics& metrics, const bool landscape) {
+  return metrics.verticalSpacing * (landscape ? 1 : 4);
+}
+
 int keyboardGap(const ThemeMetrics& metrics) { return std::max(metrics.keyboardKeySpacing, KEYBOARD_MIN_GAP); }
 
 int keyboardKeysHeight(const ThemeMetrics& metrics, const int rows, const bool hasTouch) {
@@ -443,7 +449,8 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
 
   const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
   const int inputStartY = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing +
-                          metrics.verticalSpacing * 4 + metrics.keyboardVerticalOffset;
+                          inputTopGap(metrics, renderer.getScreenWidth() > renderer.getScreenHeight()) +
+                          metrics.keyboardVerticalOffset;
 
   int availableWidth = content.width;
   if (gpio.deviceIsX3()) {
@@ -748,7 +755,8 @@ void KeyboardEntryActivity::render(RenderLock&&) {
 
   const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
   const int inputStartY = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing +
-                          metrics.verticalSpacing * 4 + metrics.keyboardVerticalOffset;
+                          inputTopGap(metrics, renderer.getScreenWidth() > renderer.getScreenHeight()) +
+                          metrics.keyboardVerticalOffset;
   int inputHeight = 0;
 
   std::string displayText = displayTextForCurrentState();
