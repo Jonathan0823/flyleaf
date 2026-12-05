@@ -1377,8 +1377,14 @@ void EpubReaderActivity::applyInitialOrientation() {
 
 void EpubReaderActivity::applyOrientation(const uint8_t orientation) {
   if (ReaderUtils::orientationLocked()) {
-    // Desk mode pins the orientation: undo any preview the menu applied to the renderer.
-    ReaderUtils::applyOrientation(renderer, appliedOrientation);
+    // Desk mode pins the orientation: undo any preview the menu applied to the renderer, drop a page
+    // snapshot taken under it and repaint so the screen does not keep the previewed layout.
+    {
+      RenderLock lock(*this);
+      ReaderUtils::applyOrientation(renderer, appliedOrientation);
+      discardOverlayPage();
+    }
+    requestUpdate();
     return;
   }
 
