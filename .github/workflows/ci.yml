@@ -171,23 +171,10 @@ jobs:
           uv pip install --python ~/.platformio/penv/bin/python "pioarduino==6.1.19"
           ~/.platformio/penv/bin/pio --version
 
-      - name: Install ccache
-        run: sudo apt-get install -y --no-install-recommends ccache
-
-      # ccache keys on file contents, so a fresh checkout's new timestamps still hit it
-      # (caching .pio/build did not: SCons rebuilt every object).
-      - name: Cache ccache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ccache
-          key: ccache-fw-${{ runner.os }}-${{ matrix.env }}-${{ github.sha }}
-          restore-keys: ccache-fw-${{ runner.os }}-${{ matrix.env }}-
-
       - name: Build ${{ matrix.env }} firmware
         run: |
           set -euo pipefail
-          PLATFORMIO_EXTRA_SCRIPTS="$GITHUB_WORKSPACE/scripts/ci_ccache.py" pio run -e ${{ matrix.env }} | tee pio.log
-          ccache -s
+          pio run -e ${{ matrix.env }} | tee pio.log
 
       - name: Extract firmware stats
         run: |
