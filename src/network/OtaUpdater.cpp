@@ -21,29 +21,28 @@
 #include "FirmwareFlasher.h"
 #include "FlyleafVersion.h"
 
-OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
-  // This project's own releases only (never upstream CrossPoint); the setting picks full releases or the
-  // newest release including pre-releases.
-  const char* const releaseUrl = release_match::releaseEndpoint(SETTINGS.includePreReleases != 0);
+namespace {
 
-  LOG_DBG("OTA", "Checking for update (current: %s)", FLYLEAF_VERSION);
+struct Candidate {
+  std::string tag;
+  std::string url;
+  size_t size = 0;
+};
 
-  // Stream the ~32KB release JSON straight into the parser as it arrives.
-  // Buffering the whole body in a std::string would add a growing allocation
-  // on top of the TLS session's heap during the fetch; with -fno-exceptions an
-  // OOM there aborts. fetchUrl handles the verified-https GET, redirects, and
-  // User-Agent (see HttpDownloader).
-  // Heap-allocated: the parser embeds a 2 KB JSON token buffer.
+// Fetches one release endpoint; fills out when it carries this board's firmware asset.
+// The parser is heap-allocated (it embeds a 2 KB JSON token buffer) and freed on return.
+OtaUpdater::OtaUpdaterError fetchCandidate(const char* releaseUrl, Candidate& out) {
   auto releaseParserPtr = makeUniqueNoThrow<ReleaseJsonParser>();
   if (!releaseParserPtr) {
     LOG_ERR("OTA", "OOM: release parser");
-    return OOM_ERROR;
+    return OtaUpdater::OOM_ERROR;
   }
   ReleaseJsonParser& releaseParser = *releaseParserPtr;
   releaseParser.setFirmwareAssetName("");
   // The board updates from flyleaf-<version>-<board>.bin (release_match::assetName).
   char assetName[64] = {};
   bool assetNameSet = false;
+  // Stream the release JSON straight into the parser; buffering it would add a growing allocation on top of TLS.
   const bool ok = HttpDownloader::fetchUrl(releaseUrl, [&](const uint8_t* data, size_t len) {
     size_t offset = 0;
     while (!assetNameSet && offset < len) {
@@ -64,7 +63,7 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
   });
   if (!ok) {
     LOG_ERR("OTA", "Release check fetch failed");
-    return HTTP_ERROR;
+    return OtaUpdater::HTTP_ERROR;
   }
 
   LOG_DBG("OTA", "Parser results: tag=%s firmware=%s", releaseParser.foundTag() ? "yes" : "no",
@@ -72,18 +71,49 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
 
   if (!releaseParser.foundTag()) {
     LOG_ERR("OTA", "No tag_name in release JSON");
-    return JSON_PARSE_ERROR;
+    return OtaUpdater::JSON_PARSE_ERROR;
   }
-
   if (!releaseParser.foundFirmware()) {
-    LOG_INF("OTA", "No %s asset in latest release", assetName);
-    return NO_UPDATE;
+    LOG_INF("OTA", "No %s asset in release %s", assetName, releaseParser.getTagName());
+    return OtaUpdater::NO_UPDATE;
   }
 
-  latestVersion = releaseParser.getTagName();
-  preRelease = release_match::isPreRelease(releaseParser.getTagName());
-  otaUrl = releaseParser.getFirmwareUrl();
-  otaSize = releaseParser.getFirmwareSize();
+  out.tag = releaseParser.getTagName();
+  out.url = releaseParser.getFirmwareUrl();
+  out.size = releaseParser.getFirmwareSize();
+  return OtaUpdater::OK;
+}
+
+}  // namespace
+
+OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
+  // This project's own releases only, never upstream CrossPoint.
+  LOG_DBG("OTA", "Checking for update (current: %s)", FLYLEAF_VERSION);
+
+  Candidate latest;
+  const OtaUpdaterError latestRes = fetchCandidate(release_match::releaseEndpoint(false), latest);
+  Candidate newest;
+  OtaUpdaterError newestRes = NO_UPDATE;
+  if (SETTINGS.includePreReleases != 0) {
+    // releases/latest skips pre-releases and the list is ordered by creation, so check both.
+    newestRes = fetchCandidate(release_match::releaseEndpoint(true), newest);
+  }
+
+  const bool haveLatest = latestRes == OK;
+  const bool haveNewest = newestRes == OK;
+  if (!haveLatest && !haveNewest) {
+    return (newestRes != OK && newestRes != NO_UPDATE) ? newestRes : latestRes;
+  }
+
+  const int pick = release_match::pickNewer(haveLatest ? latest.tag.c_str() : nullptr,
+                                            haveNewest ? newest.tag.c_str() : nullptr, FLYLEAF_VERSION);
+  // Nothing newer: keep a candidate so the caller reports "no update" rather than an error.
+  const Candidate& chosen = pick == 1 || (pick < 0 && !haveLatest) ? newest : latest;
+
+  latestVersion = chosen.tag;
+  preRelease = release_match::isPreRelease(chosen.tag.c_str());
+  otaUrl = chosen.url;
+  otaSize = chosen.size;
   totalSize = otaSize;
   updateAvailable = true;
 
