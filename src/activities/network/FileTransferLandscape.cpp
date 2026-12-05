@@ -26,6 +26,32 @@ void drawFitted(const GfxRenderer& renderer, const int fontId, const filetransfe
 void terminated(char* buf, const size_t size, const std::string_view text) {
   snprintf(buf, size, "%.*s", static_cast<int>(std::min(text.size(), size - 1)), text.data());
 }
+
+// Hotspot mode: join the hotspot on the left, open the page on the right. Split from the caller to keep each
+// function's locals under the stack budget.
+void drawHotspotColumns(GfxRenderer& renderer, const FileTransferLandscapeView& view,
+                        const filetransferlayout::LandscapeLayout& layout, const int lineHeight, const char* primary,
+                        const char* secondary) {
+  char ssid[40];
+  terminated(ssid, sizeof(ssid), view.ssid);
+  char wifiPayload[64];
+  snprintf(wifiPayload, sizeof(wifiPayload), "WIFI:T:nopass;S:%s;;", ssid);
+  const char* headings[2] = {tr(STR_CONNECT_WIFI_HINT), tr(STR_OPEN_URL_HINT)};
+  const char* payloads[2] = {wifiPayload, primary};
+  for (int i = 0; i < 2; i++) {
+    const auto& column = layout.columns[i];
+    drawFitted(renderer, UI_10_FONT_ID, column.heading, headings[i], true);
+    QrUtils::drawQrCode(renderer, Rect{column.qr.x, column.qr.y, column.qr.w, column.qr.h}, payloads[i]);
+
+    filetransferlayout::Box line = column.caption;
+    line.h = lineHeight;
+    drawFitted(renderer, UI_10_FONT_ID, line, i == 0 ? ssid : primary, false);
+    if (i == 1) {
+      line.y += lineHeight;
+      drawFitted(renderer, SMALL_FONT_ID, line, secondary, false);
+    }
+  }
+}
 }  // namespace
 
 void drawFileTransferLandscape(GfxRenderer& renderer, const FileTransferLandscapeView& view) {
@@ -59,24 +85,5 @@ void drawFileTransferLandscape(GfxRenderer& renderer, const FileTransferLandscap
     return;
   }
 
-  // Left: join the hotspot. Right: open the page.
-  char ssid[40];
-  terminated(ssid, sizeof(ssid), view.ssid);
-  char wifiPayload[64];
-  snprintf(wifiPayload, sizeof(wifiPayload), "WIFI:T:nopass;S:%s;;", ssid);
-  const char* headings[2] = {tr(STR_CONNECT_WIFI_HINT), tr(STR_OPEN_URL_HINT)};
-  const char* payloads[2] = {wifiPayload, primary};
-  for (int i = 0; i < 2; i++) {
-    const auto& column = layout.columns[i];
-    drawFitted(renderer, UI_10_FONT_ID, column.heading, headings[i], true);
-    QrUtils::drawQrCode(renderer, Rect{column.qr.x, column.qr.y, column.qr.w, column.qr.h}, payloads[i]);
-
-    filetransferlayout::Box line = column.caption;
-    line.h = lineHeight;
-    drawFitted(renderer, UI_10_FONT_ID, line, i == 0 ? ssid : primary, false);
-    if (i == 1) {
-      line.y += lineHeight;
-      drawFitted(renderer, SMALL_FONT_ID, line, secondary, false);
-    }
-  }
+  drawHotspotColumns(renderer, view, layout, lineHeight, primary, secondary);
 }
