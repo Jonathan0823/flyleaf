@@ -10,7 +10,7 @@
 // Pure Home model: plain inputs in, what Home shows out. No I/O, no firmware headers, no
 // strings from the translation table (views carry ids and numbers; the renderer owns
 // wording). The handheld launcher and the desk Home (both drawn by FlyleafHomeUi) are two outputs
-// of the same Inputs: build() and buildDesk() share the clock, battery, book and Pomodoro views
+// of the same Inputs: buildHandheld() and buildDesk() share the clock, battery, book and Pomodoro views
 // and differ only in the tile set.
 namespace homemodel {
 
@@ -20,7 +20,7 @@ enum class Action : uint8_t {
   OpenBook,         // Continue reading card with a current book: open it in the reader
   ChooseBook,       // Continue reading card without a book: open the Library
   PomodoroPrimary,  // the action button inside the Pomodoro bar (see PomodoroView::primary)
-  PomodoroOpen,     // the rest of the Pomodoro bar: open the Pomodoro screen
+  PomodoroOpen,     // the bar body: open the Pomodoro screen (its own button focus stop)
   Library,
   Files,
   Transfer,
@@ -71,6 +71,7 @@ struct Inputs {
     uint16_t workMinutes = FocusSession::kDefaultWorkMinutes;
     uint16_t breakMinutes = FocusSession::kDefaultBreakMinutes;
     bool clockSet = true;  // a focus session needs the trusted clock
+    int64_t endEpoch = 0;  // UTC epoch the running phase ends (FocusSession::endTime()); 0 when unknown
   } focus;
 };
 
@@ -104,6 +105,8 @@ struct PomodoroView {
   bool clockMissing = false;
   int minutes = 0;            // Ready: the work length; running or paused: minutes left, rounded up
   int progressPermille = -1;  // elapsed share of the phase, -1 when there is no bar
+  // UTC epoch the running phase ends, for "ends 11:07"; 0 (omit it) unless a phase is running and the clock is set.
+  int64_t endEpoch = 0;
 };
 
 struct TileView {
@@ -117,8 +120,8 @@ class HomeModel {
  public:
   // Library, Files, Transfer, Settings, the mode toggle, then one library slot. The grid is 3x2.
   static constexpr int kMaxTiles = 6;
-  // Book card, Pomodoro button, then the tiles.
-  static constexpr int kMaxFocus = 2 + kMaxTiles;
+  // Book card, Pomodoro bar, Pomodoro button, then the tiles.
+  static constexpr int kMaxFocus = 3 + kMaxTiles;
 
   ClockView clock;
   BatteryView battery;
@@ -145,11 +148,11 @@ class HomeModel {
 PomodoroCommand pomodoroCommandFor(FocusSession::Phase phase, FocusSession::Status status);
 
 // Handheld launcher (design B): Library, Files, Transfer, Settings, the mode toggle, then the library slot.
-HomeModel build(const Inputs& in);
+HomeModel buildHandheld(const Inputs& in);
 
 // Desk Home (design D2, docs/design/home-mockups/round3/desk-D2-*): Library, Files, Tasks (a dimmed
 // placeholder), Settings, the library slot when Plugins or OPDS is available, then the mode toggle last.
-// There is no Transfer tile on the desk. Same clock, battery, book, Pomodoro and focus rules as build().
+// There is no Transfer tile on the desk. Same clock, battery, book, Pomodoro and focus rules as buildHandheld().
 HomeModel buildDesk(const Inputs& in);
 
 }  // namespace homemodel

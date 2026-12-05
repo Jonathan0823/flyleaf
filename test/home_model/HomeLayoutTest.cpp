@@ -49,6 +49,28 @@ TEST(HomeLayoutTest, ShortScreenSqueezesTilesButKeepsThemOnScreen) {
   EXPECT_LE(l.tiles[3].y + l.tiles[3].h, 720);
 }
 
+TEST(HomeLayoutTest, TilesNeverOverflowAShortArea) {
+  // 560 high leaves 560 - 486 - 16 = 58 for two rows and their gap: the rows shrink, never reaching the old 72 minimum.
+  for (const int y : {0, 6}) {
+    for (const int h : {800, 720, 662, 600, 560, 500}) {
+      const auto l = computeHandheldLayout(Box{0, y, 480, h});
+      for (int i = 0; i < HomeModel::kMaxTiles; ++i) {
+        EXPECT_GE(l.tiles[i].h, 0) << h << " tile " << i;
+        EXPECT_LE(l.tiles[i].y + l.tiles[i].h, y + h) << h << " tile " << i;
+      }
+    }
+  }
+  const auto l = computeHandheldLayout(Box{0, 0, 480, 560});
+  EXPECT_LT(l.tiles[0].h, HandheldLayout::kTileMinHeight);
+  EXPECT_EQ(l.tiles[0].y, 486);
+  EXPECT_EQ(l.tiles[3].y, l.tiles[0].y + l.tiles[0].h + HandheldLayout::kTileGap);
+}
+
+TEST(HomeLayoutTest, TileRowsStartBelowThePomodoroBarOnAnyArea) {
+  const auto l = computeHandheldLayout(Box{0, 0, 480, 600});
+  EXPECT_EQ(l.tiles[0].y, l.pomodoroBar.y + l.pomodoroBar.h + HandheldLayout::kSectionGap);
+}
+
 TEST(HomeLayoutTest, ContentAreaOffsetMovesEverything) {
   const auto base = sticky();
   const auto shifted = computeHandheldLayout(Box{10, 6, 480, 800});
@@ -60,7 +82,7 @@ TEST(HomeLayoutTest, EveryTileTheBookCardAndThePomodoroButtonAreTappable) {
   Inputs in = Inputs{};
   in.book.present = true;
   in.hasOpds = true;
-  const auto m = build(in);
+  const auto m = buildHandheld(in);
   const auto l = sticky();
   for (int i = 0; i < m.tileCount; ++i) {
     const Box& t = l.tiles[i];
@@ -72,24 +94,24 @@ TEST(HomeLayoutTest, EveryTileTheBookCardAndThePomodoroButtonAreTappable) {
 }
 
 TEST(HomeLayoutTest, NoBookCardTapChoosesABook) {
-  const auto m = build(Inputs{});
+  const auto m = buildHandheld(Inputs{});
   EXPECT_EQ(hitTest(m, sticky(), 240, 280), Action::ChooseBook);
 }
 
 TEST(HomeLayoutTest, PomodoroBarOutsideTheButtonOpensThePomodoroScreen) {
-  const auto m = build(Inputs{});
+  const auto m = buildHandheld(Inputs{});
   EXPECT_EQ(hitTest(m, sticky(), 120, 414), Action::PomodoroOpen);
 }
 
 TEST(HomeLayoutTest, ButtonTouchBoxIsSlightlyLargerThanDrawnButNeverLeavesTheBar) {
-  const auto m = build(Inputs{});
+  const auto m = buildHandheld(Inputs{});
   const auto l = sticky();
   EXPECT_EQ(hitTest(m, l, l.pomodoroButton.x - 4, l.pomodoroButton.y + 10), Action::PomodoroPrimary);
   EXPECT_EQ(hitTest(m, l, l.pomodoroButton.x - 20, l.pomodoroButton.y + 10), Action::PomodoroOpen);
 }
 
 TEST(HomeLayoutTest, EmptyLibrarySlotAndGapsHitNothing) {
-  const auto m = build(Inputs{});  // five tiles: the sixth cell is empty
+  const auto m = buildHandheld(Inputs{});  // five tiles: the sixth cell is empty
   const auto l = sticky();
   EXPECT_EQ(hitTest(m, l, l.tiles[5].x + 10, l.tiles[5].y + 10), Action::None);
   EXPECT_EQ(hitTest(m, l, 100, 100), Action::None);  // the clock

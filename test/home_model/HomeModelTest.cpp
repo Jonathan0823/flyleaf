@@ -45,7 +45,7 @@ Inputs withFocus(FocusSession::Phase phase, FocusSession::Status status, int64_t
 // ---- tiles ----
 
 TEST(HomeModelTest, TilesWithoutPluginsOrOpds) {
-  const auto m = build(Inputs{});
+  const auto m = buildHandheld(Inputs{});
   EXPECT_EQ(tilesOf(m),
             (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Transfer, Tile::Settings, Tile::DeskMode}));
 }
@@ -53,7 +53,7 @@ TEST(HomeModelTest, TilesWithoutPluginsOrOpds) {
 TEST(HomeModelTest, OpdsTileComesLastWhenServersExist) {
   Inputs in;
   in.hasOpds = true;
-  const auto m = build(in);
+  const auto m = buildHandheld(in);
   EXPECT_EQ(tilesOf(m), (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Transfer, Tile::Settings, Tile::DeskMode,
                                            Tile::Opds}));
 }
@@ -61,7 +61,7 @@ TEST(HomeModelTest, OpdsTileComesLastWhenServersExist) {
 TEST(HomeModelTest, PluginsTileComesLastWhenEnabled) {
   Inputs in;
   in.hasPlugins = true;
-  const auto m = build(in);
+  const auto m = buildHandheld(in);
   EXPECT_EQ(tilesOf(m), (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Transfer, Tile::Settings, Tile::DeskMode,
                                            Tile::Plugins}));
 }
@@ -70,7 +70,7 @@ TEST(HomeModelTest, PluginsTakeTheLibrarySlotFromOpds) {
   Inputs in;
   in.hasPlugins = true;
   in.hasOpds = true;
-  const auto m = build(in);
+  const auto m = buildHandheld(in);
   EXPECT_EQ(m.tileCount, 6);
   EXPECT_EQ(m.tiles[5].tile, Tile::Plugins);
 }
@@ -79,15 +79,15 @@ TEST(HomeModelTest, NeverMoreTilesThanTheGridHolds) {
   Inputs in;
   in.hasPlugins = true;
   in.hasOpds = true;
-  EXPECT_LE(build(in).tileCount, HomeModel::kMaxTiles);
+  EXPECT_LE(buildHandheld(in).tileCount, HomeModel::kMaxTiles);
 }
 
 TEST(HomeModelTest, ToggleTileFollowsTheRequestedMode) {
   Inputs in;
   in.requestedMode = DeviceModeKind::Handheld;
-  EXPECT_EQ(build(in).tiles[4].tile, Tile::DeskMode);
+  EXPECT_EQ(buildHandheld(in).tiles[4].tile, Tile::DeskMode);
   in.requestedMode = DeviceModeKind::Desk;
-  const auto m = build(in);
+  const auto m = buildHandheld(in);
   EXPECT_EQ(m.tiles[4].tile, Tile::HandheldMode);
   EXPECT_EQ(m.tiles[4].action, Action::ToggleMode);
 }
@@ -95,7 +95,7 @@ TEST(HomeModelTest, ToggleTileFollowsTheRequestedMode) {
 TEST(HomeModelTest, TileActionsMatchTheirTiles) {
   Inputs in;
   in.hasOpds = true;
-  const auto m = build(in);
+  const auto m = buildHandheld(in);
   EXPECT_EQ(m.tiles[0].action, Action::Library);
   EXPECT_EQ(m.tiles[1].action, Action::Files);
   EXPECT_EQ(m.tiles[2].action, Action::Transfer);
@@ -107,7 +107,7 @@ TEST(HomeModelTest, TileActionsMatchTheirTiles) {
 // ---- book card ----
 
 TEST(HomeModelTest, NoCurrentBookGivesAChooseBookCardThatOpensTheLibrary) {
-  const auto m = build(Inputs{});
+  const auto m = buildHandheld(Inputs{});
   EXPECT_FALSE(m.book.present);
   EXPECT_EQ(m.book.action, Action::ChooseBook);
   EXPECT_TRUE(m.book.title.empty());
@@ -115,7 +115,7 @@ TEST(HomeModelTest, NoCurrentBookGivesAChooseBookCardThatOpensTheLibrary) {
 }
 
 TEST(HomeModelTest, CurrentBookCardCarriesTitleAuthorAndProgress) {
-  const auto m = build(withBook());
+  const auto m = buildHandheld(withBook());
   EXPECT_TRUE(m.book.present);
   EXPECT_EQ(m.book.action, Action::OpenBook);
   EXPECT_EQ(m.book.title, "Dune");
@@ -126,49 +126,51 @@ TEST(HomeModelTest, CurrentBookCardCarriesTitleAuthorAndProgress) {
 TEST(HomeModelTest, UnknownProgressHasNoBarAndHugeProgressClamps) {
   auto in = withBook();
   in.book.progressPercent = -1;
-  EXPECT_EQ(build(in).book.progressPercent, -1);
+  EXPECT_EQ(buildHandheld(in).book.progressPercent, -1);
   in.book.progressPercent = 250;
-  EXPECT_EQ(build(in).book.progressPercent, 100);
+  EXPECT_EQ(buildHandheld(in).book.progressPercent, 100);
 }
 
 TEST(HomeModelTest, BookDetailsAreIgnoredWithoutABook) {
   Inputs in;
   in.book.title = "Stale";
   in.book.present = false;
-  EXPECT_TRUE(build(in).book.title.empty());
+  EXPECT_TRUE(buildHandheld(in).book.title.empty());
 }
 
 // ---- focus order (button navigation) ----
 
-TEST(HomeModelTest, FocusOrderIsBookPomodoroThenTiles) {
+TEST(HomeModelTest, FocusOrderIsBookPomodoroBarPomodoroButtonThenTiles) {
   Inputs in = withBook();
   in.hasOpds = true;
-  const auto m = build(in);
-  ASSERT_EQ(m.focusCount, 8);
+  const auto m = buildHandheld(in);
+  ASSERT_EQ(m.focusCount, 9);
   EXPECT_EQ(m.focusAt(0), Action::OpenBook);
-  EXPECT_EQ(m.focusAt(1), Action::PomodoroPrimary);
-  EXPECT_EQ(m.focusAt(2), Action::Library);
-  EXPECT_EQ(m.focusAt(7), Action::Opds);
-  EXPECT_EQ(m.focusAt(8), Action::None);
+  EXPECT_EQ(m.focusAt(1), Action::PomodoroOpen);
+  EXPECT_EQ(m.focusAt(2), Action::PomodoroPrimary);
+  EXPECT_EQ(m.focusAt(3), Action::Library);
+  EXPECT_EQ(m.focusAt(8), Action::Opds);
+  EXPECT_EQ(m.focusAt(9), Action::None);
   EXPECT_EQ(m.focusAt(-1), Action::None);
 }
 
 TEST(HomeModelTest, ConfirmOnTheDefaultSelectionResumesReadingInOneAction) {
-  EXPECT_EQ(build(withBook()).focusAt(0), Action::OpenBook);
-  EXPECT_EQ(build(Inputs{}).focusAt(0), Action::ChooseBook);
+  EXPECT_EQ(buildHandheld(withBook()).focusAt(0), Action::OpenBook);
+  EXPECT_EQ(buildHandheld(Inputs{}).focusAt(0), Action::ChooseBook);
 }
 
 TEST(HomeModelTest, FocusIndexOfFindsStopsAndMissesAbsentOnes) {
-  const auto m = build(Inputs{});
-  EXPECT_EQ(m.focusIndexOf(Action::Settings), 5);
+  const auto m = buildHandheld(Inputs{});
+  EXPECT_EQ(m.focusIndexOf(Action::Settings), 6);
   EXPECT_EQ(m.focusIndexOf(Action::Opds), -1);
-  EXPECT_EQ(m.focusIndexOf(Action::PomodoroPrimary), 1);
+  EXPECT_EQ(m.focusIndexOf(Action::PomodoroOpen), 1);
+  EXPECT_EQ(m.focusIndexOf(Action::PomodoroPrimary), 2);
 }
 
 // ---- clock, date, battery ----
 
 TEST(HomeModelTest, TwentyFourHourClock) {
-  const auto m = build(withTime(9, 5));
+  const auto m = buildHandheld(withTime(9, 5));
   EXPECT_TRUE(m.clock.known);
   EXPECT_STREQ(m.clock.digits, "09:05");
   EXPECT_STREQ(m.clock.suffix, "");
@@ -176,22 +178,22 @@ TEST(HomeModelTest, TwentyFourHourClock) {
 }
 
 TEST(HomeModelTest, TwelveHourClockDropsLeadingZeroAndAddsSuffix) {
-  auto m = build(withTime(9, 5, true));
+  auto m = buildHandheld(withTime(9, 5, true));
   EXPECT_STREQ(m.clock.digits, "9:05");
   EXPECT_STREQ(m.clock.suffix, "AM");
-  m = build(withTime(0, 0, true));
+  m = buildHandheld(withTime(0, 0, true));
   EXPECT_STREQ(m.clock.digits, "12:00");
   EXPECT_STREQ(m.clock.suffix, "AM");
-  m = build(withTime(12, 30, true));
+  m = buildHandheld(withTime(12, 30, true));
   EXPECT_STREQ(m.clock.digits, "12:30");
   EXPECT_STREQ(m.clock.suffix, "PM");
-  m = build(withTime(23, 59, true));
+  m = buildHandheld(withTime(23, 59, true));
   EXPECT_STREQ(m.clock.digits, "11:59");
   EXPECT_STREQ(m.clock.suffix, "PM");
 }
 
 TEST(HomeModelTest, UnsetClockShowsPlaceholderAndNoDate) {
-  const auto m = build(Inputs{});
+  const auto m = buildHandheld(Inputs{});
   EXPECT_FALSE(m.clock.known);
   EXPECT_STREQ(m.clock.digits, "--:--");
   EXPECT_EQ(m.clock.weekday, -1);
@@ -203,7 +205,7 @@ TEST(HomeModelTest, DateFieldsPassThrough) {
   in.time.weekday = 6;  // Saturday
   in.time.month = 12;
   in.time.day = 5;
-  const auto m = build(in);
+  const auto m = buildHandheld(in);
   EXPECT_EQ(m.clock.weekday, 6);
   EXPECT_EQ(m.clock.month, 12);
   EXPECT_EQ(m.clock.day, 5);
@@ -211,19 +213,19 @@ TEST(HomeModelTest, DateFieldsPassThrough) {
 
 TEST(HomeModelTest, OutOfRangeTimeIsClampedNotFormattedWild) {
   auto in = withTime(99, -5);
-  const auto m = build(in);
+  const auto m = buildHandheld(in);
   EXPECT_STREQ(m.clock.digits, "23:00");
 }
 
 TEST(HomeModelTest, BatteryKnownOnlyWhenReported) {
   Inputs in;
-  EXPECT_FALSE(build(in).battery.known);
+  EXPECT_FALSE(buildHandheld(in).battery.known);
   in.batteryPercent = 72;
-  const auto m = build(in);
+  const auto m = buildHandheld(in);
   EXPECT_TRUE(m.battery.known);
   EXPECT_EQ(m.battery.percent, 72);
   in.batteryPercent = 140;
-  EXPECT_EQ(build(in).battery.percent, 100);
+  EXPECT_EQ(buildHandheld(in).battery.percent, 100);
 }
 
 // ---- Pomodoro bar ----
@@ -231,7 +233,7 @@ TEST(HomeModelTest, BatteryKnownOnlyWhenReported) {
 TEST(HomeModelTest, IdlePomodoroIsReadyWithTheWorkLength) {
   Inputs in;
   in.focus.workMinutes = 25;
-  const auto m = build(in);
+  const auto m = buildHandheld(in);
   EXPECT_EQ(m.pomodoro.kind, PomodoroKind::Ready);
   EXPECT_EQ(m.pomodoro.primary, PomodoroCommand::Start);
   EXPECT_EQ(m.pomodoro.minutes, 25);
@@ -243,12 +245,12 @@ TEST(HomeModelTest, IdlePomodoroIsReadyWithTheWorkLength) {
 TEST(HomeModelTest, IdlePomodoroWithoutAClockSaysSo) {
   Inputs in;
   in.focus.clockSet = false;
-  EXPECT_TRUE(build(in).pomodoro.clockMissing);
+  EXPECT_TRUE(buildHandheld(in).pomodoro.clockMissing);
 }
 
 TEST(HomeModelTest, RunningWorkIsInvertedWithMinutesLeftRoundedUpAndProgress) {
   // 18:42 left of 25:00 -> 19 min, 25% elapsed
-  const auto m = build(withFocus(FocusSession::Phase::Work, FocusSession::Status::Running, 18 * 60 + 42));
+  const auto m = buildHandheld(withFocus(FocusSession::Phase::Work, FocusSession::Status::Running, 18 * 60 + 42));
   EXPECT_EQ(m.pomodoro.kind, PomodoroKind::Working);
   EXPECT_EQ(m.pomodoro.primary, PomodoroCommand::Pause);
   EXPECT_TRUE(m.pomodoro.inverted);
@@ -257,7 +259,7 @@ TEST(HomeModelTest, RunningWorkIsInvertedWithMinutesLeftRoundedUpAndProgress) {
 }
 
 TEST(HomeModelTest, PausedWorkOffersResumeAndIsNotInverted) {
-  const auto m = build(withFocus(FocusSession::Phase::Work, FocusSession::Status::Paused, 600));
+  const auto m = buildHandheld(withFocus(FocusSession::Phase::Work, FocusSession::Status::Paused, 600));
   EXPECT_EQ(m.pomodoro.kind, PomodoroKind::WorkPaused);
   EXPECT_EQ(m.pomodoro.primary, PomodoroCommand::Resume);
   EXPECT_FALSE(m.pomodoro.inverted);
@@ -267,37 +269,76 @@ TEST(HomeModelTest, PausedWorkOffersResumeAndIsNotInverted) {
 TEST(HomeModelTest, BreakUsesTheBreakLengthForProgress) {
   auto in = withFocus(FocusSession::Phase::Break, FocusSession::Status::Running, 150);
   in.focus.breakMinutes = 5;
-  const auto m = build(in);
+  const auto m = buildHandheld(in);
   EXPECT_EQ(m.pomodoro.kind, PomodoroKind::Break);
   EXPECT_EQ(m.pomodoro.progressPermille, 500);
   EXPECT_EQ(m.pomodoro.minutes, 3);
 }
 
 TEST(HomeModelTest, PausedBreakOffersResume) {
-  const auto m = build(withFocus(FocusSession::Phase::Break, FocusSession::Status::Paused, 120));
+  const auto m = buildHandheld(withFocus(FocusSession::Phase::Break, FocusSession::Status::Paused, 120));
   EXPECT_EQ(m.pomodoro.kind, PomodoroKind::BreakPaused);
   EXPECT_EQ(m.pomodoro.primary, PomodoroCommand::Resume);
 }
 
 TEST(HomeModelTest, EndedPhasesOfferTheNextOne) {
-  auto m = build(withFocus(FocusSession::Phase::Work, FocusSession::Status::AwaitingNext, 0));
+  auto m = buildHandheld(withFocus(FocusSession::Phase::Work, FocusSession::Status::AwaitingNext, 0));
   EXPECT_EQ(m.pomodoro.kind, PomodoroKind::WorkEnded);
   EXPECT_EQ(m.pomodoro.primary, PomodoroCommand::StartBreak);
   EXPECT_EQ(m.pomodoro.progressPermille, -1);
-  m = build(withFocus(FocusSession::Phase::Break, FocusSession::Status::AwaitingNext, 0));
+  m = buildHandheld(withFocus(FocusSession::Phase::Break, FocusSession::Status::AwaitingNext, 0));
   EXPECT_EQ(m.pomodoro.kind, PomodoroKind::BreakEnded);
   EXPECT_EQ(m.pomodoro.primary, PomodoroCommand::StartWork);
 }
 
 TEST(HomeModelTest, ProgressStaysInRangeWhenRemainingExceedsTheLength) {
   // A phase that began under a longer setting keeps counting down from more than today's length.
-  const auto m = build(withFocus(FocusSession::Phase::Work, FocusSession::Status::Running, 99 * 60));
+  const auto m = buildHandheld(withFocus(FocusSession::Phase::Work, FocusSession::Status::Running, 99 * 60));
   EXPECT_EQ(m.pomodoro.progressPermille, 0);
 }
 
 TEST(HomeModelTest, AFewSecondsLeftStillShowsOneMinute) {
-  const auto m = build(withFocus(FocusSession::Phase::Work, FocusSession::Status::Running, 5));
+  const auto m = buildHandheld(withFocus(FocusSession::Phase::Work, FocusSession::Status::Running, 5));
   EXPECT_EQ(m.pomodoro.minutes, 1);
+}
+
+// ---- Pomodoro end time ----
+
+TEST(HomeModelTest, RunningPhasesCarryTheEndTime) {
+  auto work = withFocus(FocusSession::Phase::Work, FocusSession::Status::Running, 19 * 60);
+  work.focus.endEpoch = 1700000000;
+  EXPECT_EQ(buildHandheld(work).pomodoro.endEpoch, 1700000000);
+  EXPECT_EQ(buildDesk(work).pomodoro.endEpoch, 1700000000);
+  auto brk = withFocus(FocusSession::Phase::Break, FocusSession::Status::Running, 150);
+  brk.focus.endEpoch = 1700000150;
+  EXPECT_EQ(buildHandheld(brk).pomodoro.endEpoch, 1700000150);
+}
+
+TEST(HomeModelTest, NoEndTimeUnlessAPhaseIsRunning) {
+  using P = FocusSession::Phase;
+  using S = FocusSession::Status;
+  struct Case {
+    P phase;
+    S status;
+  };
+  const Case cases[] = {{P::Idle, S::AwaitingNext},  {P::Work, S::Paused},        {P::Break, S::Paused},
+                        {P::Work, S::AwaitingNext}, {P::Break, S::AwaitingNext}};
+  for (const Case& c : cases) {
+    auto in = withFocus(c.phase, c.status, 600);
+    in.focus.endEpoch = 1700000000;  // a stale end time must not leak into a state that has none
+    EXPECT_EQ(buildHandheld(in).pomodoro.endEpoch, 0);
+    EXPECT_EQ(buildDesk(in).pomodoro.endEpoch, 0);
+  }
+}
+
+TEST(HomeModelTest, RunningPhaseWithoutAClockOmitsTheEndTime) {
+  auto in = withFocus(FocusSession::Phase::Work, FocusSession::Status::Running, 600);
+  in.focus.endEpoch = 1700000000;
+  in.focus.clockSet = false;
+  EXPECT_EQ(buildHandheld(in).pomodoro.endEpoch, 0);
+  in.focus.clockSet = true;
+  in.focus.endEpoch = 0;
+  EXPECT_EQ(buildHandheld(in).pomodoro.endEpoch, 0);
 }
 
 TEST(HomeModelTest, CommandForMatchesTheBar) {
@@ -314,9 +355,9 @@ TEST(HomeModelTest, CommandForMatchesTheBar) {
 
 TEST(HomeModelTest, ContentKeyIsStableWithinAMinuteAndChangesAtTheNext) {
   auto a = withTime(10, 42);
-  const auto k = build(a).contentKey();
-  EXPECT_EQ(build(a).contentKey(), k);
-  EXPECT_NE(build(withTime(10, 43)).contentKey(), k);
+  const auto k = buildHandheld(a).contentKey();
+  EXPECT_EQ(buildHandheld(a).contentKey(), k);
+  EXPECT_NE(buildHandheld(withTime(10, 43)).contentKey(), k);
 }
 
 TEST(HomeModelTest, ContentKeyIgnoresBatteryAndSeconds) {
@@ -325,16 +366,16 @@ TEST(HomeModelTest, ContentKeyIgnoresBatteryAndSeconds) {
   auto b = a;
   b.batteryPercent = 69;
   b.focus.remainingSeconds = 18 * 60 + 1;  // same displayed minute (19)
-  EXPECT_EQ(build(a).contentKey(), build(b).contentKey());
+  EXPECT_EQ(buildHandheld(a).contentKey(), buildHandheld(b).contentKey());
 }
 
 TEST(HomeModelTest, ContentKeyChangesWithPomodoroState) {
-  const auto idle = build(Inputs{}).contentKey();
-  const auto running = build(withFocus(FocusSession::Phase::Work, FocusSession::Status::Running, 600)).contentKey();
-  const auto paused = build(withFocus(FocusSession::Phase::Work, FocusSession::Status::Paused, 600)).contentKey();
+  const auto idle = buildHandheld(Inputs{}).contentKey();
+  const auto running = buildHandheld(withFocus(FocusSession::Phase::Work, FocusSession::Status::Running, 600)).contentKey();
+  const auto paused = buildHandheld(withFocus(FocusSession::Phase::Work, FocusSession::Status::Paused, 600)).contentKey();
   EXPECT_NE(idle, running);
   EXPECT_NE(running, paused);
-  const auto later = build(withFocus(FocusSession::Phase::Work, FocusSession::Status::Running, 540)).contentKey();
+  const auto later = buildHandheld(withFocus(FocusSession::Phase::Work, FocusSession::Status::Running, 540)).contentKey();
   EXPECT_NE(running, later);
 }
 
@@ -382,15 +423,16 @@ TEST(HomeModelDeskTest, TasksIsADimmedNonActionablePlaceholder) {
   }
 }
 
-TEST(HomeModelDeskTest, FocusOrderIsBookPomodoroThenEnabledTilesSkippingTasks) {
+TEST(HomeModelDeskTest, FocusOrderIsBookPomodoroBarPomodoroButtonThenEnabledTilesSkippingTasks) {
   const auto m = buildDesk(Inputs{});
-  ASSERT_EQ(m.focusCount, 6);
+  ASSERT_EQ(m.focusCount, 7);
   EXPECT_EQ(m.focusAt(0), Action::ChooseBook);
-  EXPECT_EQ(m.focusAt(1), Action::PomodoroPrimary);
-  EXPECT_EQ(m.focusAt(2), Action::Library);
-  EXPECT_EQ(m.focusAt(3), Action::Files);
-  EXPECT_EQ(m.focusAt(4), Action::Settings);
-  EXPECT_EQ(m.focusAt(5), Action::ToggleMode);
+  EXPECT_EQ(m.focusAt(1), Action::PomodoroOpen);
+  EXPECT_EQ(m.focusAt(2), Action::PomodoroPrimary);
+  EXPECT_EQ(m.focusAt(3), Action::Library);
+  EXPECT_EQ(m.focusAt(4), Action::Files);
+  EXPECT_EQ(m.focusAt(5), Action::Settings);
+  EXPECT_EQ(m.focusAt(6), Action::ToggleMode);
   EXPECT_EQ(m.focusIndexOf(Action::None), -1);
 }
 
@@ -399,7 +441,7 @@ TEST(HomeModelDeskTest, FocusStaysWithinTheArrayWithAllSixTiles) {
   in.hasPlugins = true;
   const auto m = buildDesk(in);
   EXPECT_EQ(m.tileCount, 6);
-  EXPECT_EQ(m.focusCount, 7);  // book, Pomodoro and five enabled tiles
+  EXPECT_EQ(m.focusCount, 8);  // book, Pomodoro bar and button, and five enabled tiles
   EXPECT_LE(m.focusCount, HomeModel::kMaxFocus);
 }
 
@@ -472,7 +514,7 @@ TEST(HomeModelDeskTest, SharesClockBatteryAndPomodoroWithTheHandheldModel) {
   in.focus.phase = FocusSession::Phase::Work;
   in.focus.status = FocusSession::Status::Running;
   in.focus.remainingSeconds = 1200;
-  const auto handheld = build(in);
+  const auto handheld = buildHandheld(in);
   const auto desk = buildDesk(in);
   EXPECT_STREQ(desk.clock.digits, handheld.clock.digits);
   EXPECT_EQ(desk.battery.percent, handheld.battery.percent);
