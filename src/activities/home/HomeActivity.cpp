@@ -532,9 +532,13 @@ void HomeActivity::render(RenderLock&&) {
                           std::bind(&HomeActivity::storeCoverBuffer, this));
 
   // Build menu items dynamically
-  std::vector<const char*> menuItems = {tr(STR_BROWSE_FILES), tr(STR_LIBRARY), tr(STR_FILE_TRANSFER), tr(STR_POMODORO),
-                                        tr(STR_SETTINGS_TITLE),
-                                        DEVICE_MODE.requested() == DeviceModeKind::Desk ? tr(STR_HANDHELD_MODE) : tr(STR_DESK_MODE)};
+  std::vector<const char*> menuItems = {
+      tr(STR_BROWSE_FILES),
+      tr(STR_LIBRARY),
+      tr(STR_FILE_TRANSFER),
+      tr(STR_POMODORO),
+      tr(STR_SETTINGS_TITLE),
+      DEVICE_MODE.requested() == DeviceModeKind::Desk ? tr(STR_HANDHELD_MODE) : tr(STR_DESK_MODE)};
   // The Recent icon is a placeholder for Pomodoro until it gets its own glyph.
   std::vector<UIIcon> menuIcons = {Folder, Library, Transfer, Recent, Settings, Settings};
 

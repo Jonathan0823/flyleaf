@@ -693,7 +693,7 @@ void setup() {
   // timestamps, loan-expiry checks).
   trustedtime::init();
   DEVICE_MODE.restore();  // desk/handheld mode; the UI orientation is applied once the display is up
-  FOCUS.restore();  // a running or paused Pomodoro session survives restart and deep-sleep wake
+  FOCUS.restore();        // a running or paused Pomodoro session survives restart and deep-sleep wake
   bleturner::begin(pageturner::host, SETTINGS.ble);
 
   // Brightness and warmth are always restored. A normal wake starts with the

@@ -223,9 +223,9 @@ void CalibreConnectActivity::render(RenderLock&&) {
         label = renderer.truncatedText(SMALL_FONT_ID, label.c_str(), statusWidth, EpdFontFamily::REGULAR);
       }
       renderer.drawText(SMALL_FONT_ID, statusX, y, label.c_str());
-      GUI.drawProgressBar(
-          renderer, Rect{statusX, y + height + metrics.verticalSpacing, statusWidth, metrics.progressBarHeight},
-          lastProgressReceived, lastProgressTotal);
+      GUI.drawProgressBar(renderer,
+                          Rect{statusX, y + height + metrics.verticalSpacing, statusWidth, metrics.progressBarHeight},
+                          lastProgressReceived, lastProgressTotal);
       y += height + metrics.verticalSpacing * 2 + metrics.progressBarHeight;
     }
 

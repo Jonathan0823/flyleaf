@@ -26,9 +26,9 @@ void drawFileTransferLandscape(GfxRenderer& renderer, const FileTransferLandscap
   const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
   const int top = metrics.topPadding + metrics.headerHeight + metrics.tabBarHeight + metrics.verticalSpacing;
   const int bottom = safe.y + safe.height;
-  const auto layout = filetransferlayout::landscapeLayout(view.apMode, renderer.getScreenWidth(), top, bottom,
-                                                          metrics.contentSidePadding, metrics.verticalSpacing,
-                                                          lineHeight, QR_MAX_EDGE);
+  const auto layout =
+      filetransferlayout::landscapeLayout(view.apMode, renderer.getScreenWidth(), top, bottom,
+                                          metrics.contentSidePadding, metrics.verticalSpacing, lineHeight, QR_MAX_EDGE);
 
   if (!view.apMode) {
     const auto& qr = layout.columns[0].qr;

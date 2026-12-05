@@ -17,8 +17,8 @@
 #include "ReaderUtils.h"
 #include "RecentBooksStore.h"
 #include "SdCardFontSystem.h"
-#include "devicemode/DeviceModeService.h"
 #include "XtcReaderActivity.h"
+#include "devicemode/DeviceModeService.h"
 #include "util/PluginEvents.h"
 
 ReaderActivity::ReaderActivity(const char* name, GfxRenderer& renderer, MappedInputManager& mappedInput,
@@ -46,7 +46,9 @@ std::unique_ptr<ReaderActivity> ReaderActivity::create(GfxRenderer& renderer, Ma
   return activity;
 }
 
-void ReaderActivity::applyInitialOrientation() { ReaderUtils::applyOrientation(renderer, ReaderUtils::readerOrientation()); }
+void ReaderActivity::applyInitialOrientation() {
+  ReaderUtils::applyOrientation(renderer, ReaderUtils::readerOrientation());
+}
 
 void ReaderActivity::disableFastInitialRefresh() { pagesUntilFullRefresh = 0; }
 
