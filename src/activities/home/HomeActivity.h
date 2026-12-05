@@ -52,6 +52,8 @@ class HomeActivity final : public Activity {
     if (item == HomeMenuItem::POMODORO) return i;
     ++i;
     if (item == HomeMenuItem::SETTINGS_MENU) return i;
+    ++i;
+    if (item == HomeMenuItem::MODE_TOGGLE) return i;
     return 0;
   }
 
@@ -63,7 +65,8 @@ class HomeActivity final : public Activity {
     if (hasOpdsUrl && idx == i++) return HomeMenuItem::OPDS_BROWSER;
     if (idx == i++) return HomeMenuItem::FILE_TRANSFER;
     if (idx == i++) return HomeMenuItem::POMODORO;
-    if (idx == i) return HomeMenuItem::SETTINGS_MENU;
+    if (idx == i++) return HomeMenuItem::SETTINGS_MENU;
+    if (idx == i) return HomeMenuItem::MODE_TOGGLE;
     return HomeMenuItem::NONE;
   }
   void onRecentBookSelected(const std::string& path);
@@ -72,6 +75,7 @@ class HomeActivity final : public Activity {
   void onSettingsOpen();
   void onFileTransferOpen();
   void onPomodoroOpen();
+  void onModeToggle();
   void onOpdsBrowserOpen();
   void onPluginsOpen();
 
