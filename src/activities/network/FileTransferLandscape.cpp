@@ -11,7 +11,7 @@
 namespace {
 constexpr int QR_MAX_EDGE = 198;  // same edge as the portrait layout
 
-void drawFitted(GfxRenderer& renderer, const int fontId, const filetransferlayout::Box& box, const char* text,
+void drawFitted(const GfxRenderer& renderer, const int fontId, const filetransferlayout::Box& box, const char* text,
                 const bool bold) {
   if (box.w <= 0 || text == nullptr || text[0] == '\0') return;
   const auto style = bold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;

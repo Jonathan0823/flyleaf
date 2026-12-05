@@ -35,3 +35,21 @@ Handheld Home as a dashboard of finger-sized tiles (all >= 100 px). The Sticky i
 | desk-home-paused | Desk (list style) | Pomodoro paused (gray progress) |
 | desk-home-idle-no-book | Desk (list style) | Idle, no book: Reading card prompts "Choose a book" |
 | desk-home-tiles | Desk, tile language of A | Clock left; Pomodoro (running), Continue reading, Library, Files, Settings, Handheld mode tiles |
+
+## Round 3: desk Home in handheld-B style (round3/)
+
+Owner chose handheld option B. Round 3 holds the approved handheld B set (copied unchanged from round2) plus two desk (800x480, Landscape CCW) layouts in the same family: same bold clock, book card, black Pomodoro bar with Start/Pause button, rounded icon tiles, no hint bars. Tiles are >= 107 px. Tasks is a dimmed "v0.2" placeholder. SVG + PNG, 4 grays only.
+
+| File (.svg/.png) | Layout | Shows |
+|---|---|---|
+| handheld-B-widgets-book | Handheld B (approved) | Pomodoro idle with Start |
+| handheld-B-widgets-pomodoro | Handheld B (approved) | Pomodoro working with Pause |
+| handheld-B-widgets-no-book | Handheld B (approved) | No current book |
+| desk-D1-idle | D1 Two columns | Pomodoro idle (Start), book present |
+| desk-D1-working | D1 Two columns | Pomodoro working, 18:42 left (Pause) |
+| desk-D1-no-book | D1 Two columns | No current book: "Choose a book" card |
+| desk-D2-idle | D2 Top band | Pomodoro idle (Start), book present |
+| desk-D2-working | D2 Top band | Pomodoro working, 18:42 left (Pause) |
+| desk-D2-no-book | D2 Top band | No current book: "Choose a book" card |
+
+D1: left column holds clock, date, battery and a small "Tasks: coming in v0.2" tile; right column holds book card, Pomodoro bar and a row of tiles (Library, Files, Settings, Handheld mode). D2: top band with clock left, date and battery right; book card and Pomodoro widget side by side; bottom row of five tiles (Library, Files, Tasks dimmed, Settings, Handheld mode).
