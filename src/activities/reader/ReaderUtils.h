@@ -48,12 +48,6 @@ inline uint8_t readerOrientation() { return DEVICE_MODE.readerOrientation(SETTIN
 // Desk mode pins the reader orientation; the in-reader orientation controls do nothing there.
 inline bool orientationLocked() { return DEVICE_MODE.isDesk(); }
 
-// Xtc pages are pre-rendered portrait, so the XTC reader ignores the orientation setting.
-inline uint8_t lastReaderFrameOrientation() {
-  if (FsHelpers::hasXtcExtension(APP_STATE.openEpubPath)) return CrossPointSettings::PORTRAIT;
-  return readerOrientation();
-}
-
 inline void applyOrientation(GfxRenderer& renderer, const uint8_t orientation) {
   switch (orientation) {
     case CrossPointSettings::ORIENTATION::PORTRAIT:
