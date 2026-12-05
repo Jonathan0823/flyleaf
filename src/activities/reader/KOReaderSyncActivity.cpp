@@ -281,6 +281,10 @@ void KOReaderSyncActivity::performSync() {
   {
     RenderLock lock;
     GfxRenderer::FrameBufferLoan loan(renderer);
+    // Page indices only mean something under the reader's layout, but this screen draws in the UI orientation
+    // (portrait handheld vs a landscape reader). Map under the reader's orientation, then restore the screen's.
+    const GfxRenderer::Orientation screenOrientation = renderer.getOrientation();
+    ReaderUtils::applyOrientation(renderer, ReaderUtils::readerOrientation());
 
     const auto mapRemoteProgress = [&](const KOReaderProgress& progress) {
       // The standard KOReader progress XPath is the authoritative content anchor.
@@ -311,6 +315,7 @@ void KOReaderSyncActivity::performSync() {
         LOG_DBG("KOSync", "Kept primary remote record after mapped-position comparison");
       }
     }
+    renderer.setOrientation(screenOrientation);
   }
 
   const ProgressComparison comparison =
