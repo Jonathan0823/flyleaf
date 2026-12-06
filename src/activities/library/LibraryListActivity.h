@@ -79,6 +79,12 @@ class LibraryListActivity final : public UiTabListActivity {
   // Shared tail of row activation and the options menu's Open entry.
   void openBookByPath(const std::string& path);
   void promptRebuildIndex();
+  // Plugins (or, without them, the OPDS browser) open from here: Home has no tile for them since #58.
+  // Null when neither is available.
+  const char* catalogLabel() const;
+  void openCatalog();
+  // The header's menu button (touch) and the empty shelf's long-press: the catalog entry and the index refresh.
+  void showMoreMenu();
   void resetAfterRebuild();
   // Recent-row long-press menu: open / remove from recents / delete / rebuild.
   void showRecentBookOptions(int entry);

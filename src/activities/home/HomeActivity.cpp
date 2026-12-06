@@ -31,15 +31,15 @@
 #include "reading/ClockHint.h"
 
 namespace {
-homemodel::Action flyleafActionFor(const HomeMenuItem item, const bool hasPlugins) {
+homemodel::Action flyleafActionFor(const HomeMenuItem item) {
   using homemodel::Action;
   switch (item) {
     case HomeMenuItem::FILE_BROWSER:
       return Action::Files;
     case HomeMenuItem::LIBRARY:
       return Action::Library;
-    case HomeMenuItem::OPDS_BROWSER:  // the library slot
-      return hasPlugins ? Action::Plugins : Action::Opds;
+    case HomeMenuItem::OPDS_BROWSER:  // Plugins and OPDS open from the Library screen
+      return Action::Library;
     case HomeMenuItem::FILE_TRANSFER:
       return Action::Transfer;
     case HomeMenuItem::POMODORO:  // coming back from the Pomodoro screen: the bar body that opens it
@@ -281,8 +281,8 @@ void HomeActivity::onEnter() {
   hasContinueReading = !recentBooks.empty();
   if (flyleafUi) {
     resolveGridCoverPaths();
-    flyleafUi->begin(hasContinueReading ? &recentBooks.front() : nullptr, hasPlugins, hasOpdsServers);
-    const int initial = flyleafUi->focusIndexOf(flyleafActionFor(initialMenuItem, hasPlugins));
+    flyleafUi->begin(hasContinueReading ? &recentBooks.front() : nullptr);
+    const int initial = flyleafUi->focusIndexOf(flyleafActionFor(initialMenuItem));
     selectorIndex = initial >= 0 ? initial : 0;
     requestUpdate();
     return;
@@ -708,11 +708,13 @@ void HomeActivity::performFlyleafAction(const homemodel::Action action) {
     case Action::ToggleMode:
       onModeToggle();
       break;
-    case Action::Opds:
-      onOpdsBrowserOpen();
+    case Action::Tasks:
+      onTasksOpen();
       break;
-    case Action::Plugins:
-      onPluginsOpen();
+    case Action::TickTask1:
+    case Action::TickTask2:
+      flyleafUi->tickTask(action == Action::TickTask1 ? 0 : 1);
+      requestUpdate();  // FAST_REFRESH, like every Home redraw
       break;
     case Action::None:
       break;
@@ -747,6 +749,8 @@ void HomeActivity::loopFlyleaf() {
   if (!flyleafRedrawRequested && now - flyleafLastCheckMs >= 1000) {
     flyleafLastCheckMs = now;
     if (flyleafUi->needsRedraw()) {
+      // The minute turned over: a new Day also changes Today's block (the file is read again only then).
+      flyleafUi->reloadTasksIfDayChanged();
       flyleafRedrawRequested = true;
       requestUpdate();
     }
@@ -798,6 +802,8 @@ void HomeActivity::onSettingsOpen() { activityManager.goToSettings(); }
 void HomeActivity::onFileTransferOpen() { activityManager.goToFileTransfer(); }
 
 void HomeActivity::onPomodoroOpen() { activityManager.goToPomodoro(); }
+
+void HomeActivity::onTasksOpen() { activityManager.goToTasks(); }
 
 void HomeActivity::onModeToggle() {
   DEVICE_MODE.toggle();
