@@ -25,8 +25,10 @@ MonthlyLog::Result MonthlyLog::append(int year, int month, const std::string& li
   const bool existed = io.fileSize(path.c_str(), size);
   if (existed && size > 0) {
     // Trim a torn last line so the new line starts on its own.
-    std::string tail;
-    if (io.readTail(path.c_str(), kMaxLineBytes + 8, tail) != RecordIo::ReadResult::Ok) return Result::IoError;
+    PsramString tail;
+    const auto tr = io.readTail(path.c_str(), kMaxLineBytes + 8, tail);
+    if (tr == RecordIo::ReadResult::OutOfMemory) return Result::OutOfMemory;
+    if (tr != RecordIo::ReadResult::Ok) return Result::IoError;
     if (!tail.empty() && tail.back() != '\n') {
       const size_t nl = tail.rfind('\n');
       if (nl == std::string::npos && size > tail.size()) return Result::IoError;
@@ -45,12 +47,17 @@ MonthlyLog::Result MonthlyLog::append(int year, int month, const std::string& li
   return Result::Ok;
 }
 
-bool MonthlyLog::readMonth(int year, int month, std::vector<std::string>& lines) const {
+bool MonthlyLog::readMonth(int year, int month, LineList& lines) const {
   lines.clear();
-  std::string data;
+  readOom = false;
+  PsramString data;
   const std::string path = pathFor(year, month);
   const auto r = io.readAll(path.c_str(), kMaxFileBytes, data);
   if (r == RecordIo::ReadResult::Missing) return true;
+  if (r == RecordIo::ReadResult::OutOfMemory) {
+    readOom = true;
+    return false;
+  }
   if (r == RecordIo::ReadResult::Error) return false;
   size_t pos = 0;
   while (true) {
@@ -59,30 +66,43 @@ bool MonthlyLog::readMonth(int year, int month, std::vector<std::string>& lines)
     const std::string_view line(data.data() + pos, end - pos);
     pos = end + 1;
     Header h;
-    if (line.size() <= kMaxLineBytes && parseHeader(line, h)) lines.emplace_back(line);
+    if (line.size() > kMaxLineBytes || !parseHeader(line, h)) continue;
+    PsramString copy;
+    if (!reserveOneMore(lines) || !assignChecked(copy, line)) {
+      lines.clear();
+      readOom = true;
+      return false;
+    }
+    lines.push_back(std::move(copy));
   }
   return true;
 }
 
-std::vector<std::string> MonthlyLog::latestPerId(const std::vector<std::string>& lines, bool includeDeleted) {
-  std::vector<std::pair<std::string, std::string>> latest;  // id, line
-  for (const std::string& line : lines) {
+LineList MonthlyLog::latestPerId(const LineList& lines, bool includeDeleted) {
+  // Indexes into `lines`, so no line is copied; an id is the first appearance.
+  std::vector<std::pair<std::string, size_t>> latest;  // id, index of newest line
+  for (size_t i = 0; i < lines.size(); i++) {
+    const PsramString& line = lines[i];
     Header h;
     if (!parseHeader(line, h)) continue;
     bool found = false;
     for (auto& entry : latest) {
       if (entry.first == h.id) {
-        entry.second = line;
+        entry.second = i;
         found = true;
         break;
       }
     }
-    if (!found) latest.emplace_back(h.id, line);
+    if (!found) latest.emplace_back(h.id, i);
   }
-  std::vector<std::string> out;
+  // On out of memory the result is cut short (empty or partial) rather than crashing.
+  LineList out;
   for (auto& entry : latest) {
     Header h;
-    if (includeDeleted || (parseHeader(entry.second, h) && !h.isDeleted())) out.push_back(std::move(entry.second));
+    if (!includeDeleted && !(parseHeader(lines[entry.second], h) && !h.isDeleted())) continue;
+    PsramString copy;
+    if (!reserveOneMore(out) || !assignChecked(copy, lines[entry.second])) break;
+    out.push_back(std::move(copy));
   }
   return out;
 }

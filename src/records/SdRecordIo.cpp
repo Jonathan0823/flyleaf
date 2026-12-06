@@ -13,18 +13,28 @@ constexpr char TAG[] = "REC";
 
 // Reads `count` bytes from the current position into `out` without throwing on
 // allocation failure.
-bool readInto(HalFile& file, size_t count, std::string& out) {
+enum class Fill { Ok, Error, OutOfMemory };
+
+Fill readInto(HalFile& file, size_t count, PsramString& out) {
   out.clear();
-  if (count == 0) return true;
-  std::unique_ptr<char[]> buf(new (std::nothrow) char[count]);
-  if (!buf) {
-    LOG_ERR(TAG, "Out of memory reading %zu bytes", count);
-    return false;
+  if (count == 0) return Fill::Ok;
+  // resize() from an empty string allocates max(count, 30) + 1 bytes.
+  if (!psram::canAllocate((count > 30 ? count : 30) + 1)) {
+    LOG_ERR(TAG, "Out of PSRAM reading %zu bytes", count);
+    return Fill::OutOfMemory;
   }
-  const int n = file.read(buf.get(), count);
-  if (n < 0 || static_cast<size_t>(n) != count) return false;
-  out.assign(buf.get(), count);
-  return true;
+  out.resize(count);
+  const int n = file.read(&out[0], count);
+  if (n < 0 || static_cast<size_t>(n) != count) {
+    out.clear();
+    return Fill::Error;
+  }
+  return Fill::Ok;
+}
+
+RecordIo::ReadResult toResult(Fill f) {
+  if (f == Fill::Ok) return RecordIo::ReadResult::Ok;
+  return f == Fill::OutOfMemory ? RecordIo::ReadResult::OutOfMemory : RecordIo::ReadResult::Error;
 }
 }  // namespace
 
@@ -33,7 +43,7 @@ SdRecordIo& SdRecordIo::instance() {
   return io;
 }
 
-RecordIo::ReadResult SdRecordIo::readAll(const char* path, size_t cap, std::string& out) {
+RecordIo::ReadResult SdRecordIo::readAll(const char* path, size_t cap, PsramString& out) {
   out.clear();
   if (!Storage.ready()) return ReadResult::Error;
   if (!Storage.exists(path)) return ReadResult::Missing;
@@ -44,10 +54,10 @@ RecordIo::ReadResult SdRecordIo::readAll(const char* path, size_t cap, std::stri
     LOG_ERR(TAG, "%s is %zu bytes, over the %zu cap", path, size, cap);
     return ReadResult::Error;
   }
-  return readInto(file, size, out) ? ReadResult::Ok : ReadResult::Error;
+  return toResult(readInto(file, size, out));
 }
 
-RecordIo::ReadResult SdRecordIo::readTail(const char* path, size_t maxBytes, std::string& out) {
+RecordIo::ReadResult SdRecordIo::readTail(const char* path, size_t maxBytes, PsramString& out) {
   out.clear();
   if (!Storage.ready()) return ReadResult::Error;
   if (!Storage.exists(path)) return ReadResult::Missing;
@@ -56,10 +66,10 @@ RecordIo::ReadResult SdRecordIo::readTail(const char* path, size_t maxBytes, std
   const size_t size = file.size();
   const size_t count = size < maxBytes ? size : maxBytes;
   if (!file.seekSet(size - count)) return ReadResult::Error;
-  return readInto(file, count, out) ? ReadResult::Ok : ReadResult::Error;
+  return toResult(readInto(file, count, out));
 }
 
-bool SdRecordIo::writeFile(const char* path, const std::string& data) {
+bool SdRecordIo::writeFile(const char* path, std::string_view data) {
   if (!Storage.ready()) return false;
   HalFile file = Storage.open(path, O_WRONLY | O_CREAT | O_TRUNC);
   if (!file) return false;
@@ -73,7 +83,7 @@ bool SdRecordIo::rename(const char* from, const char* to) { return Storage.repla
 
 bool SdRecordIo::remove(const char* path) { return !Storage.exists(path) || Storage.remove(path); }
 
-bool SdRecordIo::appendFile(const char* path, const std::string& data) {
+bool SdRecordIo::appendFile(const char* path, std::string_view data) {
   if (!Storage.ready()) return false;
   HalFile file = Storage.open(path, O_WRONLY | O_CREAT | O_APPEND);
   if (!file) return false;
