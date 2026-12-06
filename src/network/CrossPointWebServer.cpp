@@ -24,6 +24,7 @@
 #include <base64.h>
 #include <esp_efuse.h>
 #include <esp_efuse_table.h>
+#include <esp_random.h>
 #include <wolfssl/wolfcrypt/aes.h>
 #include <wolfssl/wolfcrypt/hash.h>
 
@@ -45,6 +46,7 @@
 #include "WebDAVHandler.h"
 #include "WifiCredentialStore.h"
 #include "WifiPowerSaveGuard.h"
+#include "focus/FocusService.h"
 #include "html/ArtworkPageHtml.generated.h"
 #include "html/FilesPageHtml.generated.h"
 #include "html/FontsPageHtml.generated.h"
@@ -52,6 +54,7 @@
 #include "html/PluginsPageHtml.generated.h"
 #include "html/RunnerPageHtml.generated.h"
 #include "html/SettingsPageHtml.generated.h"
+#include "html/TasksPageHtml.generated.h"
 #include "html/assets/crosspoint_iconSvg.generated.h"
 #include "html/assets/iconsSvg.generated.h"
 #include "html/assets/webCss.generated.h"
@@ -61,6 +64,8 @@
 #include "html/js/epub_optimizerJs.generated.h"
 #include "html/js/jszip_minJs.generated.h"
 #include "html/js/plugin_hostJs.generated.h"
+#include "records/SdRecordIo.h"
+#include "tasks/TaskApi.h"
 #include "util/BookCacheUtils.h"
 #include "util/DictionaryRegistry.h"
 #include "util/FirmwareIdentity.h"
@@ -290,6 +295,10 @@ void CrossPointWebServer::begin() {
   server->on("/api/fonts/delete", HTTP_POST, [this] { handleFontDelete(); });
 
   // OPDS server endpoints
+  // Tasks & Habits (one handler per Record type, dispatching on the HTTP method)
+  server->on("/tasks", HTTP_GET, [this] { handleTasksPage(); });
+  server->on("/api/tasks", HTTP_ANY, [this] { handleTasksApi(); });
+
   server->on("/api/opds", HTTP_GET, [this] { handleGetOpdsServers(); });
   server->on("/api/opds", HTTP_POST, [this] { handlePostOpdsServer(); });
   server->on("/api/opds/delete", HTTP_POST, [this] { handleDeleteOpdsServer(); });
@@ -1645,6 +1654,95 @@ void CrossPointWebServer::handlePostSettings() {
 
   LOG_DBG("WEB", "Applied %d setting(s)", applied);
   server->send(200, "text/plain", String("Applied ") + String(applied) + " setting(s)");
+}
+
+// ---- Tasks & Habits ----
+
+void CrossPointWebServer::handleTasksPage() const {
+  sendStaticContent(server.get(), TasksPageHtml, sizeof(TasksPageHtml), TasksPageHtmlETag, "text/html");
+}
+
+void CrossPointWebServer::sendApiResponse(int status, const std::string& body) const {
+  server->sendHeader("Cache-Control", "no-store");
+  server->send(status, "application/json", body.c_str());
+}
+
+// /api/tasks. Pattern for every editable Record type: one route on HTTP_ANY, a fresh list loaded from
+// the SD card per request (so the device and the browser never disagree and nothing is cached),
+// then one call into the pure <Type>Api module, which owns validation, last-write-wins and the JSON.
+// The id and the optional save time travel in the query (?id=, ?u=) so DELETE needs no body.
+void CrossPointWebServer::handleTasksApi() const {
+  const HTTPMethod method = server->method();
+  if (method != HTTP_GET && method != HTTP_POST && method != HTTP_PUT && method != HTTP_DELETE) {
+    sendApiResponse(405, records::api::error(405, "method_not_allowed", "Use GET, POST, PUT or DELETE").body);
+    return;
+  }
+
+  tasks::TaskList list(records::SdRecordIo::instance());
+  if (!list.load()) {
+    LOG_ERR("WEB", "Tasks API: could not read the Tasks file");
+    const auto r = records::api::error(500, "io_error", "Could not read the Tasks file");
+    sendApiResponse(r.status, r.body);
+    return;
+  }
+
+  const int64_t now = FocusService::now();
+  const std::string id = server->hasArg("id") ? std::string(server->arg("id").c_str()) : std::string();
+
+  if (method == HTTP_GET) {
+    server->sendHeader("Cache-Control", "no-store");
+    server->setContentLength(CONTENT_LENGTH_UNKNOWN);
+    server->send(200, "application/json", "");
+    tasks::api::listJson(list, [this](std::string_view piece) {
+      server->sendContent(piece.data(), piece.size());
+      yield();
+      resetTaskWatchdogIfSubscribed();
+    });
+    server->sendContent("");
+    return;
+  }
+
+  if (method == HTTP_DELETE) {
+    int64_t clientUpdated = 0;
+    if (server->hasArg("u")) {
+      char* end = nullptr;
+      const String u = server->arg("u");
+      clientUpdated = strtoll(u.c_str(), &end, 10);
+      if (u.isEmpty() || end == nullptr || *end != '\0') {
+        const auto r = records::api::error(400, "bad_u", "u must be an updated time in UTC epoch seconds");
+        sendApiResponse(r.status, r.body);
+        return;
+      }
+    }
+    if (id.empty()) {
+      const auto r = records::api::error(400, "missing_id", "DELETE needs ?id=");
+      sendApiResponse(r.status, r.body);
+      return;
+    }
+    const auto r = tasks::api::remove(list, id, clientUpdated, now);
+    sendApiResponse(r.status, r.body);
+    return;
+  }
+
+  if (!server->hasArg("plain")) {
+    const auto r = records::api::error(400, "bad_json", "Missing JSON body");
+    sendApiResponse(r.status, r.body);
+    return;
+  }
+  const String body = server->arg("plain");
+  const std::string_view text(body.c_str(), body.length());
+  if (method == HTTP_POST) {
+    const auto r = tasks::api::create(list, text, now, esp_random() & 0x3FFFFFFFu);
+    sendApiResponse(r.status, r.body);
+    return;
+  }
+  if (id.empty()) {
+    const auto r = records::api::error(400, "missing_id", "PUT needs ?id=");
+    sendApiResponse(r.status, r.body);
+    return;
+  }
+  const auto r = tasks::api::update(list, id, text, now);
+  sendApiResponse(r.status, r.body);
 }
 
 // ---- OPDS Server API ----

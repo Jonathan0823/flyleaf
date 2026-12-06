@@ -11,6 +11,9 @@
 // whole, so fields added by newer firmware pass through untouched.
 namespace records {
 
+// `value` as a JSON string literal, quotes included (control characters escaped).
+std::string quoteString(std::string_view value);
+
 // Builds one JSON object on one line. Keys are plain ASCII names (not escaped).
 class LineWriter {
  public:
