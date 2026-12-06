@@ -48,9 +48,13 @@ class EditableStore {
   size_t skippedLines() const { return skipped; }
 
   // Adds the Record or replaces the one with the same id. `line` is a full
-  // Record line (see newRecordWriter). Nothing changes in memory or on the
-  // card unless the result is Ok. A stored Record with a newer version than
-  // maxVersion is never replaced (NewerSchema).
+  // Record line (see newRecordWriter). Nothing changes in memory unless the
+  // result is Ok, and the main file holds the Record only after Ok. One
+  // exception on the card: when the old file was removed and two renames and
+  // the size check all failed, the refused Record stays in the only complete
+  // copy (path + ".tmp") and a later load() brings it back with the rest,
+  // rather than dropping every Record. A stored Record with a newer version
+  // than maxVersion is never replaced (NewerSchema).
   Result put(const std::string& line);
 
   Result markDeleted(const std::string& id, int64_t now);
@@ -73,6 +77,9 @@ class EditableStore {
   // A rename failed and the main file could not be checked: either file may be the saved state. Every save is
   // refused until one can check again (or load() reads the card afresh).
   bool stateUnknown = false;
+  // Another store promoted this store's pending temp file: these Records may be out of date. Saves are refused
+  // until load().
+  bool stale = false;
 };
 
 }  // namespace records

@@ -14,6 +14,7 @@ bool EditableStore::load() {
   oom = false;
   tempPending = false;
   stateUnknown = false;
+  stale = false;
   PsramString data;
   auto r = io.readAll(path.c_str(), kMaxFileBytes, data);
   if (r == RecordIo::ReadResult::Missing) r = recoverTemp(data);
@@ -128,6 +129,7 @@ EditableStore::Result EditableStore::markDeleted(const std::string& id, int64_t 
 EditableStore::Result EditableStore::persist() {
   const size_t total = std::accumulate(items.begin(), items.end(), size_t{0},
                                        [](size_t sum, const Entry& e) { return sum + e.line.size() + 1; });
+  if (stale) return Result::IoError;  // another store saved this file: reload first
   if (total > kMaxFileBytes) return Result::TooLarge;
   const std::string tmp = path + ".tmp";
   if (stateUnknown) {
@@ -145,12 +147,15 @@ EditableStore::Result EditableStore::persist() {
   if (tempPending) {
     if (!io.rename(tmp.c_str(), path.c_str())) {
       // The same file can be loaded by more than one store (the Habits screen and the Habit linker): another
-      // one may already have promoted the temp file. Go on only when that is what the card shows.
+      // one may already have promoted the temp file, and may have edited it since. This store's Records are then
+      // stale, so refuse the save: the caller reloads (the next screen entry does) and the edit can be retried.
       size_t ignored = 0;
-      if (io.fileSize(tmp.c_str(), ignored) != RecordIo::ReadResult::Missing ||
-          io.fileSize(path.c_str(), ignored) != RecordIo::ReadResult::Ok) {
-        return Result::IoError;  // the temp file stays the safe copy
+      if (io.fileSize(tmp.c_str(), ignored) == RecordIo::ReadResult::Missing &&
+          io.fileSize(path.c_str(), ignored) == RecordIo::ReadResult::Ok) {
+        tempPending = false;
+        stale = true;
       }
+      return Result::IoError;  // otherwise the temp file stays the safe copy
     }
     tempPending = false;
   }
