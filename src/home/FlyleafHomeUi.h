@@ -6,6 +6,7 @@
 
 #include "components/HomeCoverCache.h"
 #include "components/UiAppHost.h"
+#include "home/DeskTasks.h"
 #include "home/HomeLayout.h"
 #include "home/HomeModel.h"
 
@@ -28,8 +29,9 @@ class FlyleafHomeUi final : public UiAppHost {
   explicit FlyleafHomeUi(GfxRenderer& renderer);
 
   // Screen entry. book is the current book (front of the recents) or null. Loads its saved
-  // progress once and allocates the PSRAM cover cache; if that fails the card is text-only.
-  void begin(const RecentBook* book, bool hasPlugins, bool hasOpds);
+  // progress once and allocates the PSRAM cover cache; if that fails the card is text-only. The desk Home also
+  // reads the Tasks file here (once) for its Today block.
+  void begin(const RecentBook* book);
   // The book's cover path template (with [HEIGHT]); resolves it to THUMB_HEIGHT and drops any snapshot.
   void setCoverPath(const std::string& coverBmpPath);
   // The desk Home draws no cover, so it never asks for a thumbnail.
@@ -43,6 +45,11 @@ class FlyleafHomeUi final : public UiAppHost {
   // session (revision or minutes left), the battery bucket or the current book changed. Compares a few
   // integers: no drawing, no I/O, no model rebuild.
   bool needsRedraw() const;
+  // Desk Home: reads the Tasks file again when the local Day changed since the last read (midnight, or the clock
+  // was set), so Today's block follows the Day. The caller redraws. A comparison of two integers otherwise.
+  void reloadTasksIfDayChanged();
+  // Desk Home: ticks the Task in the given slot (one write); the caller redraws.
+  DeskTasks::TickResult tickTask(int slot) { return deskTasks.tick(slot); }
 
   // The control tapped this pass (on touch release), or Action::None. Routes through the published table.
   homemodel::Action tappedAction(const MappedInputManager& input);
@@ -80,6 +87,7 @@ class FlyleafHomeUi final : public UiAppHost {
   void drawDesk(UiScreen& screen, const homemodel::Box& area, homemodel::Action selectedAction);
   void drawDeskPomodoro(const homemodel::Box& block);
   void drawDeskReading(const homemodel::Box& block);
+  void drawDeskToday(const homemodel::DeskLayout& layout, homemodel::Action selectedAction);
 
   // What decides a redraw, from live state only.
   struct LiveKey {
@@ -108,8 +116,7 @@ class FlyleafHomeUi final : public UiAppHost {
   std::string author;
   std::string coverPath;  // resolved to THUMB_HEIGHT, empty when there is no cover
   int progressPercent = -1;
-  bool hasPlugins = false;
-  bool hasOpds = false;
+  DeskTasks deskTasks;  // loaded on the desk Home only
 
   homemodel::HomeModel drawn;  // the model of the last paint (the focus order); rebuilt by each paint
   bool desk = false;           // landscape screen: the desk form of the model and layout

@@ -28,19 +28,20 @@
 #include "devicemode/DeviceModeUi.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
+#include "reading/ClockHint.h"
 
 namespace {
-homemodel::Action flyleafActionFor(const HomeMenuItem item, const bool hasPlugins) {
+homemodel::Action flyleafActionFor(const HomeMenuItem item) {
   using homemodel::Action;
   switch (item) {
     case HomeMenuItem::FILE_BROWSER:
       return Action::Files;
     case HomeMenuItem::LIBRARY:
       return Action::Library;
-    case HomeMenuItem::OPDS_BROWSER:  // the library slot
-      return hasPlugins ? Action::Plugins : Action::Opds;
+    case HomeMenuItem::OPDS_BROWSER:  // Plugins and OPDS open from the Library screen
+      return Action::Library;
     case HomeMenuItem::FILE_TRANSFER:
-      return Action::Transfer;
+      return Action::Connect;
     case HomeMenuItem::POMODORO:  // coming back from the Pomodoro screen: the bar body that opens it
       return Action::PomodoroOpen;
     case HomeMenuItem::SETTINGS_MENU:
@@ -280,8 +281,8 @@ void HomeActivity::onEnter() {
   hasContinueReading = !recentBooks.empty();
   if (flyleafUi) {
     resolveGridCoverPaths();
-    flyleafUi->begin(hasContinueReading ? &recentBooks.front() : nullptr, hasPlugins, hasOpdsServers);
-    const int initial = flyleafUi->focusIndexOf(flyleafActionFor(initialMenuItem, hasPlugins));
+    flyleafUi->begin(hasContinueReading ? &recentBooks.front() : nullptr);
+    const int initial = flyleafUi->focusIndexOf(flyleafActionFor(initialMenuItem));
     selectorIndex = initial >= 0 ? initial : 0;
     requestUpdate();
     return;
@@ -698,7 +699,7 @@ void HomeActivity::performFlyleafAction(const homemodel::Action action) {
     case Action::Files:
       onFileBrowserOpen();
       break;
-    case Action::Transfer:
+    case Action::Connect:
       onFileTransferOpen();
       break;
     case Action::Settings:
@@ -707,11 +708,16 @@ void HomeActivity::performFlyleafAction(const homemodel::Action action) {
     case Action::ToggleMode:
       onModeToggle();
       break;
-    case Action::Opds:
-      onOpdsBrowserOpen();
+    case Action::Tasks:
+      onTasksOpen();
       break;
-    case Action::Plugins:
-      onPluginsOpen();
+    case Action::TickTask1:
+    case Action::TickTask2:
+      // A tap on rows the screen has not shown yet is ignored; a failed write says so on the redraw.
+      if (flyleafUi->tickTask(action == Action::TickTask1 ? 0 : 1) == DeskTasks::TickResult::Failed) {
+        deskTickFailed.store(true);  // an ignored tap before the redraw must not clear it
+      }
+      requestUpdate();  // FAST_REFRESH, like every Home redraw
       break;
     case Action::None:
       break;
@@ -746,6 +752,8 @@ void HomeActivity::loopFlyleaf() {
   if (!flyleafRedrawRequested && now - flyleafLastCheckMs >= 1000) {
     flyleafLastCheckMs = now;
     if (flyleafUi->needsRedraw()) {
+      // The minute turned over: a new Day also changes Today's block (the file is read again only then).
+      flyleafUi->reloadTasksIfDayChanged();
       flyleafRedrawRequested = true;
       requestUpdate();
     }
@@ -756,6 +764,13 @@ void HomeActivity::renderFlyleaf() {
   flyleafRedrawRequested = false;
   renderer.clearScreen();
   flyleafUi->render(selectorIndex, flyleafSelectionVisible);
+  // A reading session went unsaved because the clock isn't set (issue #55): a small line under the tiles.
+  if (reading::clockHint().shouldShow(FocusService::now())) {  // portrait and the landscape desk screen
+    const int hintWidth = renderer.getTextWidth(SMALL_FONT_ID, tr(STR_SET_CLOCK_HINT));
+    renderer.drawText(SMALL_FONT_ID, (renderer.getScreenWidth() - hintWidth) / 2,
+                      renderer.getScreenHeight() - renderer.getLineHeight(SMALL_FONT_ID) - 12, tr(STR_SET_CLOCK_HINT));
+  }
+  if (deskTickFailed.exchange(false)) GUI.drawPopup(renderer, tr(STR_TASKS_SAVE_FAILED));  // shown once
   // FAST_REFRESH is also the minute tick: no flashing full refresh for a clock change.
   renderer.displayBuffer(cleanInitialRefresh && !firstRenderDone ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
   firstRenderDone = true;
@@ -791,6 +806,8 @@ void HomeActivity::onSettingsOpen() { activityManager.goToSettings(); }
 void HomeActivity::onFileTransferOpen() { activityManager.goToFileTransfer(); }
 
 void HomeActivity::onPomodoroOpen() { activityManager.goToPomodoro(); }
+
+void HomeActivity::onTasksOpen() { activityManager.goToTasks(); }
 
 void HomeActivity::onModeToggle() {
   DEVICE_MODE.toggle();

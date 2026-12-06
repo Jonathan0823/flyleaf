@@ -1,0 +1,159 @@
+#include <gtest/gtest.h>
+
+#include "FakeRecordIo.h"
+#include "HabitApi.h"
+#include "records/RecordId.h"
+
+using namespace habits;
+namespace api = habits::api;
+
+namespace {
+constexpr int64_t kNow = 1'790'000'000;
+const char* kPath = "/.flyleaf/habits.jsonl";
+
+struct Fixture {
+  FakeRecordIo io;
+  HabitList list{io};
+  Fixture() { list.load(); }
+  std::string created(const std::string& body, uint32_t random = 1) {
+    const auto r = api::create(list, body, kNow, random);
+    EXPECT_EQ(r.status, 201) << r.body;
+    std::string id;
+    records::fieldString(r.body, "id", id);
+    return id;
+  }
+};
+
+bool has(const std::string& s, const std::string& part) { return s.find(part) != std::string::npos; }
+}  // namespace
+
+TEST(HabitApi, CreateReturnsTheHabit) {
+  Fixture f;
+  const auto r = api::create(f.list, R"({"title":" Floss ","link":"read","amount":15})", kNow, 3);
+  EXPECT_EQ(r.status, 201);
+  std::string title, link;
+  int64_t amount = 0;
+  EXPECT_TRUE(records::fieldString(r.body, "title", title));
+  EXPECT_EQ(title, "Floss");
+  EXPECT_TRUE(records::fieldString(r.body, "link", link));
+  EXPECT_EQ(link, "read");
+  EXPECT_TRUE(records::fieldInt(r.body, "amount", amount));
+  EXPECT_EQ(amount, 15);
+}
+
+TEST(HabitApi, PlainHabitHasNullLink) {
+  Fixture f;
+  const auto r = api::create(f.list, R"({"title":"x"})", kNow, 1);
+  EXPECT_EQ(r.status, 201);
+  EXPECT_TRUE(has(r.body, "\"link\":null"));
+}
+
+TEST(HabitApi, BadInputGets4xxAndLeavesTheFileAlone) {
+  Fixture f;
+  f.created(R"({"title":"keep"})");
+  const std::string before = f.io.files[kPath];
+  const char* bad[] = {
+      "not json",
+      R"({})",
+      R"({"title":""})",
+      R"({"title":5})",
+      R"({"title":"x","link":"swim","amount":3})",
+      R"({"title":"x","link":"read"})",
+      R"({"title":"x","link":"read","amount":0})",
+      R"({"title":"x","link":"focus","amount":21})",
+      R"({"title":"x","link":"read","amount":"ten"})",
+  };
+  for (const char* body : bad) {
+    const auto r = api::create(f.list, body, kNow, 2);
+    EXPECT_GE(r.status, 400) << body;
+    EXPECT_LT(r.status, 500) << body;
+    EXPECT_EQ(f.io.files[kPath], before) << body;
+  }
+}
+
+TEST(HabitApi, OversizedBodyIs413) {
+  Fixture f;
+  const auto r = api::create(f.list, "{\"title\":\"" + std::string(5000, 'a') + "\"}", kNow, 1);
+  EXPECT_EQ(r.status, 413);
+}
+
+TEST(HabitApi, TheTwentyFirstHabitIs409AndNothingChanges) {
+  Fixture f;
+  for (uint32_t i = 0; i < kMaxHabits; ++i) f.created("{\"title\":\"h" + std::to_string(i) + "\"}", i + 1);
+  const std::string before = f.io.files[kPath];
+  const auto r = api::create(f.list, R"({"title":"extra"})", kNow, 77);
+  EXPECT_EQ(r.status, 409);
+  EXPECT_TRUE(has(r.body, "cap_reached"));
+  EXPECT_EQ(f.io.files[kPath], before);
+}
+
+TEST(HabitApi, UpdateChangesTitleAndLink) {
+  Fixture f;
+  const std::string id = f.created(R"({"title":"a"})");
+  auto r = api::update(f.list, id, R"({"title":"b","link":"focus","amount":2})", kNow + 1);
+  EXPECT_EQ(r.status, 200) << r.body;
+  EXPECT_EQ(f.list.find(id)->title, "b");
+  EXPECT_EQ(f.list.find(id)->link, Link::Focus);
+  r = api::update(f.list, id, R"({"amount":4})", kNow + 2);
+  EXPECT_EQ(r.status, 200) << r.body;
+  EXPECT_EQ(f.list.find(id)->amount, 4u);
+  r = api::update(f.list, id, R"({"link":null})", kNow + 3);
+  EXPECT_EQ(r.status, 200) << r.body;
+  EXPECT_EQ(f.list.find(id)->link, Link::None);
+}
+
+TEST(HabitApi, UpdateRejectsNothingToChangeAndUnknownIds) {
+  Fixture f;
+  const std::string id = f.created(R"({"title":"a"})");
+  EXPECT_EQ(api::update(f.list, id, R"({})", kNow).status, 400);
+  EXPECT_EQ(api::update(f.list, records::makeId(kNow * 1000, 999), R"({"title":"b"})", kNow).status, 404);
+  EXPECT_EQ(api::update(f.list, id, R"({"amount":5})", kNow).status, 400);  // not linked: an amount alone is no link
+}
+
+TEST(HabitApi, AStaleSaveLosesWith409) {
+  Fixture f;
+  const std::string id = f.created(R"({"title":"a"})");
+  EXPECT_EQ(api::update(f.list, id, R"({"title":"new","u":1790000100})", kNow + 100).status, 200);
+  const std::string before = f.io.files[kPath];
+  const auto r = api::update(f.list, id, R"({"title":"old","u":1790000050})", kNow + 200);
+  EXPECT_EQ(r.status, 409);
+  EXPECT_TRUE(has(r.body, "stale"));
+  EXPECT_TRUE(has(r.body, "\"title\":\"new\""));
+  EXPECT_EQ(f.io.files[kPath], before);
+}
+
+TEST(HabitApi, ANewerSchemaHabitIs403) {
+  Fixture f;
+  const std::string id = f.created(R"({"title":"a"})");
+  std::string text = f.io.files[kPath];
+  text.replace(text.find("\"v\":1"), 5, "\"v\":2");
+  f.io.files[kPath] = text;
+  HabitList list(f.io);
+  ASSERT_TRUE(list.load());
+  EXPECT_EQ(api::update(list, id, R"({"title":"b"})", kNow).status, 403);
+  EXPECT_EQ(api::remove(list, id, 0, kNow).status, 403);
+  EXPECT_EQ(f.io.files[kPath], text);
+  std::string out;
+  api::listJson(list, [&](std::string_view piece) { out.append(piece); });
+  EXPECT_TRUE(has(out, "\"readOnly\":true"));
+}
+
+TEST(HabitApi, DeleteMarksTheHabitDeleted) {
+  Fixture f;
+  const std::string id = f.created(R"({"title":"a"})");
+  const auto r = api::remove(f.list, id, 0, kNow + 1);
+  EXPECT_EQ(r.status, 200);
+  EXPECT_EQ(f.list.find(id), nullptr);
+  EXPECT_EQ(api::remove(f.list, id, 0, kNow + 2).status, 404);
+  EXPECT_TRUE(has(f.io.files[kPath], "\"del\""));
+}
+
+TEST(HabitApi, ListIsStreamedAsOneJsonObject) {
+  Fixture f;
+  f.created(R"({"title":"a"})", 1);
+  f.created(R"({"title":"b"})", 2);
+  std::string out;
+  api::listJson(f.list, [&](std::string_view piece) { out.append(piece); });
+  EXPECT_TRUE(records::isCompleteObject(out)) << out;
+  EXPECT_TRUE(has(out, "\"habits\":["));
+}

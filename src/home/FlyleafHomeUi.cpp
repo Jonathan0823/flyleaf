@@ -77,7 +77,7 @@ const char* tileLabel(const Tile tile, const bool desk) {
       return tr(STR_LIBRARY);
     case Tile::Files:
       return tr(STR_HOME_FILES);
-    case Tile::Transfer:
+    case Tile::Connect:
       return tr(STR_HOME_TRANSFER);
     case Tile::Settings:
       return tr(STR_SETTINGS_TITLE);
@@ -85,12 +85,8 @@ const char* tileLabel(const Tile tile, const bool desk) {
       return tr(STR_DESK_MODE);
     case Tile::HandheldMode:
       return desk ? tr(STR_HANDHELD_MODE) : tr(STR_MODE_HANDHELD);
-    case Tile::Opds:
-      return tr(STR_HOME_OPDS);
-    case Tile::Plugins:
-      return tr(STR_PLUGINS);
     case Tile::Tasks:
-      return tr(STR_HOME_TASKS);
+      return tr(STR_TASKS_TODAY);
   }
   return "";
 }
@@ -101,18 +97,14 @@ flyleafhome::Icon tileIcon(const Tile tile) {
       return flyleafhome::Icon::Library;
     case Tile::Files:
       return flyleafhome::Icon::Files;
-    case Tile::Transfer:
-      return flyleafhome::Icon::Transfer;
+    case Tile::Connect:
+      return flyleafhome::Icon::Connect;
     case Tile::Settings:
       return flyleafhome::Icon::Settings;
     case Tile::DeskMode:
       return flyleafhome::Icon::Desk;
     case Tile::HandheldMode:
       return flyleafhome::Icon::Handheld;
-    case Tile::Opds:
-      return flyleafhome::Icon::Globe;
-    case Tile::Plugins:
-      return flyleafhome::Icon::Plugins;
     case Tile::Tasks:
       return flyleafhome::Icon::Tasks;
   }
@@ -218,11 +210,10 @@ void dimRegion(const GfxRenderer& r, const Box& b) {
 
 FlyleafHomeUi::FlyleafHomeUi(GfxRenderer& renderer) : UiAppHost(renderer), renderer(renderer), coverCache(renderer) {}
 
-void FlyleafHomeUi::begin(const RecentBook* book, const bool plugins, const bool opds) {
+void FlyleafHomeUi::begin(const RecentBook* book) {
   // Landscape is desk mode's screen (the only landscape UI); the layout and model follow the screen.
   desk = devicemodeui::isLandscape(renderer);
-  hasPlugins = plugins;
-  hasOpds = opds;
+  if (desk) deskTasks.load();
   hasBook = book != nullptr;
   bookIdentity = 0;
   if (book) {
@@ -270,8 +261,13 @@ Inputs FlyleafHomeUi::gatherInputs(const bool charging) const {
   in.book.title = title;
   in.book.author = author;
   in.book.progressPercent = progressPercent;
-  in.hasPlugins = hasPlugins;
-  in.hasOpds = hasOpds;
+  if (desk) {
+    in.todayTaskCount = deskTasks.count();
+    for (int i = 0; i < deskTasks.count(); ++i) {
+      const DeskTasks::Row& row = deskTasks.row(i);
+      in.todayTasks[i] = Inputs::TodayTask{row.title, row.due, row.overdue};
+    }
+  }
 
   // The trusted clock, like the Pomodoro screen; localtime_r applies the configured timezone.
   const int64_t now = FocusService::now();
@@ -319,10 +315,24 @@ FlyleafHomeUi::LiveKey FlyleafHomeUi::liveKey() const {
 
 bool FlyleafHomeUi::needsRedraw() const { return !(liveKey() == drawnKey); }
 
+void FlyleafHomeUi::reloadTasksIfDayChanged() {
+  if (desk && deskTasks.dayChanged()) {
+    // The rows are replaced: drop a held checkbox contact so its release cannot tick another Task. The SDK latch
+    // also covers a contact too young to have been routed yet; with no finger down it does nothing.
+    gpio.suppressTouchContact();
+    closeRouting();
+    // The suppressed contact never reports its release, so end the router's discard-until-release state now;
+    // otherwise it would swallow the next tap.
+    app.touchReleasedUnrouted();
+    deskTasks.load();
+  }
+}
+
 void FlyleafHomeUi::render(const int selected, const bool showSelection) {
   selectedIndex = selected;
   selectionVisible = showSelection;
   renderUi();
+  deskTasks.markDrawn();  // the checkboxes just published route to these rows
 }
 
 void FlyleafHomeUi::publishControls(UiScreen& screen, const Box& book, const Box& pomodoro, const Box& button,
@@ -335,7 +345,7 @@ void FlyleafHomeUi::publishControls(UiScreen& screen, const Box& book, const Box
   };
   publish(pomodoro, Action::PomodoroOpen);
   publish(book, drawn.book.action);
-  for (int i = 0; i < drawn.tileCount; ++i) publish(tiles[i], drawn.tiles[i].action);  // None for the dimmed Tasks tile
+  for (int i = 0; i < drawn.tileCount; ++i) publish(tiles[i], drawn.tiles[i].action);
   publish(button.grownBy(buttonSlop), Action::PomodoroPrimary);
 }
 
@@ -355,11 +365,7 @@ void FlyleafHomeUi::draw(UiScreen& screen) {
     return;
   }
   StatusBandTapExclusion::clear();
-  HandheldLayout layout = computeHandheldLayout(area);
-  // Five tiles leave the slot before Settings empty, so Settings keeps the mockup's bottom-right corner.
-  if (drawn.tileCount == HomeModel::kMaxTiles - 1) {
-    layout.tiles[HomeModel::kMaxTiles - 2] = layout.tiles[HomeModel::kMaxTiles - 1];
-  }
+  const HandheldLayout layout = computeHandheldLayout(area);
   drawStatusBand(layout.area, HANDHELD_STATUS);
   renderer.fillRect(layout.divider.x, layout.divider.y, layout.divider.w, layout.divider.h, true);
   drawBookCard(layout.bookCard, layout.bookCover, selectedAction == drawn.book.action);
@@ -617,11 +623,7 @@ void FlyleafHomeUi::drawTiles(const std::array<Box, HomeModel::kMaxTiles>& boxes
     const std::string label = tileLabel(tile.tile, desk);
     std::string first = label;
     std::string second;
-    if (tile.tile == Tile::Tasks) {
-      second = tr(STR_HOME_TASKS_SOON);
-    } else {
-      splitTileLabel(renderer, label.c_str(), t.w - 12, first, second);
-    }
+    splitTileLabel(renderer, label.c_str(), t.w - 12, first, second);
     const int cx = t.x + t.w / 2;
     const int baseline = top + LABEL_BASELINE * designH / DESIGN_H;
     const std::string fittedFirst = renderer.truncatedText(SMALL_FONT_ID, first.c_str(), t.w - 12);
@@ -678,10 +680,14 @@ void FlyleafHomeUi::drawDesk(UiScreen& screen, const Box& area, const Action sel
   // Right: the rule, then the column. Only the column changes with the Pomodoro state.
   renderer.fillRect(l.rule.x, l.rule.y, l.rule.w, l.rule.h, true);
   drawDeskPomodoro(l.pomodoro);
-  drawDeskReading(l.reading);
-  if (selectedAction == drawn.book.action) {
-    const Box ring = l.reading.grownBy(6);
-    renderer.drawRoundedRect(ring.x, ring.y, ring.w, ring.h, 2, 6, true);
+  if (drawn.deskTaskCount > 0) {
+    drawDeskToday(l, selectedAction);  // Today's Tasks take the reading block's place
+  } else {
+    drawDeskReading(l.reading);
+    if (selectedAction == drawn.book.action) {
+      const Box ring = l.reading.grownBy(6);
+      renderer.drawRoundedRect(ring.x, ring.y, ring.w, ring.h, 2, 6, true);
+    }
   }
 
   // The command is an outlined button the width of the column (a clear touch target); selected, it fills black.
@@ -707,7 +713,16 @@ void FlyleafHomeUi::drawDesk(UiScreen& screen, const Box& area, const Action sel
     frame.hit(fui::makeRect(box.x, box.y, box.w, box.h), ACTION_HOME, static_cast<int16_t>(action), fui::InputTouch);
   };
   publish(l.pomodoro, Action::PomodoroOpen);
-  publish(l.reading, drawn.book.action);
+  if (drawn.deskTaskCount > 0) {
+    // The label and each title open the Today screen; each checkbox ticks its Task.
+    publish(l.todayLabel, Action::Tasks);
+    for (int i = 0; i < drawn.deskTaskCount; ++i) {
+      publish(l.taskTitle[i], Action::Tasks);
+      publish(l.taskCheck[i], drawn.deskTasks[i].tick);
+    }
+  } else {
+    publish(l.reading, drawn.book.action);
+  }
   publish(hintBox, Action::PomodoroPrimary);
   publish(l.homeTouch, Action::ToggleMode);
   // The icon sits in the control center's tap band; keep its taps for the mode toggle.
@@ -773,6 +788,44 @@ void FlyleafHomeUi::drawDeskPomodoro(const Box& b) {
       break;
   }
   if (line[0] != '\0') textFitted(renderer, SMALL_FONT_ID, b.x, b.y + STATE_BASELINE, line, b.w);
+}
+
+void FlyleafHomeUi::drawDeskToday(const DeskLayout& l, const Action selectedAction) {
+  // Baselines inside the label box and a Task row (48 px): with a due line the title sits above it, without one the
+  // title is centred.
+  constexpr int LABEL_BASELINE = 15;
+  constexpr int TITLE_BASELINE = 21;
+  constexpr int DUE_BASELINE = 40;
+  constexpr int TITLE_ALONE_BASELINE = 30;
+  constexpr int CHECK_SIZE = 22;
+  constexpr int CHECK_INSET = 4;
+
+  textFitted(renderer, UI_10_FONT_ID, l.todayLabel.x, l.todayLabel.y + LABEL_BASELINE, tr(STR_TASKS_TODAY),
+             l.todayLabel.w);
+  if (selectedAction == Action::Tasks) {
+    const Box ring = Box{l.todayLabel.x - 4, l.todayLabel.y, std::min(l.todayLabel.w, 90), l.todayLabel.h};
+    renderer.drawRoundedRect(ring.x, ring.y, ring.w, ring.h, 2, 6, true);
+  }
+  for (int i = 0; i < drawn.deskTaskCount; ++i) {
+    const TaskRowView& task = drawn.deskTasks[i];
+    const Box& check = l.taskCheck[i];
+    const Box& titleBox = l.taskTitle[i];
+    const int boxY = check.y + (check.h - CHECK_SIZE) / 2;
+    renderer.drawRect(check.x + CHECK_INSET, boxY, CHECK_SIZE, CHECK_SIZE, 2, true);
+    if (selectedAction == task.tick) {
+      const Box ring = Box{check.x + CHECK_INSET, boxY, CHECK_SIZE, CHECK_SIZE}.grownBy(5);
+      renderer.drawRoundedRect(ring.x, ring.y, ring.w, ring.h, 2, 6, true);
+    }
+    const std::string text(task.title);
+    const std::string due(task.due);
+    const int baseline = due.empty() ? TITLE_ALONE_BASELINE : TITLE_BASELINE;
+    textFitted(renderer, UI_10_FONT_ID, titleBox.x, titleBox.y + baseline, text.c_str(), titleBox.w, BOLD);
+    if (!due.empty()) {
+      // An overdue date reads bold.
+      textFitted(renderer, SMALL_FONT_ID, titleBox.x, titleBox.y + DUE_BASELINE, due.c_str(), titleBox.w,
+                 task.overdue ? BOLD : EpdFontFamily::REGULAR);
+    }
+  }
 }
 
 void FlyleafHomeUi::drawDeskReading(const Box& b) {

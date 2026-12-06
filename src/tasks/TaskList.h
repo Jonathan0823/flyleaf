@@ -1,0 +1,66 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "TaskRules.h"
+#include "records/EditableStore.h"
+
+// The Tasks file (/.flyleaf/tasks.jsonl) as the screen and the web API use it: load once,
+// then add / tick / pin / delete, each saved at once through EditableStore (temp file +
+// rename, so a cut write keeps the previous version). Pure: the file access is a RecordIo.
+namespace tasks {
+
+constexpr char kTasksPath[] = "/.flyleaf/tasks.jsonl";
+
+class TaskList {
+ public:
+  enum class Result {
+    Ok,
+    BadTitle,    // empty after trimming
+    CapReached,  // 500 open Tasks: show a message, nothing changed
+    NotFound,
+    NewerSchema,  // written by newer firmware: shown, never overwritten
+    TooLarge,     // the file or a line is over its limit
+    IoError,
+    OutOfMemory,  // PSRAM ran out: the list is closed, reopen the screen
+  };
+
+  explicit TaskList(records::RecordIo& io, const char* path = kTasksPath);
+
+  // False when the file can't be read (the list is then empty and edits are refused).
+  bool load();
+  bool loaded() const { return isLoaded; }
+
+  // Live (not deleted) Tasks in file order. Valid until the next change.
+  const TaskVec& tasks() const { return cache; }
+  size_t openCount() const { return tasks::openCount(cache); }
+  const Task* find(std::string_view id) const;
+
+  // `random` is 30 bits from the hardware RNG. `now` is UTC epoch seconds, which may be 0 or
+  // wrong when the clock was never set: Tasks can still be edited then. The new id goes to
+  // `newId` when given.
+  Result add(std::string_view title, bool hasDue, int64_t due, bool pinned, int64_t now, uint32_t random,
+             std::string* newId = nullptr);
+  // Ticking or un-ticking. Un-ticking counts as opening a Task, so it can hit the cap too.
+  Result setDone(const std::string& id, bool done, int64_t now);
+  Result setPinned(const std::string& id, bool pinned, int64_t now);
+  Result setDue(const std::string& id, bool hasDue, int64_t due, int64_t now);
+  Result remove(const std::string& id, int64_t now);
+  // Applies several edits in one write (title, due, pinned, done). `stamp` is the new updated time.
+  // Ticking a Task open again can hit the cap like setDone. Nothing changes unless the result is Ok.
+  Result update(const std::string& id, const TaskEdit& edit, int64_t stamp);
+
+ private:
+  static Result fromStore(records::EditableStore::Result r);
+  Result closeAfterOom();
+  bool rebuildCache();  // false: out of memory, the cache is empty and the list closed
+  Result replaceLine(const std::string& line);
+
+  records::EditableStore store;
+  TaskVec cache;
+  bool isLoaded = false;
+};
+
+}  // namespace tasks

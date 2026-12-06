@@ -52,6 +52,13 @@ DeskLayout computeDeskLayout(const Box area) {
   layout.pomodoro = Box{columnX, top, L::kColumnWidth, L::kPomodoroHeight};
   layout.reading = Box{columnX, top + L::kReadingTop, L::kColumnWidth, L::kReadingHeight};
   layout.hint = Box{columnX, top + L::kHintTop, L::kColumnWidth, L::kHintHeight};
+  layout.todayLabel = Box{columnX, layout.reading.y, L::kColumnWidth, L::kTodayLabelHeight};
+  for (int i = 0; i < HomeModel::kDeskTasks; ++i) {
+    const int y = layout.todayLabel.y + L::kTodayLabelHeight + i * L::kTaskRowHeight;
+    layout.taskRow[i] = Box{columnX, y, L::kColumnWidth, L::kTaskRowHeight};
+    layout.taskCheck[i] = Box{columnX, y, L::kTaskCheckWidth, L::kTaskRowHeight};
+    layout.taskTitle[i] = Box{columnX + L::kTaskCheckWidth, y, L::kColumnWidth - L::kTaskCheckWidth, L::kTaskRowHeight};
+  }
 
   layout.clockBaseline = bottom - L::kClockLift;
   layout.dateBaseline = layout.clockBaseline - L::kClockDigitHeight - L::kDateGap;

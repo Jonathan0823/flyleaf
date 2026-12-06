@@ -18,10 +18,14 @@
 #ifdef SIMULATOR
 #include <SimHalClock.h>
 #endif
+#include "activities/pomodoro/FocusIntentActivity.h"
 #include "activities/util/IntervalSelectionActivity.h"
 #include "components/UITheme.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
+#include "records/JsonLine.h"
+#include "records/SdRecordIo.h"
+#include "tasks/TaskList.h"
 
 namespace fui = freeink::ui;
 
@@ -32,6 +36,7 @@ constexpr fui::ActionId ACTION_SKIP = 3;
 constexpr fui::ActionId ACTION_WORK_LENGTH = 4;
 constexpr fui::ActionId ACTION_BREAK_LENGTH = 5;
 constexpr fui::ActionId ACTION_SOUND = 6;
+constexpr fui::ActionId ACTION_CONTEXT = 7;
 constexpr unsigned long STOP_HOLD_MS = 800;
 
 void formatClock(char* buf, const size_t size, const int64_t epoch) {
@@ -50,6 +55,7 @@ void PomodoroActivity::onEnter() {
   Activity::onEnter();
   confirmingStop = false;
   clockMissing = false;
+  outcomePrompted = false;
   lastRevision = FOCUS.revision();
   lastMinutes = displayMinutes();
   resetUi();
@@ -59,6 +65,7 @@ void PomodoroActivity::onEnter() {
   app.on(ACTION_WORK_LENGTH, &PomodoroActivity::onActionEvent<&PomodoroActivity::editWorkLength>, this);
   app.on(ACTION_BREAK_LENGTH, &PomodoroActivity::onActionEvent<&PomodoroActivity::editBreakLength>, this);
   app.on(ACTION_SOUND, &PomodoroActivity::onActionEvent<&PomodoroActivity::editSound>, this);
+  app.on(ACTION_CONTEXT, &PomodoroActivity::onActionEvent<&PomodoroActivity::contextAction>, this);
   app.setScreen(&PomodoroActivity::screenTrampoline, this);
   requestUpdate();
 }
@@ -193,6 +200,63 @@ void PomodoroActivity::editSound() {
   });
 }
 
+bool PomodoroActivity::hasContextAction() const { return FOCUS.outcomePending() || FOCUS.canSetIntent(); }
+
+const char* PomodoroActivity::contextLabel() const {
+  return FOCUS.outcomePending() ? tr(STR_FOCUS_OUTCOME) : tr(STR_FOCUS_INTENT);
+}
+
+void PomodoroActivity::contextAction() {
+  if (FOCUS.outcomePending()) {
+    showOutcomePopup();
+  } else if (FOCUS.canSetIntent()) {
+    openIntentPicker();
+  }
+}
+
+void PomodoroActivity::openIntentPicker() {
+  auto picker = makeUniqueNoThrow<FocusIntentActivity>(renderer, mappedInput);
+  if (!picker) {
+    LOG_ERR("POM", "OOM: intent picker (%u bytes)", static_cast<unsigned>(sizeof(FocusIntentActivity)));
+    return;
+  }
+  startActivityForResult(std::move(picker), [this](const ActivityResult&) {
+    lastRevision = FOCUS.revision();
+    requestUpdate();
+  });
+}
+
+// Done / Partly / Not done. Backing out keeps the question open (the Outcome button asks again).
+void PomodoroActivity::showOutcomePopup() {
+  const char* options[3] = {tr(STR_FOCUS_OUTCOME_DONE), tr(STR_FOCUS_OUTCOME_PARTLY), tr(STR_FOCUS_OUTCOME_NOT)};
+  const std::string taskId = FOCUS.outcomeTaskId();
+  const std::string intent = FOCUS.shownIntent();
+  optionPopup.show(tr(STR_FOCUS_OUTCOME_TITLE), intent.c_str(), options, 3, 0, [this, taskId, intent](int choice) {
+    static constexpr focuslog::Outcome kOutcomes[3] = {focuslog::Outcome::Done, focuslog::Outcome::Partly,
+                                                       focuslog::Outcome::NotDone};
+    if (choice < 0 || choice > 2) return;
+    const bool saved = FOCUS.answerOutcome(kOutcomes[choice]);
+    lastRevision = FOCUS.revision();
+    if (!saved) return;  // still pending: the Outcome button asks again
+    // A Task is only ever ticked after asking.
+    if (choice == 0 && !taskId.empty()) askMarkTaskDone(taskId, intent);
+  });
+  requestUpdate();
+}
+
+void PomodoroActivity::askMarkTaskDone(const std::string& taskId, const std::string& title) {
+  const char* options[2] = {tr(STR_YES), tr(STR_NO)};
+  // The caller's strings live in the Outcome callback that show() replaces: keep own copies until it returns.
+  const std::string titleCopy = title;
+  optionPopup.show(tr(STR_FOCUS_MARK_TASK), titleCopy.c_str(), options, 2, 0, [taskId](int choice) {
+    if (choice != 0) return;
+    tasks::TaskList list(records::SdRecordIo::instance());
+    if (!list.load() || list.setDone(taskId, true, FocusService::now()) != tasks::TaskList::Result::Ok) {
+      LOG_ERR("POM", "Could not mark the Task done");
+    }
+  });
+}
+
 void PomodoroActivity::formatSettingLabels() {
   const PomodoroSettings& settings = FOCUS.settings();
   snprintf(workLabel, sizeof(workLabel), "%s %d", tr(STR_POMODORO_WORK), static_cast<int>(settings.workMinutes));
@@ -208,6 +272,7 @@ void PomodoroActivity::formatSettingLabels() {
 }
 
 void PomodoroActivity::loop() {
+  if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
   const auto route = routeTouch(mappedInput);
   if (route.routed && app.invalidated()) requestUpdate();
   if (route) return;
@@ -228,7 +293,11 @@ void PomodoroActivity::loop() {
   }
 
   if (mappedInput.wasReleased(MappedInputManager::Button::Right)) {
-    skipAction();
+    if (canSkip(FOCUS.session())) {
+      skipAction();
+    } else if (hasContextAction()) {
+      contextAction();
+    }
     return;
   }
 
@@ -257,6 +326,14 @@ void PomodoroActivity::loop() {
   }
 
   // Redraw on state change and when the displayed minute changes: never per second.
+  // The Outcome question opens once when a work phase ends while this screen is showing.
+  if (!FOCUS.outcomePending()) {
+    outcomePrompted = false;
+  } else if (!outcomePrompted) {
+    outcomePrompted = true;
+    showOutcomePopup();
+    return;
+  }
   const uint32_t revision = FOCUS.revision();
   const int minutes = displayMinutes();
   if (revision != lastRevision || minutes != lastMinutes) {
@@ -289,6 +366,13 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   const bool touch = mappedInput.hasTouch();
   const bool skippable = canSkip(session);
   const bool showCompleted = !idle;
+  const bool contextual = touch && hasContextAction();
+  intentLineText[0] = '\0';
+  if (!FOCUS.shownIntent().empty()) {
+    const std::string cut = records::truncateUtf8(FOCUS.shownIntent(), 60);
+    snprintf(intentLineText, sizeof(intentLineText), tr(STR_FOCUS_INTENT_LINE), cut.c_str());
+  }
+  const bool showIntent = intentLineText[0] != '\0';
   snprintf(completedText, sizeof(completedText), tr(STR_POMODORO_COMPLETED), static_cast<int>(session.completedWork()));
 
   const auto& theme = screen.theme();
@@ -333,8 +417,9 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   const bool showLengthHint = !touch;
   snprintf(lengthHintText, sizeof(lengthHintText), tr(STR_POMODORO_LENGTH_HINT), workLabel, breakLabel);
   const int16_t blockHeight =
-      static_cast<int16_t>(bodyLine + gap + titleLine + gap + bodyLine + (showCompleted ? gap + bodyLine : 0) +
-                           (showHoldHint ? gap + bodyLine : 0) + (showLengthHint ? gap + bodyLine : 0));
+      static_cast<int16_t>(bodyLine + gap + titleLine + gap + bodyLine + (showIntent ? gap + bodyLine : 0) +
+                           (showCompleted ? gap + bodyLine : 0) + (showHoldHint ? gap + bodyLine : 0) +
+                           (showLengthHint ? gap + bodyLine : 0));
   const int16_t available = static_cast<int16_t>(body.height - buttonHeight - settingsRowHeight);
   int16_t y = static_cast<int16_t>(body.y + std::max<int>(0, (available - blockHeight) / 2));
 
@@ -361,6 +446,13 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   statusStyle.bold = paused;
   screen.target().text(fui::Rect{body.x, y, body.width, bodyLine}, statusText, statusStyle);
   y = static_cast<int16_t>(y + bodyLine + gap);
+
+  if (showIntent) {
+    fui::TextStyle intentStyle = theme.bodyText;
+    intentStyle.align = fui::TextAlign::Center;
+    screen.target().text(fui::Rect{body.x, y, body.width, bodyLine}, intentLineText, intentStyle);
+    y = static_cast<int16_t>(y + bodyLine + gap);
+  }
 
   if (showCompleted) {
     fui::TextStyle completedStyle = theme.bodyText;
@@ -401,7 +493,7 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
     }
 
     const int16_t buttonGap = theme.spaceMd;
-    const int buttonCount = idle ? 1 : (skippable ? 3 : 2);
+    const int buttonCount = (idle ? 1 : (skippable ? 3 : 2)) + (contextual ? 1 : 0);
     const int16_t buttonWidth = static_cast<int16_t>((body.width - buttonGap * (buttonCount - 1)) / buttonCount);
     const int16_t buttonY = static_cast<int16_t>(body.y + body.height - buttonHeight);
 
@@ -410,8 +502,18 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
     primary.action = ACTION_PRIMARY;
     primary.inputMask = fui::InputTouch;
     primary.text = theme.bodyText;
-    fui::button(screen.frame(), fui::Rect{body.x, buttonY, idle ? body.width : buttonWidth, buttonHeight}, primary);
+    fui::button(screen.frame(), fui::Rect{body.x, buttonY, buttonWidth, buttonHeight}, primary);
     int16_t nextX = static_cast<int16_t>(body.x + buttonWidth + buttonGap);
+
+    if (contextual) {
+      fui::ButtonProps context;
+      context.label = contextLabel();
+      context.action = ACTION_CONTEXT;
+      context.inputMask = fui::InputTouch;
+      context.text = theme.bodyText;
+      fui::button(screen.frame(), fui::Rect{nextX, buttonY, buttonWidth, buttonHeight}, context);
+      nextX = static_cast<int16_t>(nextX + buttonWidth + buttonGap);
+    }
 
     if (skippable) {
       fui::ButtonProps skip;
@@ -435,6 +537,7 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
 }
 
 void PomodoroActivity::render(RenderLock&&) {
+  if (optionPopup.processRender(renderer, mappedInput)) return;
   renderer.clearScreen();
   const auto& metrics = UITheme::getInstance().getMetrics();
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight},
@@ -443,8 +546,9 @@ void PomodoroActivity::render(RenderLock&&) {
 
   const FocusSession& session = FOCUS.session();
   formatSettingLabels();
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), primaryLabel(session), soundLabel,
-                                            canSkip(session) ? tr(STR_POMODORO_SKIP) : "");
+  const auto labels =
+      mappedInput.mapLabels(tr(STR_BACK), primaryLabel(session), soundLabel,
+                            canSkip(session) ? tr(STR_POMODORO_SKIP) : (hasContextAction() ? contextLabel() : ""));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
