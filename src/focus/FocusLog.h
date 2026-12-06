@@ -95,7 +95,7 @@ class FocusLog {
 
  private:
   Result appendLine(int64_t start, const std::string& line);
-  Result mapAppend(records::MonthlyLog::Result r) const;
+  static Result mapAppend(records::MonthlyLog::Result r);
   bool latestEntries(int year, int month, records::LineList& lines) const;
   Result closeOpen(int64_t now, int64_t endedAt, bool setEnd, bool completed, Outcome outcome);
 

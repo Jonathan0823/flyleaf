@@ -87,7 +87,7 @@ std::string withOutcome(const std::string_view line, const Outcome outcome, cons
 
 FocusLog::FocusLog(records::RecordIo& io, const char* dir) : log(io, dir, kSchemaVersion) {}
 
-FocusLog::Result FocusLog::mapAppend(const records::MonthlyLog::Result r) const {
+FocusLog::Result FocusLog::mapAppend(const records::MonthlyLog::Result r) {
   using R = records::MonthlyLog::Result;
   switch (r) {
     case R::Ok:
@@ -125,11 +125,9 @@ bool FocusLog::findOpen(const int64_t now, Entry& out) const {
   bool found = false;
   // Previous month first, so a newer open Session in this month wins.
   for (int back = 1; back >= 0; --back) {
-    int y = year, m = month - back;
-    if (m < 1) {
-      m += 12;
-      --y;
-    }
+    const int monthIndex = year * 12 + (month - 1) - back;
+    const int y = monthIndex / 12;
+    const int m = monthIndex % 12 + 1;
     records::LineList lines;
     if (!latestEntries(y, m, lines)) continue;
     for (const auto& line : lines) {
