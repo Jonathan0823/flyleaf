@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "PsramAllocator.h"
 #include "Record.h"
 #include "RecordIo.h"
 
@@ -17,12 +18,15 @@ namespace records {
 // Deleting marks a Record deleted; it stays in the file (tombstone).
 class EditableStore {
  public:
-  enum class Result { Ok, NotFound, CapReached, NewerSchema, BadRecord, TooLarge, IoError };
+  enum class Result { Ok, NotFound, CapReached, NewerSchema, BadRecord, TooLarge, IoError, OutOfMemory };
 
   struct Entry {
     Header header;
-    std::string line;
+    PsramString line;
   };
+
+  // Records live in PSRAM (see PsramAllocator.h).
+  using EntryList = std::vector<Entry, PsramAllocator<Entry>>;
 
   static constexpr size_t kMaxFileBytes = 256 * 1024;
 
@@ -31,10 +35,13 @@ class EditableStore {
   EditableStore(RecordIo& io, std::string path, uint32_t maxVersion, size_t maxLive = 0);
 
   // Reads the file; a missing file is an empty store. Lines that aren't a
-  // valid Record are skipped (see skippedLines()). False on a read error or a file over the cap.
+  // valid Record are skipped (see skippedLines()). False on a read error, a file over the cap or
+  // out of PSRAM (see outOfMemory()); the store is empty then.
   bool load();
 
-  const std::vector<Entry>& entries() const { return items; }
+  const EntryList& entries() const { return items; }
+  // True when the last load() failed for lack of PSRAM.
+  bool outOfMemory() const { return oom; }
   const Entry* find(const std::string& id) const;
   size_t liveCount() const;
   size_t skippedLines() const { return skipped; }
@@ -49,13 +56,15 @@ class EditableStore {
 
  private:
   Result persist();
+  bool failOutOfMemory();  // clears the store, flags oom, returns false
 
   RecordIo& io;
   std::string path;
   uint32_t maxVersion;
   size_t maxLive;
-  std::vector<Entry> items;
+  EntryList items;
   size_t skipped = 0;
+  bool oom = false;
 };
 
 }  // namespace records

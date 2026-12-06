@@ -8,9 +8,14 @@ EditableStore::EditableStore(RecordIo& ioRef, std::string p, uint32_t maxVer, si
 bool EditableStore::load() {
   items.clear();
   skipped = 0;
-  std::string data;
+  oom = false;
+  PsramString data;
   const auto r = io.readAll(path.c_str(), kMaxFileBytes, data);
   if (r == RecordIo::ReadResult::Missing) return true;
+  if (r == RecordIo::ReadResult::OutOfMemory) {
+    oom = true;
+    return false;
+  }
   if (r == RecordIo::ReadResult::Error) return false;
   size_t pos = 0;
   while (pos < data.size()) {
@@ -24,18 +29,27 @@ bool EditableStore::load() {
       skipped++;
       continue;
     }
-    e.line = std::string(line);
-    bool replaced = false;
-    for (Entry& old : items) {
-      if (old.header.id == e.header.id) {
-        old = std::move(e);
-        replaced = true;
+    size_t at = items.size();
+    for (size_t i = 0; i < items.size(); i++) {
+      if (items[i].header.id == e.header.id) {
+        at = i;
         break;
       }
     }
-    if (!replaced) items.push_back(std::move(e));
+    if (at == items.size() && !reserveOneMore(items)) return failOutOfMemory();
+    if (!assignChecked(e.line, line)) return failOutOfMemory();
+    if (at < items.size())
+      items[at] = std::move(e);
+    else
+      items.push_back(std::move(e));
   }
   return true;
+}
+
+bool EditableStore::failOutOfMemory() {
+  items.clear();
+  oom = true;
+  return false;
 }
 
 const EditableStore::Entry* EditableStore::find(const std::string& id) const {
@@ -57,7 +71,7 @@ EditableStore::Result EditableStore::put(const std::string& line) {
   if (line.size() > kMaxLineBytes || line.find('\n') != std::string::npos) return Result::TooLarge;
   Entry fresh;
   if (!parseHeader(line, fresh.header) || fresh.header.version > maxVersion) return Result::BadRecord;
-  fresh.line = line;
+  if (!assignChecked(fresh.line, line)) return Result::OutOfMemory;
 
   size_t index = items.size();
   for (size_t i = 0; i < items.size(); i++) {
@@ -72,6 +86,8 @@ EditableStore::Result EditableStore::put(const std::string& line) {
       liveCount() >= maxLive) {
     return Result::CapReached;
   }
+
+  if (!exists && !reserveOneMore(items)) return Result::OutOfMemory;
 
   Entry previous;
   if (exists) {
@@ -100,12 +116,19 @@ EditableStore::Result EditableStore::markDeleted(const std::string& id, int64_t 
 }
 
 EditableStore::Result EditableStore::persist() {
-  std::string data;
+  size_t total = 0;
+  for (const Entry& e : items) total += e.line.size() + 1;
+  if (total > kMaxFileBytes) return Result::TooLarge;
+  PsramString data;
+  if (total > 0) {
+    // reserve() from an empty string allocates max(total, 30) + 1 bytes.
+    if (!psram::canAllocate((total > 30 ? total : 30) + 1)) return Result::OutOfMemory;
+    data.reserve(total);
+  }
   for (const Entry& e : items) {
-    data += e.line;
+    data.append(e.line.data(), e.line.size());
     data += '\n';
   }
-  if (data.size() > kMaxFileBytes) return Result::TooLarge;
   const size_t slash = path.rfind('/');
   if (slash != std::string::npos && slash > 0 && !io.ensureDir(path.substr(0, slash).c_str())) return Result::IoError;
   const std::string tmp = path + ".tmp";

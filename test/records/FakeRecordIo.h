@@ -17,30 +17,31 @@ class FakeRecordIo : public records::RecordIo {
   bool failTruncate = false;
   bool failReads = false;
 
-  ReadResult readAll(const char* path, size_t cap, std::string& out) override {
+  ReadResult readAll(const char* path, size_t cap, records::PsramString& out) override {
     out.clear();
     if (failReads) return ReadResult::Error;
     auto it = files.find(path);
     if (it == files.end()) return ReadResult::Missing;
     if (it->second.size() > cap) return ReadResult::Error;
-    out = it->second;
+    if (!records::assignChecked(out, it->second)) return ReadResult::OutOfMemory;
     return ReadResult::Ok;
   }
-  ReadResult readTail(const char* path, size_t maxBytes, std::string& out) override {
+  ReadResult readTail(const char* path, size_t maxBytes, records::PsramString& out) override {
     out.clear();
     auto it = files.find(path);
     if (it == files.end()) return ReadResult::Missing;
     const std::string& d = it->second;
-    out = d.size() > maxBytes ? d.substr(d.size() - maxBytes) : d;
+    const std::string part = d.size() > maxBytes ? d.substr(d.size() - maxBytes) : d;
+    if (!records::assignChecked(out, part)) return ReadResult::OutOfMemory;
     return ReadResult::Ok;
   }
-  bool writeFile(const char* path, const std::string& data) override {
+  bool writeFile(const char* path, std::string_view data) override {
     if (partialWriteBytes >= 0) {
-      files[path] = data.substr(0, static_cast<size_t>(partialWriteBytes));
+      files[path] = std::string(data.substr(0, static_cast<size_t>(partialWriteBytes)));
       partialWriteBytes = -1;
       return false;
     }
-    files[path] = data;
+    files[path] = std::string(data);
     return true;
   }
   bool rename(const char* from, const char* to) override {
@@ -55,13 +56,13 @@ class FakeRecordIo : public records::RecordIo {
     files.erase(path);
     return true;
   }
-  bool appendFile(const char* path, const std::string& data) override {
+  bool appendFile(const char* path, std::string_view data) override {
     if (partialWriteBytes >= 0) {
-      files[path] += data.substr(0, static_cast<size_t>(partialWriteBytes));
+      files[path] += std::string(data.substr(0, static_cast<size_t>(partialWriteBytes)));
       partialWriteBytes = -1;
       return false;
     }
-    files[path] += data;
+    files[path].append(data.data(), data.size());
     return true;
   }
   bool fileSize(const char* path, size_t& size) override {
