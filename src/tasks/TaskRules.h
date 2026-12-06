@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -83,6 +84,18 @@ std::string newTaskLine(std::string_view id, int64_t now, std::string_view clean
 std::string withDone(std::string_view line, bool done, int64_t now);
 std::string withPinned(std::string_view line, bool pinned, int64_t now);
 std::string withDue(std::string_view line, bool hasDue, int64_t due, int64_t now);
+
+// Several edits to one Task in a single write (the web API). Unset members stay as they are.
+struct TaskEdit {
+  std::optional<std::string> title;  // already cleaned (cleanTitle), never empty
+  std::optional<bool> done;
+  std::optional<bool> pinned;
+  bool setDue = false;  // true: replace the due date with hasDue / due
+  bool hasDue = false;
+  int64_t due = 0;  // a Day
+};
+// `stamp` becomes "u" (and "dt" when ticking). Other members stay byte for byte.
+std::string withEdit(std::string_view line, const TaskEdit& edit, int64_t stamp);
 
 // --- Today and the lists --------------------------------------------------------------
 

@@ -158,6 +158,19 @@ std::string withDue(std::string_view line, bool hasDue, int64_t due, int64_t now
   return records::setFields(line, {{"u", std::to_string(now)}, {"due", value}});
 }
 
+std::string withEdit(std::string_view line, const TaskEdit& edit, int64_t stamp) {
+  const std::string text = std::to_string(stamp);
+  std::vector<std::pair<std::string, std::string>> fields{{"u", text}};
+  if (edit.title) fields.emplace_back("title", records::quoteString(*edit.title));
+  if (edit.setDue) fields.emplace_back("due", edit.hasDue ? "\"" + formatDay(edit.due) + "\"" : "\"\"");
+  if (edit.pinned) fields.emplace_back("pin", *edit.pinned ? "true" : "false");
+  if (edit.done) {
+    fields.emplace_back("done", *edit.done ? "true" : "false");
+    fields.emplace_back("dt", *edit.done ? text : "0");
+  }
+  return records::setFields(line, fields);
+}
+
 std::vector<TodayRow> todayRows(std::span<const Task> tasks, const DayContext& ctx) {
   std::vector<TodayRow> rows;
   for (size_t i = 0; i < tasks.size(); ++i) {

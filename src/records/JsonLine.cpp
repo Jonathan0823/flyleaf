@@ -167,8 +167,8 @@ void LineWriter::key(const char* name) {
   out += "\":";
 }
 
-LineWriter& LineWriter::str(const char* k, std::string_view value) {
-  key(k);
+std::string quoteString(std::string_view value) {
+  std::string out;
   out += '"';
   for (const char c : value) {
     switch (c) {
@@ -198,6 +198,12 @@ LineWriter& LineWriter::str(const char* k, std::string_view value) {
     }
   }
   out += '"';
+  return out;
+}
+
+LineWriter& LineWriter::str(const char* k, std::string_view value) {
+  key(k);
+  out += quoteString(value);
   return *this;
 }
 

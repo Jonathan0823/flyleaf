@@ -122,6 +122,17 @@ TaskList::Result TaskList::setDue(const std::string& id, bool hasDue, int64_t du
   return replaceLine(withDue(e->line, hasDue, due, now));
 }
 
+TaskList::Result TaskList::update(const std::string& id, const TaskEdit& edit, int64_t stamp) {
+  if (!isLoaded) return Result::IoError;
+  const Task* t = find(id);
+  const auto* e = store.find(id);
+  if (!t || !e) return Result::NotFound;
+  if (e->header.version > kSchemaVersion) return Result::NewerSchema;
+  if (edit.title && edit.title->empty()) return Result::BadTitle;
+  if (edit.done && !*edit.done && t->done && !canOpenAnother(openCount())) return Result::CapReached;
+  return replaceLine(withEdit(e->line, edit, stamp));
+}
+
 TaskList::Result TaskList::remove(const std::string& id, int64_t now) {
   if (!isLoaded) return Result::IoError;
   if (const auto* e = store.find(id); e && e->header.version > kSchemaVersion) return Result::NewerSchema;

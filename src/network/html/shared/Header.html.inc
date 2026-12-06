@@ -14,6 +14,7 @@
     <nav class="nav-links desktop-nav">
       <a href="/">Home</a>
       <a href="/files">File Manager</a>
+      <a href="/tasks">Tasks &amp; Habits</a>
       <a href="/settings">Settings</a>
       <a href="/fonts">Fonts</a>
       <a href="/artwork">Artwork</a>
@@ -31,6 +32,7 @@
     <nav class="nav-links mobile-links">
       <a href="/">Home</a>
       <a href="/files">File Manager</a>
+      <a href="/tasks">Tasks &amp; Habits</a>
       <a href="/settings">Settings</a>
       <a href="/fonts">Fonts</a>
       <a href="/artwork">Artwork</a>

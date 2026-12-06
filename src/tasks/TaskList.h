@@ -48,6 +48,9 @@ class TaskList {
   Result setPinned(const std::string& id, bool pinned, int64_t now);
   Result setDue(const std::string& id, bool hasDue, int64_t due, int64_t now);
   Result remove(const std::string& id, int64_t now);
+  // Applies several edits in one write (title, due, pinned, done). `stamp` is the new updated time.
+  // Ticking a Task open again can hit the cap like setDone. Nothing changes unless the result is Ok.
+  Result update(const std::string& id, const TaskEdit& edit, int64_t stamp);
 
  private:
   static Result fromStore(records::EditableStore::Result r);
