@@ -28,7 +28,8 @@ class RecordIo {
   virtual bool remove(const char* path) = 0;
   // Add to the end, creating the file. May leave a partial write when it fails.
   virtual bool appendFile(const char* path, std::string_view data) = 0;
-  virtual bool fileSize(const char* path, size_t& size) = 0;  // false when missing
+  // Missing only when the file is confirmed absent; Error when it exists but could not be opened.
+  virtual ReadResult fileSize(const char* path, size_t& size) = 0;
   virtual bool truncate(const char* path, size_t size) = 0;
   virtual bool ensureDir(const char* path) = 0;
 };

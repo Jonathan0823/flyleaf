@@ -259,7 +259,9 @@ TEST(EditableStore, CutAfterTheOldFileIsRemovedRecoversTheTempFile) {
   ASSERT_EQ(s.put(makeLine(kIdA, "keep me")), EditableStore::Result::Ok);
 
   io.failRenameAfterRemove = true;  // replaceFile removed the file, then the rename failed
-  EXPECT_EQ(s.put(makeLine(kIdB, "new")), EditableStore::Result::IoError);
+  // The complete temp file now holds the save and load() adopts it, so the save is reported (no retry duplicate).
+  EXPECT_EQ(s.put(makeLine(kIdB, "new")), EditableStore::Result::Ok);
+  EXPECT_NE(s.find(kIdB), nullptr);
   EXPECT_EQ(io.files.count(kPath), 0u);
   io.failRenameAfterRemove = false;
 
@@ -278,6 +280,26 @@ TEST(EditableStore, TornTempFileIsNotAdoptedWhenTheFileIsMissing) {
   EditableStore s(io, kPath, 1);
   ASSERT_TRUE(s.load());
   EXPECT_TRUE(s.entries().empty());
+}
+
+TEST(EditableStore, ARecoveryThatCannotBePromotedRefusesEditsAndKeepsTheTempFile) {
+  FakeRecordIo io;
+  const std::string tmp = std::string(kPath) + ".tmp";
+  const std::string saved = makeLine(kIdA, "saved") + "\n";
+  io.files[tmp] = saved;
+  io.failRename = true;
+  EditableStore s(io, kPath, 1);
+  ASSERT_TRUE(s.load());
+  ASSERT_NE(s.find(kIdA), nullptr);
+  EXPECT_EQ(s.put(makeLine(kIdB, "new")), EditableStore::Result::IoError);
+  EXPECT_EQ(io.files[tmp], saved);  // the only copy was not written over
+  EXPECT_EQ(s.find(kIdB), nullptr);
+
+  io.failRename = false;
+  EXPECT_EQ(s.put(makeLine(kIdB, "new")), EditableStore::Result::Ok);
+  EditableStore reloaded(io, kPath, 1);
+  ASSERT_TRUE(reloaded.load());
+  EXPECT_EQ(reloaded.entries().size(), 2u);
 }
 
 TEST(EditableStore, LeftoverTempFileFromACutDoesNotAffectLoading) {
@@ -476,6 +498,18 @@ TEST(MonthlyLog, FailedAppendIsRolledBack) {
   io2.partialWriteBytes = 10;
   EXPECT_EQ(log2.append(2026, 12, makeLine(kIdA, "one")), MonthlyLog::Result::IoError);
   EXPECT_EQ(io2.files.count(log2.pathFor(2026, 12)), 0u);
+}
+
+TEST(MonthlyLog, AMonthThatCannotBeMeasuredIsLeftAlone) {
+  FakeRecordIo io;
+  MonthlyLog log(io, kDir, 1);
+  const std::string path = log.pathFor(2026, 12);
+  ASSERT_EQ(log.append(2026, 12, makeLine(kIdA, "one")), MonthlyLog::Result::Ok);
+  const std::string before = io.files[path];
+  io.failFileSize = true;  // exists, but opening it failed: not a new month
+  io.partialWriteBytes = 5;
+  EXPECT_EQ(log.append(2026, 12, makeLine(kIdB, "two")), MonthlyLog::Result::IoError);
+  EXPECT_EQ(io.files[path], before);
 }
 
 TEST(MonthlyLog, NeverWritesNewerSchemaOrBadLines) {

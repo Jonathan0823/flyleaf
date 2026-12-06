@@ -67,8 +67,8 @@ void ReaderSession::endSession(const uint32_t monotonicMs) {
   const uint32_t tail = (recRemainderMs + tailMs) / 1000;
   recRemainderMs = 0;
   recSeconds += tail;
-  recEnd = recAnchorEpoch + tail;
-  recHasAnchor = false;  // a second call adds nothing
+  recEnd = recAnchorEpoch + tailMs / 1000;  // the remainder is duration carried over, not time after the anchor
+  recHasAnchor = false;                     // a second call adds nothing
 }
 
 void ReaderSession::reset() {

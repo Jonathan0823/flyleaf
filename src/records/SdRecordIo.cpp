@@ -142,15 +142,16 @@ bool SdRecordIo::appendFile(const char* path, std::string_view data) {
   return true;
 }
 
-bool SdRecordIo::fileSize(const char* path, size_t& size) {
-  if (!Storage.ready() || !Storage.exists(path)) return false;
+RecordIo::ReadResult SdRecordIo::fileSize(const char* path, size_t& size) {
+  if (!Storage.ready()) return ReadResult::Error;
+  if (!Storage.exists(path)) return ReadResult::Missing;
   HalFile file = Storage.open(path, O_RDONLY);
   if (!file) {
     LOG_ERR(TAG, "Cannot open %s to read its size", path);
-    return false;
+    return ReadResult::Error;
   }
   size = file.size();
-  return true;
+  return ReadResult::Ok;
 }
 
 bool SdRecordIo::truncate(const char* path, size_t size) {

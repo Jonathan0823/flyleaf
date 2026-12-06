@@ -18,6 +18,12 @@ struct DueLabels {
 
 // `day` is a Day (days since 1970-01-01). `currentYear` is the current local year, or 0 when the clock is unset:
 // the year is then kept, since "4 Dec" alone could mean any year.
+// A translated format with other conversions (a "%s" where the day is passed, a width, "%n") would be undefined
+// behaviour in snprintf, so it falls back to the English order.
 std::string formatDueDate(int64_t day, int currentYear, const DueLabels& labels);
+
+// True when `format` has exactly the conversions in `expected` (each 's' or 'd'), in that order, with no flags or
+// widths. "%%" is allowed anywhere.
+bool formatTakes(const char* format, const char* expected);
 
 }  // namespace tasks

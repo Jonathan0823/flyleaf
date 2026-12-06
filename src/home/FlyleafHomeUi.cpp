@@ -316,13 +316,18 @@ FlyleafHomeUi::LiveKey FlyleafHomeUi::liveKey() const {
 bool FlyleafHomeUi::needsRedraw() const { return !(liveKey() == drawnKey); }
 
 void FlyleafHomeUi::reloadTasksIfDayChanged() {
-  if (desk && deskTasks.dayChanged()) deskTasks.load();
+  if (desk && deskTasks.dayChanged()) {
+    // The rows are replaced: drop a held checkbox contact so its release cannot tick another Task.
+    closeRouting();
+    deskTasks.load();
+  }
 }
 
 void FlyleafHomeUi::render(const int selected, const bool showSelection) {
   selectedIndex = selected;
   selectionVisible = showSelection;
   renderUi();
+  deskTasks.markDrawn();  // the checkboxes just published route to these rows
 }
 
 void FlyleafHomeUi::publishControls(UiScreen& screen, const Box& book, const Box& pomodoro, const Box& button,

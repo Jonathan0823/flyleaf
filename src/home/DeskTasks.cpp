@@ -40,20 +40,24 @@ bool DeskTasks::dayChanged() const {
   return tasks::dayChanged(day, tasks::makeDayContext(now, localUtcOffsetSeconds(now)));
 }
 
-bool DeskTasks::tick(const int slot) {
-  if (slot < 0 || slot >= shown) return false;
+DeskTasks::TickResult DeskTasks::tick(const int slot) {
+  {
+    RenderLock lock;
+    if (!drawnCurrent || slot < 0 || slot >= shown) return TickResult::Ignored;
+  }
   const std::string id = rows[slot].id;  // copied: the rows are picked again below
   refreshDay();
   const bool ok = list.setDone(id, true, day.now) == tasks::TaskList::Result::Ok;
   if (!ok) LOG_ERR("HOME", "Could not tick the Task");
   pick();
-  return ok;
+  return ok ? TickResult::Ticked : TickResult::Failed;
 }
 
 void DeskTasks::pick() {
   const auto today = tasks::todayRows(list.tasks(), day);
   RenderLock lock;  // the render task reads the rows; building them first keeps the locked part short
   shown = 0;
+  drawnCurrent = false;
   for (const auto& entry : today) {
     if (shown >= kMax) break;
     const tasks::Task& task = list.tasks()[entry.index];

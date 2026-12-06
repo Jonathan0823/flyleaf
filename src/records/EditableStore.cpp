@@ -12,6 +12,7 @@ bool EditableStore::load() {
   items.clear();
   skipped = 0;
   oom = false;
+  tempPending = false;
   PsramString data;
   auto r = io.readAll(path.c_str(), kMaxFileBytes, data);
   if (r == RecordIo::ReadResult::Missing) r = recoverTemp(data);
@@ -58,7 +59,8 @@ RecordIo::ReadResult EditableStore::recoverTemp(PsramString& data) {
     data.clear();
     return RecordIo::ReadResult::Missing;  // cut write: never adopt a partial file
   }
-  io.rename(tmp.c_str(), path.c_str());  // best effort; the data is used either way
+  // The data is used either way; until the rename works, saves are refused (see persist()).
+  if (!io.rename(tmp.c_str(), path.c_str())) tempPending = true;
   return r;
 }
 
@@ -126,6 +128,11 @@ EditableStore::Result EditableStore::persist() {
   const size_t total = std::accumulate(items.begin(), items.end(), size_t{0},
                                        [](size_t sum, const Entry& e) { return sum + e.line.size() + 1; });
   if (total > kMaxFileBytes) return Result::TooLarge;
+  const std::string tmp = path + ".tmp";
+  if (tempPending) {
+    if (!io.rename(tmp.c_str(), path.c_str())) return Result::IoError;  // the temp file stays the safe copy
+    tempPending = false;
+  }
   PsramString data;
   if (total > 0) {
     // reserve() from an empty string allocates max(total, 30) + 1 bytes.
@@ -138,15 +145,24 @@ EditableStore::Result EditableStore::persist() {
   }
   const size_t slash = path.rfind('/');
   if (slash != std::string::npos && slash > 0 && !io.ensureDir(path.substr(0, slash).c_str())) return Result::IoError;
-  const std::string tmp = path + ".tmp";
   if (!io.writeFile(tmp.c_str(), data)) {
     io.remove(tmp.c_str());
     return Result::IoError;
   }
-  // Keep the complete temp file when the rename fails: the old file may already
-  // be gone, and load() recovers the temp file then.
-  if (!io.rename(tmp.c_str(), path.c_str())) return Result::IoError;
-  return Result::Ok;
+  if (io.rename(tmp.c_str(), path.c_str())) return Result::Ok;
+  size_t size = 0;
+  switch (io.fileSize(path.c_str(), size)) {
+    case RecordIo::ReadResult::Ok:
+      io.remove(tmp.c_str());  // the old file is intact and stays the saved state
+      return Result::IoError;
+    case RecordIo::ReadResult::Missing:
+      // The old file is gone and the complete temp file holds this save: load() adopts it, so report the save
+      // (a retry would add a duplicate) and promote it before the next one.
+      tempPending = true;
+      return Result::Ok;
+    default:
+      return Result::IoError;  // unknown state: keep the temp file for load() to judge
+  }
 }
 
 }  // namespace records

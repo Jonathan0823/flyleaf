@@ -67,6 +67,9 @@ class EditableStore {
   EntryList items;
   size_t skipped = 0;
   bool oom = false;
+  // The only complete copy is path + ".tmp" (a recovery or a save whose rename failed after the old file was
+  // removed). The next save must promote it first: writing a new temp file over it could lose it.
+  bool tempPending = false;
 };
 
 }  // namespace records

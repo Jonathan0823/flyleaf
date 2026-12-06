@@ -19,14 +19,33 @@ inline constexpr const char* SENSITIVE_FILES[] = {"/.crosspoint/wifi.json", "/.c
                                                   "/.crosspoint/koreader.json", "/.flyleaf"};
 
 // SdFat also opens a name by its generated 8.3 alias (".crosspoint" is
-// CROSSP~1), which no spelling check can map back to the long name.
-inline bool isShortAlias(const char* first, const char* last) {
+// CROSSP~1, or CRO~1A2B after a collision), which no spelling check can map
+// back to the long name. Returns the '~' of such a name, or nullptr.
+inline const char* shortAliasTilde(const char* first, const char* last) {
   const char* tilde = static_cast<const char*>(memchr(first, '~', static_cast<size_t>(last - first)));
-  if (!tilde || tilde + 1 >= last || tilde[1] < '0' || tilde[1] > '9') return false;
+  if (!tilde || tilde + 1 >= last) return nullptr;
+  const char c = tilde[1];
+  if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f'))) return nullptr;
   const char* dot = static_cast<const char*>(memchr(first, '.', static_cast<size_t>(last - first)));
   const size_t base = static_cast<size_t>((dot ? dot : last) - first);
   const size_t ext = dot ? static_cast<size_t>(last - dot - 1) : 0;
-  return base <= 8 && ext <= 3;
+  return base <= 8 && ext <= 3 ? tilde : nullptr;
+}
+
+// An alias keeps the start of its long name (leading dot dropped), so only
+// one whose start matches could open a protected folder.
+inline bool aliasCouldName(const char* first, const char* tilde, const char* longName) {
+  const size_t n = static_cast<size_t>(tilde - first);
+  return n <= strlen(longName) && strncasecmp(first, longName, n) == 0;
+}
+
+// An alias that could open a protected folder (depth 0) or a store inside
+// /.crosspoint (depth 1). Other aliases (/Books/NOTE~1.PDF) are ordinary files.
+inline bool isProtectedAlias(const char* first, const char* last, int depth, const std::string& parent) {
+  const char* tilde = shortAliasTilde(first, last);
+  if (!tilde) return false;
+  if (depth == 0) return aliasCouldName(first, tilde, "CROSSPOINT") || aliasCouldName(first, tilde, "FLYLEAF");
+  return depth == 1 && strcasecmp(parent.c_str(), "/.crosspoint") == 0;
 }
 
 inline bool isSensitivePath(const char* path) {
@@ -51,7 +70,7 @@ inline bool isSensitivePath(const char* path) {
       while (first < last && *first == ' ') first++;
       while (last > first && (last[-1] == '.' || last[-1] == ' ')) last--;
       // The stores sit two levels deep; an alias further down cannot reach one.
-      if (depth < 2 && isShortAlias(first, last)) return true;
+      if (isProtectedAlias(first, last, depth, canon)) return true;
       if (first < last) {
         canon += '/';
         canon.append(first, static_cast<size_t>(last - first));

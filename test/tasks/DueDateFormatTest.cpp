@@ -45,6 +45,25 @@ TEST(DueDateFormatTest, TheFormatsDecideTheWordOrder) {
   EXPECT_EQ(formatDueDate(dayOfCivil(2027, 12, 4), 2026, german), "Sat, 4. Dec 2027");
 }
 
+TEST(DueDateFormatTest, AFormatWithTheWrongConversionsFallsBackToTheEnglishOrder) {
+  DueLabels broken = kEnglish;
+  broken.format = "%s %s %d";              // a string where the day is passed
+  broken.formatWithYear = "%s %5d %s %d";  // a width
+  EXPECT_EQ(formatDueDate(dayOfCivil(2026, 12, 4), 2026, broken), "Fri 4 Dec");
+  EXPECT_EQ(formatDueDate(dayOfCivil(2027, 12, 4), 2026, broken), "Sat 4 Dec 2027");
+}
+
+TEST(DueDateFormatTest, FormatTakesChecksEveryConversionInOrder) {
+  EXPECT_TRUE(formatTakes("%s %d %s", "sds"));
+  EXPECT_TRUE(formatTakes("%s, %d. %s (100%%)", "sds"));
+  EXPECT_FALSE(formatTakes("%s %d", "sds"));
+  EXPECT_FALSE(formatTakes("%s %d %s %d", "sds"));
+  EXPECT_FALSE(formatTakes("%d %s %s", "sds"));
+  EXPECT_FALSE(formatTakes("%s %d %s %n", "sds"));
+  EXPECT_FALSE(formatTakes("%s %d %s %", "sds"));
+  EXPECT_FALSE(formatTakes(nullptr, "sds"));
+}
+
 TEST(DueDateFormatTest, NeverOverflowsAHugeDay) {
   const std::string text = formatDueDate(dayOfCivil(9999, 12, 31), 2026, kEnglish);
   EXPECT_FALSE(text.empty());

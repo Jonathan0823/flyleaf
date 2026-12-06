@@ -29,6 +29,10 @@ TEST(ProtectedPaths, NamesSdFatWouldTrimOrAliasStillMatch) {
   EXPECT_TRUE(isSensitivePath("/.crosspoint/WIFI~1.JSO"));
   EXPECT_FALSE(isSensitivePath("/Books/Photos/IMG~1.JPG"));  // too deep to reach a store
   EXPECT_FALSE(isSensitivePath("/Books/a~b.epub"));
+  EXPECT_FALSE(isSensitivePath("/Books/NOTE~1.PDF"));  // an ordinary file's own alias
+  EXPECT_FALSE(isSensitivePath("/NOTE~1.PDF"));
+  EXPECT_TRUE(isSensitivePath("/CRO~1A2B/opds.json"));  // the alias SdFat makes after a collision
+  EXPECT_TRUE(isSensitivePath("/.crosspoint/KOREAD~1.JSO"));
 }
 
 TEST(ProtectedPaths, RecordFolderAndEverythingInItIsProtected) {

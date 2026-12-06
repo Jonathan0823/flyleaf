@@ -6,6 +6,18 @@
 
 namespace tasks {
 
+bool formatTakes(const char* format, const char* expected) {
+  if (format == nullptr || expected == nullptr) return false;
+  for (const char* p = format; *p != '\0'; ++p) {
+    if (*p != '%') continue;
+    ++p;
+    if (*p == '%') continue;
+    if ((*p != 's' && *p != 'd') || *p != *expected) return false;
+    ++expected;
+  }
+  return *expected == '\0';
+}
+
 std::string formatDueDate(const int64_t day, const int currentYear, const DueLabels& labels) {
   int year = 0;
   int month = 1;
@@ -16,9 +28,11 @@ std::string formatDueDate(const int64_t day, const int currentYear, const DueLab
 
   char buffer[64];
   if (currentYear != 0 && year == currentYear) {
-    snprintf(buffer, sizeof(buffer), labels.format, weekday, dayOfMonth, monthName);
+    const char* format = formatTakes(labels.format, "sds") ? labels.format : "%s %d %s";
+    snprintf(buffer, sizeof(buffer), format, weekday, dayOfMonth, monthName);
   } else {
-    snprintf(buffer, sizeof(buffer), labels.formatWithYear, weekday, dayOfMonth, monthName, year);
+    const char* format = formatTakes(labels.formatWithYear, "sdsd") ? labels.formatWithYear : "%s %d %s %d";
+    snprintf(buffer, sizeof(buffer), format, weekday, dayOfMonth, monthName, year);
   }
   return buffer;
 }

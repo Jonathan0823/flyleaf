@@ -136,6 +136,15 @@ TEST(ReaderSessionRecord, CountsDwellAndPagesFromAnySuccessfulTurn) {
   EXPECT_EQ(s.recordEnd(), 1070);
 }
 
+TEST(ReaderSessionRecord, CarriedMillisecondsAddToTheDurationButNotToTheEndTime) {
+  ReaderSession s;
+  anchor(s, 0, 1000, 0);
+  turnAndRender(s, true, true, 60900, 1061, 100);  // 900 ms carried past the whole seconds
+  s.endSession(61000);
+  EXPECT_EQ(s.recordSeconds(), 61u);
+  EXPECT_EQ(s.recordEnd(), 1061);  // still the current second
+}
+
 TEST(ReaderSessionRecord, RendersThatAreNotPageTurnsDoNotMoveTheIdleAnchor) {
   ReaderSession s;
   anchor(s, 0, 1000, 0);
