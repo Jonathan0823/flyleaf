@@ -5,12 +5,14 @@ add_executable(HabitsTest
   HabitTickerTest.cpp
   HabitListTest.cpp
   HabitApiTest.cpp
+  HabitDraftTest.cpp
   ${REPO_ROOT}/src/habits/HabitRules.cpp
   ${REPO_ROOT}/src/habits/HabitStreak.cpp
   ${REPO_ROOT}/src/habits/TickLog.cpp
   ${REPO_ROOT}/src/habits/HabitTicker.cpp
   ${REPO_ROOT}/src/habits/HabitList.cpp
   ${REPO_ROOT}/src/habits/HabitApi.cpp
+  ${REPO_ROOT}/src/habits/HabitDraft.cpp
   ${REPO_ROOT}/src/tasks/TaskRules.cpp
   ${REPO_ROOT}/src/records/RecordApi.cpp
   ${REPO_ROOT}/src/records/JsonLine.cpp
