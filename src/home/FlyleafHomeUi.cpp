@@ -736,48 +736,21 @@ void FlyleafHomeUi::drawDesk(UiScreen& screen, const Box& area, const Action sel
 
 void FlyleafHomeUi::drawDeskPomodoro(const Box& b) {
   const PomodoroView& p = drawn.pomodoro;
-  // Baselines inside the block, from the mockup: label, the big line, the bar, the end time.
+  // Baselines inside the block: label, the minutes, the bar, the state line (option D, owner 2026-12-06).
   constexpr int LABEL_BASELINE = 17;
-  constexpr int MAIN_BASELINE = 58;
+  constexpr int MAIN_BASELINE = 54;
   constexpr int BAR_TOP = 70;
-  constexpr int END_BASELINE = 92;
+  constexpr int STATE_BASELINE = 92;
 
-  // One word for the state, like the mockup's "FOCUS": the label never joins two.
-  const char* label = tr(STR_POMODORO);
-  switch (p.kind) {
-    case PomodoroKind::Working:
-      label = tr(STR_POMODORO_WORK);
-      break;
-    case PomodoroKind::Break:
-      label = tr(STR_POMODORO_BREAK);
-      break;
-    case PomodoroKind::WorkPaused:
-    case PomodoroKind::BreakPaused:
-      label = tr(STR_POMODORO_PAUSED);
-      break;
-    case PomodoroKind::WorkEnded:
-    case PomodoroKind::BreakEnded:
-      label = tr(STR_POMODORO_ENDED);
-      break;
-    case PomodoroKind::Ready:
-      break;
-  }
-  // The state sits white on a small black tag (option C, owner 2026-12-06).
-  const std::string tag = upper(label);
-  constexpr int TAG_PAD = 8;
-  const int tagTextW = std::min(trackedWidth(renderer, SMALL_FONT_ID, tag.c_str(), BOLD), b.w - 2 * TAG_PAD);
-  renderer.fillRoundedRect(b.x, b.y + 2, tagTextW + 2 * TAG_PAD, 21, 4, Color::Black);
-  trackedText(renderer, SMALL_FONT_ID, b.x + TAG_PAD, b.y + LABEL_BASELINE, tag.c_str(), b.w - 2 * TAG_PAD, false,
-              BOLD);
+  trackedText(renderer, SMALL_FONT_ID, b.x, b.y + LABEL_BASELINE, upper(tr(STR_POMODORO)).c_str(), b.w);
 
   char main[48];
-  int font = NOTOSANS_18_FONT_ID;
+  int font = NOTOSANS_16_FONT_ID;
   if (p.kind == PomodoroKind::Ready && p.clockMissing) {
     snprintf(main, sizeof(main), "%s", tr(STR_POMODORO_NO_CLOCK));
     font = UI_10_FONT_ID;
   } else {
-    // Whole minutes only: the screen changes once a minute at most. Ended: the next phase's length, which the hint
-    // (START BREAK / START WORK) names.
+    // Whole minutes only: the screen changes once a minute at most. Ended: the next phase's length.
     snprintf(main, sizeof(main), tr(STR_POMODORO_MINUTES_LEFT), p.minutes);
   }
   textFitted(renderer, font, b.x, b.y + MAIN_BASELINE, main, b.w);
@@ -790,15 +763,36 @@ void FlyleafHomeUi::drawDeskPomodoro(const Box& b) {
     if (fill > 0) renderer.fillRect(b.x, barY, fill, 3, true);
   }
 
-  if (p.endEpoch > 0) {
-    char endTime[16];
-    formatEndTime(endTime, sizeof(endTime), p.endEpoch);
-    if (endTime[0] != '\0') {
-      char ends[40];
-      snprintf(ends, sizeof(ends), tr(STR_POMODORO_ENDS_AT), endTime);
-      textFitted(renderer, SMALL_FONT_ID, b.x, b.y + END_BASELINE, ends, b.w);
-    }
+  // The state line says what is happening: "Work until 22:14", "Paused", "Time is up, break next".
+  char line[64];
+  line[0] = '\0';
+  switch (p.kind) {
+    case PomodoroKind::Working:
+    case PomodoroKind::Break:
+      if (p.endEpoch > 0) {
+        char endTime[16];
+        formatEndTime(endTime, sizeof(endTime), p.endEpoch);
+        if (endTime[0] != '\0') {
+          snprintf(line, sizeof(line),
+                   p.kind == PomodoroKind::Working ? tr(STR_POMODORO_WORK_UNTIL) : tr(STR_POMODORO_BREAK_UNTIL),
+                   endTime);
+        }
+      }
+      break;
+    case PomodoroKind::WorkPaused:
+    case PomodoroKind::BreakPaused:
+      snprintf(line, sizeof(line), "%s", tr(STR_POMODORO_PAUSED_LINE));
+      break;
+    case PomodoroKind::WorkEnded:
+      snprintf(line, sizeof(line), "%s", tr(STR_POMODORO_BREAK_NEXT));
+      break;
+    case PomodoroKind::BreakEnded:
+      snprintf(line, sizeof(line), "%s", tr(STR_POMODORO_WORK_NEXT));
+      break;
+    case PomodoroKind::Ready:
+      break;
   }
+  if (line[0] != '\0') textFitted(renderer, SMALL_FONT_ID, b.x, b.y + STATE_BASELINE, line, b.w);
 }
 
 void FlyleafHomeUi::drawDeskReading(const Box& b) {
