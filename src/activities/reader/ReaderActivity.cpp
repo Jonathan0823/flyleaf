@@ -19,6 +19,7 @@
 #include "SdCardFontSystem.h"
 #include "XtcReaderActivity.h"
 #include "devicemode/DeviceModeService.h"
+#include "reading/ReadingRecorder.h"
 #include "util/PluginEvents.h"
 
 ReaderActivity::ReaderActivity(const char* name, GfxRenderer& renderer, MappedInputManager& mappedInput,
@@ -136,6 +137,9 @@ void ReaderActivity::onExit() {
 void ReaderActivity::prepareForSleep() { flushReaderSession(); }
 
 void ReaderActivity::flushReaderSession() {
+  // The Reading Session Record: one SD append when the session ends (close, sleep or mode change).
+  readerSession.endSession(millis());
+  readingrecorder::save(readerSession, bookPath, getBookTitle(), isAtEndOfBook());
   if (!readerSession.isEmitWorthy() || !pluginevents::anySubscriber(pluginevents::Event::ReaderSession)) {
     readerSession.reset();
     return;

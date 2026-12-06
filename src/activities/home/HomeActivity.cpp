@@ -28,6 +28,7 @@
 #include "devicemode/DeviceModeUi.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
+#include "reading/ClockHint.h"
 
 namespace {
 homemodel::Action flyleafActionFor(const HomeMenuItem item, const bool hasPlugins) {
@@ -756,6 +757,12 @@ void HomeActivity::renderFlyleaf() {
   flyleafRedrawRequested = false;
   renderer.clearScreen();
   flyleafUi->render(selectorIndex, flyleafSelectionVisible);
+  // A reading session went unsaved because the clock isn't set (issue #55): a small line under the tiles.
+  if (reading::clockHint().shouldShow(FocusService::now()) && !devicemodeui::isLandscape(renderer)) {
+    const int hintWidth = renderer.getTextWidth(SMALL_FONT_ID, tr(STR_SET_CLOCK_HINT));
+    renderer.drawText(SMALL_FONT_ID, (renderer.getScreenWidth() - hintWidth) / 2,
+                      renderer.getScreenHeight() - renderer.getLineHeight(SMALL_FONT_ID) - 12, tr(STR_SET_CLOCK_HINT));
+  }
   // FAST_REFRESH is also the minute tick: no flashing full refresh for a clock change.
   renderer.displayBuffer(cleanInitialRefresh && !firstRenderDone ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
   firstRenderDone = true;
