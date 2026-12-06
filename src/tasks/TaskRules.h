@@ -46,6 +46,9 @@ struct DayContext {
   int64_t now = 0;  // UTC epoch seconds
 };
 DayContext makeDayContext(int64_t utcNow, int32_t utcOffsetSeconds);
+// True when two contexts name a different Day (an unset clock counts as its own "no Day"). The Today
+// screen compares a fresh context against the one it drew from instead of running a timer.
+bool dayChanged(const DayContext& drawn, const DayContext& current);
 
 // --- The Task Record ------------------------------------------------------------------
 
