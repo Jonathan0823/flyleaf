@@ -59,8 +59,9 @@ struct HandheldLayout {
 
 // Desk Home (design M2, issue #52): an 800x480 landscape screen. The Home icon and the battery on top; the
 // weekday, date and a large clock bottom-left; one info column at the right behind a thin rule: the Pomodoro block,
-// the reading block and the command hint. Vertical positions hang from the area's bottom, so a shorter area keeps
-// the bottom margin and only shrinks the empty space above.
+// its command button right under it (so the button reads as the timer's, not the book's), then the reading block.
+// Vertical positions hang from the area's bottom, so a shorter area keeps the bottom margin and only shrinks the empty
+// space above.
 struct DeskLayout {
   static constexpr int kMargin = 40;
   static constexpr int kStatusBaseline = 46;  // battery percent, from the area's top
@@ -70,12 +71,13 @@ struct DeskLayout {
   static constexpr int kColumnWidth = 250;
   static constexpr int kRuleGap = 30;  // rule to the column's text
   static constexpr int kRuleWidth = 2;
-  static constexpr int kBottom = 28;           // the rule's and hint's bottom, from the area's bottom
+  static constexpr int kBottom = 28;           // the rule's and reading block's bottom, from the area's bottom
   static constexpr int kColumnHeight = 256;    // rule height; the column's blocks share it
   static constexpr int kPomodoroHeight = 104;  // label, minutes, bar, end time
-  static constexpr int kReadingTop = 128;      // from the column's top
-  static constexpr int kReadingHeight = 76;
+  static constexpr int kHintTop = 110;         // from the column's top: right under the Pomodoro block
   static constexpr int kHintHeight = 38;
+  static constexpr int kReadingTop = 180;  // from the column's top; ends at the column's bottom
+  static constexpr int kReadingHeight = 76;
   static constexpr int kClockLift = 10;         // clock baseline above the column's bottom
   static constexpr int kClockDigitHeight = 74;  // CLOCK_50_FONT_ID's digits
   static constexpr int kDateGap = 26;           // clock top to the date's baseline

@@ -51,7 +51,7 @@ DeskLayout computeDeskLayout(const Box area) {
   layout.rule = Box{columnX - L::kRuleGap, top, L::kRuleWidth, L::kColumnHeight};
   layout.pomodoro = Box{columnX, top, L::kColumnWidth, L::kPomodoroHeight};
   layout.reading = Box{columnX, top + L::kReadingTop, L::kColumnWidth, L::kReadingHeight};
-  layout.hint = Box{columnX, bottom - L::kHintHeight, L::kColumnWidth, L::kHintHeight};
+  layout.hint = Box{columnX, top + L::kHintTop, L::kColumnWidth, L::kHintHeight};
 
   layout.clockBaseline = bottom - L::kClockLift;
   layout.dateBaseline = layout.clockBaseline - L::kClockDigitHeight - L::kDateGap;

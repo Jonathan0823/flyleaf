@@ -111,18 +111,19 @@ TEST(DeskLayoutTest, MatchesTheM2MockupAt800x480) {
   EXPECT_EQ(l.pomodoro.x, 510);
   EXPECT_EQ(l.pomodoro.x + l.pomodoro.w, 760);
   EXPECT_EQ(l.pomodoro.y, 196);
-  EXPECT_EQ(l.reading.y, 324);
-  EXPECT_EQ(l.hint.y + l.hint.h, 452);
+  EXPECT_EQ(l.hint.y, 306);
+  EXPECT_EQ(l.reading.y, 376);
+  EXPECT_EQ(l.reading.y + l.reading.h, 452);
   EXPECT_EQ(l.left, 40);
   EXPECT_EQ(l.clockBaseline, 442);
 }
 
-TEST(DeskLayoutTest, ColumnBlocksStackWithoutOverlapInsideTheRule) {
+TEST(DeskLayoutTest, ColumnStacksPomodoroThenItsButtonThenReadingInsideTheRule) {
   const auto l = desk();
-  EXPECT_LE(l.pomodoro.y + l.pomodoro.h, l.reading.y);
-  EXPECT_LE(l.reading.y + l.reading.h, l.hint.y);
+  EXPECT_LE(l.pomodoro.y + l.pomodoro.h, l.hint.y);
+  EXPECT_LE(l.hint.y + l.hint.h, l.reading.y);
   EXPECT_GE(l.pomodoro.y, l.rule.y);
-  EXPECT_LE(l.hint.y + l.hint.h, l.rule.y + l.rule.h);
+  EXPECT_LE(l.reading.y + l.reading.h, l.rule.y + l.rule.h);
   EXPECT_GT(l.pomodoro.x, l.rule.x + l.rule.w);
 }
 

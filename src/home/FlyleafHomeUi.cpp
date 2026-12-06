@@ -135,6 +135,23 @@ const char* commandLabel(const PomodoroCommand command) {
   return "";
 }
 
+// The desk button sits in a column with the book, so Start, Pause and Resume name the timer ("Resume timer"),
+// never read as "resume the book". The break and work commands already say what they start.
+const char* deskCommandLabel(const PomodoroCommand command) {
+  switch (command) {
+    case PomodoroCommand::Start:
+      return tr(STR_POMODORO_START_TIMER);
+    case PomodoroCommand::Pause:
+      return tr(STR_POMODORO_PAUSE_TIMER);
+    case PomodoroCommand::Resume:
+      return tr(STR_POMODORO_RESUME_TIMER);
+    case PomodoroCommand::StartBreak:
+    case PomodoroCommand::StartWork:
+      break;
+  }
+  return commandLabel(command);
+}
+
 // A redraw waits for the battery to move this many percent (the minute tick refreshes it anyway).
 constexpr int BATTERY_BUCKET_PERCENT = 5;
 
@@ -675,8 +692,8 @@ void FlyleafHomeUi::drawDesk(UiScreen& screen, const Box& area, const Action sel
   } else {
     renderer.drawRoundedRect(hintBox.x, hintBox.y, hintBox.w, hintBox.h, 2, 6, true);
   }
-  // The command's own words, centred ("Pause", "Start break"); no icon (owner 2026-12-06).
-  const char* command = commandLabel(drawn.pomodoro.primary);
+  // The command's own words, centred ("Pause timer", "Start break"); no icon (owner 2026-12-06).
+  const char* command = deskCommandLabel(drawn.pomodoro.primary);
   const std::string fittedCommand = renderer.truncatedText(UI_10_FONT_ID, command, l.hint.w - 16, BOLD);
   const int commandW = renderer.getTextWidth(UI_10_FONT_ID, fittedCommand.c_str(), BOLD);
   renderer.drawText(UI_10_FONT_ID, l.hint.x + (l.hint.w - commandW) / 2,
