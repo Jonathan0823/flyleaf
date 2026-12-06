@@ -45,6 +45,21 @@ class Pen {
     polyline(pts, 4, true);
   }
 
+  // Arc of radius r from degrees a0 to a1 (y points down, so 270 is straight up), as short segments.
+  void arc(const double cx, const double cy, const double r, const double a0, const double a1) const {
+    constexpr int SEGMENTS = 12;
+    double prevX = cx + r * std::cos(a0 * PI_VALUE / 180.0);
+    double prevY = cy + r * std::sin(a0 * PI_VALUE / 180.0);
+    for (int i = 1; i <= SEGMENTS; ++i) {
+      const double t = (a0 + (a1 - a0) * i / SEGMENTS) * PI_VALUE / 180.0;
+      const double x = cx + r * std::cos(t);
+      const double y = cy + r * std::sin(t);
+      line(prevX, prevY, x, y);
+      prevX = x;
+      prevY = y;
+    }
+  }
+
   void ellipse(const double cx, const double cy, const double rx, const double ry) const {
     constexpr int SEGMENTS = 40;
     double prevX = cx + rx;
@@ -99,15 +114,13 @@ void drawIcon(const GfxRenderer& renderer, const Icon icon, const int x, const i
       pen.polyline(folder, 6, true);
       break;
     }
-    case Icon::Transfer: {
-      pen.line(16, 40, 16, 10);
-      const double up[3][2] = {{8, 18}, {16, 10}, {24, 18}};
-      pen.polyline(up, 3, false);
-      pen.line(32, 8, 32, 38);
-      const double down[3][2] = {{24, 30}, {32, 38}, {40, 30}};
-      pen.polyline(down, 3, false);
+    case Icon::Connect:
+      // Wi-Fi fan: three arcs opening upward over a dot.
+      pen.arc(24, 40, 11, 225, 315);
+      pen.arc(24, 40, 21, 225, 315);
+      pen.arc(24, 40, 32, 225, 315);
+      pen.ellipse(24, 40, 2, 2);
       break;
-    }
     case Icon::Settings: {
       pen.ellipse(24, 24, 14, 14);
       pen.ellipse(24, 24, 5, 5);

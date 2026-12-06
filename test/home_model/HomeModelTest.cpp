@@ -44,9 +44,9 @@ Inputs withFocus(FocusSession::Phase phase, FocusSession::Status status, int64_t
 
 // ---- tiles ----
 
-TEST(HomeModelTest, TilesAreLibraryFilesTransferModeTodaySettings) {
+TEST(HomeModelTest, TilesAreLibraryFilesConnectModeTodaySettings) {
   const auto m = buildHandheld(Inputs{});
-  EXPECT_EQ(tilesOf(m), (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Transfer, Tile::DeskMode, Tile::Tasks,
+  EXPECT_EQ(tilesOf(m), (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Connect, Tile::DeskMode, Tile::Tasks,
                                            Tile::Settings}));
   EXPECT_EQ(m.tileCount, HomeModel::kMaxTiles);
 }
@@ -80,7 +80,7 @@ TEST(HomeModelTest, TileActionsMatchTheirTiles) {
   const auto m = buildHandheld(Inputs{});
   EXPECT_EQ(m.tiles[0].action, Action::Library);
   EXPECT_EQ(m.tiles[1].action, Action::Files);
-  EXPECT_EQ(m.tiles[2].action, Action::Transfer);
+  EXPECT_EQ(m.tiles[2].action, Action::Connect);
   EXPECT_EQ(m.tiles[3].action, Action::ToggleMode);
   EXPECT_EQ(m.tiles[4].action, Action::Tasks);
   EXPECT_EQ(m.tiles[5].action, Action::Settings);
