@@ -24,6 +24,7 @@ class RecordIo {
   // Create or overwrite (not atomic: callers write a temp file, then rename).
   virtual bool writeFile(const char* path, std::string_view data) = 0;
   // Move over `to`, replacing it.
+  // Replaces `to` with `from`. Fails without touching `to` when `from` is missing.
   virtual bool rename(const char* from, const char* to) = 0;
   virtual bool remove(const char* path) = 0;
   // Add to the end, creating the file. May leave a partial write when it fails.
