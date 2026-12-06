@@ -17,7 +17,7 @@
 // only presents them. The screen allows auto-sleep (no preventAutoSleep override).
 //
 // Rows, top to bottom (see rebuildRows):
-//   Add a task | Overdue / Today / Pinned Tasks | Done today | Habits (Today view only) | All open Tasks
+//   Add a task | Overdue / Today / Pinned Tasks | Habits (Today view only) | Done today | All open Tasks
 //   | Reading stats
 // Tap a Task to tick it; long-press or swipe left (then tap the icon) for Pin / Delete. Tap a Habit to tick
 // today; long-press it, or swipe it left and tap the icon, for its calendar (HabitDetailActivity). The Day is
