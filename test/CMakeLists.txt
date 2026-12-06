@@ -104,6 +104,7 @@ add_subdirectory(plugin_picker_layout)
 add_subdirectory(landscape_layout)
 add_subdirectory(protected_paths)
 add_subdirectory(records)
+add_subdirectory(reading_log)
 add_subdirectory(tasks)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)

@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "PsramAllocator.h"
 #include "Record.h"
 #include "RecordIo.h"
 
@@ -15,7 +16,7 @@ namespace records {
 // before the next append.
 class MonthlyLog {
  public:
-  enum class Result { Ok, BadRecord, NewerSchema, TooLarge, IoError };
+  enum class Result { Ok, BadRecord, NewerSchema, TooLarge, IoError, OutOfMemory };
 
   static constexpr size_t kMaxFileBytes = 512 * 1024;
 
@@ -29,17 +30,20 @@ class MonthlyLog {
   Result append(int year, int month, const std::string& line);
 
   // Complete, valid Record lines of the month, oldest first. A missing month is
-  // empty. False on a read error or a file over the cap.
-  bool readMonth(int year, int month, std::vector<std::string>& lines) const;
+  // empty. False on a read error, a file over the cap or out of PSRAM (see
+  // lastReadRanOutOfMemory()). The lines are held in PSRAM.
+  bool readMonth(int year, int month, LineList& lines) const;
+  bool lastReadRanOutOfMemory() const { return readOom; }
 
   // Keeps the newest line of each id (ordered by each id's first appearance).
   // Deleted Records are dropped unless `includeDeleted`.
-  static std::vector<std::string> latestPerId(const std::vector<std::string>& lines, bool includeDeleted = false);
+  static LineList latestPerId(const LineList& lines, bool includeDeleted = false);
 
  private:
   RecordIo& io;
   std::string dir;
   uint32_t maxVersion;
+  mutable bool readOom = false;
 };
 
 }  // namespace records

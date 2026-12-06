@@ -26,6 +26,12 @@ std::string makeLine(const std::string& id, const std::string& title, int64_t up
   return newRecordWriter(h).str("title", title).finish();
 }
 
+// Makes PSRAM allocations fail after `ok` more succeed; restores on scope exit.
+struct PsramBudget {
+  explicit PsramBudget(long ok) { psram::hostAllocBudget() = ok; }
+  ~PsramBudget() { psram::hostAllocBudget() = -1; }
+};
+
 const std::string kIdA = makeId(1'790'000'000'000, 1);
 const std::string kIdB = makeId(1'790'000'001'000, 2);
 
@@ -324,7 +330,7 @@ TEST(MonthlyLog, AppendsAndReadsBackInOrder) {
   EXPECT_EQ(log.append(2027, 1, makeLine(kIdB, "next month")), MonthlyLog::Result::Ok);
   EXPECT_TRUE(io.dirs.count(kDir));
 
-  std::vector<std::string> lines;
+  LineList lines;
   ASSERT_TRUE(log.readMonth(2026, 12, lines));
   ASSERT_EQ(lines.size(), 2u);
   EXPECT_EQ(lines[0], makeLine(kIdA, "one"));
@@ -340,7 +346,7 @@ TEST(MonthlyLog, IgnoresACutOffLastLineWhenReading) {
   const std::string path = log.pathFor(2026, 12);
   const std::string whole = makeLine(kIdA, "one");
   io.files[path] = whole + "\n" + makeLine(kIdB, "two").substr(0, 30);
-  std::vector<std::string> lines;
+  LineList lines;
   ASSERT_TRUE(log.readMonth(2026, 12, lines));
   ASSERT_EQ(lines.size(), 1u);
   EXPECT_EQ(lines[0], whole);
@@ -382,7 +388,7 @@ TEST(MonthlyLog, NeverWritesNewerSchemaOrBadLines) {
   EXPECT_TRUE(io.files.empty());
   // Existing newer lines are still readable.
   io.files[log.pathFor(2026, 12)] = makeLine(kIdA, "future", kT0, 2) + "\n";
-  std::vector<std::string> lines;
+  LineList lines;
   ASSERT_TRUE(log.readMonth(2026, 12, lines));
   EXPECT_EQ(lines.size(), 1u);
 }
@@ -394,7 +400,7 @@ TEST(MonthlyLog, NewestLineForAnIdWinsAndDeletesDrop) {
   log.append(2026, 12, makeLine(kIdB, "other"));
   log.append(2026, 12, makeLine(kIdA, "second", kT0 + 1));
   log.append(2026, 12, withDeleted(makeLine(kIdB, "other"), kT0 + 2));
-  std::vector<std::string> lines;
+  LineList lines;
   ASSERT_TRUE(log.readMonth(2026, 12, lines));
   ASSERT_EQ(lines.size(), 4u);
   auto live = MonthlyLog::latestPerId(lines);
@@ -403,6 +409,94 @@ TEST(MonthlyLog, NewestLineForAnIdWinsAndDeletesDrop) {
   fieldString(live[0], "title", title);
   EXPECT_EQ(title, "second");
   EXPECT_EQ(MonthlyLog::latestPerId(lines, true).size(), 2u);
+}
+
+// --- Out of PSRAM ---
+
+TEST(RecordsOutOfMemory, PutReportsOutOfMemoryAndKeepsTheStore) {
+  FakeRecordIo io;
+  EditableStore s(io, kPath, 1);
+  ASSERT_TRUE(s.load());
+  ASSERT_EQ(s.put(makeLine(kIdA, "one")), EditableStore::Result::Ok);
+  const std::string before = io.files[kPath];
+  {
+    PsramBudget none(0);
+    EXPECT_EQ(s.put(makeLine(kIdB, std::string(200, 'x'))), EditableStore::Result::OutOfMemory);
+    EXPECT_EQ(s.put(makeLine(kIdA, std::string(200, 'y'))), EditableStore::Result::OutOfMemory);
+  }
+  EXPECT_EQ(s.entries().size(), 1u);
+  EXPECT_EQ(io.files[kPath], before);
+  EXPECT_EQ(s.put(makeLine(kIdB, "two")), EditableStore::Result::Ok);
+}
+
+TEST(RecordsOutOfMemory, PutFailingWhileSavingRollsBack) {
+  FakeRecordIo io;
+  EditableStore s(io, kPath, 1);
+  ASSERT_TRUE(s.load());
+  // Room for the entry list and the line, not for the file buffer.
+  PsramBudget some(2);
+  EXPECT_EQ(s.put(makeLine(kIdA, std::string(200, 'x'))), EditableStore::Result::OutOfMemory);
+  EXPECT_TRUE(s.entries().empty());
+  EXPECT_EQ(io.files.count(kPath), 0u);
+}
+
+TEST(RecordsOutOfMemory, LoadReportsOutOfMemory) {
+  FakeRecordIo io;
+  {
+    EditableStore w(io, kPath, 1);
+    ASSERT_TRUE(w.load());
+    ASSERT_EQ(w.put(makeLine(kIdA, std::string(200, 'x'))), EditableStore::Result::Ok);
+    ASSERT_EQ(w.put(makeLine(kIdB, std::string(200, 'y'))), EditableStore::Result::Ok);
+  }
+  for (long ok = 0; ok < 4; ok++) {
+    EditableStore s(io, kPath, 1);
+    bool loaded;
+    {
+      PsramBudget budget(ok);
+      loaded = s.load();
+    }
+    EXPECT_FALSE(loaded) << "budget " << ok;
+    EXPECT_TRUE(s.outOfMemory());
+    EXPECT_TRUE(s.entries().empty());
+  }
+  EditableStore again(io, kPath, 1);
+  EXPECT_TRUE(again.load());
+  EXPECT_FALSE(again.outOfMemory());
+  EXPECT_EQ(again.entries().size(), 2u);
+}
+
+TEST(RecordsOutOfMemory, MonthlyLogReadReportsOutOfMemory) {
+  FakeRecordIo io;
+  MonthlyLog log(io, kDir, 1);
+  ASSERT_EQ(log.append(2026, 12, makeLine(kIdA, std::string(200, 'x'))), MonthlyLog::Result::Ok);
+  ASSERT_EQ(log.append(2026, 12, makeLine(kIdB, std::string(200, 'y'))), MonthlyLog::Result::Ok);
+  for (long ok = 0; ok < 4; ok++) {
+    LineList lines;  // fresh each time: a reused list keeps its capacity
+    bool read;
+    {
+      PsramBudget budget(ok);
+      read = log.readMonth(2026, 12, lines);
+    }
+    EXPECT_FALSE(read) << "budget " << ok;
+    EXPECT_TRUE(log.lastReadRanOutOfMemory());
+    EXPECT_TRUE(lines.empty());
+  }
+  LineList lines;
+  EXPECT_TRUE(log.readMonth(2026, 12, lines));
+  EXPECT_FALSE(log.lastReadRanOutOfMemory());
+  EXPECT_EQ(lines.size(), 2u);
+}
+
+TEST(RecordsOutOfMemory, AppendReportsOutOfMemoryReadingTheTail) {
+  FakeRecordIo io;
+  MonthlyLog log(io, kDir, 1);
+  ASSERT_EQ(log.append(2026, 12, makeLine(kIdA, std::string(200, 'x'))), MonthlyLog::Result::Ok);
+  const std::string before = io.files[log.pathFor(2026, 12)];
+  {
+    PsramBudget none(0);
+    EXPECT_EQ(log.append(2026, 12, makeLine(kIdB, "two")), MonthlyLog::Result::OutOfMemory);
+  }
+  EXPECT_EQ(io.files[log.pathFor(2026, 12)], before);
 }
 
 }  // namespace
