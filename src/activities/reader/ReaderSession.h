@@ -48,6 +48,7 @@ class ReaderSession {
   int64_t recStart = 0;
   int64_t recEnd = 0;
   uint32_t recSeconds = 0;
+  uint32_t recRemainderMs = 0;  // under a second, carried to the next page turn
   uint16_t recPages = 0;
   uint16_t recStartBp = 0;
   uint16_t recEndBp = 0;

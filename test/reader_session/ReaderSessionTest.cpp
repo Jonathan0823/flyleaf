@@ -234,6 +234,25 @@ TEST(ReaderSessionRecord, NothingWithoutAFirstRenderOrClock) {
   EXPECT_FALSE(noClock.isRecordWorthy());
 }
 
+TEST(ReaderSessionRecord, AClockSetAfterTheFirstPageStartsTheRecordThere) {
+  ReaderSession s;
+  anchor(s, 0, 0, 0);                                    // opened before the clock was valid
+  turnAndRender(s, true, true, 10000, 5000000000, 100);  // the clock is valid now: this turn anchors the record
+  turnAndRender(s, true, true, 50000, 5000000040, 200);
+  s.endSession(50000);
+  EXPECT_EQ(s.recordStart(), 5000000000);
+  EXPECT_EQ(s.recordSeconds(), 40u);
+  EXPECT_EQ(s.recordPages(), 1u);
+}
+
+TEST(ReaderSessionRecord, SubSecondGapsAddUpInsteadOfEachRoundingDown) {
+  ReaderSession s;
+  anchor(s, 0, 1000, 0);
+  for (uint32_t i = 1; i <= 10; ++i) turnAndRender(s, true, true, i * 900, 1000 + i, 100);
+  s.endSession(9000);
+  EXPECT_EQ(s.recordSeconds(), 9u);  // ten gaps of 0.9 s, not ten times zero
+}
+
 TEST(ReaderSessionRecord, ResetStartsAFreshRecord) {
   ReaderSession s;
   anchor(s, 0, 1000, 0);

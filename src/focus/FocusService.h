@@ -63,7 +63,8 @@ class FocusService {
   // The Task picked as the Intent of the Session waiting for its Outcome ("" when none).
   const std::string& outcomeTaskId() const { return openTaskId; }
   // Saves the Outcome (Done, Partly or NotDone) and closes the Session. Never touches the Task.
-  void answerOutcome(focuslog::Outcome outcome);
+  // False when the write failed: the Outcome stays pending and can be answered again.
+  bool answerOutcome(focuslog::Outcome outcome);
 
   const PomodoroSettings& settings() const { return pomodoroSettings; }
   // Clamps, saves to the Flyleaf settings file and applies the lengths to phases
@@ -86,9 +87,11 @@ class FocusService {
   bool awaitingOutcome = false;
   bool sessionOpen = false;  // a Focus Session line is open in the log
   int64_t openStart = 0;     // start of that Session (for the Linked Habit check), kept so no file is read
-  // A work phase that ended while storage was detached (USB handoff): its end record waits here.
+  // A work phase end that could not be saved (storage detached for the USB handoff, or a failed write): waits here.
   bool endPending = false;
   int64_t pendingEndedAt = 0;
+  bool pendingCompleted = false;
+  unsigned long lastEndRetryMs = 0;
   unsigned long lastPersistRetryMs = 0;
 
   // Called after every state change (never per tick) so the session survives restarts.

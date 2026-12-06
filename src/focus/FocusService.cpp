@@ -214,10 +214,19 @@ void FocusService::logWorkStarted(const int64_t epoch) {
 
 void FocusService::logWorkEnded(const int64_t endedAt, const bool completed) {
   if (!sessionOpen) return;
+  endPending = false;
   const focuslog::FocusLog::Result r = sessionLog().end(now(), endedAt, completed);
   if (r != focuslog::FocusLog::Result::Ok) {
     LOG_ERR("FOC", "Focus Session end not recorded (%d)", static_cast<int>(r));
-    sessionOpen = false;
+    using Result = focuslog::FocusLog::Result;
+    if (r == Result::NothingOpen || r == Result::NewerSchema) {
+      sessionOpen = false;  // retrying cannot help
+    } else {
+      // Keep the end time and status: tick() retries the same write when storage is usable.
+      endPending = true;
+      pendingEndedAt = endedAt;
+      pendingCompleted = completed;
+    }
     return;
   }
   awaitingOutcome = true;
@@ -257,13 +266,18 @@ const std::string& FocusService::shownIntent() const {
   return focus.phase() == FocusSession::Phase::Work ? openIntent : nextIntent;
 }
 
-void FocusService::answerOutcome(const focuslog::Outcome outcome) {
-  if (!awaitingOutcome) return;
+bool FocusService::answerOutcome(const focuslog::Outcome outcome) {
+  if (!awaitingOutcome) return false;
   const focuslog::FocusLog::Result r = sessionLog().answer(now(), outcome);
-  if (r != focuslog::FocusLog::Result::Ok) LOG_ERR("FOC", "Outcome not recorded (%d)", static_cast<int>(r));
+  if (r != focuslog::FocusLog::Result::Ok) {
+    // The question stays open so the owner can answer again; starting the next phase still closes it.
+    LOG_ERR("FOC", "Outcome not recorded (%d)", static_cast<int>(r));
+    return false;
+  }
   awaitingOutcome = false;
   sessionOpen = false;
   changeCount++;
+  return true;
 }
 
 int64_t FocusService::now() { return trustedtime::trustedNow(); }
@@ -275,9 +289,9 @@ void FocusService::tick(const bool storageUsable) {
     lastPersistRetryMs = millis();
     persist();
   }
-  if (storageUsable && endPending) {
-    endPending = false;
-    logWorkEnded(pendingEndedAt, true);  // the work phase that ended during a USB handoff
+  if (storageUsable && endPending && millis() - lastEndRetryMs >= 1000) {
+    lastEndRetryMs = millis();
+    logWorkEnded(pendingEndedAt, pendingCompleted);  // a work-end that failed or came during a USB handoff
   }
   if (!focus.isRunning()) return;
   const unsigned long nowMs = millis();
@@ -297,6 +311,7 @@ void FocusService::tick(const bool storageUsable) {
     if (result.event == FocusSession::Event::WorkEnded && sessionOpen) {
       endPending = true;
       pendingEndedAt = focus.endTime();
+      pendingCompleted = true;
     }
   }
   // Only on-time ends are audible; late ones (device was asleep) stay silent, and
