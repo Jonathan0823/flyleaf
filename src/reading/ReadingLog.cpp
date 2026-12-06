@@ -61,10 +61,12 @@ bool parseLine(const std::string_view line, SessionRecord& out) {
   return true;
 }
 
-Totals totalsBetween(const std::vector<std::string>& lines, const int64_t from, const int64_t to) {
-  Totals t;
-  std::set<std::string> finishedBooks;
-  for (const std::string& line : records::MonthlyLog::latestPerId(lines)) {
+namespace {
+// Adds the sessions of one month's lines that started in [from, to). A session never spans two files, so
+// months can be summed one at a time (no combined list); finished books are collected across months.
+void accumulate(const records::LineList& lines, const int64_t from, const int64_t to, Totals& t,
+                std::set<std::string>& finishedBooks) {
+  for (const auto& line : records::MonthlyLog::latestPerId(lines)) {
     SessionRecord s;
     if (!parseLine(line, s) || s.start < from || s.start >= to) continue;
     t.seconds += s.seconds;
@@ -73,6 +75,13 @@ Totals totalsBetween(const std::vector<std::string>& lines, const int64_t from, 
     if (s.finished) finishedBooks.insert(s.book);
   }
   t.booksFinished = static_cast<uint32_t>(finishedBooks.size());
+}
+}  // namespace
+
+Totals totalsBetween(const records::LineList& lines, const int64_t from, const int64_t to) {
+  Totals t;
+  std::set<std::string> finishedBooks;
+  accumulate(lines, from, to, t, finishedBooks);
   return t;
 }
 
@@ -90,18 +99,20 @@ bool ReadingLog::totalsBetween(const int64_t from, const int64_t to, Totals& out
   int year = 0, month = 0, lastYear = 0, lastMonth = 0;
   records::utcYearMonth(from, year, month);
   records::utcYearMonth(to - 1, lastYear, lastMonth);
-  std::vector<std::string> lines;
+  std::set<std::string> finishedBooks;
   for (int i = 0; i < kMaxMonths; ++i) {
-    std::vector<std::string> part;
-    if (!log.readMonth(year, month, part)) return false;
-    lines.insert(lines.end(), part.begin(), part.end());
+    records::LineList lines;
+    if (!log.readMonth(year, month, lines)) {
+      out = Totals{};
+      return false;
+    }
+    accumulate(lines, from, to, out, finishedBooks);
     if (year == lastYear && month == lastMonth) break;
     if (++month > 12) {
       month = 1;
       ++year;
     }
   }
-  out = reading::totalsBetween(lines, from, to);
   return true;
 }
 

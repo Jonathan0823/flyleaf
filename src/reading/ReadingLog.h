@@ -52,7 +52,7 @@ struct Totals {
 };
 
 // Sums the sessions that started in [from, to). Newest line per id wins, deleted ones are ignored.
-Totals totalsBetween(const std::vector<std::string>& lines, int64_t from, int64_t to);
+Totals totalsBetween(const records::LineList& lines, int64_t from, int64_t to);
 
 class ReadingLog {
  public:
