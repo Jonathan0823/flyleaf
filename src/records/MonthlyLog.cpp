@@ -1,5 +1,6 @@
 #include "MonthlyLog.h"
 
+#include <algorithm>
 #include <cstdio>
 
 namespace records {
@@ -63,7 +64,7 @@ bool MonthlyLog::readMonth(int year, int month, LineList& lines) const {
   while (true) {
     const size_t end = data.find('\n', pos);
     if (end == std::string::npos) break;  // no newline: torn last line, ignored
-    const std::string_view line(data.data() + pos, end - pos);
+    const std::string_view line = std::string_view(data).substr(pos, end - pos);
     pos = end + 1;
     Header h;
     if (line.size() > kMaxLineBytes || !parseHeader(line, h)) continue;
@@ -85,15 +86,11 @@ LineList MonthlyLog::latestPerId(const LineList& lines, bool includeDeleted) {
     const PsramString& line = lines[i];
     Header h;
     if (!parseHeader(line, h)) continue;
-    bool found = false;
-    for (auto& entry : latest) {
-      if (entry.first == h.id) {
-        entry.second = i;
-        found = true;
-        break;
-      }
-    }
-    if (!found) latest.emplace_back(h.id, i);
+    const auto it = std::find_if(latest.begin(), latest.end(), [&](const auto& entry) { return entry.first == h.id; });
+    if (it != latest.end())
+      it->second = i;
+    else
+      latest.emplace_back(h.id, i);
   }
   // On out of memory the result is cut short (empty or partial) rather than crashing.
   LineList out;

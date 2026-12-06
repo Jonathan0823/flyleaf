@@ -1,5 +1,8 @@
 #include "EditableStore.h"
 
+#include <algorithm>
+#include <numeric>
+
 namespace records {
 
 EditableStore::EditableStore(RecordIo& ioRef, std::string p, uint32_t maxVer, size_t cap)
@@ -21,7 +24,7 @@ bool EditableStore::load() {
   while (pos < data.size()) {
     size_t end = data.find('\n', pos);
     if (end == std::string::npos) end = data.size();
-    const std::string_view line(data.data() + pos, end - pos);
+    const std::string_view line = std::string_view(data).substr(pos, end - pos);
     pos = end + 1;
     if (line.empty()) continue;
     Entry e;
@@ -29,13 +32,9 @@ bool EditableStore::load() {
       skipped++;
       continue;
     }
-    size_t at = items.size();
-    for (size_t i = 0; i < items.size(); i++) {
-      if (items[i].header.id == e.header.id) {
-        at = i;
-        break;
-      }
-    }
+    const size_t at = static_cast<size_t>(
+        std::find_if(items.begin(), items.end(), [&](const Entry& x) { return x.header.id == e.header.id; }) -
+        items.begin());
     if (at == items.size() && !reserveOneMore(items)) return failOutOfMemory();
     if (!assignChecked(e.line, line)) return failOutOfMemory();
     if (at < items.size())
@@ -53,18 +52,13 @@ bool EditableStore::failOutOfMemory() {
 }
 
 const EditableStore::Entry* EditableStore::find(const std::string& id) const {
-  for (const Entry& e : items) {
-    if (e.header.id == id) return &e;
-  }
-  return nullptr;
+  const auto it = std::find_if(items.begin(), items.end(), [&](const Entry& e) { return e.header.id == id; });
+  return it == items.end() ? nullptr : &*it;
 }
 
 size_t EditableStore::liveCount() const {
-  size_t n = 0;
-  for (const Entry& e : items) {
-    if (!e.header.isDeleted()) n++;
-  }
-  return n;
+  return static_cast<size_t>(
+      std::count_if(items.begin(), items.end(), [](const Entry& e) { return !e.header.isDeleted(); }));
 }
 
 EditableStore::Result EditableStore::put(const std::string& line) {
@@ -73,13 +67,9 @@ EditableStore::Result EditableStore::put(const std::string& line) {
   if (!parseHeader(line, fresh.header) || fresh.header.version > maxVersion) return Result::BadRecord;
   if (!assignChecked(fresh.line, line)) return Result::OutOfMemory;
 
-  size_t index = items.size();
-  for (size_t i = 0; i < items.size(); i++) {
-    if (items[i].header.id == fresh.header.id) {
-      index = i;
-      break;
-    }
-  }
+  const size_t index = static_cast<size_t>(
+      std::find_if(items.begin(), items.end(), [&](const Entry& x) { return x.header.id == fresh.header.id; }) -
+      items.begin());
   const bool exists = index < items.size();
   if (exists && items[index].header.version > maxVersion) return Result::NewerSchema;
   if (maxLive > 0 && !fresh.header.isDeleted() && (!exists || items[index].header.isDeleted()) &&
@@ -116,8 +106,8 @@ EditableStore::Result EditableStore::markDeleted(const std::string& id, int64_t 
 }
 
 EditableStore::Result EditableStore::persist() {
-  size_t total = 0;
-  for (const Entry& e : items) total += e.line.size() + 1;
+  const size_t total = std::accumulate(items.begin(), items.end(), size_t{0},
+                                       [](size_t sum, const Entry& e) { return sum + e.line.size() + 1; });
   if (total > kMaxFileBytes) return Result::TooLarge;
   PsramString data;
   if (total > 0) {

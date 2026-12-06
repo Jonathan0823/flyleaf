@@ -1,5 +1,8 @@
 #include "RecordId.h"
 
+#include <algorithm>
+#include <iterator>
+
 namespace records {
 
 namespace {
@@ -23,17 +26,9 @@ std::string makeId(int64_t createdMs, uint32_t random) {
 
 bool isValidId(std::string_view id) {
   if (id.size() != kIdLength) return false;
-  for (const char c : id) {
-    bool ok = false;
-    for (const char a : kAlphabet) {
-      if (a != '\0' && a == c) {
-        ok = true;
-        break;
-      }
-    }
-    if (!ok) return false;
-  }
-  return true;
+  return std::all_of(id.begin(), id.end(), [](const char c) {
+    return std::any_of(std::begin(kAlphabet), std::end(kAlphabet), [c](const char a) { return a != '\0' && a == c; });
+  });
 }
 
 }  // namespace records

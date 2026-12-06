@@ -15,6 +15,7 @@
 #include "focus/FocusLog.h"
 #include "focus/FocusService.h"
 #include "records/SdRecordIo.h"
+#include "util/LocalUtcOffset.h"
 
 namespace fui = freeink::ui;
 
@@ -44,13 +45,7 @@ void FocusIntentActivity::rebuildRows() {
 
   const auto& all = list.tasks();
   const int64_t now = FocusService::now();
-  int32_t offset = 0;
-  if (now > 0) {
-    const time_t epoch = static_cast<time_t>(now);
-    struct tm local{};
-    if (localtime_r(&epoch, &local) != nullptr) offset = static_cast<int32_t>(local.tm_gmtoff);
-  }
-  const tasks::DayContext day = tasks::makeDayContext(now, offset);
+  const tasks::DayContext day = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
   std::vector<bool> used(all.size(), false);
   size_t shown = 0;
   for (const auto& row : tasks::todayRows(all, day)) {

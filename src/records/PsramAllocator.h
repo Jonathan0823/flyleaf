@@ -73,14 +73,15 @@ struct PsramAllocator {
 
   PsramAllocator() = default;
   template <typename U>
+  // cppcheck-suppress noExplicitConstructor // implicit rebind conversion is required by the Allocator concept
   PsramAllocator(const PsramAllocator<U>&) {}
 
-  T* allocate(size_t n) {
+  static T* allocate(size_t n) {
     void* p = psram::tryAllocate(n * sizeof(T));
     if (!p) std::abort();  // unreachable when callers probe with canAllocate first
     return static_cast<T*>(p);
   }
-  void deallocate(T* p, size_t) { psram::release(p); }
+  static void deallocate(T* p, size_t) { psram::release(p); }
 
   template <typename U>
   bool operator==(const PsramAllocator<U>&) const {
