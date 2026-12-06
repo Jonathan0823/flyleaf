@@ -378,7 +378,7 @@ TEST(EditableStore, AnUncheckableFailedRenameWithTheOldFileIntactDropsTheTempFil
   EXPECT_NE(reloaded.find(kIdC), nullptr);
 }
 
-TEST(EditableStore, ARecoveryPromotedByAnotherStoreIsNotReplacedByAStaleOne) {
+TEST(EditableStore, ARecoveryPromotedAndEditedByAnotherStoreIsNotOverwrittenByAStaleOne) {
   FakeRecordIo io;
   const std::string tmp = std::string(kPath) + ".tmp";
   io.files[tmp] = makeLine(kIdA, "saved") + "\n";
@@ -388,13 +388,25 @@ TEST(EditableStore, ARecoveryPromotedByAnotherStoreIsNotReplacedByAStaleOne) {
   io.failRename = false;
 
   EditableStore second(io, kPath, 1);  // e.g. the Habit linker loading the same file
-  ASSERT_TRUE(second.load());          // promotes the temp file
+  ASSERT_TRUE(second.load());          // promotes the temp file...
   ASSERT_EQ(io.files.count(tmp), 0u);
+  ASSERT_EQ(second.put(makeLine(kIdA, "edited by the linker")), EditableStore::Result::Ok);  // ...and edits it
+  const std::string afterSecond = io.files[kPath];
 
+  // The first store's Records are stale: its save is refused, the main file is untouched, and so is every
+  // later save until it reloads.
+  EXPECT_EQ(first.put(makeLine(kIdB, "new")), EditableStore::Result::IoError);
+  EXPECT_EQ(first.find(kIdB), nullptr);
+  EXPECT_EQ(first.put(makeLine(kIdB, "new")), EditableStore::Result::IoError);
+  EXPECT_EQ(io.files[kPath], afterSecond);
+
+  ASSERT_TRUE(first.load());  // reload and retry
   EXPECT_EQ(first.put(makeLine(kIdB, "new")), EditableStore::Result::Ok);
   EditableStore reloaded(io, kPath, 1);
   ASSERT_TRUE(reloaded.load());
-  EXPECT_NE(reloaded.find(kIdA), nullptr);
+  std::string title;
+  fieldString(reloaded.find(kIdA)->line, "title", title);
+  EXPECT_EQ(title, "edited by the linker");
   EXPECT_NE(reloaded.find(kIdB), nullptr);
 }
 
