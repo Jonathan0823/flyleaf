@@ -26,12 +26,13 @@ IntervalSelectionActivity::IntervalSelectionActivity(GfxRenderer& renderer, Mapp
                                                      const int initialValue, const int minValue, const int maxValue,
                                                      const int smallStep, const int largeStep,
                                                      const StrId valueFormatId, const bool readerActivity,
-                                                     const StrId maxBoundaryLabelId)
+                                                     const StrId maxBoundaryLabelId, const StrId minBoundaryLabelId)
     : Activity(activityName, renderer, mappedInput),
       UiAppHost(renderer),
       titleId(titleId),
       valueFormatId(valueFormatId),
       maxBoundaryLabelId(maxBoundaryLabelId),
+      minBoundaryLabelId(minBoundaryLabelId),
       value(initialValue),
       minValue(minValue),
       maxValue(maxValue),
@@ -147,6 +148,8 @@ void IntervalSelectionActivity::loop() {
 void IntervalSelectionActivity::formatValue(char* buffer, const size_t size, const int forValue) const {
   if (maxBoundaryLabelId != StrId::STR_NONE_OPT && forValue == maxValue) {
     snprintf(buffer, size, "%s", I18N.get(maxBoundaryLabelId));
+  } else if (minBoundaryLabelId != StrId::STR_NONE_OPT && forValue == minValue) {
+    snprintf(buffer, size, "%s", I18N.get(minBoundaryLabelId));
   } else if (valueFormatId != StrId::STR_NONE_OPT) {
     snprintf(buffer, size, I18N.get(valueFormatId), static_cast<unsigned int>(forValue));
   } else {
