@@ -15,6 +15,7 @@ namespace habitlinker {
 namespace {
 
 void run(const habits::Link kind, const int64_t sessionStart) {
+  if (habits::HabitList::knownNoLinked()) return;  // nothing to tick: no SD read at all
   const tasks::DayContext ctx = habits::localDayContext();
   if (!ctx.valid || !records::clockIsSane(sessionStart)) return;
 

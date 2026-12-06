@@ -1,6 +1,7 @@
 #include "HabitList.h"
 
 #include <algorithm>
+#include <cstring>
 
 #include "records/RecordId.h"
 
@@ -8,7 +9,8 @@ namespace habits {
 
 using StoreResult = records::EditableStore::Result;
 
-HabitList::HabitList(records::RecordIo& io, const char* path) : store(io, path, kSchemaVersion, kMaxHabits) {}
+HabitList::HabitList(records::RecordIo& io, const char* path)
+    : store(io, path, kSchemaVersion, kMaxHabits), isDefaultFile(std::strcmp(path, kHabitsPath) == 0) {}
 
 HabitList::Result HabitList::fromStore(StoreResult r) {
   switch (r) {
@@ -32,6 +34,15 @@ HabitList::Result HabitList::fromStore(StoreResult r) {
 }
 
 bool HabitList::rebuildCache() {
+  const bool ok = fillCache();
+  if (isDefaultFile) {
+    const bool any = std::any_of(cache.begin(), cache.end(), [](const Habit& h) { return h.link != Link::None; });
+    linkedState = !ok ? LinkedState::Unknown : any ? LinkedState::Some : LinkedState::None;
+  }
+  return ok;
+}
+
+bool HabitList::fillCache() {
   cache.clear();
   const auto& entries = store.entries();
   const size_t live = static_cast<size_t>(
@@ -57,7 +68,10 @@ bool HabitList::rebuildCache() {
 bool HabitList::load() {
   isLoaded = store.load();
   if (isLoaded && !rebuildCache()) isLoaded = false;
-  if (!isLoaded) cache.clear();
+  if (!isLoaded) {
+    cache.clear();
+    if (isDefaultFile) linkedState = LinkedState::Unknown;
+  }
   return isLoaded;
 }
 
