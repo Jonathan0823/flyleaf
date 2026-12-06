@@ -704,23 +704,13 @@ void FlyleafHomeUi::drawDesk(UiScreen& screen, const Box& area, const Action sel
   } else {
     renderer.drawRoundedRect(hintBox.x, hintBox.y, hintBox.w, hintBox.h, 2, 6, true);
   }
-  const int hintBaseline = l.hint.y + 24;
-  const bool withArrow = drawn.pomodoro.primary != PomodoroCommand::Pause;
-  constexpr int ARROW_W = 10;
-  const int arrowRoom = withArrow ? ARROW_W + 6 : 0;
-  const std::string hint = upper(commandLabel(drawn.pomodoro.primary));
-  const int hintMax = l.hint.w - 24 - arrowRoom;
-  const int hintW = std::min(trackedWidth(renderer, SMALL_FONT_ID, hint.c_str(), BOLD), hintMax);
-  const int hintX = l.hint.x + (l.hint.w - hintW - arrowRoom) / 2;
-  const int hintEnd =
-      trackedText(renderer, SMALL_FONT_ID, hintX, hintBaseline, hint.c_str(), hintMax, !hintSelected, BOLD);
-  if (withArrow) {
-    const int ax = hintEnd + 6;
-    const int ay = hintBaseline - 5;
-    renderer.drawLine(ax, ay, ax + ARROW_W, ay, 2, !hintSelected);
-    renderer.drawLine(ax + ARROW_W - 4, ay - 4, ax + ARROW_W, ay, !hintSelected);
-    renderer.drawLine(ax + ARROW_W - 4, ay + 4, ax + ARROW_W, ay, !hintSelected);
-  }
+  // The command's own words, centred ("Pause", "Start break"); no icon (owner 2026-12-06).
+  const char* command = commandLabel(drawn.pomodoro.primary);
+  const std::string fittedCommand = renderer.truncatedText(UI_10_FONT_ID, command, l.hint.w - 16, BOLD);
+  const int commandW = renderer.getTextWidth(UI_10_FONT_ID, fittedCommand.c_str(), BOLD);
+  renderer.drawText(UI_10_FONT_ID, l.hint.x + (l.hint.w - commandW) / 2,
+                    l.hint.y + (l.hint.h - renderer.getLineHeight(UI_10_FONT_ID)) / 2, fittedCommand.c_str(),
+                    !hintSelected, BOLD);
 
   // Touch: later controls win, so the hint and the Home icon sit above the blocks.
   auto& frame = screen.frame();
@@ -742,7 +732,7 @@ void FlyleafHomeUi::drawDeskPomodoro(const Box& b) {
   constexpr int BAR_TOP = 70;
   constexpr int STATE_BASELINE = 92;
 
-  trackedText(renderer, SMALL_FONT_ID, b.x, b.y + LABEL_BASELINE, upper(tr(STR_POMODORO)).c_str(), b.w);
+  textFitted(renderer, UI_10_FONT_ID, b.x, b.y + LABEL_BASELINE, tr(STR_POMODORO), b.w);
 
   char main[48];
   int font = NOTOSANS_16_FONT_ID;
@@ -796,19 +786,19 @@ void FlyleafHomeUi::drawDeskPomodoro(const Box& b) {
 }
 
 void FlyleafHomeUi::drawDeskReading(const Box& b) {
+  // Option X (owner 2026-12-06): a regular label, the title in bold, the author and progress small.
   constexpr int LABEL_BASELINE = 15;
-  constexpr int TITLE_BASELINE = 42;
-  constexpr int DETAIL_BASELINE = 68;
-  constexpr auto ITALIC = EpdFontFamily::ITALIC;
+  constexpr int TITLE_BASELINE = 38;
+  constexpr int DETAIL_BASELINE = 58;
 
   if (!drawn.book.present) {
-    trackedText(renderer, SMALL_FONT_ID, b.x, b.y + LABEL_BASELINE, upper(tr(STR_HOME_NO_BOOK_YET)).c_str(), b.w);
-    textFitted(renderer, NOTOSANS_12_FONT_ID, b.x, b.y + TITLE_BASELINE, tr(STR_HOME_CHOOSE_BOOK), b.w, ITALIC);
+    textFitted(renderer, UI_10_FONT_ID, b.x, b.y + LABEL_BASELINE, tr(STR_HOME_NO_BOOK_YET), b.w);
+    textFitted(renderer, UI_10_FONT_ID, b.x, b.y + TITLE_BASELINE, tr(STR_HOME_CHOOSE_BOOK), b.w, BOLD);
     textFitted(renderer, SMALL_FONT_ID, b.x, b.y + DETAIL_BASELINE, tr(STR_HOME_OPEN_LIBRARY_HINT), b.w);
     return;
   }
-  trackedText(renderer, SMALL_FONT_ID, b.x, b.y + LABEL_BASELINE, upper(tr(STR_CONTINUE_READING)).c_str(), b.w);
-  textFitted(renderer, NOTOSANS_12_FONT_ID, b.x, b.y + TITLE_BASELINE, title.c_str(), b.w, ITALIC);
+  textFitted(renderer, UI_10_FONT_ID, b.x, b.y + LABEL_BASELINE, tr(STR_CONTINUE_READING), b.w);
+  textFitted(renderer, UI_10_FONT_ID, b.x, b.y + TITLE_BASELINE, title.c_str(), b.w, BOLD);
 
   // "Author, 42%": either part alone when the other is unknown.
   std::string detail = author;
@@ -818,8 +808,5 @@ void FlyleafHomeUi::drawDeskReading(const Box& b) {
     if (!detail.empty()) detail += ", ";
     detail += percent;
   }
-  if (!detail.empty()) {
-    // The author is cut before the percent is.
-    textFitted(renderer, NOTOSANS_12_FONT_ID, b.x, b.y + DETAIL_BASELINE, detail.c_str(), b.w, ITALIC);
-  }
+  if (!detail.empty()) textFitted(renderer, SMALL_FONT_ID, b.x, b.y + DETAIL_BASELINE, detail.c_str(), b.w);
 }
