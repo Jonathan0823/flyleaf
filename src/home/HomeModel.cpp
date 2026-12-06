@@ -76,12 +76,8 @@ Action actionForTile(Tile tile) {
     case Tile::DeskMode:
     case Tile::HandheldMode:
       return Action::ToggleMode;
-    case Tile::Opds:
-      return Action::Opds;
-    case Tile::Plugins:
-      return Action::Plugins;
     case Tile::Tasks:
-      return Action::None;
+      return Action::Tasks;
   }
   return Action::None;
 }
@@ -94,15 +90,6 @@ void addTile(HomeModel& model, const Tile tile) {
 
 Tile modeToggleTile(const Inputs& in) {
   return in.requestedMode == DeviceModeKind::Desk ? Tile::HandheldMode : Tile::DeskMode;
-}
-
-// One library slot, as on the other themes: Plugins wins (its screen also lists OPDS).
-void addLibrarySlot(HomeModel& model, const Inputs& in) {
-  if (in.hasPlugins) {
-    addTile(model, Tile::Plugins);
-  } else if (in.hasOpds) {
-    addTile(model, Tile::Opds);
-  }
 }
 
 // Everything the two Home forms share, tiles and focus order excluded.
@@ -165,17 +152,18 @@ uint32_t HomeModel::contentKey() const {
   key = key * 8 + static_cast<uint32_t>(pomodoro.kind);
   key = key * 8 + static_cast<uint32_t>(pomodoro.primary);
   key = key * 256 + static_cast<uint32_t>(std::clamp(pomodoro.minutes, 0, 255));
+  key = key * 4 + static_cast<uint32_t>(deskTaskCount);
   return key;
 }
 
 HomeModel buildHandheld(const Inputs& in) {
   HomeModel model = buildCommon(in);
-  // The mockup's grid: Library, Files, Transfer / mode toggle, library slot (when there is one), Settings.
+  // The grid: Library, Files, Transfer / mode toggle, Today, Settings. Plugins and OPDS live in the Library screen.
   addTile(model, Tile::Library);
   addTile(model, Tile::Files);
   addTile(model, Tile::Transfer);
   addTile(model, modeToggleTile(in));
-  addLibrarySlot(model, in);
+  addTile(model, Tile::Tasks);
   addTile(model, Tile::Settings);
   buildFocus(model);
   return model;
@@ -185,7 +173,16 @@ HomeModel buildDesk(const Inputs& in) {
   HomeModel model = buildCommon(in);
   // M2 has no tiles: the Home icon switches to the handheld launcher, which has them all.
   model.focus[model.focusCount++] = Action::PomodoroPrimary;
-  model.focus[model.focusCount++] = model.book.action;
+  // Today's Tasks take the reading block's place while there are any: one stop per checkbox, then the block.
+  const int shown = std::clamp(in.todayTaskCount, 0, HomeModel::kDeskTasks);
+  for (int i = 0; i < shown; ++i) {
+    const Inputs::TodayTask& task = in.todayTasks[i];
+    model.deskTasks[i] =
+        TaskRowView{task.title, task.due, task.overdue, i == 0 ? Action::TickTask1 : Action::TickTask2};
+    model.focus[model.focusCount++] = model.deskTasks[i].tick;
+  }
+  model.deskTaskCount = shown;
+  model.focus[model.focusCount++] = shown > 0 ? Action::Tasks : model.book.action;
   model.focus[model.focusCount++] = Action::ToggleMode;
   return model;
 }

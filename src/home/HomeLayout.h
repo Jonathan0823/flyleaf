@@ -72,12 +72,16 @@ struct DeskLayout {
   static constexpr int kRuleGap = 30;  // rule to the column's text
   static constexpr int kRuleWidth = 2;
   static constexpr int kBottom = 28;           // the rule's and reading block's bottom, from the area's bottom
-  static constexpr int kColumnHeight = 256;    // rule height; the column's blocks share it
+  static constexpr int kColumnHeight = 292;    // rule height; the column's blocks share it
   static constexpr int kPomodoroHeight = 104;  // label, minutes, bar, end time
   static constexpr int kHintTop = 110;         // from the column's top: right under the Pomodoro block
   static constexpr int kHintHeight = 38;
-  static constexpr int kReadingTop = 180;  // from the column's top; ends at the column's bottom
-  static constexpr int kReadingHeight = 76;
+  static constexpr int kReadingTop = 166;  // from the column's top; ends at the column's bottom
+  static constexpr int kReadingHeight = 126;
+  // The Today block shares the reading block's place: a label, then up to two tap-sized Task rows.
+  static constexpr int kTodayLabelHeight = 26;
+  static constexpr int kTaskRowHeight = 48;     // touch boxes are at least 40 px tall
+  static constexpr int kTaskCheckWidth = 56;    // the checkbox's touch box, at the row's left
   static constexpr int kClockLift = 10;         // clock baseline above the column's bottom
   static constexpr int kClockDigitHeight = 74;  // CLOCK_50_FONT_ID's digits
   static constexpr int kDateGap = 26;           // clock top to the date's baseline
@@ -87,10 +91,14 @@ struct DeskLayout {
   Box homeIcon;   // where the icon is drawn
   Box homeTouch;  // the icon's touch box
   Box rule;
-  Box pomodoro;  // opens the Pomodoro screen
-  Box reading;   // opens the book (or the Library)
-  Box hint;      // runs the Pomodoro command
-  int left = 0;  // x of the weekday, date and clock
+  Box pomodoro;    // opens the Pomodoro screen
+  Box reading;     // opens the book (or the Library); the Today block takes the same place
+  Box todayLabel;  // the Today block's label: opens the Today screen
+  std::array<Box, HomeModel::kDeskTasks> taskRow;    // a Task's whole row
+  std::array<Box, HomeModel::kDeskTasks> taskCheck;  // inside the row: ticks the Task
+  std::array<Box, HomeModel::kDeskTasks> taskTitle;  // inside the row: opens the Today screen
+  Box hint;                                          // runs the Pomodoro command
+  int left = 0;                                      // x of the weekday, date and clock
   int clockBaseline = 0;
   int dateBaseline = 0;
   int weekdayBaseline = 0;

@@ -92,6 +92,7 @@ class HomeActivity final : public Activity {
   void onSettingsOpen();
   void onFileTransferOpen();
   void onPomodoroOpen();
+  void onTasksOpen();
   void onModeToggle();
   void onOpdsBrowserOpen();
   void onPluginsOpen();

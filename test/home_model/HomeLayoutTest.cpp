@@ -106,13 +106,13 @@ TEST(DeskLayoutTest, MatchesTheM2MockupAt800x480) {
   EXPECT_EQ(l.homeIcon.x, 40);
   EXPECT_EQ(l.homeIcon.y, 28);
   EXPECT_EQ(l.rule.x, 480);
-  EXPECT_EQ(l.rule.y, 196);
+  EXPECT_EQ(l.rule.y, 160);
   EXPECT_EQ(l.rule.y + l.rule.h, 452);
   EXPECT_EQ(l.pomodoro.x, 510);
   EXPECT_EQ(l.pomodoro.x + l.pomodoro.w, 760);
-  EXPECT_EQ(l.pomodoro.y, 196);
-  EXPECT_EQ(l.hint.y, 306);
-  EXPECT_EQ(l.reading.y, 376);
+  EXPECT_EQ(l.pomodoro.y, 160);
+  EXPECT_EQ(l.hint.y, 270);
+  EXPECT_EQ(l.reading.y, 326);
   EXPECT_EQ(l.reading.y + l.reading.h, 452);
   EXPECT_EQ(l.left, 40);
   EXPECT_EQ(l.clockBaseline, 442);
@@ -125,6 +125,30 @@ TEST(DeskLayoutTest, ColumnStacksPomodoroThenItsButtonThenReadingInsideTheRule) 
   EXPECT_GE(l.pomodoro.y, l.rule.y);
   EXPECT_LE(l.reading.y + l.reading.h, l.rule.y + l.rule.h);
   EXPECT_GT(l.pomodoro.x, l.rule.x + l.rule.w);
+}
+
+TEST(DeskLayoutTest, TodayBlockFillsTheReadingBlockWithTapSizedRowsInsideTheColumn) {
+  for (const int h : {480, 440}) {
+    const auto l = computeDeskLayout(Box{0, 0, 800, h});
+    EXPECT_EQ(l.todayLabel.y, l.reading.y);
+    EXPECT_LE(l.todayLabel.y + l.todayLabel.h, l.taskRow[0].y);
+    EXPECT_LE(l.taskRow[0].y + l.taskRow[0].h, l.taskRow[1].y);
+    EXPECT_LE(l.taskRow[1].y + l.taskRow[1].h, l.reading.y + l.reading.h);
+    EXPECT_GE(l.taskRow[0].y, l.hint.y + l.hint.h);
+    for (int i = 0; i < HomeModel::kDeskTasks; ++i) {
+      for (const Box& b : {l.taskRow[i], l.taskCheck[i], l.taskTitle[i]}) {
+        EXPECT_GE(b.h, 40) << i;
+        EXPECT_GE(b.x, l.pomodoro.x) << i;
+        EXPECT_LE(b.x + b.w, l.pomodoro.x + l.pomodoro.w) << i;
+        EXPECT_GE(b.y, l.rule.y) << i;
+        EXPECT_LE(b.y + b.h, l.rule.y + l.rule.h) << i;
+      }
+      EXPECT_GE(l.taskCheck[i].w, 40) << i;
+      // The checkbox and the title split the row exactly: no tap falls between them or on both.
+      EXPECT_EQ(l.taskCheck[i].x + l.taskCheck[i].w, l.taskTitle[i].x) << i;
+      EXPECT_EQ(l.taskTitle[i].x + l.taskTitle[i].w, l.taskRow[i].x + l.taskRow[i].w) << i;
+    }
+  }
 }
 
 TEST(DeskLayoutTest, LeftSideStaysLeftOfTheRuleAndBelowTheStatusLine) {

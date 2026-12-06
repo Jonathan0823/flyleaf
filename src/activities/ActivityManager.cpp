@@ -33,6 +33,7 @@
 #include "settings/OpdsServerListActivity.h"
 #include "settings/SettingsListActivity.h"
 #include "stats/StatsActivity.h"
+#include "tasks/TasksActivity.h"
 #include "util/BmpViewerActivity.h"
 #include "util/FrontlightPanelActivity.h"
 #include "util/FullScreenMessageActivity.h"
@@ -287,6 +288,15 @@ void ActivityManager::goToStats() {
     return;
   }
   pushActivity(std::move(activity));
+}
+
+void ActivityManager::goToTasks() {
+  auto activity = makeUniqueNoThrow<TasksActivity>(renderer, mappedInput);
+  if (!activity) {
+    LOG_ERR("ACT", "OOM: Tasks activity");
+    return;
+  }
+  replaceActivity(std::move(activity));
 }
 
 void ActivityManager::goToPomodoro() { replaceActivity(std::make_unique<PomodoroActivity>(renderer, mappedInput)); }

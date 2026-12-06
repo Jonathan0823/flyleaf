@@ -44,42 +44,26 @@ Inputs withFocus(FocusSession::Phase phase, FocusSession::Status status, int64_t
 
 // ---- tiles ----
 
-TEST(HomeModelTest, TilesWithoutPluginsOrOpds) {
+TEST(HomeModelTest, TilesAreLibraryFilesTransferModeTodaySettings) {
   const auto m = buildHandheld(Inputs{});
-  EXPECT_EQ(tilesOf(m),
-            (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Transfer, Tile::DeskMode, Tile::Settings}));
-}
-
-TEST(HomeModelTest, OpdsTileSitsBeforeSettingsWhenServersExist) {
-  Inputs in;
-  in.hasOpds = true;
-  const auto m = buildHandheld(in);
-  EXPECT_EQ(tilesOf(m), (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Transfer, Tile::DeskMode, Tile::Opds,
+  EXPECT_EQ(tilesOf(m), (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Transfer, Tile::DeskMode, Tile::Tasks,
                                            Tile::Settings}));
+  EXPECT_EQ(m.tileCount, HomeModel::kMaxTiles);
 }
 
-TEST(HomeModelTest, PluginsTileSitsBeforeSettingsWhenEnabled) {
-  Inputs in;
-  in.hasPlugins = true;
-  const auto m = buildHandheld(in);
-  EXPECT_EQ(tilesOf(m), (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Transfer, Tile::DeskMode, Tile::Plugins,
-                                           Tile::Settings}));
+TEST(HomeModelTest, TodayTileIsEnabledAndOpensTheTodayScreen) {
+  const auto m = buildHandheld(Inputs{});
+  EXPECT_EQ(m.tiles[4].tile, Tile::Tasks);
+  EXPECT_EQ(m.tiles[4].action, Action::Tasks);
+  EXPECT_TRUE(m.tiles[4].enabled);
 }
 
-TEST(HomeModelTest, PluginsTakeTheLibrarySlotFromOpds) {
-  Inputs in;
-  in.hasPlugins = true;
-  in.hasOpds = true;
-  const auto m = buildHandheld(in);
-  EXPECT_EQ(m.tileCount, 6);
-  EXPECT_EQ(m.tiles[4].tile, Tile::Plugins);
-}
-
-TEST(HomeModelTest, NeverMoreTilesThanTheGridHolds) {
-  Inputs in;
-  in.hasPlugins = true;
-  in.hasOpds = true;
-  EXPECT_LE(buildHandheld(in).tileCount, HomeModel::kMaxTiles);
+TEST(HomeModelTest, PluginsAndOpdsAreNoLongerTiles) {
+  // They are reached from the Library screen: whatever is configured, the grid is the same.
+  const auto m = buildHandheld(Inputs{});
+  for (int i = 0; i < m.tileCount; ++i) {
+    EXPECT_NE(m.tiles[i].action, Action::None) << i;
+  }
 }
 
 TEST(HomeModelTest, ToggleTileFollowsTheRequestedMode) {
@@ -93,14 +77,12 @@ TEST(HomeModelTest, ToggleTileFollowsTheRequestedMode) {
 }
 
 TEST(HomeModelTest, TileActionsMatchTheirTiles) {
-  Inputs in;
-  in.hasOpds = true;
-  const auto m = buildHandheld(in);
+  const auto m = buildHandheld(Inputs{});
   EXPECT_EQ(m.tiles[0].action, Action::Library);
   EXPECT_EQ(m.tiles[1].action, Action::Files);
   EXPECT_EQ(m.tiles[2].action, Action::Transfer);
   EXPECT_EQ(m.tiles[3].action, Action::ToggleMode);
-  EXPECT_EQ(m.tiles[4].action, Action::Opds);
+  EXPECT_EQ(m.tiles[4].action, Action::Tasks);
   EXPECT_EQ(m.tiles[5].action, Action::Settings);
 }
 
@@ -141,15 +123,13 @@ TEST(HomeModelTest, BookDetailsAreIgnoredWithoutABook) {
 // ---- focus order (button navigation) ----
 
 TEST(HomeModelTest, FocusOrderIsBookPomodoroBarPomodoroButtonThenTiles) {
-  Inputs in = withBook();
-  in.hasOpds = true;
-  const auto m = buildHandheld(in);
+  const auto m = buildHandheld(withBook());
   ASSERT_EQ(m.focusCount, 9);
   EXPECT_EQ(m.focusAt(0), Action::OpenBook);
   EXPECT_EQ(m.focusAt(1), Action::PomodoroOpen);
   EXPECT_EQ(m.focusAt(2), Action::PomodoroPrimary);
   EXPECT_EQ(m.focusAt(3), Action::Library);
-  EXPECT_EQ(m.focusAt(7), Action::Opds);
+  EXPECT_EQ(m.focusAt(7), Action::Tasks);
   EXPECT_EQ(m.focusAt(8), Action::Settings);
   EXPECT_EQ(m.focusAt(9), Action::None);
   EXPECT_EQ(m.focusAt(-1), Action::None);
@@ -162,8 +142,9 @@ TEST(HomeModelTest, ConfirmOnTheDefaultSelectionResumesReadingInOneAction) {
 
 TEST(HomeModelTest, FocusIndexOfFindsStopsAndMissesAbsentOnes) {
   const auto m = buildHandheld(Inputs{});
-  EXPECT_EQ(m.focusIndexOf(Action::Settings), 7);
-  EXPECT_EQ(m.focusIndexOf(Action::Opds), -1);
+  EXPECT_EQ(m.focusIndexOf(Action::Settings), 8);
+  EXPECT_EQ(m.focusIndexOf(Action::Tasks), 7);
+  EXPECT_EQ(m.focusIndexOf(Action::TickTask1), -1);
   EXPECT_EQ(m.focusIndexOf(Action::PomodoroOpen), 1);
   EXPECT_EQ(m.focusIndexOf(Action::PomodoroPrimary), 2);
 }
@@ -404,11 +385,75 @@ TEST(HomeModelTest, ContentKeyChangesWithPomodoroState) {
 
 // ---- desk Home (M2, #52) ----
 
-TEST(HomeModelDeskTest, HasNoTiles) {
-  Inputs in;
-  in.hasPlugins = true;
-  in.hasOpds = true;
-  EXPECT_EQ(buildDesk(in).tileCount, 0);
+TEST(HomeModelDeskTest, HasNoTiles) { EXPECT_EQ(buildDesk(Inputs{}).tileCount, 0); }
+
+// ---- desk Today block (#58) ----
+
+namespace {
+Inputs withTasks(int count) {
+  Inputs in = withBook();
+  static constexpr const char* kTitles[] = {"Email the landlord", "Write chapter summary"};
+  static constexpr const char* kDue[] = {"Fri 4 Dec", "Sun 6 Dec"};
+  in.todayTaskCount = count;
+  for (int i = 0; i < count && i < static_cast<int>(in.todayTasks.size()); ++i) {
+    in.todayTasks[i].title = kTitles[i];
+    in.todayTasks[i].due = kDue[i];
+    in.todayTasks[i].overdue = i == 0;
+  }
+  return in;
+}
+}  // namespace
+
+TEST(HomeModelDeskTest, NoTasksKeepsTheBookAndItsFocusStop) {
+  const auto m = buildDesk(withTasks(0));
+  EXPECT_EQ(m.deskTaskCount, 0);
+  ASSERT_EQ(m.focusCount, 3);
+  EXPECT_EQ(m.focusAt(1), Action::OpenBook);
+}
+
+TEST(HomeModelDeskTest, OneTaskReplacesTheBookWithItsCheckboxAndTheTodayBlock) {
+  const auto m = buildDesk(withTasks(1));
+  ASSERT_EQ(m.deskTaskCount, 1);
+  EXPECT_EQ(m.deskTasks[0].title, "Email the landlord");
+  EXPECT_EQ(m.deskTasks[0].due, "Fri 4 Dec");
+  EXPECT_TRUE(m.deskTasks[0].overdue);
+  EXPECT_EQ(m.deskTasks[0].tick, Action::TickTask1);
+  ASSERT_EQ(m.focusCount, 4);
+  EXPECT_EQ(m.focusAt(0), Action::PomodoroPrimary);
+  EXPECT_EQ(m.focusAt(1), Action::TickTask1);
+  EXPECT_EQ(m.focusAt(2), Action::Tasks);
+  EXPECT_EQ(m.focusAt(3), Action::ToggleMode);
+  EXPECT_EQ(m.focusIndexOf(Action::OpenBook), -1);
+}
+
+TEST(HomeModelDeskTest, TwoTasksIsTheMostTheBlockShows) {
+  Inputs in = withTasks(2);
+  in.todayTaskCount = 5;  // Today has more: only two fit
+  const auto m = buildDesk(in);
+  ASSERT_EQ(m.deskTaskCount, 2);
+  EXPECT_EQ(m.deskTasks[1].title, "Write chapter summary");
+  EXPECT_EQ(m.deskTasks[1].tick, Action::TickTask2);
+  ASSERT_EQ(m.focusCount, 5);
+  EXPECT_EQ(m.focusAt(1), Action::TickTask1);
+  EXPECT_EQ(m.focusAt(2), Action::TickTask2);
+  EXPECT_EQ(m.focusAt(3), Action::Tasks);
+}
+
+TEST(HomeModelDeskTest, TasksDoNotChangeTheBookView) {
+  const auto m = buildDesk(withTasks(2));
+  EXPECT_TRUE(m.book.present);
+  EXPECT_EQ(m.book.title, "Dune");
+}
+
+TEST(HomeModelDeskTest, HandheldIgnoresTodayTasks) {
+  const auto m = buildHandheld(withTasks(2));
+  EXPECT_EQ(m.deskTaskCount, 0);
+  EXPECT_EQ(m.focusAt(0), Action::OpenBook);
+}
+
+TEST(HomeModelDeskTest, ContentKeyChangesWhenTheTaskCountDoes) {
+  EXPECT_NE(buildDesk(withTasks(0)).contentKey(), buildDesk(withTasks(1)).contentKey());
+  EXPECT_NE(buildDesk(withTasks(1)).contentKey(), buildDesk(withTasks(2)).contentKey());
 }
 
 TEST(HomeModelDeskTest, FocusOrderIsPomodoroCommandThenBookThenHomeIcon) {
