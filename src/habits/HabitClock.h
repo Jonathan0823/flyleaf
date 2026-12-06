@@ -6,6 +6,7 @@
 #include <ctime>
 
 #include "tasks/TaskRules.h"
+#include "util/LocalUtcOffset.h"
 
 // Firmware glue (not host-built): the current Day from the trusted clock and the device time zone. Read when
 // a screen opens and before each tap, never on a timer.
@@ -13,13 +14,7 @@ namespace habits {
 
 inline tasks::DayContext localDayContext() {
   const int64_t now = trustedtime::trustedNow();
-  int32_t offset = 0;
-  if (now > 0) {
-    const time_t epoch = static_cast<time_t>(now);
-    struct tm local{};
-    if (localtime_r(&epoch, &local) != nullptr) offset = static_cast<int32_t>(local.tm_gmtoff);
-  }
-  return tasks::makeDayContext(now, offset);
+  return tasks::makeDayContext(now, localUtcOffsetSeconds(now));  // newlib has no tm_gmtoff
 }
 
 // The local midnight (as a UTC epoch) that starts the Day `daysBack` Days before the one containing `epoch`
