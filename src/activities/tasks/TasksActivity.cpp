@@ -8,15 +8,18 @@
 #include <esp_random.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <ctime>
 
 #include "HabitDetailActivity.h"
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
+#include "activities/util/IntervalSelectionActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "focus/FocusService.h"
+#include "habits/HabitDraft.h"
 #include "habits/HabitStreak.h"
 #include "reading/ClockHint.h"
 #include "records/SdRecordIo.h"
@@ -29,6 +32,8 @@ using TaskResult = tasks::TaskList::Result;
 
 namespace {
 constexpr size_t kMaxTitleChars = 120;
+// Right-hand zone of a Habit row: holds the chevron that opens the calendar; the tick switch sits left of it.
+constexpr int kChevronZone = 44;
 
 const char* groupHeading(Group group) {
   switch (group) {
@@ -154,10 +159,17 @@ void TasksActivity::rebuildRowsLocked() {
       headings.push_back(nullptr);
     }
     // Overdue, Today, Pinned, then Habits (#61), then what is done today.
+    // The section always shows, with "Add a habit" at its end until the cap is reached.
+    bool firstHabitRow = true;
+    auto addHabitRow = [&](RowKind kind, int16_t index) {
+      rows.push_back({kind, index});
+      headings.push_back(firstHabitRow ? tr(STR_HABITS_TITLE) : nullptr);
+      firstHabitRow = false;
+    };
     for (size_t i = 0; i < habitRows.size() && i < habits::kMaxHabits; ++i) {
-      rows.push_back({RowKind::Habit, static_cast<int16_t>(i)});
-      headings.push_back(i == 0 ? tr(STR_HABITS_TITLE) : nullptr);
+      addHabitRow(RowKind::Habit, static_cast<int16_t>(i));
     }
+    if (habitRows.size() < habits::kMaxHabits) addHabitRow(RowKind::AddHabit, -1);
     bool firstDone = true;
     for (size_t index : done) {
       addTaskRow(index, firstDone ? tr(STR_TASKS_DONE) : nullptr);
@@ -224,6 +236,9 @@ void TasksActivity::rebuildRowsLocked() {
         item.toggleChecked = habitInfo[rows[i].task].ticked;
         break;
       }
+      case RowKind::AddHabit:
+        item.label = tr(STR_HABITS_ADD);
+        break;
       case RowKind::Empty:
         item.label = tr(STR_TASKS_NOTHING_TODAY);
         item.enabled = false;
@@ -417,6 +432,93 @@ void TasksActivity::addTask(const std::string& title) {
   requestUpdate();
 }
 
+// Add a habit: name (keyboard), then how it is ticked, then for a Linked Habit its amount. Back at any step
+// creates nothing.
+void TasksActivity::askHabitName() {
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_HABITS_NEW), std::string(),
+                                                           kMaxTitleChars, InputType::Text);
+  if (!keyboard) {
+    LOG_ERR("TASKS", "OOM: keyboard (%u bytes)", static_cast<unsigned>(sizeof(KeyboardEntryActivity)));
+    showMessage(StrId::STR_TASKS_NO_MEMORY);
+    return;
+  }
+  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
+    if (result.isCancelled) return;
+    askHabitLink(std::get<KeyboardResult>(result.data).text);
+  });
+}
+
+void TasksActivity::askHabitLink(const std::string& habitName) {
+  const bool blank = std::all_of(habitName.begin(), habitName.end(),
+                                 [](char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; });
+  if (blank) return;
+  const std::string manual = tr(STR_HABITS_KIND_MANUAL);
+  const std::string reading = tr(STR_HABITS_KIND_READING);
+  const std::string focus = tr(STR_HABITS_KIND_FOCUS);
+  const char* options[] = {manual.c_str(), reading.c_str(), focus.c_str()};
+  optionPopup.show(tr(STR_HABITS_KIND_TITLE), habitName.c_str(), options, 3, 0, [this, habitName](int choice) {
+    if (choice == 1) {
+      askHabitAmount(habitName, habits::LinkChoice::Reading);
+    } else if (choice == 2) {
+      askHabitAmount(habitName, habits::LinkChoice::Focus);
+    } else {
+      createHabit(habitName, habits::LinkChoice::Manual, 0);
+    }
+  });
+  requestUpdate();
+}
+
+void TasksActivity::askHabitAmount(const std::string& habitName, habits::LinkChoice choice) {
+  const habits::AmountRange range = habits::amountRange(choice);
+  const bool reading = choice == habits::LinkChoice::Reading;
+  auto picker = makeUniqueNoThrow<IntervalSelectionActivity>(
+      renderer, mappedInput, reading ? "HabitReadMinutes" : "HabitFocusSessions",
+      reading ? StrId::STR_HABITS_PICK_MINUTES : StrId::STR_HABITS_PICK_SESSIONS, static_cast<int>(range.initial),
+      static_cast<int>(range.min), static_cast<int>(range.max), range.smallStep, range.largeStep,
+      reading ? StrId::STR_POMODORO_MINUTES_VALUE : StrId::STR_NONE_OPT);
+  if (!picker) {
+    LOG_ERR("TASKS", "OOM: amount selector (%u bytes)", static_cast<unsigned>(sizeof(IntervalSelectionActivity)));
+    showMessage(StrId::STR_TASKS_NO_MEMORY);
+    return;
+  }
+  startActivityForResult(std::move(picker), [this, habitName, choice](const ActivityResult& result) {
+    if (result.isCancelled) return;
+    createHabit(habitName, choice, static_cast<uint32_t>(std::get<IntervalResult>(result.data).value));
+  });
+}
+
+void TasksActivity::createHabit(const std::string& habitName, habits::LinkChoice choice, uint32_t amount) {
+  refreshClock();
+  habits::HabitList::Result result;
+  {
+    RenderLock lock(*this);
+    result = habits::addHabit(habitList, habitName, choice, amount, day.now, esp_random() & 0x3FFFFFFFu);
+    rebuildRowsLocked();  // the new Habit is last in file order: the other rows keep their indexes
+  }
+  finishEdit();
+  switch (result) {
+    case habits::HabitList::Result::Ok:
+    case habits::HabitList::Result::BadTitle:
+    case habits::HabitList::Result::BadLink:
+    case habits::HabitList::Result::NotFound:
+      break;
+    case habits::HabitList::Result::CapReached:
+      showMessage(StrId::STR_HABITS_LIMIT);
+      break;
+    case habits::HabitList::Result::NewerSchema:
+      showMessage(StrId::STR_HABITS_NEWER);
+      break;
+    case habits::HabitList::Result::TooLarge:
+    case habits::HabitList::Result::IoError:
+      showMessage(StrId::STR_HABITS_ADD_FAILED);
+      break;
+    case habits::HabitList::Result::OutOfMemory:
+      showMessage(StrId::STR_TASKS_NO_MEMORY);
+      break;
+  }
+  requestUpdate();
+}
+
 void TasksActivity::toggleDone(int taskIndex) {
   const tasks::Task& task = list.tasks()[taskIndex];
   const std::string id(task.id.data(), task.id.size());  // copied: the list is rebuilt below
@@ -483,6 +585,9 @@ void TasksActivity::activateIndex(int index) {
     case RowKind::Habit:
       toggleHabit(row.task);
       return;
+    case RowKind::AddHabit:
+      askHabitName();
+      return;
     case RowKind::Empty:
       return;
     case RowKind::OpenAll:
@@ -526,7 +631,67 @@ bool TasksActivity::swipeRevealOpens(int index) const {
 
 bool TasksActivity::handleCustomInput() {
   if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return true;
+  return handleChevronTap();
+}
+
+bool TasksActivity::handleChevronTap() {
+#if FREEINK_CAP_TOUCH
+  int x = 0;
+  int y = 0;
+  if (!mappedInput.hasTouch() || !mappedInput.wasScreenTapped(x, y)) return false;
+  int habitRow = -1;
+  {
+    RenderLock lock(*this);
+    fui::Interaction hit;
+    fui::Interaction reveal;
+    const bool onRow = routingReady() && app.hitPublished(x, y, ACTION_ROW, hit) && hit.value >= 0 &&
+                       hit.value < static_cast<int>(rows.size()) && rows[hit.value].kind == RowKind::Habit;
+    if (!onRow || x < hit.rect.right() - kChevronZone || app.hitPublished(x, y, ACTION_SWIPE_DELETE, reveal)) {
+      return false;
+    }
+    habitRow = hit.value;
+    // End the press the row saw, so the release is not also a tick.
+    app.route(fui::InputSnapshot{.touchReleased = true, .touchX = -1, .touchY = -1});
+  }
+  app.clearTapFlash();
+  if (dayRolledOver()) return true;
+  activeNav().selected = habitRow;
+  openHabit(rows[habitRow].task);
+  return true;
+#else
   return false;
+#endif
+}
+
+// A chevron at the right end of every Habit row. Rows are found by probing the published hit table down the
+// screen; a row whose swipe icon is open shows that icon instead.
+void TasksActivity::drawOverlay() {
+  if (!routingReady()) return;
+  const int probeX = renderer.getScreenWidth() / 2;
+  const int bottom = renderer.getScreenHeight();
+  int y = 0;
+  while (y < bottom) {
+    fui::Interaction hit;
+    if (!app.hitPublished(static_cast<int16_t>(probeX), static_cast<int16_t>(y), ACTION_ROW, hit)) {
+      y += 8;
+      continue;
+    }
+    y = hit.rect.bottom();
+    fui::Interaction reveal;
+    const bool habit =
+        hit.value >= 0 && hit.value < static_cast<int>(rows.size()) && rows[hit.value].kind == RowKind::Habit;
+    if (!habit || app.hitPublished(static_cast<int16_t>(hit.rect.right() - 4), hit.rect.y + hit.rect.height / 2,
+                                   ACTION_SWIPE_DELETE, reveal)) {
+      continue;
+    }
+    const bool ink = !fui::hasState(hit.state, fui::StateSelected);  // a selected row is drawn inverted
+    const int cx = hit.rect.right() - kChevronZone / 2;
+    const int cy = hit.rect.y + hit.rect.height / 2;
+    for (int dx = 0; dx < 2; ++dx) {
+      renderer.drawLine(cx - 4 + dx, cy - 9, cx + 4 + dx, cy, ink);
+      renderer.drawLine(cx + 4 + dx, cy, cx - 4 + dx, cy + 9, ink);
+    }
+  }
 }
 
 void TasksActivity::onBackButton() {
@@ -553,6 +718,10 @@ void TasksActivity::buildScreen(UiScreen& screen) {
   props.action = ACTION_ROW;
   props.inputMask = fui::InputTouch | fui::InputLongPress;  // physical buttons stay in loop()
   syncListViewport(screen, props);
+  // Habit rows end in a chevron: the tick switch moves left to make room for it.
+  const bool haveHabitRow =
+      std::any_of(rows.begin(), rows.end(), [](const Row& r) { return r.kind == RowKind::Habit; });
+  if (haveHabitRow) props.valueInset = kChevronZone;
 #if FREEINK_CAP_TOUCH
   configureSwipeDelete(screen, props);
 #endif

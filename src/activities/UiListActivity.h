@@ -78,6 +78,9 @@ class UiListActivity : public Activity, protected UiAppHost {
   virtual void drawChrome();
   // Button hints, drawn after the app renders. Default: Back/Select/Up/Down.
   virtual void drawFooter();
+  // Extra drawing on top of the app's list, after the final build and before the footer. The interaction table
+  // of that build is published, so hitPublished() answers for what was just drawn. Default: none.
+  virtual void drawOverlay() {}
 
   // --- helpers ---------------------------------------------------------------
   // Measure visibleRows for the screen band, apply follow-on-build, clamp the
