@@ -86,6 +86,11 @@ DayContext makeDayContext(int64_t utcNow, int32_t utcOffsetSeconds) {
   return c;
 }
 
+bool dayChanged(const DayContext& drawn, const DayContext& current) {
+  if (drawn.valid != current.valid) return true;
+  return drawn.valid && drawn.today != current.today;
+}
+
 bool parseTask(std::string_view line, Task& out, bool* outOfMemory) {
   if (outOfMemory) *outOfMemory = false;
   records::Header h;

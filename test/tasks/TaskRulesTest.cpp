@@ -32,6 +32,15 @@ std::vector<std::string> ids(const TaskVec& tasks, const std::vector<TodayRow>& 
 
 }  // namespace
 
+TEST(Days, DayChangedComparesTheDayNotTheTime) {
+  const DayContext a = makeDayContext(1'790'000'000, 0);
+  EXPECT_FALSE(dayChanged(a, makeDayContext(1'790'000'060, 0)));
+  EXPECT_TRUE(dayChanged(a, makeDayContext(1'790'000'000 + 86400, 0)));
+  EXPECT_TRUE(dayChanged(a, makeDayContext(0, 0)));  // the clock became unset
+  EXPECT_TRUE(dayChanged(makeDayContext(0, 0), a));  // the clock became set
+  EXPECT_FALSE(dayChanged(makeDayContext(0, 0), makeDayContext(5, 0)));
+}
+
 TEST(Days, RoundTripsAndRejectsImpossibleDates) {
   int64_t d = 0;
   ASSERT_TRUE(parseDay("1970-01-01", d));
