@@ -31,6 +31,18 @@ TEST(ProtectedPaths, NamesSdFatWouldTrimOrAliasStillMatch) {
   EXPECT_FALSE(isSensitivePath("/Books/a~b.epub"));
 }
 
+TEST(ProtectedPaths, RecordFolderAndEverythingInItIsProtected) {
+  EXPECT_TRUE(isSensitivePath("/.flyleaf"));
+  EXPECT_TRUE(isSensitivePath("/.flyleaf/"));
+  EXPECT_TRUE(isSensitivePath("/.flyleaf/tasks.jsonl"));
+  EXPECT_TRUE(isSensitivePath("/.flyleaf/reading/2026-12.jsonl"));
+  EXPECT_TRUE(isSensitivePath("/.FlyLeaf/tasks.jsonl"));
+  EXPECT_TRUE(isSensitivePath("/.flyleaf/./tasks.jsonl"));
+  EXPECT_TRUE(isSensitivePath("/Books/../.flyleaf/tasks.jsonl"));
+  EXPECT_TRUE(isSensitivePath("/FLYLEA~1/tasks.jsonl"));
+  EXPECT_FALSE(isSensitivePath("/Books/.flyleaf/tasks.jsonl"));
+}
+
 TEST(ProtectedPaths, EverythingElseStaysReachable) {
   EXPECT_FALSE(isSensitivePath("/.crosspoint/settings.json"));
   EXPECT_FALSE(isSensitivePath("/.crosspoint/library.idx"));
