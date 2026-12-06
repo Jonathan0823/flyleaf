@@ -317,7 +317,9 @@ bool FlyleafHomeUi::needsRedraw() const { return !(liveKey() == drawnKey); }
 
 void FlyleafHomeUi::reloadTasksIfDayChanged() {
   if (desk && deskTasks.dayChanged()) {
-    // The rows are replaced: drop a held checkbox contact so its release cannot tick another Task.
+    // The rows are replaced: drop a held checkbox contact so its release cannot tick another Task. The SDK latch
+    // also covers a contact too young to have been routed yet; with no finger down it does nothing.
+    gpio.suppressTouchContact();
     closeRouting();
     deskTasks.load();
   }

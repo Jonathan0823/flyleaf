@@ -34,6 +34,7 @@ struct PsramBudget {
 
 const std::string kIdA = makeId(1'790'000'000'000, 1);
 const std::string kIdB = makeId(1'790'000'001'000, 2);
+const std::string kIdC = makeId(1'790'000'002'000, 3);
 
 // --- JSON lines ---
 
@@ -300,6 +301,59 @@ TEST(EditableStore, ARecoveryThatCannotBePromotedRefusesEditsAndKeepsTheTempFile
   EditableStore reloaded(io, kPath, 1);
   ASSERT_TRUE(reloaded.load());
   EXPECT_EQ(reloaded.entries().size(), 2u);
+}
+
+TEST(EditableStore, AnUncheckableFailedRenameRefusesSavesUntilTheFileCanBeChecked) {
+  FakeRecordIo io;
+  const std::string tmp = std::string(kPath) + ".tmp";
+  EditableStore s(io, kPath, 1);
+  ASSERT_TRUE(s.load());
+  ASSERT_EQ(s.put(makeLine(kIdA, "keep me")), EditableStore::Result::Ok);
+
+  io.failRenameAfterRemove = true;  // the old file is removed, the rename fails...
+  io.failFileSize = true;           // ...and the main file cannot be checked
+  EXPECT_EQ(s.put(makeLine(kIdB, "new")), EditableStore::Result::IoError);
+  EXPECT_EQ(s.find(kIdB), nullptr);
+  const std::string onlyCopy = io.files[tmp];
+  io.failRenameAfterRemove = false;
+
+  io.partialWriteBytes = 5;  // a later save that would be cut must not touch the only copy
+  EXPECT_EQ(s.put(makeLine(kIdC, "later")), EditableStore::Result::IoError);
+  EXPECT_EQ(io.files[tmp], onlyCopy);
+  io.partialWriteBytes = -1;
+
+  EditableStore restarted(io, kPath, 1);  // a restart loses nothing
+  ASSERT_TRUE(restarted.load());
+  EXPECT_NE(restarted.find(kIdA), nullptr);
+
+  io.failFileSize = false;  // checkable again: the temp file is promoted, then the save goes through
+  EXPECT_EQ(s.put(makeLine(kIdC, "later")), EditableStore::Result::Ok);
+  EditableStore reloaded(io, kPath, 1);
+  ASSERT_TRUE(reloaded.load());
+  EXPECT_NE(reloaded.find(kIdA), nullptr);
+  EXPECT_NE(reloaded.find(kIdC), nullptr);
+  EXPECT_EQ(io.files.count(tmp), 0u);
+}
+
+TEST(EditableStore, AnUncheckableFailedRenameWithTheOldFileIntactDropsTheTempFile) {
+  FakeRecordIo io;
+  const std::string tmp = std::string(kPath) + ".tmp";
+  EditableStore s(io, kPath, 1);
+  ASSERT_TRUE(s.load());
+  ASSERT_EQ(s.put(makeLine(kIdA, "keep me")), EditableStore::Result::Ok);
+
+  io.failRename = true;  // the old file stays, the rename fails, and the check fails too
+  io.failFileSize = true;
+  EXPECT_EQ(s.put(makeLine(kIdB, "new")), EditableStore::Result::IoError);
+  io.failRename = false;
+  io.failFileSize = false;
+
+  // The next save sees the old file and drops the temp file holding the refused save: no duplicate appears.
+  EXPECT_EQ(s.put(makeLine(kIdC, "later")), EditableStore::Result::Ok);
+  EditableStore reloaded(io, kPath, 1);
+  ASSERT_TRUE(reloaded.load());
+  EXPECT_EQ(reloaded.find(kIdB), nullptr);
+  EXPECT_NE(reloaded.find(kIdC), nullptr);
 }
 
 TEST(EditableStore, LeftoverTempFileFromACutDoesNotAffectLoading) {

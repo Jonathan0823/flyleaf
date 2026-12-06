@@ -41,10 +41,15 @@ inline bool aliasCouldName(const char* first, const char* tilde, const char* lon
 
 // An alias that could open a protected folder (depth 0) or a store inside
 // /.crosspoint (depth 1). Other aliases (/Books/NOTE~1.PDF) are ordinary files.
+// A folder named ".crosspoint" or ".flyleaf" gets an alias without an
+// extension, so /CROSSP~1.PDF is some other file.
 inline bool isProtectedAlias(const char* first, const char* last, int depth, const std::string& parent) {
   const char* tilde = shortAliasTilde(first, last);
   if (!tilde) return false;
-  if (depth == 0) return aliasCouldName(first, tilde, "CROSSPOINT") || aliasCouldName(first, tilde, "FLYLEAF");
+  if (depth == 0) {
+    if (memchr(tilde, '.', static_cast<size_t>(last - tilde)) != nullptr) return false;
+    return aliasCouldName(first, tilde, "CROSSPOINT") || aliasCouldName(first, tilde, "FLYLEAF");
+  }
   return depth == 1 && strcasecmp(parent.c_str(), "/.crosspoint") == 0;
 }
 

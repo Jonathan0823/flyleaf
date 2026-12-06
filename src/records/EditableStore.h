@@ -70,6 +70,9 @@ class EditableStore {
   // The only complete copy is path + ".tmp" (a recovery or a save whose rename failed after the old file was
   // removed). The next save must promote it first: writing a new temp file over it could lose it.
   bool tempPending = false;
+  // A rename failed and the main file could not be checked: either file may be the saved state. Every save is
+  // refused until one can check again (or load() reads the card afresh).
+  bool stateUnknown = false;
 };
 
 }  // namespace records

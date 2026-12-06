@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <functional>
 #include <vector>
 
@@ -18,7 +19,8 @@ class HomeActivity final : public Activity {
   std::unique_ptr<FlyleafHomeUi> flyleafUi;
   bool flyleafSelectionVisible = false;  // the ring shows only after a button press
   bool flyleafRedrawRequested = false;
-  bool deskTickFailed = false;  // the last desk checkbox tap could not save: the next render says so
+  // A desk checkbox tap could not save: latched by the loop task, cleared only by the render that shows it.
+  std::atomic<bool> deskTickFailed{false};
   unsigned long flyleafLastCheckMs = 0;
   ButtonNavigator buttonNavigator;
   int selectorIndex = 0;

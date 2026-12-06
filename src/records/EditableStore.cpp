@@ -13,6 +13,7 @@ bool EditableStore::load() {
   skipped = 0;
   oom = false;
   tempPending = false;
+  stateUnknown = false;
   PsramString data;
   auto r = io.readAll(path.c_str(), kMaxFileBytes, data);
   if (r == RecordIo::ReadResult::Missing) r = recoverTemp(data);
@@ -129,6 +130,18 @@ EditableStore::Result EditableStore::persist() {
                                        [](size_t sum, const Entry& e) { return sum + e.line.size() + 1; });
   if (total > kMaxFileBytes) return Result::TooLarge;
   const std::string tmp = path + ".tmp";
+  if (stateUnknown) {
+    size_t existing = 0;
+    const auto there = io.fileSize(path.c_str(), existing);
+    if (there == RecordIo::ReadResult::Ok) {
+      io.remove(tmp.c_str());  // the old file survived; the temp file holds the save that was reported failed
+    } else if (there == RecordIo::ReadResult::Missing) {
+      tempPending = true;  // the temp file is the only complete copy: promote it below
+    } else {
+      return Result::IoError;  // still unknown: touch neither file
+    }
+    stateUnknown = false;
+  }
   if (tempPending) {
     if (!io.rename(tmp.c_str(), path.c_str())) return Result::IoError;  // the temp file stays the safe copy
     tempPending = false;
@@ -161,7 +174,8 @@ EditableStore::Result EditableStore::persist() {
       tempPending = true;
       return Result::Ok;
     default:
-      return Result::IoError;  // unknown state: keep the temp file for load() to judge
+      stateUnknown = true;  // keep both files and refuse saves until the main file can be checked
+      return Result::IoError;
   }
 }
 
