@@ -285,3 +285,21 @@ TEST(LinkedHabits, AnUnreadableTotalChangesNothing) {
   EXPECT_EQ(applyLinkedHabits(f.list, f.book, Link::Reading, kNoon, f.ctx, bad, 1), 0u);
   EXPECT_EQ(f.io.files, files);
 }
+
+TEST(HabitTicker, AnUnreadNewestDayRefusesTheEdit) {
+  Fixture f;
+  const auto files = f.io.files;
+  EXPECT_EQ(setTick(f.list, f.book, f.plain, f.ctx.today, true, false, f.ctx, kNewestUnknown, 7), TickResult::ReadFailed);
+  EXPECT_EQ(f.io.files, files);
+}
+
+TEST(HabitTicker, TheBestIsRescannedFromBeforeAHabitCreatedWithoutAClock) {
+  Fixture f;
+  std::string late;
+  ASSERT_EQ(f.list.add("Late", Link::None, 0, 0, 9, &late), HabitList::Result::Ok);  // created: clock unset
+  ASSERT_EQ(f.book.set(late, f.ctx.today - 1, true, false, kNoon, 5), TickLog::Result::Ok);
+  EXPECT_EQ(f.tick(late, 0, true), TickResult::Ok);
+  EXPECT_EQ(f.best(late), 2u);
+  EXPECT_EQ(f.tick(late, 0, false), TickResult::Ok);
+  EXPECT_EQ(f.best(late), 1u);
+}

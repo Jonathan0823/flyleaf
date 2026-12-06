@@ -4,6 +4,7 @@
 #include <GfxRenderer.h>
 #include <I18n.h>
 #include <Logging.h>
+#include <Memory.h>
 #include <esp_random.h>
 
 #include <algorithm>
@@ -112,6 +113,7 @@ void TasksActivity::rebuildRows() {
 void TasksActivity::rebuildRowsLocked() {
   refreshClock();
   rowsOutOfMemory = false;
+  closeRouting();  // the old table maps row positions that no longer mean the same rows; the next render reopens it
   const auto& all = list.tasks();
   const auto& habitRows = habitList.habits();
 
@@ -271,7 +273,7 @@ void TasksActivity::refreshHabitInfo() {
   tickBook.resetFailure();
   if (newestTickFor != day.today) {
     newestTick = tickBook.newestDay(day.today);
-    newestTickFor = day.today;
+    if (newestTick != habits::kNewestUnknown) newestTickFor = day.today;  // an unread month is asked again
   }
   const auto& all = habitList.habits();
   for (size_t i = 0; i < all.size() && i < habits::kMaxHabits; ++i) {
@@ -314,8 +316,13 @@ void TasksActivity::openHabit(int habitIndex) {
   if (habitIndex < 0 || habitIndex >= static_cast<int>(habitList.habits().size())) return;
   const habits::Habit& habit = habitList.habits()[habitIndex];
   const std::string id(habit.id.data(), habit.id.size());
-  startActivityForResult(std::make_unique<HabitDetailActivity>(renderer, mappedInput, id),
-                         [this](const ActivityResult&) { reloadHabits(); });
+  auto detail = makeUniqueNoThrow<HabitDetailActivity>(renderer, mappedInput, id);
+  if (!detail) {
+    LOG_ERR("TASKS", "OOM: Habit calendar (%u bytes)", static_cast<unsigned>(sizeof(HabitDetailActivity)));
+    showMessage(StrId::STR_TASKS_NO_MEMORY);
+    return;
+  }
+  startActivityForResult(std::move(detail), [this](const ActivityResult&) { reloadHabits(); });
 }
 
 // After the calendar closes: it may have changed Ticks and the best streak, so read everything again.
@@ -456,12 +463,19 @@ void TasksActivity::activateIndex(int index) {
   const Row row = rows[index];
   switch (row.kind) {
     case RowKind::Add:
-      startActivityForResult(std::make_unique<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_TASKS_NEW),
-                                                                     std::string(), kMaxTitleChars, InputType::Text),
-                             [this](const ActivityResult& result) {
-                               if (result.isCancelled) return;
-                               addTask(std::get<KeyboardResult>(result.data).text);
-                             });
+      {
+        auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_TASKS_NEW),
+                                                                 std::string(), kMaxTitleChars, InputType::Text);
+        if (!keyboard) {
+          LOG_ERR("TASKS", "OOM: keyboard (%u bytes)", static_cast<unsigned>(sizeof(KeyboardEntryActivity)));
+          showMessage(StrId::STR_TASKS_NO_MEMORY);
+          return;
+        }
+        startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
+          if (result.isCancelled) return;
+          addTask(std::get<KeyboardResult>(result.data).text);
+        });
+      }
       return;
     case RowKind::Task:
       toggleDone(row.task);

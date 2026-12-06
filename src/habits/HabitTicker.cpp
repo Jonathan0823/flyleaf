@@ -1,5 +1,7 @@
 #include "HabitTicker.h"
 
+#include <algorithm>
+
 namespace habits {
 
 namespace {
@@ -24,6 +26,7 @@ TickResult setTick(HabitList& list, TickBook& book, const std::string& habitId, 
                    const tasks::DayContext& ctx, int64_t newestTickDay, uint32_t random) {
   const Habit* habit = list.find(habitId);
   if (habit == nullptr) return TickResult::NotFound;
+  if (newestTickDay == kNewestUnknown) return TickResult::ReadFailed;  // the clock check cannot be made
   const int64_t start = startDay(*habit, ctx.utcOffset, ctx.today);
   const EditCheck check = canEditDay(ctx, day, start, newestTickDay);
   if (check != EditCheck::Ok) return fromEdit(check);
@@ -45,7 +48,7 @@ TickResult setTick(HabitList& list, TickBook& book, const std::string& habitId, 
   if (r != TickLog::Result::Ok) return TickResult::SaveFailed;
 
   const uint32_t best = on ? bestAfterTick(storedBest, ticked, day, ctx.today)
-                           : bestAfterRemoval(storedBest, runBefore, ticked, start, ctx.today);
+                           : bestAfterRemoval(storedBest, runBefore, ticked, std::min(start, day - static_cast<int64_t>(runBefore)), ctx.today);
   if (book.readFailed()) return TickResult::Ok;  // the Tick is saved; the best streak stays as it was
   if (best != storedBest) list.setBest(id, best, ctx.now);
   return TickResult::Ok;
@@ -75,7 +78,10 @@ size_t applyLinkedHabits(HabitList& list, TickBook& book, Link kind, int64_t ses
   for (const std::string& id : ids) {
     const Habit* h = list.find(id);
     if (h == nullptr) continue;
-    if (!shouldAutoTick(*h, minutes, sessions, book.state(id, day))) continue;
+    book.resetFailure();
+    const TickState state = book.state(id, day);
+    if (book.readFailed()) continue;  // an unread state could hide an undone Tick: never auto-tick on it
+    if (!shouldAutoTick(*h, minutes, sessions, state)) continue;
     if (setTick(list, book, id, day, true, true, ctx, newest, random + static_cast<uint32_t>(ticked)) ==
         TickResult::Ok) {
       ++ticked;

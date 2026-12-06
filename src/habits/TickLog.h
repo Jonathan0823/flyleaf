@@ -32,6 +32,7 @@ struct Tick {
   int64_t created = 0;
   bool automatic = false;
   bool deleted = false;
+  uint32_t version = 1;  // the Record's schema version; a newer one is never rewritten (see TickLog::set)
 };
 
 // Every Tick of one month's file (latest line per id, deleted ones included), held in PSRAM.
@@ -63,6 +64,7 @@ class TickLog {
   // Reads one month's file once. False on a read error or when PSRAM ran out (out is empty then).
   bool load(int year, int month, MonthTicks& out) const;
 
+  // A Tick whose Record has a newer schema version than this firmware knows is left alone: NewerSchema.
   // Ticks (on) or un-ticks (off) a Habit on a Day, in the month view that holds that Day. Needs a sane
   // clock (`now`), else NoClock and nothing is written. Ticking an already ticked Day (or un-ticking an
   // unticked one) is a no-op that returns Ok, so a Tick is never duplicated. `random` is 30 bits from the
@@ -84,7 +86,8 @@ class TickBook {
 
   bool ticked(std::string_view habit, int64_t day);
   TickState state(std::string_view habit, int64_t day);
-  // The newest Tick Day in `today`'s month and the next one (a clock set back shows up there).
+  // The newest Tick Day in `today`'s month and the next one (a clock set back shows up there). Returns
+  // kNewestUnknown when one of those files could not be read: the check cannot be trusted then.
   int64_t newestDay(int64_t today);
   TickLog::Result set(std::string_view habit, int64_t day, bool on, bool automatic, int64_t now, uint32_t random);
   // Forget everything cached (the files may have changed: Transfer, a new Day).

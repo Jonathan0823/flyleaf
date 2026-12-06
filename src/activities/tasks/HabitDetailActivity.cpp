@@ -176,10 +176,11 @@ void HabitDetailActivity::changeMonth(int delta) {
 }
 
 void HabitDetailActivity::tapDay(const int64_t dayToChange) {
-  const bool on = !book.ticked(habitId, dayToChange);
   habits::TickResult result;
+  bool on = false;
   {
     RenderLock lock(*this);
+    on = !book.ticked(habitId, dayToChange);  // the cache is shared with the render task: read and write in one lock
     result = habits::setTick(list, book, habitId, dayToChange, on, /*automatic=*/false, today, newestTick,
                              esp_random() & 0x3FFFFFFFu);
     // The status is set before the lock is released, so a render never shows the old one with the new Tick.

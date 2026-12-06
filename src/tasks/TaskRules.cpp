@@ -160,9 +160,10 @@ std::string newTaskLine(std::string_view id, int64_t now, std::string_view clean
   return w.finish();
 }
 
-std::string withDone(std::string_view line, bool done, int64_t now) {
+std::string withDone(std::string_view line, bool done, int64_t now, int64_t updatedFloor) {
   const std::string stamp = std::to_string(now);
-  return records::setFields(line, {{"u", stamp}, {"done", done ? "true" : "false"}, {"dt", done ? stamp : "0"}});
+  const std::string updated = std::to_string(std::max(now, updatedFloor));
+  return records::setFields(line, {{"u", updated}, {"done", done ? "true" : "false"}, {"dt", done ? stamp : "0"}});
 }
 
 std::string withPinned(std::string_view line, bool pinned, int64_t now) {
@@ -234,7 +235,8 @@ std::vector<size_t> recentDoneRows(std::span<const Task> tasks, const DayContext
   for (size_t i = 0; i < tasks.size(); ++i) {
     const Task& t = tasks[i];
     if (!t.done || t.doneAt <= 0) continue;
-    if (dayOf(t.doneAt, ctx.utcOffset) >= oldest) rows.push_back(i);
+    const int64_t doneDay = dayOf(t.doneAt, ctx.utcOffset);
+    if (doneDay >= oldest && doneDay <= ctx.today) rows.push_back(i);  // not from a future Day (clock set back)
   }
   std::stable_sort(rows.begin(), rows.end(), [&](size_t a, size_t b) {
     if (tasks[a].doneAt != tasks[b].doneAt) return tasks[a].doneAt > tasks[b].doneAt;

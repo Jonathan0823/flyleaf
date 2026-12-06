@@ -244,3 +244,20 @@ TEST(TickBook, AFailedReadIsReportedAndReadsAsNotTicked) {
   EXPECT_FALSE(book.ticked(kHabit, day(2026, 9, 20)));
   EXPECT_TRUE(book.readFailed());
 }
+
+TEST(TickLog, ATickFromANewerSchemaIsNeverRewritten) {
+  FakeRecordIo io;
+  const std::string id = records::makeId(kNow * 1000, 3);
+  const std::string path = "/.flyleaf/ticks/2026-09.jsonl";
+  const std::string live = "{\"id\":\"" + id + "\",\"t\":\"tick\",\"v\":2,\"c\":" + std::to_string(kNow) +
+                           ",\"u\":" + std::to_string(kNow) + ",\"habit\":\"" + kHabit +
+                           "\",\"day\":\"2026-09-20\",\"auto\":false,\"mood\":5}\n";
+  io.files[path] = live;
+  TickLog log(io);
+  MonthTicks sep;
+  ASSERT_TRUE(log.load(2026, 9, sep));
+  ASSERT_TRUE(sep.ticked(kHabit, day(2026, 9, 20)));
+  EXPECT_EQ(log.set(sep, kHabit, day(2026, 9, 20), false, false, kNow + 5, 5), TickLog::Result::NewerSchema);
+  EXPECT_EQ(io.files[path], live);
+  EXPECT_TRUE(sep.ticked(kHabit, day(2026, 9, 20)));
+}

@@ -138,3 +138,30 @@ TEST(TaskList, UnreadableFileRefusesEdits) {
   EXPECT_FALSE(list.load());
   EXPECT_EQ(list.add("x", false, 0, false, kNow, 1), R::IoError);
 }
+
+TEST(TaskList, AnUnchangedDoneKeepsTheCompletionTime) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  std::string id;
+  ASSERT_EQ(list.add("one", false, 0, false, kNow, 1, &id), R::Ok);
+  ASSERT_EQ(list.setDone(id, true, kNow + 10), R::Ok);
+  TaskEdit edit;
+  edit.title = "renamed";
+  edit.done = true;
+  ASSERT_EQ(list.update(id, edit, kNow + 99999), R::Ok);
+  EXPECT_EQ(list.find(id)->doneAt, kNow + 10);
+  EXPECT_EQ(list.find(id)->updated, kNow + 99999);
+}
+
+TEST(TaskList, ASaveNeverLowersTheStoredUpdateTime) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  std::string id;
+  ASSERT_EQ(list.add("one", false, 0, false, kNow, 1, &id), R::Ok);
+  ASSERT_EQ(list.setPinned(id, true, 0), R::Ok);  // the clock went unset
+  EXPECT_EQ(list.find(id)->updated, kNow);
+  ASSERT_EQ(list.setDone(id, true, 0), R::Ok);
+  EXPECT_EQ(list.find(id)->updated, kNow);
+}

@@ -68,6 +68,8 @@ int64_t startDay(const Habit& habit, int32_t utcOffset, int64_t today);
 
 enum class EditCheck : uint8_t { Ok, ClockUnset, ClockBehind, Future, BeforeStart };
 constexpr int64_t kNoDay = INT64_MIN;
+// TickBook::newestDay could not read every month it needs: edits are refused until it can.
+constexpr int64_t kNewestUnknown = INT64_MAX;
 // May a Tick for `day` be added or removed? ClockUnset: never record without a date (ask for it).
 // ClockBehind: the clock is earlier than the newest Tick on file (`newestTickDay`, kNoDay = none), so
 // today is not trustworthy. Future Days and Days before the Habit was created can't be edited.
