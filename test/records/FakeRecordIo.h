@@ -54,6 +54,7 @@ class FakeRecordIo : public records::RecordIo {
   }
   bool rename(const char* from, const char* to) override {
     if (failRename) return false;
+    if (files.count(from) == 0) return false;  // like SdRecordIo: no source, nothing removed
     if (failRenameAfterRemove || renameFailuresLeft > 0) {
       if (renameFailuresLeft > 0) --renameFailuresLeft;
       files.erase(to);

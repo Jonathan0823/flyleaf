@@ -378,6 +378,26 @@ TEST(EditableStore, AnUncheckableFailedRenameWithTheOldFileIntactDropsTheTempFil
   EXPECT_NE(reloaded.find(kIdC), nullptr);
 }
 
+TEST(EditableStore, ARecoveryPromotedByAnotherStoreIsNotReplacedByAStaleOne) {
+  FakeRecordIo io;
+  const std::string tmp = std::string(kPath) + ".tmp";
+  io.files[tmp] = makeLine(kIdA, "saved") + "\n";
+  io.failRename = true;
+  EditableStore first(io, kPath, 1);  // its promotion fails: it must promote before its next save
+  ASSERT_TRUE(first.load());
+  io.failRename = false;
+
+  EditableStore second(io, kPath, 1);  // e.g. the Habit linker loading the same file
+  ASSERT_TRUE(second.load());          // promotes the temp file
+  ASSERT_EQ(io.files.count(tmp), 0u);
+
+  EXPECT_EQ(first.put(makeLine(kIdB, "new")), EditableStore::Result::Ok);
+  EditableStore reloaded(io, kPath, 1);
+  ASSERT_TRUE(reloaded.load());
+  EXPECT_NE(reloaded.find(kIdA), nullptr);
+  EXPECT_NE(reloaded.find(kIdB), nullptr);
+}
+
 TEST(EditableStore, LeftoverTempFileFromACutDoesNotAffectLoading) {
   FakeRecordIo io;
   io.files[std::string(kPath) + ".tmp"] = "{\"id\":\"torn";

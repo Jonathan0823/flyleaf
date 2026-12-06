@@ -143,7 +143,15 @@ EditableStore::Result EditableStore::persist() {
     stateUnknown = false;
   }
   if (tempPending) {
-    if (!io.rename(tmp.c_str(), path.c_str())) return Result::IoError;  // the temp file stays the safe copy
+    if (!io.rename(tmp.c_str(), path.c_str())) {
+      // The same file can be loaded by more than one store (the Habits screen and the Habit linker): another
+      // one may already have promoted the temp file. Go on only when that is what the card shows.
+      size_t ignored = 0;
+      if (io.fileSize(tmp.c_str(), ignored) != RecordIo::ReadResult::Missing ||
+          io.fileSize(path.c_str(), ignored) != RecordIo::ReadResult::Ok) {
+        return Result::IoError;  // the temp file stays the safe copy
+      }
+    }
     tempPending = false;
   }
   PsramString data;

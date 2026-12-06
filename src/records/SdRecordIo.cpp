@@ -108,6 +108,11 @@ bool SdRecordIo::writeFile(const char* path, std::string_view data) {
 }
 
 bool SdRecordIo::rename(const char* from, const char* to) {
+  // replaceFile removes the destination before it renames: with no source that would only delete it.
+  if (!Storage.exists(from)) {
+    LOG_ERR(TAG, "Cannot replace %s: %s is missing", to, from);
+    return false;
+  }
   if (Storage.replaceFile(from, to)) return true;
   LOG_ERR(TAG, "Cannot replace %s with %s", to, from);
   return false;
