@@ -18,7 +18,7 @@ class FakeRecordIo : public records::RecordIo {
   bool failRenameAfterRemove = false;
   bool failTruncate = false;
   bool failReads = false;
-  bool failFileSize = false;  // the file exists but cannot be opened
+  bool failFileSize = false;  // the size lookup cannot tell whether the file exists
   int fileSizeCalls = 0;
   int readTailCalls = 0;
   int ensureDirCalls = 0;
@@ -78,9 +78,9 @@ class FakeRecordIo : public records::RecordIo {
   }
   ReadResult fileSize(const char* path, size_t& size) override {
     ++fileSizeCalls;
+    if (failFileSize) return ReadResult::Error;
     auto it = files.find(path);
     if (it == files.end()) return ReadResult::Missing;
-    if (failFileSize) return ReadResult::Error;
     size = it->second.size();
     return ReadResult::Ok;
   }
