@@ -23,7 +23,6 @@ using TaskResult = tasks::TaskList::Result;
 
 namespace {
 constexpr size_t kMaxTitleChars = 120;
-constexpr unsigned long kClockCheckMs = 30000;  // notice local midnight while the screen is open
 
 const char* groupHeading(Group group) {
   switch (group) {
@@ -77,6 +76,15 @@ void TasksActivity::refreshClock() {
     if (localtime_r(&epoch, &local) != nullptr) offset = static_cast<int32_t>(local.tm_gmtoff);
   }
   day = tasks::makeDayContext(now, offset);
+}
+
+bool TasksActivity::dayRolledOver() {
+  const tasks::DayContext drawn = day;
+  refreshClock();
+  if (!tasks::dayChanged(drawn, day)) return false;
+  rebuildRows();  // local midnight passed: Today changed
+  requestUpdate();
+  return true;
 }
 
 // Rebuilds every row from the Task list and the clock. Habit rows (#61) go right after the Add row,
@@ -139,7 +147,8 @@ void TasksActivity::rebuildRowsLocked() {
     }
     rows.push_back({RowKind::OpenAll, -1});
     headings.push_back(nullptr);
-    // STATS ENTRY (#59): add the Stats row here.
+    rows.push_back({RowKind::Stats, -1});
+    headings.push_back(nullptr);
   } else {
     for (size_t index : tasks::allOpenRows(all)) addTaskRow(index, nullptr);
     bool firstDone = true;
@@ -190,6 +199,9 @@ void TasksActivity::rebuildRowsLocked() {
         break;
       case RowKind::BackToToday:
         item.label = tr(STR_TASKS_TODAY);
+        break;
+      case RowKind::Stats:
+        item.label = tr(STR_STATS_TITLE);
         break;
     }
   }
@@ -303,6 +315,7 @@ void TasksActivity::activateIndex(int index) {
   if (index < 0 || index >= static_cast<int>(rows.size())) return;
   nav.selected = index;
   app.clearTapFlash();
+  if (dayRolledOver()) return;  // the rows moved under the finger: redraw first, ignore this tap
   const Row row = rows[index];
   switch (row.kind) {
     case RowKind::Add:
@@ -324,27 +337,29 @@ void TasksActivity::activateIndex(int index) {
     case RowKind::BackToToday:
       switchView(View::Today);
       return;
+    case RowKind::Stats:
+      activityManager.goToStats();
+      return;
   }
 }
 
 void TasksActivity::onRowLongPress(int index) {
   if (index < 0 || index >= static_cast<int>(rows.size()) || rows[index].kind != RowKind::Task) return;
   app.clearTapFlash();
+  if (dayRolledOver()) return;
   showTaskMenu(rows[index].task);
 }
 
+#if FREEINK_CAP_TOUCH
+bool TasksActivity::canSwipeDelete(int index) const {
+  return index >= 0 && index < static_cast<int>(rows.size()) && rows[index].kind == RowKind::Task;
+}
+
+void TasksActivity::swipeDelete(int index) { onRowLongPress(index); }
+#endif
+
 bool TasksActivity::handleCustomInput() {
   if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return true;
-  const unsigned long ms = millis();
-  if (ms - lastClockCheckMs >= kClockCheckMs) {
-    lastClockCheckMs = ms;
-    const int64_t before = day.valid ? day.today : -1;
-    refreshClock();
-    if ((day.valid ? day.today : -1) != before) {
-      rebuildRows();  // local midnight passed: Today changed
-      requestUpdate();
-    }
-  }
   return false;
 }
 
@@ -372,6 +387,9 @@ void TasksActivity::buildScreen(UiScreen& screen) {
   props.action = ACTION_ROW;
   props.inputMask = fui::InputTouch | fui::InputLongPress;  // physical buttons stay in loop()
   syncListViewport(screen, props);
+#if FREEINK_CAP_TOUCH
+  configureSwipeDelete(screen, props);
+#endif
   screen.list(props);
 }
 
