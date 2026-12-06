@@ -31,6 +31,7 @@ enum class SettingAction {
   Plugins,
   KeyboardLayouts,
   HomeButton,
+  Tasks,  // temporary entry to the Tasks screen until Home gets its Tasks tile (#58)
   About,
 };
 
