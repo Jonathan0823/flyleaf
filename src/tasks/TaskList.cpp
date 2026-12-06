@@ -1,5 +1,6 @@
 #include "TaskList.h"
 
+#include <algorithm>
 #include <new>
 
 #include "records/RecordId.h"
@@ -33,8 +34,9 @@ TaskList::Result TaskList::fromStore(StoreResult r) {
 
 bool TaskList::rebuildCache() {
   cache.clear();
-  size_t live = 0;
-  for (const auto& e : store.entries()) live += e.header.isDeleted() ? 0 : 1;
+  const auto& all = store.entries();
+  const size_t live =
+      static_cast<size_t>(std::count_if(all.begin(), all.end(), [](const auto& e) { return !e.header.isDeleted(); }));
   // Exact reserve, probed first: a failed allocation inside the vector would abort (no exceptions).
   if (live > cache.capacity()) {
     if (!records::psram::canAllocate(live * sizeof(Task))) return false;
@@ -62,10 +64,8 @@ bool TaskList::load() {
 }
 
 const Task* TaskList::find(std::string_view id) const {
-  for (const Task& t : cache) {
-    if (std::string_view(t.id) == id) return &t;
-  }
-  return nullptr;
+  const auto it = std::find_if(cache.begin(), cache.end(), [&](const Task& t) { return std::string_view(t.id) == id; });
+  return it == cache.end() ? nullptr : &*it;
 }
 
 TaskList::Result TaskList::add(std::string_view title, bool hasDue, int64_t due, bool pinned, int64_t now,

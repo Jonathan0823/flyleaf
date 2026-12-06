@@ -16,6 +16,7 @@
 #include "components/UITheme.h"
 #include "focus/FocusService.h"
 #include "records/SdRecordIo.h"
+#include "util/LocalUtcOffset.h"
 
 namespace fui = freeink::ui;
 using tasks::Group;
@@ -69,13 +70,7 @@ const char* TasksActivity::headerTitle() const {
 void TasksActivity::refreshClock() {
   // FocusService::now() is the trusted clock (0 until it is set); localtime_r applies the timezone.
   const int64_t now = FocusService::now();
-  int32_t offset = 0;
-  if (now > 0) {
-    const time_t epoch = static_cast<time_t>(now);
-    struct tm local{};
-    if (localtime_r(&epoch, &local) != nullptr) offset = static_cast<int32_t>(local.tm_gmtoff);
-  }
-  day = tasks::makeDayContext(now, offset);
+  day = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
 }
 
 bool TasksActivity::dayRolledOver() {

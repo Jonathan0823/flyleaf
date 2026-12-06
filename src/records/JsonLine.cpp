@@ -1,5 +1,6 @@
 #include "JsonLine.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 
@@ -267,13 +268,10 @@ bool scanObject(std::string_view line, std::vector<Member>& members) {
 bool fieldRaw(std::string_view line, std::string_view key, std::string_view& raw) {
   std::vector<Member> members;
   if (!scanObject(line, members)) return false;
-  for (const Member& m : members) {
-    if (m.key == key) {
-      raw = m.value;
-      return true;
-    }
-  }
-  return false;
+  const auto it = std::find_if(members.begin(), members.end(), [&](const Member& m) { return m.key == key; });
+  if (it == members.end()) return false;
+  raw = it->value;
+  return true;
 }
 
 bool fieldString(std::string_view line, std::string_view key, std::string& out) {
@@ -287,8 +285,8 @@ bool fieldInt(std::string_view line, std::string_view key, int64_t& out) {
   if (!fieldRaw(line, key, raw) || raw.empty() || raw.size() > 20) return false;
   size_t i = raw[0] == '-' ? 1 : 0;
   if (i == raw.size()) return false;
-  for (size_t k = i; k < raw.size(); k++) {
-    if (raw[k] < '0' || raw[k] > '9') return false;
+  if (std::any_of(raw.begin() + static_cast<std::ptrdiff_t>(i), raw.end(), [](char c) { return c < '0' || c > '9'; })) {
+    return false;
   }
   const std::string copy(raw);
   out = strtoll(copy.c_str(), nullptr, 10);
@@ -322,16 +320,13 @@ std::string setFields(std::string_view line, const std::vector<std::pair<std::st
   };
   std::vector<bool> used(fields.size(), false);
   for (const Member& m : members) {
-    bool replaced = false;
-    for (size_t f = 0; f < fields.size(); f++) {
-      if (fields[f].first == m.key) {
-        add(m.key, fields[f].second);
-        used[f] = true;
-        replaced = true;
-        break;
-      }
+    const auto it = std::find_if(fields.begin(), fields.end(), [&](const auto& f) { return f.first == m.key; });
+    if (it == fields.end()) {
+      add(m.key, m.value);
+    } else {
+      add(m.key, it->second);
+      used[static_cast<size_t>(it - fields.begin())] = true;
     }
-    if (!replaced) add(m.key, m.value);
   }
   for (size_t f = 0; f < fields.size(); f++) {
     if (!used[f]) add(fields[f].first, fields[f].second);

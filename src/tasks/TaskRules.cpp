@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <numeric>
 
 #include "records/JsonLine.h"
 
@@ -196,10 +197,9 @@ std::vector<TodayRow> todayRows(std::span<const Task> tasks, const DayContext& c
 }
 
 std::vector<size_t> allOpenRows(std::span<const Task> tasks) {
-  std::vector<size_t> rows;
-  for (size_t i = 0; i < tasks.size(); ++i) {
-    if (isOpen(tasks[i])) rows.push_back(i);
-  }
+  std::vector<size_t> rows(tasks.size());
+  std::iota(rows.begin(), rows.end(), size_t{0});
+  rows.erase(std::remove_if(rows.begin(), rows.end(), [&](size_t i) { return !isOpen(tasks[i]); }), rows.end());
   std::stable_sort(rows.begin(), rows.end(), [&](size_t a, size_t b) {
     const Task& x = tasks[a];
     const Task& y = tasks[b];

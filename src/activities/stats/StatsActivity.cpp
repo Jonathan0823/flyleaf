@@ -67,7 +67,6 @@ void StatsActivity::render(RenderLock&&) {
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_STATS_TITLE), nullptr);
 
   int y = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing * 2;
-  char line[64];
   const auto drawLine = [&](const char* text, const EpdFontFamily::Style style) {
     const std::string fitted = renderer.truncatedText(UI_10_FONT_ID, text, contentWidth, style);
     renderer.drawText(UI_10_FONT_ID, x, y, fitted.c_str(), true, style);
@@ -79,6 +78,7 @@ void StatsActivity::render(RenderLock&&) {
   } else if (readFailed) {
     drawLine(tr(STR_STATS_UNAVAILABLE), EpdFontFamily::REGULAR);
   } else {
+    char line[64];
     drawLine(tr(STR_STATS_TODAY), EpdFontFamily::BOLD);
     snprintf(line, sizeof(line), tr(STR_STATS_MIN_PAGES), static_cast<unsigned>(today.minutes()),
              static_cast<unsigned>(today.pages));
