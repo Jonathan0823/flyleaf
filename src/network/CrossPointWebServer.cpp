@@ -47,6 +47,7 @@
 #include "WifiCredentialStore.h"
 #include "WifiPowerSaveGuard.h"
 #include "focus/FocusService.h"
+#include "habits/HabitApi.h"
 #include "html/ArtworkPageHtml.generated.h"
 #include "html/FilesPageHtml.generated.h"
 #include "html/FontsPageHtml.generated.h"
@@ -298,6 +299,7 @@ void CrossPointWebServer::begin() {
   // Tasks & Habits (one handler per Record type, dispatching on the HTTP method)
   server->on("/tasks", HTTP_GET, [this] { handleTasksPage(); });
   server->on("/api/tasks", HTTP_ANY, [this] { handleTasksApi(); });
+  server->on("/api/habits", HTTP_ANY, [this] { handleHabitsApi(); });
 
   server->on("/api/opds", HTTP_GET, [this] { handleGetOpdsServers(); });
   server->on("/api/opds", HTTP_POST, [this] { handlePostOpdsServer(); });
@@ -1742,6 +1744,82 @@ void CrossPointWebServer::handleTasksApi() const {
     return;
   }
   const auto r = tasks::api::update(list, id, text, now);
+  sendApiResponse(r.status, r.body);
+}
+
+// /api/habits: the same pattern as /api/tasks (see handleTasksApi), on the Habits file. Habits are set up
+// here and ticked on the device, so there is no Tick endpoint.
+void CrossPointWebServer::handleHabitsApi() const {
+  const HTTPMethod method = server->method();
+  if (method != HTTP_GET && method != HTTP_POST && method != HTTP_PUT && method != HTTP_DELETE) {
+    sendApiResponse(405, records::api::error(405, "method_not_allowed", "Use GET, POST, PUT or DELETE").body);
+    return;
+  }
+
+  habits::HabitList list(records::SdRecordIo::instance());
+  if (!list.load()) {
+    LOG_ERR("WEB", "Habits API: could not read the Habits file");
+    const auto r = records::api::error(500, "io_error", "Could not read the Habits file");
+    sendApiResponse(r.status, r.body);
+    return;
+  }
+
+  const int64_t now = FocusService::now();
+  const std::string id = server->hasArg("id") ? std::string(server->arg("id").c_str()) : std::string();
+
+  if (method == HTTP_GET) {
+    server->sendHeader("Cache-Control", "no-store");
+    server->setContentLength(CONTENT_LENGTH_UNKNOWN);
+    server->send(200, "application/json", "");
+    habits::api::listJson(list, [this](std::string_view piece) {
+      server->sendContent(piece.data(), piece.size());
+      yield();
+      resetTaskWatchdogIfSubscribed();
+    });
+    server->sendContent("");
+    return;
+  }
+
+  if (method == HTTP_DELETE) {
+    int64_t clientUpdated = 0;
+    if (server->hasArg("u")) {
+      char* end = nullptr;
+      const String u = server->arg("u");
+      clientUpdated = strtoll(u.c_str(), &end, 10);
+      if (u.isEmpty() || end == nullptr || *end != '\0') {
+        const auto r = records::api::error(400, "bad_u", "u must be an updated time in UTC epoch seconds");
+        sendApiResponse(r.status, r.body);
+        return;
+      }
+    }
+    if (id.empty()) {
+      const auto r = records::api::error(400, "missing_id", "DELETE needs ?id=");
+      sendApiResponse(r.status, r.body);
+      return;
+    }
+    const auto r = habits::api::remove(list, id, clientUpdated, now);
+    sendApiResponse(r.status, r.body);
+    return;
+  }
+
+  if (!server->hasArg("plain")) {
+    const auto r = records::api::error(400, "bad_json", "Missing JSON body");
+    sendApiResponse(r.status, r.body);
+    return;
+  }
+  const String body = server->arg("plain");
+  const std::string_view text(body.c_str(), body.length());
+  if (method == HTTP_POST) {
+    const auto r = habits::api::create(list, text, now, esp_random() & 0x3FFFFFFFu);
+    sendApiResponse(r.status, r.body);
+    return;
+  }
+  if (id.empty()) {
+    const auto r = records::api::error(400, "missing_id", "PUT needs ?id=");
+    sendApiResponse(r.status, r.body);
+    return;
+  }
+  const auto r = habits::api::update(list, id, text, now);
   sendApiResponse(r.status, r.body);
 }
 

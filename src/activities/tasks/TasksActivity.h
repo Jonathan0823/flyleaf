@@ -6,6 +6,9 @@
 
 #include "activities/UiListActivity.h"
 #include "components/OptionPopup.h"
+#include "habits/HabitList.h"
+#include "habits/HabitTicker.h"
+#include "habits/TickLog.h"
 #include "records/PsramAllocator.h"
 #include "tasks/TaskList.h"
 
@@ -14,10 +17,11 @@
 // only presents them. The screen allows auto-sleep (no preventAutoSleep override).
 //
 // Rows, top to bottom (see rebuildRows):
-//   Add a task | [Habits section: #61] | Overdue / Today / Pinned Tasks | Done today | All open Tasks
-//   | [Stats entry: #59]
-// Tap a Task to tick it; long-press or swipe left (then tap the icon) for Pin / Delete. The Day is
-// re-checked on entry and before each tap, never on a timer (the screen must allow auto-sleep).
+//   Add a task | Habits (Today view only) | Overdue / Today / Pinned Tasks | Done today | All open Tasks
+//   | Reading stats
+// Tap a Task to tick it; long-press or swipe left (then tap the icon) for Pin / Delete. Tap a Habit to tick
+// today; long-press it for its calendar (HabitDetailActivity). The Day is re-checked on entry and before each
+// tap, never on a timer (the screen must allow auto-sleep). Ticks are written only on a tap.
 class TasksActivity final : public UiListActivity {
  public:
   TasksActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
@@ -27,10 +31,14 @@ class TasksActivity final : public UiListActivity {
 
  private:
   enum class View : uint8_t { Today, AllOpen };
-  enum class RowKind : uint8_t { Add, Task, Empty, OpenAll, BackToToday, Stats };
+  enum class RowKind : uint8_t { Add, Task, Habit, Empty, OpenAll, BackToToday, Stats };
   struct Row {
     RowKind kind;
-    int16_t task;  // index into list.tasks() for RowKind::Task
+    int16_t task;  // index into list.tasks() for RowKind::Task, into habitList.habits() for RowKind::Habit
+  };
+  struct HabitInfo {
+    bool ticked = false;
+    uint32_t streak = 0;
   };
 
   int listCount() const override { return static_cast<int>(rows.size()); }
@@ -60,7 +68,21 @@ class TasksActivity final : public UiListActivity {
   void showResult(tasks::TaskList::Result result);
   void switchView(View next);
 
+  // Habits (#61). All of these run under the render lock or right before it, like the Task edits.
+  void refreshHabitInfo();  // today's Tick and streak per Habit, from the cached month files
+  void toggleHabit(int habitIndex);
+  void openHabit(int habitIndex);
+  void reloadHabits();
+  void showHabitResult(habits::TickResult result);
+
   tasks::TaskList list;
+  habits::HabitList habitList;
+  habits::TickLog tickLog;
+  habits::TickBook tickBook;
+  HabitInfo habitInfo[habits::kMaxHabits];
+  int64_t newestTick = habits::kNoDay;  // newest Tick Day on file, for the "clock is behind" check
+  int64_t newestTickFor = INT64_MIN;    // the Day newestTick was read for (read again only on a new Day)
+  bool habitsLoaded = false;
   tasks::DayContext day;
   View view = View::Today;
   OptionPopup optionPopup;

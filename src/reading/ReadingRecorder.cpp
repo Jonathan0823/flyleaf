@@ -6,6 +6,7 @@
 #include "ClockHint.h"
 #include "ReadingLog.h"
 #include "activities/reader/ReaderSession.h"
+#include "habits/HabitLinker.h"
 #include "records/RecordId.h"
 #include "records/SdRecordIo.h"
 
@@ -37,6 +38,7 @@ bool save(const ReaderSession& session, const std::string& bookPath, const std::
     LOG_ERR("READ", "session not saved (result %d)", static_cast<int>(result));
     return false;
   }
+  habitlinker::onReadingSaved(rec.start);  // the Linked Habit check: only here, when a session was saved
   return true;
 }
 
