@@ -18,6 +18,8 @@
 // read once); the streak is read when the screen opens and after an edit, not when paging months. The Day is
 // re-checked on entry and before each tap: when it changed the screen redraws and ignores that tap. A tap
 // redraws once (a partial refresh) and writes one Tick line.
+// TODO: the calendar hit-testing is hand-rolled; docs/contributing/touch-and-ui.md asks for UiAppHost / FreeInk
+// builders. Convert once the grid has a FreeInk widget.
 class HabitDetailActivity final : public Activity {
  public:
   HabitDetailActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string habitId);

@@ -5,6 +5,8 @@
 #include <Logging.h>
 #include <Memory.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <ctime>
 #include <memory>
 #include <string>
@@ -40,23 +42,28 @@ void FocusIntentActivity::rebuildRows() {
   RenderLock lock(*this);
   rows.clear();
   items.clear();
+  // At most two fixed rows and kMaxTasksShown Tasks: reserved once so the rebuild never grows the internal heap.
+  rows.reserve(kMaxTasksShown + 2);
+  items.reserve(kMaxTasksShown + 2);
   rows.push_back({RowKind::Type, -1});
   if (!FOCUS.shownIntent().empty()) rows.push_back({RowKind::None, -1});
 
   const auto& all = list.tasks();
   const int64_t now = FocusService::now();
   const tasks::DayContext day = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
-  std::vector<bool> used(all.size(), false);
   size_t shown = 0;
+  const size_t firstTaskRow = rows.size();
   for (const auto& row : tasks::todayRows(all, day)) {
     if (shown >= kMaxTasksShown) break;
     rows.push_back({RowKind::Task, static_cast<int16_t>(row.index)});
-    used[row.index] = true;
     ++shown;
   }
   for (size_t index : tasks::allOpenRows(all)) {
     if (shown >= kMaxTasksShown) break;
-    if (used[index]) continue;
+    // Already listed as due today? (at most kMaxTasksShown rows to look through)
+    const bool listed = std::any_of(rows.begin() + static_cast<std::ptrdiff_t>(firstTaskRow), rows.end(),
+                                    [index](const Row& r) { return r.task == static_cast<int16_t>(index); });
+    if (listed) continue;
     rows.push_back({RowKind::Task, static_cast<int16_t>(index)});
     ++shown;
   }

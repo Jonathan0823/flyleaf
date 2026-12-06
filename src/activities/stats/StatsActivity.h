@@ -8,6 +8,7 @@
 // Reading stats (issue #59): today's and this week's reading minutes and pages, and books finished this week.
 // Reached from the Today screen through ActivityManager::goToStats(). Reads only the current and previous month's
 // reading files, once, when it opens; Back (or a tap) returns.
+// TODO: hit-testing is hand-rolled here; docs/contributing/touch-and-ui.md asks for UiAppHost / FreeInk builders.
 class StatsActivity final : public Activity {
  public:
   explicit StatsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
