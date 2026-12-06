@@ -325,6 +325,9 @@ TEST(EditableStore, AnUncheckableFailedRenameRefusesSavesUntilTheFileCanBeChecke
   EditableStore restarted(io, kPath, 1);  // a restart loses nothing
   ASSERT_TRUE(restarted.load());
   EXPECT_NE(restarted.find(kIdA), nullptr);
+  // Known limit: the refused save is part of the only complete copy (two renames and the size check all
+  // failed), so it comes back too. Dropping it would mean dropping kIdA with it.
+  EXPECT_NE(restarted.find(kIdB), nullptr);
 
   io.failFileSize = false;  // checkable again: the temp file is promoted, then the save goes through
   EXPECT_EQ(s.put(makeLine(kIdC, "later")), EditableStore::Result::Ok);
@@ -333,6 +336,25 @@ TEST(EditableStore, AnUncheckableFailedRenameRefusesSavesUntilTheFileCanBeChecke
   EXPECT_NE(reloaded.find(kIdA), nullptr);
   EXPECT_NE(reloaded.find(kIdC), nullptr);
   EXPECT_EQ(io.files.count(tmp), 0u);
+}
+
+TEST(EditableStore, AnUncheckableFailedRenameIsSettledByASecondRename) {
+  FakeRecordIo io;
+  EditableStore s(io, kPath, 1);
+  ASSERT_TRUE(s.load());
+  ASSERT_EQ(s.put(makeLine(kIdA, "keep me")), EditableStore::Result::Ok);
+
+  io.renameFailuresLeft = 1;  // the old file is removed and the rename fails once
+  io.failFileSize = true;     // the main file cannot be checked
+  EXPECT_EQ(s.put(makeLine(kIdB, "new")), EditableStore::Result::Ok);  // the retry committed it
+  EXPECT_NE(s.find(kIdB), nullptr);
+  io.failFileSize = false;
+
+  EditableStore restarted(io, kPath, 1);  // the result matches the card: no retry duplicate
+  ASSERT_TRUE(restarted.load());
+  EXPECT_NE(restarted.find(kIdA), nullptr);
+  EXPECT_NE(restarted.find(kIdB), nullptr);
+  EXPECT_EQ(io.files.count(std::string(kPath) + ".tmp"), 0u);
 }
 
 TEST(EditableStore, AnUncheckableFailedRenameWithTheOldFileIntactDropsTheTempFile) {
