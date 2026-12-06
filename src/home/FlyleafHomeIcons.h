@@ -19,7 +19,8 @@ enum class Icon {
   Tasks,
   Handheld,
   Play,
-  Pause
+  Pause,
+  Home
 };
 
 // (x, y) is the top-left of the 48x48 design box; scalePercent 100 is the design size.
