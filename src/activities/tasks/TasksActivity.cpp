@@ -94,9 +94,11 @@ bool TasksActivity::dayRolledOver() {
   return true;
 }
 
-// Rebuilds every row from the Task list and the clock. Habit rows go right after the Add row (Today view
+// Rebuilds every row from the Task list and the clock. Habit rows go after the Task rows (Today view
 // only), under their own heading; the Stats entry goes after the "All open Tasks" row.
 void TasksActivity::rebuildRows() {
+  refreshClock();
+  refreshHabitInfo();  // reads the Tick files, so before the lock
   {
     RenderLock lock(*this);
     rebuildRowsLocked();
@@ -111,22 +113,21 @@ void TasksActivity::rebuildRowsLocked() {
   rowsOutOfMemory = false;
   const auto& all = list.tasks();
   const auto& habitRows = habitList.habits();
-  refreshHabitInfo();
 
   rows.clear();
   subtitles.clear();
   items.clear();
   const size_t capacity = all.size() + habitRows.size() + 8;
-  if (!reserveChecked(rows, capacity) || !reserveChecked(subtitles, capacity) || !reserveChecked(items, capacity)) {
+  // Heading text for the first row of each section; null elsewhere. Sized for every row up front.
+  std::vector<const char*, records::PsramAllocator<const char*>> headings;
+  if (!reserveChecked(rows, capacity) || !reserveChecked(subtitles, capacity) || !reserveChecked(items, capacity) ||
+      !reserveChecked(headings, capacity)) {
     LOG_ERR("TASKS", "Out of memory for %u rows", static_cast<unsigned>(capacity));
     rowsOutOfMemory = true;
     return;
   }
   rows.push_back({RowKind::Add, -1});
 
-  // Heading text for the first row of each section; null elsewhere.
-  std::vector<const char*> headings;
-  headings.reserve(all.size() + 8);
   headings.push_back(nullptr);
   auto addTaskRow = [&](size_t index, const char* heading) {
     rows.push_back({RowKind::Task, static_cast<int16_t>(index)});
@@ -134,10 +135,6 @@ void TasksActivity::rebuildRowsLocked() {
   };
 
   if (view == View::Today) {
-    for (size_t i = 0; i < habitRows.size() && i < habits::kMaxHabits; ++i) {
-      rows.push_back({RowKind::Habit, static_cast<int16_t>(i)});
-      headings.push_back(i == 0 ? tr(STR_HABITS_TITLE) : nullptr);
-    }
     const auto today = tasks::todayRows(all, day);
     bool haveGroup = false;
     Group last = Group::Overdue;
@@ -156,6 +153,11 @@ void TasksActivity::rebuildRowsLocked() {
     for (size_t index : done) {
       addTaskRow(index, firstDone ? tr(STR_TASKS_DONE) : nullptr);
       firstDone = false;
+    }
+    // Habits come after the Tasks (#61).
+    for (size_t i = 0; i < habitRows.size() && i < habits::kMaxHabits; ++i) {
+      rows.push_back({RowKind::Habit, static_cast<int16_t>(i)});
+      headings.push_back(i == 0 ? tr(STR_HABITS_TITLE) : nullptr);
     }
     rows.push_back({RowKind::OpenAll, -1});
     headings.push_back(nullptr);
@@ -238,6 +240,12 @@ void TasksActivity::rebuildRowsLocked() {
   if (nav.selected < 0) nav.selected = 0;
 }
 
+void TasksActivity::dropRowsLocked() {
+  rows.clear();
+  subtitles.clear();
+  items.clear();
+}
+
 // After the rebuild under the lock: the one-time out-of-memory message.
 void TasksActivity::finishEdit() {
   if (rowsOutOfMemory && !outOfMemoryShown) {
@@ -282,12 +290,18 @@ void TasksActivity::toggleHabit(int habitIndex) {
   refreshClock();
   habits::TickResult result;
   {
+    // The Tick files this touches are already cached by refreshHabitInfo(); the write is the only SD access.
     RenderLock lock(*this);
     result = habits::setTick(habitList, tickBook, id, day.today, on, /*automatic=*/false, day, newestTick,
                              esp_random() & 0x3FFFFFFFu);
     if (result == habits::TickResult::Ok && on && (newestTick == habits::kNoDay || day.today > newestTick)) {
       newestTick = day.today;
     }
+    dropRowsLocked();  // the Habit list may have been rebuilt (best streak): the rows point into it
+  }
+  refreshHabitInfo();
+  {
+    RenderLock lock(*this);
     rebuildRowsLocked();
   }
   finishEdit();
@@ -307,9 +321,15 @@ void TasksActivity::openHabit(int habitIndex) {
 void TasksActivity::reloadHabits() {
   {
     RenderLock lock(*this);
-    habitsLoaded = habitList.load();
-    tickBook.clear();
-    newestTickFor = INT64_MIN;
+    dropRowsLocked();
+  }
+  habitsLoaded = habitList.load();  // SD reads happen outside the lock
+  tickBook.clear();
+  newestTickFor = INT64_MIN;
+  refreshClock();
+  refreshHabitInfo();
+  {
+    RenderLock lock(*this);
     rebuildRowsLocked();
   }
   finishEdit();
@@ -474,10 +494,16 @@ void TasksActivity::onRowLongPress(int index) {
 
 #if FREEINK_CAP_TOUCH
 bool TasksActivity::canSwipeDelete(int index) const {
-  return index >= 0 && index < static_cast<int>(rows.size()) && rows[index].kind == RowKind::Task;
+  return index >= 0 && index < static_cast<int>(rows.size()) &&
+         (rows[index].kind == RowKind::Task || rows[index].kind == RowKind::Habit);
 }
 
 void TasksActivity::swipeDelete(int index) { onRowLongPress(index); }
+
+// A Habit's swipe icon opens its calendar (the same as a long-press); a Task's deletes.
+bool TasksActivity::swipeRevealOpens(int index) const {
+  return index >= 0 && index < static_cast<int>(rows.size()) && rows[index].kind == RowKind::Habit;
+}
 #endif
 
 bool TasksActivity::handleCustomInput() {

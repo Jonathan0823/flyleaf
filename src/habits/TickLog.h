@@ -89,6 +89,8 @@ class TickBook {
   TickLog::Result set(std::string_view habit, int64_t day, bool on, bool automatic, int64_t now, uint32_t random);
   // Forget everything cached (the files may have changed: Transfer, a new Day).
   void clear();
+  // Exchanges everything cached with `other`: load into a spare book off the render lock, then swap it in.
+  void swap(TickBook& other);
   bool readFailed() const { return failed; }
   void resetFailure() { failed = false; }
 

@@ -1,6 +1,7 @@
 #include "TickLog.h"
 
 #include <cstring>
+#include <utility>
 
 #include "records/JsonLine.h"
 #include "records/Record.h"
@@ -242,6 +243,17 @@ TickLog::Result TickBook::set(std::string_view habit, int64_t day, bool on, bool
   MonthTicks* v = view(y, m);
   if (v == nullptr) return TickLog::Result::IoError;
   return ticks.set(*v, habit, day, on, automatic, now, random);
+}
+
+void TickBook::swap(TickBook& other) {
+  std::swap(slots[0], other.slots[0]);
+  std::swap(slots[1], other.slots[1]);
+  std::swap(filled[0], other.filled[0]);
+  std::swap(filled[1], other.filled[1]);
+  std::swap(stamp[0], other.stamp[0]);
+  std::swap(stamp[1], other.stamp[1]);
+  std::swap(clock, other.clock);
+  std::swap(failed, other.failed);
 }
 
 void TickBook::clear() {

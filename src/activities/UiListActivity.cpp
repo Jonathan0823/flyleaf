@@ -67,7 +67,7 @@ void UiListActivity::configureSwipeDelete(UiScreen& screen, fui::ListProps& prop
   if (row < 0 || row >= listCount() || !canSwipeDelete(row)) return;
   swipeReveal.index = static_cast<int16_t>(row);
   swipeReveal.action = ACTION_SWIPE_DELETE;
-  swipeReveal.icon = fui::bitmapFromIcon(icon_trash_2_24);
+  swipeReveal.icon = fui::bitmapFromIcon(swipeRevealOpens(row) ? icon_book_open_24 : icon_trash_2_24);
   swipeReveal.width = static_cast<int16_t>(screen.theme().rowHeight + screen.theme().spaceSm * 2);
   props.reveal = &swipeReveal;
 }

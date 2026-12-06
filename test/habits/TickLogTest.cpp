@@ -211,6 +211,20 @@ TEST(TickBook, SetUpdatesWhatItShowsWithoutReadingAgain) {
   EXPECT_TRUE(io.reads.empty());
 }
 
+TEST(TickBook, SwapHandsOverTheMonthsLoadedInASpareBook) {
+  CountingIo io;
+  TickLog log(io);
+  TickBook shown(log), spare(log);
+  EXPECT_FALSE(shown.ticked(kHabit, day(2026, 9, 20)));
+  EXPECT_EQ(spare.set(kHabit, day(2026, 8, 5), true, false, kNow, 7), TickLog::Result::Ok);
+  io.reads.clear();
+  shown.swap(spare);
+  EXPECT_TRUE(shown.ticked(kHabit, day(2026, 8, 5)));  // from the spare's cache
+  EXPECT_TRUE(io.reads.empty());
+  spare.ticked(kHabit, day(2026, 8, 5));  // the spare now holds the old book, so it has to read August
+  EXPECT_FALSE(io.reads.empty());
+}
+
 TEST(TickBook, NewestDayLooksAtThisAndNextMonth) {
   FakeRecordIo io;
   TickLog log(io);

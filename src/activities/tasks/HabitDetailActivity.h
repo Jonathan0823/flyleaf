@@ -42,8 +42,14 @@ class HabitDetailActivity final : public Activity {
 
   Layout layout() const;
   bool dayRolledOver();
-  void refreshToday();    // the clock, the Day, the newest Tick
-  void refreshStreaks();  // current and best streak (reads the month files a streak needs)
+  void refreshToday();  // the clock, the Day, the newest Tick
+  struct Streaks {
+    uint32_t current = 0;
+    uint32_t best = 0;
+  };
+  // Current and best streak, read from `from` (the month files a streak needs are loaded into it). Called
+  // without the render lock; the result is stored under the lock.
+  Streaks computeStreaks(habits::TickBook& from, const tasks::DayContext& at);
   void changeMonth(int delta);
   void handleTap(int x, int y);
   void tapDay(int64_t dayToChange);
@@ -52,7 +58,8 @@ class HabitDetailActivity final : public Activity {
   std::string habitId;
   habits::HabitList list;
   habits::TickLog tickLog;
-  habits::TickBook book;
+  habits::TickBook book;     // what the screen draws: changed only under the render lock
+  habits::TickBook staging;  // files are read into this one outside the lock, then swapped with `book`
   tasks::DayContext today;
   int64_t newestTick = habits::kNoDay;
   int viewYear = 0;

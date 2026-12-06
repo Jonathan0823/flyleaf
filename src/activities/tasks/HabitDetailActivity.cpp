@@ -48,7 +48,8 @@ HabitDetailActivity::HabitDetailActivity(GfxRenderer& renderer, MappedInputManag
       habitId(std::move(habitId)),
       list(records::SdRecordIo::instance()),
       tickLog(records::SdRecordIo::instance()),
-      book(tickLog) {}
+      book(tickLog),
+      staging(tickLog) {}
 
 void HabitDetailActivity::onEnter() {
   Activity::onEnter();
@@ -69,7 +70,9 @@ void HabitDetailActivity::onEnter() {
   } else {
     status = tr(STR_HABITS_ASK_DATE);
   }
-  refreshStreaks();
+  const Streaks s = computeStreaks(book, today);
+  streak = s.current;
+  best = s.best;
   requestUpdate();
 }
 
@@ -78,18 +81,18 @@ void HabitDetailActivity::refreshToday() {
   newestTick = today.valid ? book.newestDay(today.today) : habits::kNoDay;
 }
 
-void HabitDetailActivity::refreshStreaks() {
-  streak = 0;
-  best = 0;
+HabitDetailActivity::Streaks HabitDetailActivity::computeStreaks(habits::TickBook& from, const tasks::DayContext& at) {
+  Streaks s;
   const habits::Habit* habit = list.find(habitId);
-  if (habit == nullptr) return;
-  best = habit->best;
-  if (!today.valid) return;
-  book.resetFailure();
-  const habits::TickedFn ticked = [&](int64_t d) { return book.ticked(habitId, d); };
-  streak = habits::currentStreak(ticked, today.today);
-  best = std::max(best, streak);
-  if (book.readFailed()) LOG_ERR("HABIT", "Could not read the Ticks for the streak");
+  if (habit == nullptr) return s;
+  s.best = habit->best;
+  if (!at.valid) return s;
+  from.resetFailure();
+  const habits::TickedFn ticked = [&](int64_t d) { return from.ticked(habitId, d); };
+  s.current = habits::currentStreak(ticked, at.today);
+  s.best = std::max(s.best, s.current);
+  if (from.readFailed()) LOG_ERR("HABIT", "Could not read the Ticks for the streak");
+  return s;
 }
 
 // Re-reads the Day. When it changed since the screen was drawn, redraws and returns true: the caller drops
@@ -97,18 +100,33 @@ void HabitDetailActivity::refreshStreaks() {
 bool HabitDetailActivity::dayRolledOver() {
   const tasks::DayContext drawn = today;
   const tasks::DayContext fresh = habits::localDayContext();  // just the clock: no file is read for this
+  if (!tasks::dayChanged(drawn, fresh)) {
+    RenderLock lock(*this);
+    today = fresh;
+    return false;
+  }
+  // A new Day (or the clock was just set): look for the newest Tick and the streaks again. The files are
+  // read into the spare book before the lock is taken; the shown month goes in last so it stays cached.
+  int newYear = viewYear;
+  int newMonth = viewMonth;
+  if (fresh.valid && newYear == 0) {
+    int d = 0;
+    tasks::civilOfDay(fresh.today, newYear, newMonth, d);
+  }
+  staging.clear();
+  const int64_t newest = fresh.valid ? staging.newestDay(fresh.today) : habits::kNoDay;
+  const Streaks s = computeStreaks(staging, fresh);
+  if (fresh.valid && newYear != 0) staging.ticked(habitId, tasks::dayOfCivil(newYear, newMonth, 1));
   {
     RenderLock lock(*this);
     today = fresh;
-    if (!tasks::dayChanged(drawn, fresh)) return false;
-    // A new Day (or the clock was just set): look for the newest Tick again and redraw.
-    newestTick = today.valid ? book.newestDay(today.today) : habits::kNoDay;
+    newestTick = newest;
     status = today.valid ? nullptr : tr(STR_HABITS_ASK_DATE);
-    if (today.valid && viewYear == 0) {
-      int d = 0;
-      tasks::civilOfDay(today.today, viewYear, viewMonth, d);
-    }
-    refreshStreaks();
+    viewYear = newYear;
+    viewMonth = newMonth;
+    streak = s.current;
+    best = s.best;
+    book.swap(staging);
   }
   requestUpdate();
   return true;
@@ -141,11 +159,18 @@ HabitDetailActivity::Layout HabitDetailActivity::layout() const {
 
 void HabitDetailActivity::changeMonth(int delta) {
   if (!today.valid || viewYear == 0) return;
+  int year = viewYear;
+  int month = viewMonth;
+  habits::shiftMonth(year, month, delta);
+  // Read that month's file into the spare book first, then swap it in under the lock.
+  staging.clear();
+  staging.ticked(habitId, tasks::dayOfCivil(year, month, 1));
   {
     RenderLock lock(*this);
-    habits::shiftMonth(viewYear, viewMonth, delta);
+    viewYear = year;
+    viewMonth = month;
     status = nullptr;
-    book.ticked(habitId, tasks::dayOfCivil(viewYear, viewMonth, 1));  // read that month's file here, once
+    book.swap(staging);
   }
   requestUpdate();
 }
@@ -157,27 +182,34 @@ void HabitDetailActivity::tapDay(const int64_t dayToChange) {
     RenderLock lock(*this);
     result = habits::setTick(list, book, habitId, dayToChange, on, /*automatic=*/false, today, newestTick,
                              esp_random() & 0x3FFFFFFFu);
-    if (result == habits::TickResult::Ok) {
-      if (on && (newestTick == habits::kNoDay || dayToChange > newestTick)) newestTick = dayToChange;
-      status = nullptr;
-      refreshStreaks();
+    // The status is set before the lock is released, so a render never shows the old one with the new Tick.
+    switch (result) {
+      case habits::TickResult::Ok:
+        if (on && (newestTick == habits::kNoDay || dayToChange > newestTick)) newestTick = dayToChange;
+        status = nullptr;
+        break;
+      case habits::TickResult::ClockUnset:
+      case habits::TickResult::ClockBehind:
+        status = tr(STR_HABITS_ASK_DATE);
+        break;
+      case habits::TickResult::ReadFailed:
+      case habits::TickResult::SaveFailed:
+      case habits::TickResult::OutOfMemory:
+        status = tr(STR_HABITS_SAVE_FAILED);
+        break;
+      case habits::TickResult::NotFound:
+      case habits::TickResult::Future:
+      case habits::TickResult::BeforeStart:
+        break;
     }
   }
-  switch (result) {
-    case habits::TickResult::ClockUnset:
-    case habits::TickResult::ClockBehind:
-      status = tr(STR_HABITS_ASK_DATE);
-      break;
-    case habits::TickResult::ReadFailed:
-    case habits::TickResult::SaveFailed:
-    case habits::TickResult::OutOfMemory:
-      status = tr(STR_HABITS_SAVE_FAILED);
-      break;
-    case habits::TickResult::Ok:
-    case habits::TickResult::NotFound:
-    case habits::TickResult::Future:
-    case habits::TickResult::BeforeStart:
-      break;
+  if (result == habits::TickResult::Ok) {
+    // The streaks read other months' files, so they are read into the spare book outside the lock.
+    staging.clear();
+    const Streaks s = computeStreaks(staging, today);
+    RenderLock lock(*this);
+    streak = s.current;
+    best = s.best;
   }
   requestUpdate();
 }

@@ -17,11 +17,12 @@
 // only presents them. The screen allows auto-sleep (no preventAutoSleep override).
 //
 // Rows, top to bottom (see rebuildRows):
-//   Add a task | Habits (Today view only) | Overdue / Today / Pinned Tasks | Done today | All open Tasks
+//   Add a task | Overdue / Today / Pinned Tasks | Done today | Habits (Today view only) | All open Tasks
 //   | Reading stats
 // Tap a Task to tick it; long-press or swipe left (then tap the icon) for Pin / Delete. Tap a Habit to tick
-// today; long-press it for its calendar (HabitDetailActivity). The Day is re-checked on entry and before each
-// tap, never on a timer (the screen must allow auto-sleep). Ticks are written only on a tap.
+// today; long-press it, or swipe it left and tap the icon, for its calendar (HabitDetailActivity). The Day is
+// re-checked on entry and before each tap, never on a timer (the screen must allow auto-sleep). Ticks are written only
+// on a tap.
 class TasksActivity final : public UiListActivity {
  public:
   TasksActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
@@ -49,6 +50,7 @@ class TasksActivity final : public UiListActivity {
   // Swipe a Task row left, tap the revealed icon: the Pin / Delete menu (touch needs no long-press).
   bool canSwipeDelete(int index) const override;
   void swipeDelete(int index) override;
+  bool swipeRevealOpens(int index) const override;
 #endif
   bool handleCustomInput() override;
   void onBackButton() override;
@@ -60,6 +62,8 @@ class TasksActivity final : public UiListActivity {
   bool dayRolledOver();
   void rebuildRows();
   void rebuildRowsLocked();
+  // Under the lock: drop the rows (they point into the lists) so they can be reloaded outside it.
+  void dropRowsLocked();
   void finishEdit();
   void addTask(const std::string& title);
   void toggleDone(int taskIndex);
@@ -68,8 +72,8 @@ class TasksActivity final : public UiListActivity {
   void showResult(tasks::TaskList::Result result);
   void switchView(View next);
 
-  // Habits (#61). All of these run under the render lock or right before it, like the Task edits.
-  void refreshHabitInfo();  // today's Tick and streak per Habit, from the cached month files
+  // Habits (#61). Edits run under the render lock like the Task edits; files are read outside it.
+  void refreshHabitInfo();  // today's Tick and streak per Habit, from the cached month files (never under the lock)
   void toggleHabit(int habitIndex);
   void openHabit(int habitIndex);
   void reloadHabits();
