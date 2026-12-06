@@ -6,6 +6,7 @@
 
 #include "MappedInputManager.h"
 #include "activities/Activity.h"
+#include "components/OptionPopup.h"
 #include "components/UiAppHost.h"
 #include "focus/FocusSession.h"
 
@@ -50,6 +51,14 @@ class PomodoroActivity final : public Activity, private UiAppHost {
   void editLength(const char* activityName, StrId titleId, int current, int minValue, int maxValue, bool work);
   void formatSettingLabels();
 
+  // Intent before a work phase, Outcome after it (#60). Both are optional: Start alone is one tap.
+  bool hasContextAction() const;
+  const char* contextLabel() const;
+  void contextAction();
+  void openIntentPicker();
+  void showOutcomePopup();
+  void askMarkTaskDone(const std::string& taskId, const std::string& title);
+
   char workLabel[32] = {};
   char breakLabel[32] = {};
   char soundLabel[32] = {};
@@ -60,6 +69,10 @@ class PomodoroActivity final : public Activity, private UiAppHost {
   char clockText[16] = {};
   char completedText[32] = {};
   char lengthHintText[64] = {};
+  char intentLineText[96] = {};
+
+  OptionPopup optionPopup;
+  bool outcomePrompted = false;  // the Outcome popup opened itself once for the current Session
 
   uint32_t lastRevision = 0;
   int lastMinutes = -1;
