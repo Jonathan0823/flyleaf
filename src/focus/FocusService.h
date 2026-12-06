@@ -43,7 +43,7 @@ class FocusService {
   // Plays the work-end cue at the saved repeat count so the user hears the
   // choice; silent while sound is off.
   void previewCue() const;
-  // Silences a playing cue early (any button press or tap does this).
+  // Silences a playing cue early (any button press, tap or remote action does this).
   static void stopCue();
 
   const PomodoroSettings& settings() const { return pomodoroSettings; }

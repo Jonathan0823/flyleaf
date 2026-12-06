@@ -108,6 +108,7 @@ void FocusService::updateSettings(const PomodoroSettings& next) {
   pomodoroSettings.workMinutes = PomodoroSettings::clampWork(next.workMinutes);
   pomodoroSettings.breakMinutes = PomodoroSettings::clampBreak(next.breakMinutes);
   pomodoroSettings.soundOn = next.soundOn;
+  if (!pomodoroSettings.soundOn) HAL_BUZZER.stop();  // Off silences a cue already playing
   pomodoroSettings.soundRepeats = PomodoroSettings::clampSoundRepeats(next.soundRepeats);
   focus.setLengths(pomodoroSettings.workMinutes, pomodoroSettings.breakMinutes);
   changeCount++;
