@@ -295,12 +295,12 @@ void CrossPointWebServer::begin() {
   server->on("/api/fonts/upload", HTTP_POST, [this] { handleFontUpload(); }, [this] { handleFontUploadData(); });
   server->on("/api/fonts/delete", HTTP_POST, [this] { handleFontDelete(); });
 
-  // OPDS server endpoints
   // Tasks & Habits (one handler per Record type, dispatching on the HTTP method)
   server->on("/tasks", HTTP_GET, [this] { handleTasksPage(); });
   server->on("/api/tasks", HTTP_ANY, [this] { handleTasksApi(); });
   server->on("/api/habits", HTTP_ANY, [this] { handleHabitsApi(); });
 
+  // OPDS server endpoints
   server->on("/api/opds", HTTP_GET, [this] { handleGetOpdsServers(); });
   server->on("/api/opds", HTTP_POST, [this] { handlePostOpdsServer(); });
   server->on("/api/opds/delete", HTTP_POST, [this] { handleDeleteOpdsServer(); });
@@ -1669,21 +1669,58 @@ void CrossPointWebServer::sendApiResponse(int status, const std::string& body) c
   server->send(status, "application/json", body.c_str());
 }
 
-// /api/tasks. Pattern for every editable Record type: one route on HTTP_ANY, a fresh list loaded from
-// the SD card per request (so the device and the browser never disagree and nothing is cached),
+// What handleRecordApi needs from one editable Record type: its list, the name for log lines and the four
+// calls of its pure <Type>Api module (host-tested).
+struct TasksApiOps {
+  using List = tasks::TaskList;
+  static constexpr const char* kName = "Tasks";
+  static void listJson(const List& list, const std::function<void(std::string_view)>& sink) {
+    tasks::api::listJson(list, sink);
+  }
+  static records::api::Response create(List& list, std::string_view body, int64_t now, uint32_t random) {
+    return tasks::api::create(list, body, now, random);
+  }
+  static records::api::Response update(List& list, std::string_view id, std::string_view body, int64_t now) {
+    return tasks::api::update(list, id, body, now);
+  }
+  static records::api::Response remove(List& list, std::string_view id, int64_t clientUpdated, int64_t now) {
+    return tasks::api::remove(list, id, clientUpdated, now);
+  }
+};
+
+struct HabitsApiOps {
+  using List = habits::HabitList;
+  static constexpr const char* kName = "Habits";
+  static void listJson(const List& list, const std::function<void(std::string_view)>& sink) {
+    habits::api::listJson(list, sink);
+  }
+  static records::api::Response create(List& list, std::string_view body, int64_t now, uint32_t random) {
+    return habits::api::create(list, body, now, random);
+  }
+  static records::api::Response update(List& list, std::string_view id, std::string_view body, int64_t now) {
+    return habits::api::update(list, id, body, now);
+  }
+  static records::api::Response remove(List& list, std::string_view id, int64_t clientUpdated, int64_t now) {
+    return habits::api::remove(list, id, clientUpdated, now);
+  }
+};
+
+// /api/tasks and /api/habits. Pattern for every editable Record type: one route on HTTP_ANY, a fresh list
+// loaded from the SD card per request (so the device and the browser never disagree and nothing is cached),
 // then one call into the pure <Type>Api module, which owns validation, last-write-wins and the JSON.
 // The id and the optional save time travel in the query (?id=, ?u=) so DELETE needs no body.
-void CrossPointWebServer::handleTasksApi() const {
+template <typename Ops>
+void CrossPointWebServer::handleRecordApi() const {
   const HTTPMethod method = server->method();
   if (method != HTTP_GET && method != HTTP_POST && method != HTTP_PUT && method != HTTP_DELETE) {
     sendApiResponse(405, records::api::error(405, "method_not_allowed", "Use GET, POST, PUT or DELETE").body);
     return;
   }
 
-  tasks::TaskList list(records::SdRecordIo::instance());
+  typename Ops::List list(records::SdRecordIo::instance());
   if (!list.load()) {
-    LOG_ERR("WEB", "Tasks API: could not read the Tasks file");
-    const auto r = records::api::error(500, "io_error", "Could not read the Tasks file");
+    LOG_ERR("WEB", "%s API: could not read the file", Ops::kName);
+    const auto r = records::api::error(500, "io_error", "Could not read the file");
     sendApiResponse(r.status, r.body);
     return;
   }
@@ -1695,7 +1732,7 @@ void CrossPointWebServer::handleTasksApi() const {
     server->sendHeader("Cache-Control", "no-store");
     server->setContentLength(CONTENT_LENGTH_UNKNOWN);
     server->send(200, "application/json", "");
-    tasks::api::listJson(list, [this](std::string_view piece) {
+    Ops::listJson(list, [this](std::string_view piece) {
       server->sendContent(piece.data(), piece.size());
       yield();
       resetTaskWatchdogIfSubscribed();
@@ -1721,7 +1758,7 @@ void CrossPointWebServer::handleTasksApi() const {
       sendApiResponse(r.status, r.body);
       return;
     }
-    const auto r = tasks::api::remove(list, id, clientUpdated, now);
+    const auto r = Ops::remove(list, id, clientUpdated, now);
     sendApiResponse(r.status, r.body);
     return;
   }
@@ -1734,7 +1771,7 @@ void CrossPointWebServer::handleTasksApi() const {
   const String body = server->arg("plain");
   const std::string_view text(body.c_str(), body.length());
   if (method == HTTP_POST) {
-    const auto r = tasks::api::create(list, text, now, esp_random() & 0x3FFFFFFFu);
+    const auto r = Ops::create(list, text, now, esp_random() & 0x3FFFFFFFu);
     sendApiResponse(r.status, r.body);
     return;
   }
@@ -1743,85 +1780,14 @@ void CrossPointWebServer::handleTasksApi() const {
     sendApiResponse(r.status, r.body);
     return;
   }
-  const auto r = tasks::api::update(list, id, text, now);
+  const auto r = Ops::update(list, id, text, now);
   sendApiResponse(r.status, r.body);
 }
 
-// /api/habits: the same pattern as /api/tasks (see handleTasksApi), on the Habits file. Habits are set up
-// here and ticked on the device, so there is no Tick endpoint.
-void CrossPointWebServer::handleHabitsApi() const {
-  const HTTPMethod method = server->method();
-  if (method != HTTP_GET && method != HTTP_POST && method != HTTP_PUT && method != HTTP_DELETE) {
-    sendApiResponse(405, records::api::error(405, "method_not_allowed", "Use GET, POST, PUT or DELETE").body);
-    return;
-  }
+void CrossPointWebServer::handleTasksApi() const { handleRecordApi<TasksApiOps>(); }
 
-  habits::HabitList list(records::SdRecordIo::instance());
-  if (!list.load()) {
-    LOG_ERR("WEB", "Habits API: could not read the Habits file");
-    const auto r = records::api::error(500, "io_error", "Could not read the Habits file");
-    sendApiResponse(r.status, r.body);
-    return;
-  }
-
-  const int64_t now = FocusService::now();
-  const std::string id = server->hasArg("id") ? std::string(server->arg("id").c_str()) : std::string();
-
-  if (method == HTTP_GET) {
-    server->sendHeader("Cache-Control", "no-store");
-    server->setContentLength(CONTENT_LENGTH_UNKNOWN);
-    server->send(200, "application/json", "");
-    habits::api::listJson(list, [this](std::string_view piece) {
-      server->sendContent(piece.data(), piece.size());
-      yield();
-      resetTaskWatchdogIfSubscribed();
-    });
-    server->sendContent("");
-    return;
-  }
-
-  if (method == HTTP_DELETE) {
-    int64_t clientUpdated = 0;
-    if (server->hasArg("u")) {
-      char* end = nullptr;
-      const String u = server->arg("u");
-      clientUpdated = strtoll(u.c_str(), &end, 10);
-      if (u.isEmpty() || end == nullptr || *end != '\0') {
-        const auto r = records::api::error(400, "bad_u", "u must be an updated time in UTC epoch seconds");
-        sendApiResponse(r.status, r.body);
-        return;
-      }
-    }
-    if (id.empty()) {
-      const auto r = records::api::error(400, "missing_id", "DELETE needs ?id=");
-      sendApiResponse(r.status, r.body);
-      return;
-    }
-    const auto r = habits::api::remove(list, id, clientUpdated, now);
-    sendApiResponse(r.status, r.body);
-    return;
-  }
-
-  if (!server->hasArg("plain")) {
-    const auto r = records::api::error(400, "bad_json", "Missing JSON body");
-    sendApiResponse(r.status, r.body);
-    return;
-  }
-  const String body = server->arg("plain");
-  const std::string_view text(body.c_str(), body.length());
-  if (method == HTTP_POST) {
-    const auto r = habits::api::create(list, text, now, esp_random() & 0x3FFFFFFFu);
-    sendApiResponse(r.status, r.body);
-    return;
-  }
-  if (id.empty()) {
-    const auto r = records::api::error(400, "missing_id", "PUT needs ?id=");
-    sendApiResponse(r.status, r.body);
-    return;
-  }
-  const auto r = habits::api::update(list, id, text, now);
-  sendApiResponse(r.status, r.body);
-}
+// Habits are set up here and ticked on the device, so there is no Tick endpoint.
+void CrossPointWebServer::handleHabitsApi() const { handleRecordApi<HabitsApiOps>(); }
 
 // ---- OPDS Server API ----
 

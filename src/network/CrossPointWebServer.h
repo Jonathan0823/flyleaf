@@ -176,14 +176,17 @@ class CrossPointWebServer {
     size_t bufferPos = 0;
   } fontUpload;
 
-  // OPDS server handlers
   // Tasks & Habits page and the Tasks API (logic in tasks/TaskApi, host-tested). New Record types
-  // (/api/habits) follow the same pattern: see handleTasksApi.
+  // (/api/habits) follow the same pattern: see handleRecordApi.
   void handleTasksPage() const;  // GET /tasks -> "Tasks & Habits" page
   void handleTasksApi() const;   // /api/tasks: GET list, POST create, PUT update, DELETE (?id=, ?u=)
   void handleHabitsApi() const;  // /api/habits: same shape (logic in habits/HabitApi)
+  // The shared handler of the editable Record APIs; defined (and only instantiated) in the .cpp.
+  template <typename Ops>
+  void handleRecordApi() const;
   void sendApiResponse(int status, const std::string& body) const;
 
+  // OPDS server handlers
   void handleGetOpdsServers() const;
   void handlePostOpdsServer();
   void handleDeleteOpdsServer();
