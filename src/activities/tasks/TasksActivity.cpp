@@ -36,6 +36,15 @@ const char* groupHeading(Group group) {
   }
   return nullptr;
 }
+
+// Room for `count` elements in `v`, probed first: a failed allocation inside the vector would abort.
+template <typename V>
+bool reserveChecked(V& v, size_t count) {
+  if (v.capacity() >= count) return true;
+  if (!records::psram::canAllocate(count * sizeof(typename V::value_type))) return false;
+  v.reserve(count);
+  return true;
+}
 }  // namespace
 
 TasksActivity::TasksActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
@@ -73,12 +82,29 @@ void TasksActivity::refreshClock() {
 // Rebuilds every row from the Task list and the clock. Habit rows (#61) go right after the Add row,
 // under their own heading; the Stats entry (#59) goes after the "All open Tasks" row.
 void TasksActivity::rebuildRows() {
-  RenderLock lock(*this);
+  {
+    RenderLock lock(*this);
+    rebuildRowsLocked();
+  }
+  finishEdit();
+}
+
+// The caller holds the render lock: the items point into the Task list, so a mutation and the rebuild
+// must happen under one lock or the render task could draw from freed titles.
+void TasksActivity::rebuildRowsLocked() {
   refreshClock();
+  rowsOutOfMemory = false;
   const auto& all = list.tasks();
 
   rows.clear();
-  rows.reserve(all.size() + 8);
+  subtitles.clear();
+  items.clear();
+  const size_t capacity = all.size() + 8;
+  if (!reserveChecked(rows, capacity) || !reserveChecked(subtitles, capacity) || !reserveChecked(items, capacity)) {
+    LOG_ERR("TASKS", "Out of memory for %u rows", static_cast<unsigned>(capacity));
+    rowsOutOfMemory = true;
+    return;
+  }
   rows.push_back({RowKind::Add, -1});
 
   // Heading text for the first row of each section; null elsewhere.
@@ -126,13 +152,14 @@ void TasksActivity::rebuildRows() {
   }
 
   // Subtitles first, so `subtitles` never reallocates once the items point into it.
-  subtitles.assign(rows.size(), std::string());
+  subtitles.assign(rows.size(), records::PsramString());
   for (size_t i = 0; i < rows.size(); ++i) {
     if (rows[i].kind != RowKind::Task) continue;
     const tasks::Task& t = all[rows[i].task];
-    std::string& s = subtitles[i];
+    std::string s;
     if (t.hasDue) s = tasks::formatDay(t.due);
     if (t.pinned && !t.done) s += s.empty() ? tr(STR_TASKS_PINNED) : std::string(", ") + tr(STR_TASKS_PINNED);
+    records::assignChecked(subtitles[i], s);  // on failure the row simply has no subtitle
   }
   snprintf(openAllValue, sizeof(openAllValue), "%u", static_cast<unsigned>(list.openCount()));
 
@@ -170,6 +197,14 @@ void TasksActivity::rebuildRows() {
   if (nav.selected < 0) nav.selected = 0;
 }
 
+// After the rebuild under the lock: the one-time out-of-memory message.
+void TasksActivity::finishEdit() {
+  if (rowsOutOfMemory && !outOfMemoryShown) {
+    outOfMemoryShown = true;
+    showMessage(StrId::STR_TASKS_NO_MEMORY);
+  }
+}
+
 void TasksActivity::switchView(View next) {
   view = next;
   nav.reset();
@@ -200,6 +235,9 @@ void TasksActivity::showResult(TaskResult result) {
     case TaskResult::IoError:
       showMessage(StrId::STR_TASKS_SAVE_FAILED);
       return;
+    case TaskResult::OutOfMemory:
+      showMessage(StrId::STR_TASKS_NO_MEMORY);
+      return;
   }
 }
 
@@ -215,40 +253,46 @@ void TasksActivity::addTask(const std::string& title) {
   {
     RenderLock lock(*this);
     result = list.add(title, hasDue, day.today, pinned, day.now, esp_random() & 0x3FFFFFFFu);
+    rebuildRowsLocked();
   }
-  rebuildRows();
+  finishEdit();
   showResult(result);
   requestUpdate();
 }
 
-void TasksActivity::toggleDone(const tasks::Task& task) {
-  const std::string id = task.id;
+void TasksActivity::toggleDone(int taskIndex) {
+  const tasks::Task& task = list.tasks()[taskIndex];
+  const std::string id(task.id.data(), task.id.size());  // copied: the list is rebuilt below
   const bool done = !task.done;
   refreshClock();
   TaskResult result;
   {
     RenderLock lock(*this);
     result = list.setDone(id, done, day.now);
+    rebuildRowsLocked();
   }
-  rebuildRows();
+  finishEdit();
   showResult(result);
   requestUpdate();
 }
 
-void TasksActivity::showTaskMenu(const tasks::Task& task) {
-  const std::string id = task.id;
+void TasksActivity::showTaskMenu(int taskIndex) {
+  const tasks::Task& task = list.tasks()[taskIndex];
+  const std::string id(task.id.data(), task.id.size());
+  const std::string title(task.title.data(), task.title.size());
   const bool pinned = task.pinned;
   const std::string pinLabel = pinned ? tr(STR_TASKS_UNPIN) : tr(STR_TASKS_PIN);
   const std::string deleteLabel = tr(STR_DELETE);
   const char* options[] = {pinLabel.c_str(), deleteLabel.c_str()};
-  optionPopup.show(tr(STR_HOME_TASKS), task.title.c_str(), options, 2, 0, [this, id, pinned](int choice) {
+  optionPopup.show(tr(STR_HOME_TASKS), title.c_str(), options, 2, 0, [this, id, pinned](int choice) {
     refreshClock();
     TaskResult result;
     {
       RenderLock lock(*this);
       result = choice == 0 ? list.setPinned(id, !pinned, day.now) : list.remove(id, day.now);
+      rebuildRowsLocked();
     }
-    rebuildRows();
+    finishEdit();
     showResult(result);
     requestUpdate();
   });
@@ -269,12 +313,9 @@ void TasksActivity::activateIndex(int index) {
                                addTask(std::get<KeyboardResult>(result.data).text);
                              });
       return;
-    case RowKind::Task: {
-      // Copy first: toggleDone rebuilds the list the reference points into.
-      const tasks::Task task = list.tasks()[row.task];
-      toggleDone(task);
+    case RowKind::Task:
+      toggleDone(row.task);
       return;
-    }
     case RowKind::Empty:
       return;
     case RowKind::OpenAll:
@@ -289,8 +330,7 @@ void TasksActivity::activateIndex(int index) {
 void TasksActivity::onRowLongPress(int index) {
   if (index < 0 || index >= static_cast<int>(rows.size()) || rows[index].kind != RowKind::Task) return;
   app.clearTapFlash();
-  const tasks::Task task = list.tasks()[rows[index].task];
-  showTaskMenu(task);
+  showTaskMenu(rows[index].task);
 }
 
 bool TasksActivity::handleCustomInput() {

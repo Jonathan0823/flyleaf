@@ -86,15 +86,16 @@ DayContext makeDayContext(int64_t utcNow, int32_t utcOffsetSeconds) {
   return c;
 }
 
-bool parseTask(std::string_view line, Task& out) {
+bool parseTask(std::string_view line, Task& out, bool* outOfMemory) {
+  if (outOfMemory) *outOfMemory = false;
   records::Header h;
   if (!records::parseHeader(line, h) || h.type != kType || h.isDeleted()) return false;
   Task t;
-  t.id = h.id;
   t.created = h.created;
   t.updated = h.updated;
   t.version = h.version;
-  if (!records::fieldString(line, "title", t.title)) return false;
+  std::string title;
+  if (!records::fieldString(line, "title", title)) return false;
   std::string due;
   if (records::fieldString(line, "due", due)) {
     int64_t day = 0;
@@ -106,6 +107,10 @@ bool parseTask(std::string_view line, Task& out) {
   records::fieldBool(line, "done", t.done);
   records::fieldInt(line, "dt", t.doneAt);
   records::fieldBool(line, "pin", t.pinned);
+  if (!records::assignChecked(t.id, h.id) || !records::assignChecked(t.title, title)) {
+    if (outOfMemory) *outOfMemory = true;
+    return false;
+  }
   out = std::move(t);
   return true;
 }
@@ -118,10 +123,10 @@ std::string cleanTitle(std::string_view title) {
   return records::truncateUtf8(title.substr(b, e - b), kMaxTitleBytes);
 }
 
-std::string newTaskLine(const std::string& id, int64_t now, std::string_view cleanedTitle, bool hasDue, int64_t due,
+std::string newTaskLine(std::string_view id, int64_t now, std::string_view cleanedTitle, bool hasDue, int64_t due,
                         bool pinned) {
   records::Header h;
-  h.id = id;
+  h.id = std::string(id);
   h.type = kType;
   h.version = kSchemaVersion;
   h.created = now;
@@ -148,7 +153,7 @@ std::string withDue(std::string_view line, bool hasDue, int64_t due, int64_t now
   return records::setFields(line, {{"u", std::to_string(now)}, {"due", value}});
 }
 
-std::vector<TodayRow> todayRows(const std::vector<Task>& tasks, const DayContext& ctx) {
+std::vector<TodayRow> todayRows(std::span<const Task> tasks, const DayContext& ctx) {
   std::vector<TodayRow> rows;
   for (size_t i = 0; i < tasks.size(); ++i) {
     const Task& t = tasks[i];
@@ -172,7 +177,7 @@ std::vector<TodayRow> todayRows(const std::vector<Task>& tasks, const DayContext
   return rows;
 }
 
-std::vector<size_t> allOpenRows(const std::vector<Task>& tasks) {
+std::vector<size_t> allOpenRows(std::span<const Task> tasks) {
   std::vector<size_t> rows;
   for (size_t i = 0; i < tasks.size(); ++i) {
     if (isOpen(tasks[i])) rows.push_back(i);
@@ -188,7 +193,7 @@ std::vector<size_t> allOpenRows(const std::vector<Task>& tasks) {
   return rows;
 }
 
-std::vector<size_t> recentDoneRows(const std::vector<Task>& tasks, const DayContext& ctx, int withinDays) {
+std::vector<size_t> recentDoneRows(std::span<const Task> tasks, const DayContext& ctx, int withinDays) {
   std::vector<size_t> rows;
   if (!ctx.valid) return rows;
   const int64_t oldest = ctx.today - std::max(withinDays, 0);
@@ -205,7 +210,7 @@ std::vector<size_t> recentDoneRows(const std::vector<Task>& tasks, const DayCont
   return rows;
 }
 
-size_t openCount(const std::vector<Task>& tasks) {
+size_t openCount(std::span<const Task> tasks) {
   return static_cast<size_t>(std::count_if(tasks.begin(), tasks.end(), isOpen));
 }
 

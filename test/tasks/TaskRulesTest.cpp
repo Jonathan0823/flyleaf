@@ -24,9 +24,9 @@ Task make(const char* id, int64_t created, int64_t due = -1, bool pinned = false
   return t;
 }
 
-std::vector<std::string> ids(const std::vector<Task>& tasks, const std::vector<TodayRow>& rows) {
+std::vector<std::string> ids(const TaskVec& tasks, const std::vector<TodayRow>& rows) {
   std::vector<std::string> out;
-  for (const auto& r : rows) out.push_back(tasks[r.index].id);
+  for (const auto& r : rows) out.emplace_back(tasks[r.index].id);
   return out;
 }
 
@@ -76,7 +76,7 @@ TEST(Days, ContextIsInvalidWhileTheClockIsUnset) {
 TEST(Today, OrdersOverdueThenDueTodayThenPinned) {
   const DayContext ctx = makeDayContext(1'790'000'000, 0);
   const int64_t t = ctx.today;
-  std::vector<Task> tasks = {
+  TaskVec tasks = {
       make("pinnedNoDue", 1, -1, true),
       make("dueToday", 2, t),
       make("overdueNew", 3, t - 1),
@@ -92,7 +92,7 @@ TEST(Today, OrdersOverdueThenDueTodayThenPinned) {
 
 TEST(Today, PinnedAndOverdueSitsInTheOverdueGroupOnce) {
   const DayContext ctx = makeDayContext(1'790'000'000, 0);
-  std::vector<Task> tasks = {make("a", 1, ctx.today - 2, true), make("b", 2, -1, true)};
+  TaskVec tasks = {make("a", 1, ctx.today - 2, true), make("b", 2, -1, true)};
   const auto rows = todayRows(tasks, ctx);
   ASSERT_EQ(rows.size(), 2u);
   EXPECT_EQ(rows[0].group, Group::Overdue);
@@ -101,7 +101,7 @@ TEST(Today, PinnedAndOverdueSitsInTheOverdueGroupOnce) {
 
 TEST(Today, TasksDueTodayBecomeOverdueAtLocalMidnight) {
   const int64_t noon = 1'790'000'000;
-  std::vector<Task> tasks = {make("a", 1, dayOf(noon, 0))};
+  TaskVec tasks = {make("a", 1, dayOf(noon, 0))};
   auto before = todayRows(tasks, makeDayContext(noon, 0));
   ASSERT_EQ(before.size(), 1u);
   EXPECT_EQ(before[0].group, Group::DueToday);
@@ -109,35 +109,35 @@ TEST(Today, TasksDueTodayBecomeOverdueAtLocalMidnight) {
   EXPECT_EQ(todayRows(tasks, makeDayContext(nextMidnight - 1, 0))[0].group, Group::DueToday);
   EXPECT_EQ(todayRows(tasks, makeDayContext(nextMidnight, 0))[0].group, Group::Overdue);
   // Tomorrow's task shows up on its own day, not before.
-  std::vector<Task> tomorrow = {make("t", 1, dayOf(noon, 0) + 1)};
+  TaskVec tomorrow = {make("t", 1, dayOf(noon, 0) + 1)};
   EXPECT_TRUE(todayRows(tomorrow, makeDayContext(nextMidnight - 1, 0)).empty());
   EXPECT_EQ(todayRows(tomorrow, makeDayContext(nextMidnight, 0)).size(), 1u);
 }
 
 TEST(Today, WithoutAClockOnlyPinnedTasksShow) {
-  std::vector<Task> tasks = {make("overdue", 1, 5), make("pinned", 2, -1, true)};
+  TaskVec tasks = {make("overdue", 1, 5), make("pinned", 2, -1, true)};
   EXPECT_EQ(ids(tasks, todayRows(tasks, makeDayContext(0, 0))), (std::vector<std::string>{"pinned"}));
 }
 
 TEST(Today, TiesGoToTheOlderTask) {
   const DayContext ctx = makeDayContext(1'790'000'000, 0);
-  std::vector<Task> tasks = {make("b", 9, ctx.today), make("a", 3, ctx.today)};
+  TaskVec tasks = {make("b", 9, ctx.today), make("a", 3, ctx.today)};
   EXPECT_EQ(ids(tasks, todayRows(tasks, ctx)), (std::vector<std::string>{"a", "b"}));
 }
 
 TEST(AllOpen, DuedFirstSoonestThenUndatedOldestFirst) {
-  std::vector<Task> tasks = {make("u2", 5), make("late", 1, 100), make("soon", 2, 50), make("u1", 3),
-                             make("done", 4, 10, false, true, 5)};
+  TaskVec tasks = {make("u2", 5), make("late", 1, 100), make("soon", 2, 50), make("u1", 3),
+                   make("done", 4, 10, false, true, 5)};
   const auto rows = allOpenRows(tasks);
   std::vector<std::string> got;
-  for (size_t i : rows) got.push_back(tasks[i].id);
+  for (size_t i : rows) got.emplace_back(tasks[i].id);
   EXPECT_EQ(got, (std::vector<std::string>{"soon", "late", "u1", "u2"}));
 }
 
 TEST(RecentDone, TodayOnlyAndThirtyDayWindow) {
   const int64_t now = 1'790'000'000;
   const DayContext ctx = makeDayContext(now, 0);
-  std::vector<Task> tasks = {
+  TaskVec tasks = {
       make("today", 1, -1, false, true, now - 100),
       make("d29", 2, -1, false, true, now - 29 * 86400),
       make("d31", 3, -1, false, true, now - 31 * 86400),
@@ -146,7 +146,7 @@ TEST(RecentDone, TodayOnlyAndThirtyDayWindow) {
   };
   auto idsOf = [&](const std::vector<size_t>& rows) {
     std::vector<std::string> out;
-    for (size_t i : rows) out.push_back(tasks[i].id);
+    for (size_t i : rows) out.emplace_back(tasks[i].id);
     return out;
   };
   EXPECT_EQ(idsOf(recentDoneRows(tasks, ctx, 0)), (std::vector<std::string>{"today"}));
@@ -156,11 +156,11 @@ TEST(RecentDone, TodayOnlyAndThirtyDayWindow) {
 
 TEST(RecentDone, IsCappedAtTheMostRecent) {
   const int64_t now = 1'790'000'000;
-  std::vector<Task> tasks;
+  TaskVec tasks;
   for (int i = 0; i < 80; ++i) tasks.push_back(make(("t" + std::to_string(i)).c_str(), i, -1, false, true, now - i));
   const auto rows = recentDoneRows(tasks, makeDayContext(now, 0), 0);
   ASSERT_EQ(rows.size(), kMaxDoneShown);
-  EXPECT_EQ(tasks[rows[0]].id, "t0");
+  EXPECT_EQ(std::string(tasks[rows[0]].id), "t0");
 }
 
 TEST(TaskRecord, BuildsParsesAndKeepsUnknownFieldsOnEdit) {

@@ -117,6 +117,20 @@ TEST(TaskList, NewerSchemaTasksAreShownButNeverOverwritten) {
   EXPECT_EQ(io.files["/.flyleaf/tasks.jsonl"], before);
 }
 
+TEST(TaskList, OutOfMemoryIsReportedNotFatal) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  ASSERT_EQ(list.add("one", false, 0, false, kNow, 1), R::Ok);
+  records::psram::hostAllocBudget() = 0;
+  EXPECT_NE(list.add("two", false, 0, false, kNow + 1, 2), R::Ok);
+  records::psram::hostAllocBudget() = -1;
+  // The file is intact: reopening shows what was saved before.
+  TaskList again(io);
+  ASSERT_TRUE(again.load());
+  EXPECT_GE(again.tasks().size(), 1u);
+}
+
 TEST(TaskList, UnreadableFileRefusesEdits) {
   FakeRecordIo io;
   io.failReads = true;

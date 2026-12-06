@@ -22,6 +22,8 @@ TaskList::Result TaskList::fromStore(StoreResult r) {
       return Result::NewerSchema;
     case StoreResult::TooLarge:
       return Result::TooLarge;
+    case StoreResult::OutOfMemory:
+      return Result::OutOfMemory;
     case StoreResult::BadRecord:
     case StoreResult::IoError:
       break;
@@ -29,24 +31,39 @@ TaskList::Result TaskList::fromStore(StoreResult r) {
   return Result::IoError;
 }
 
-void TaskList::rebuildCache() {
+bool TaskList::rebuildCache() {
   cache.clear();
+  size_t live = 0;
+  for (const auto& e : store.entries()) live += e.header.isDeleted() ? 0 : 1;
+  // Exact reserve, probed first: a failed allocation inside the vector would abort (no exceptions).
+  if (live > cache.capacity()) {
+    if (!records::psram::canAllocate(live * sizeof(Task))) return false;
+    cache.reserve(live);
+  }
   for (const auto& e : store.entries()) {
     if (e.header.isDeleted()) continue;
     Task t;
-    if (parseTask(e.line, t)) cache.push_back(std::move(t));
+    bool oom = false;
+    if (parseTask(e.line, t, &oom)) {
+      cache.push_back(std::move(t));
+    } else if (oom) {
+      cache.clear();
+      return false;
+    }
   }
+  return true;
 }
 
 bool TaskList::load() {
   isLoaded = store.load();
-  rebuildCache();
+  if (isLoaded && !rebuildCache()) isLoaded = false;
+  if (!isLoaded) cache.clear();
   return isLoaded;
 }
 
-const Task* TaskList::find(const std::string& id) const {
+const Task* TaskList::find(std::string_view id) const {
   for (const Task& t : cache) {
-    if (t.id == id) return &t;
+    if (std::string_view(t.id) == id) return &t;
   }
   return nullptr;
 }
@@ -61,15 +78,20 @@ TaskList::Result TaskList::add(std::string_view title, bool hasDue, int64_t due,
   const std::string line = newTaskLine(id, now, clean, hasDue, due, pinned);
   const Result r = fromStore(store.put(line));
   if (r != Result::Ok) return r;
-  rebuildCache();
+  if (!rebuildCache()) return closeAfterOom();
   if (newId) *newId = id;
   return Result::Ok;
+}
+
+TaskList::Result TaskList::closeAfterOom() {
+  isLoaded = false;  // the file is right; the in-memory view is not. Reopening reloads it.
+  return Result::OutOfMemory;
 }
 
 TaskList::Result TaskList::replaceLine(const std::string& line) {
   if (line.empty()) return Result::IoError;
   const Result r = fromStore(store.put(line));
-  if (r == Result::Ok) rebuildCache();
+  if (r == Result::Ok && !rebuildCache()) return closeAfterOom();
   return r;
 }
 
@@ -104,7 +126,7 @@ TaskList::Result TaskList::remove(const std::string& id, int64_t now) {
   if (!isLoaded) return Result::IoError;
   if (const auto* e = store.find(id); e && e->header.version > kSchemaVersion) return Result::NewerSchema;
   const Result r = fromStore(store.markDeleted(id, now > 0 ? now : 1));  // a deleted mark of 0 would read as live
-  if (r == Result::Ok) rebuildCache();
+  if (r == Result::Ok && !rebuildCache()) return closeAfterOom();
   return r;
 }
 

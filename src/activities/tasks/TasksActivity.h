@@ -6,6 +6,7 @@
 
 #include "activities/UiListActivity.h"
 #include "components/OptionPopup.h"
+#include "records/PsramAllocator.h"
 #include "tasks/TaskList.h"
 
 // The Today screen (#56): Today's Tasks with one-tap ticking, "+" quick add (title only, on-screen
@@ -41,9 +42,11 @@ class TasksActivity final : public UiListActivity {
 
   void refreshClock();
   void rebuildRows();
+  void rebuildRowsLocked();
+  void finishEdit();
   void addTask(const std::string& title);
-  void toggleDone(const tasks::Task& task);
-  void showTaskMenu(const tasks::Task& task);
+  void toggleDone(int taskIndex);
+  void showTaskMenu(int taskIndex);
   void showMessage(StrId message);
   void showResult(tasks::TaskList::Result result);
   void switchView(View next);
@@ -53,11 +56,14 @@ class TasksActivity final : public UiListActivity {
   View view = View::Today;
   OptionPopup optionPopup;
   unsigned long lastClockCheckMs = 0;
+  bool outOfMemoryShown = false;
+  bool rowsOutOfMemory = false;
 
   // Row storage. Pointers inside `items` point into `subtitles` and the Task titles, so all of it is
   // rebuilt together under the render lock and `subtitles` is sized before `items` is filled.
-  std::vector<Row> rows;
-  std::vector<std::string> subtitles;
-  std::vector<freeink::ui::ListItem> items;
+  // In PSRAM (up to ~500 Tasks); sized with a probe first because a failed allocation would abort.
+  std::vector<Row, records::PsramAllocator<Row>> rows;
+  std::vector<records::PsramString, records::PsramAllocator<records::PsramString>> subtitles;
+  std::vector<freeink::ui::ListItem, records::PsramAllocator<freeink::ui::ListItem>> items;
   char openAllValue[16] = {};
 };

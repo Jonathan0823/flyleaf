@@ -24,6 +24,7 @@ class TaskList {
     NewerSchema,  // written by newer firmware: shown, never overwritten
     TooLarge,     // the file or a line is over its limit
     IoError,
+    OutOfMemory,  // PSRAM ran out: the list is closed, reopen the screen
   };
 
   explicit TaskList(records::RecordIo& io, const char* path = kTasksPath);
@@ -33,9 +34,9 @@ class TaskList {
   bool loaded() const { return isLoaded; }
 
   // Live (not deleted) Tasks in file order. Valid until the next change.
-  const std::vector<Task>& tasks() const { return cache; }
+  const TaskVec& tasks() const { return cache; }
   size_t openCount() const { return tasks::openCount(cache); }
-  const Task* find(const std::string& id) const;
+  const Task* find(std::string_view id) const;
 
   // `random` is 30 bits from the hardware RNG. `now` is UTC epoch seconds, which may be 0 or
   // wrong when the clock was never set: Tasks can still be edited then. The new id goes to
@@ -50,11 +51,12 @@ class TaskList {
 
  private:
   static Result fromStore(records::EditableStore::Result r);
-  void rebuildCache();
+  Result closeAfterOom();
+  bool rebuildCache();  // false: out of memory, the cache is empty and the list closed
   Result replaceLine(const std::string& line);
 
   records::EditableStore store;
-  std::vector<Task> cache;
+  TaskVec cache;
   bool isLoaded = false;
 };
 
