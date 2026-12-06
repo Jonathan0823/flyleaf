@@ -696,16 +696,24 @@ void FlyleafHomeUi::drawDesk(UiScreen& screen, const Box& area, const Action sel
     renderer.drawRoundedRect(ring.x, ring.y, ring.w, ring.h, 2, 6, true);
   }
 
-  // The hint names the command the column runs; selected, it turns white on black.
+  // The command is an outlined button the width of the column (a clear touch target); selected, it fills black.
   const bool hintSelected = selectedAction == Action::PomodoroPrimary;
-  const Box hintBox{l.hint.x - 6, l.hint.y, l.hint.w + 6, l.hint.h};
-  if (hintSelected) renderer.fillRoundedRect(hintBox.x, hintBox.y, hintBox.w, hintBox.h, 6, Color::Black);
+  const Box hintBox = l.hint;
+  if (hintSelected) {
+    renderer.fillRoundedRect(hintBox.x, hintBox.y, hintBox.w, hintBox.h, 6, Color::Black);
+  } else {
+    renderer.drawRoundedRect(hintBox.x, hintBox.y, hintBox.w, hintBox.h, 2, 6, true);
+  }
   const int hintBaseline = l.hint.y + 24;
   const bool withArrow = drawn.pomodoro.primary != PomodoroCommand::Pause;
   constexpr int ARROW_W = 10;
+  const int arrowRoom = withArrow ? ARROW_W + 6 : 0;
   const std::string hint = upper(commandLabel(drawn.pomodoro.primary));
-  const int hintEnd = trackedText(renderer, SMALL_FONT_ID, l.hint.x, hintBaseline, hint.c_str(),
-                                  l.hint.w - (withArrow ? ARROW_W + 8 : 0), !hintSelected, BOLD);
+  const int hintMax = l.hint.w - 24 - arrowRoom;
+  const int hintW = std::min(trackedWidth(renderer, SMALL_FONT_ID, hint.c_str(), BOLD), hintMax);
+  const int hintX = l.hint.x + (l.hint.w - hintW - arrowRoom) / 2;
+  const int hintEnd =
+      trackedText(renderer, SMALL_FONT_ID, hintX, hintBaseline, hint.c_str(), hintMax, !hintSelected, BOLD);
   if (withArrow) {
     const int ax = hintEnd + 6;
     const int ay = hintBaseline - 5;
@@ -754,7 +762,13 @@ void FlyleafHomeUi::drawDeskPomodoro(const Box& b) {
     case PomodoroKind::Ready:
       break;
   }
-  trackedText(renderer, SMALL_FONT_ID, b.x, b.y + LABEL_BASELINE, upper(label).c_str(), b.w);
+  // The state sits white on a small black tag (option C, owner 2026-12-06).
+  const std::string tag = upper(label);
+  constexpr int TAG_PAD = 8;
+  const int tagTextW = std::min(trackedWidth(renderer, SMALL_FONT_ID, tag.c_str(), BOLD), b.w - 2 * TAG_PAD);
+  renderer.fillRoundedRect(b.x, b.y + 2, tagTextW + 2 * TAG_PAD, 21, 4, Color::Black);
+  trackedText(renderer, SMALL_FONT_ID, b.x + TAG_PAD, b.y + LABEL_BASELINE, tag.c_str(), b.w - 2 * TAG_PAD, false,
+              BOLD);
 
   char main[48];
   int font = NOTOSANS_18_FONT_ID;
@@ -802,12 +816,12 @@ void FlyleafHomeUi::drawDeskReading(const Box& b) {
   trackedText(renderer, SMALL_FONT_ID, b.x, b.y + LABEL_BASELINE, upper(tr(STR_CONTINUE_READING)).c_str(), b.w);
   textFitted(renderer, NOTOSANS_12_FONT_ID, b.x, b.y + TITLE_BASELINE, title.c_str(), b.w, ITALIC);
 
-  // "Author · 42%": either part alone when the other is unknown.
+  // "Author, 42%": either part alone when the other is unknown.
   std::string detail = author;
   if (drawn.book.progressPercent >= 0) {
     char percent[8];
     snprintf(percent, sizeof(percent), "%d%%", drawn.book.progressPercent);
-    if (!detail.empty()) detail += " · ";
+    if (!detail.empty()) detail += ", ";
     detail += percent;
   }
   if (!detail.empty()) {
