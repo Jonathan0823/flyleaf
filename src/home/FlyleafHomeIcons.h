@@ -10,7 +10,7 @@ enum class Icon {
   Pomodoro,
   Library,
   Files,
-  Transfer,
+  Connect,
   Settings,
   Desk,
   Globe,

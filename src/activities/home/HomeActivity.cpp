@@ -41,7 +41,7 @@ homemodel::Action flyleafActionFor(const HomeMenuItem item) {
     case HomeMenuItem::OPDS_BROWSER:  // Plugins and OPDS open from the Library screen
       return Action::Library;
     case HomeMenuItem::FILE_TRANSFER:
-      return Action::Transfer;
+      return Action::Connect;
     case HomeMenuItem::POMODORO:  // coming back from the Pomodoro screen: the bar body that opens it
       return Action::PomodoroOpen;
     case HomeMenuItem::SETTINGS_MENU:
@@ -699,7 +699,7 @@ void HomeActivity::performFlyleafAction(const homemodel::Action action) {
     case Action::Files:
       onFileBrowserOpen();
       break;
-    case Action::Transfer:
+    case Action::Connect:
       onFileTransferOpen();
       break;
     case Action::Settings:

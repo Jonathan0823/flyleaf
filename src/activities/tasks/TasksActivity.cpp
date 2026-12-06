@@ -63,7 +63,7 @@ void TasksActivity::onEnter() {
   UiListActivity::onEnter();
   view = View::Today;
   const bool ok = list.load();
-  // Habits are reread on every entry: the web page may have changed them while Transfer was open.
+  // Habits are reread on every entry: the web page may have changed them while Connect was open.
   habitsLoaded = habitList.load();
   tickBook.clear();
   newestTickFor = INT64_MIN;

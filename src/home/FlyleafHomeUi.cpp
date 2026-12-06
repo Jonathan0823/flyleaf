@@ -77,7 +77,7 @@ const char* tileLabel(const Tile tile, const bool desk) {
       return tr(STR_LIBRARY);
     case Tile::Files:
       return tr(STR_HOME_FILES);
-    case Tile::Transfer:
+    case Tile::Connect:
       return tr(STR_HOME_TRANSFER);
     case Tile::Settings:
       return tr(STR_SETTINGS_TITLE);
@@ -97,8 +97,8 @@ flyleafhome::Icon tileIcon(const Tile tile) {
       return flyleafhome::Icon::Library;
     case Tile::Files:
       return flyleafhome::Icon::Files;
-    case Tile::Transfer:
-      return flyleafhome::Icon::Transfer;
+    case Tile::Connect:
+      return flyleafhome::Icon::Connect;
     case Tile::Settings:
       return flyleafhome::Icon::Settings;
     case Tile::DeskMode:

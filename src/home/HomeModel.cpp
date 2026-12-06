@@ -69,8 +69,8 @@ Action actionForTile(Tile tile) {
       return Action::Library;
     case Tile::Files:
       return Action::Files;
-    case Tile::Transfer:
-      return Action::Transfer;
+    case Tile::Connect:
+      return Action::Connect;
     case Tile::Settings:
       return Action::Settings;
     case Tile::DeskMode:
@@ -158,10 +158,10 @@ uint32_t HomeModel::contentKey() const {
 
 HomeModel buildHandheld(const Inputs& in) {
   HomeModel model = buildCommon(in);
-  // The grid: Library, Files, Transfer / mode toggle, Today, Settings. Plugins and OPDS live in the Library screen.
+  // The grid: Library, Files, Connect / mode toggle, Today, Settings. Plugins and OPDS live in the Library screen.
   addTile(model, Tile::Library);
   addTile(model, Tile::Files);
-  addTile(model, Tile::Transfer);
+  addTile(model, Tile::Connect);
   addTile(model, modeToggleTile(in));
   addTile(model, Tile::Tasks);
   addTile(model, Tile::Settings);
