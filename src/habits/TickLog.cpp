@@ -1,5 +1,6 @@
 #include "TickLog.h"
 
+#include <algorithm>
 #include <cstring>
 #include <utility>
 
@@ -124,8 +125,9 @@ TickLog::Result TickLog::set(MonthTicks& view, std::string_view habit, int64_t d
   if (!on && targets.empty()) return Result::Ok;
   // Rewriting would drop the fields a newer firmware added, and the newer line would lose to ours.
   if (existing != nullptr && existing->version > kTickSchemaVersion) return Result::NewerSchema;
-  for (size_t index : targets) {
-    if (view.list[index].version > kTickSchemaVersion) return Result::NewerSchema;
+  if (std::any_of(targets.begin(), targets.end(),
+                  [&](size_t index) { return view.list[index].version > kTickSchemaVersion; })) {
+    return Result::NewerSchema;
   }
 
   auto lineFor = [&](const char* id, int64_t created, bool deleted) {

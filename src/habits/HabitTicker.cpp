@@ -48,7 +48,8 @@ TickResult setTick(HabitList& list, TickBook& book, const std::string& habitId, 
   if (r != TickLog::Result::Ok) return TickResult::SaveFailed;
 
   const uint32_t best = on ? bestAfterTick(storedBest, ticked, day, ctx.today)
-                           : bestAfterRemoval(storedBest, runBefore, ticked, std::min(start, day - static_cast<int64_t>(runBefore)), ctx.today);
+                           : bestAfterRemoval(storedBest, runBefore, ticked,
+                                              std::min(start, day - static_cast<int64_t>(runBefore)), ctx.today);
   if (book.readFailed()) return TickResult::Ok;  // the Tick is saved; the best streak stays as it was
   if (best != storedBest) list.setBest(id, best, ctx.now);
   return TickResult::Ok;

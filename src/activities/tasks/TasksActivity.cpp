@@ -462,20 +462,19 @@ void TasksActivity::activateIndex(int index) {
   if (dayRolledOver()) return;  // the rows moved under the finger: redraw first, ignore this tap
   const Row row = rows[index];
   switch (row.kind) {
-    case RowKind::Add:
-      {
-        auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_TASKS_NEW),
-                                                                 std::string(), kMaxTitleChars, InputType::Text);
-        if (!keyboard) {
-          LOG_ERR("TASKS", "OOM: keyboard (%u bytes)", static_cast<unsigned>(sizeof(KeyboardEntryActivity)));
-          showMessage(StrId::STR_TASKS_NO_MEMORY);
-          return;
-        }
-        startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
-          if (result.isCancelled) return;
-          addTask(std::get<KeyboardResult>(result.data).text);
-        });
+    case RowKind::Add: {
+      auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_TASKS_NEW), std::string(),
+                                                               kMaxTitleChars, InputType::Text);
+      if (!keyboard) {
+        LOG_ERR("TASKS", "OOM: keyboard (%u bytes)", static_cast<unsigned>(sizeof(KeyboardEntryActivity)));
+        showMessage(StrId::STR_TASKS_NO_MEMORY);
+        return;
       }
+      startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
+        if (result.isCancelled) return;
+        addTask(std::get<KeyboardResult>(result.data).text);
+      });
+    }
       return;
     case RowKind::Task:
       toggleDone(row.task);

@@ -289,7 +289,8 @@ TEST(LinkedHabits, AnUnreadableTotalChangesNothing) {
 TEST(HabitTicker, AnUnreadNewestDayRefusesTheEdit) {
   Fixture f;
   const auto files = f.io.files;
-  EXPECT_EQ(setTick(f.list, f.book, f.plain, f.ctx.today, true, false, f.ctx, kNewestUnknown, 7), TickResult::ReadFailed);
+  EXPECT_EQ(setTick(f.list, f.book, f.plain, f.ctx.today, true, false, f.ctx, kNewestUnknown, 7),
+            TickResult::ReadFailed);
   EXPECT_EQ(f.io.files, files);
 }
 
