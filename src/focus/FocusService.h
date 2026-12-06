@@ -1,7 +1,10 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
+#include <string_view>
 
+#include "FocusLog.h"
 #include "FocusSession.h"
 #include "PomodoroSettings.h"
 
@@ -46,6 +49,22 @@ class FocusService {
   // Silences a playing cue early (any button press, tap or remote action does this).
   static void stopCue();
 
+  // --- Intent and Outcome (#60) ---
+  // Optional: set before a work phase starts (one-tap start works without it). The Intent is used by the
+  // next work phase that starts and then cleared. `taskId` is a Task id when the Intent is a picked Task.
+  void setIntent(std::string_view text, std::string_view taskId);
+  void clearIntent();
+  // True when a work phase can start next (Idle, or waiting after a break).
+  bool canSetIntent() const;
+  // The Intent to show: the one of the work phase in progress or just ended, else the one set for the next.
+  const std::string& shownIntent() const;
+  // True from the end of a work phase until the Outcome is answered or the next phase starts.
+  bool outcomePending() const { return awaitingOutcome; }
+  // The Task picked as the Intent of the Session waiting for its Outcome ("" when none).
+  const std::string& outcomeTaskId() const { return openTaskId; }
+  // Saves the Outcome (Done, Partly or NotDone) and closes the Session. Never touches the Task.
+  void answerOutcome(focuslog::Outcome outcome);
+
   const PomodoroSettings& settings() const { return pomodoroSettings; }
   // Clamps, saves to the Flyleaf settings file and applies the lengths to phases
   // started afterwards; a running or paused phase keeps the length it began with.
@@ -59,6 +78,13 @@ class FocusService {
   uint32_t changeCount = 0;
   unsigned long lastTickMs = 0;
   bool persistPending = false;
+  // Intent for the next work phase, and the Intent of the Session in progress or waiting for its Outcome.
+  std::string nextIntent;
+  std::string nextTaskId;
+  std::string openIntent;
+  std::string openTaskId;
+  bool awaitingOutcome = false;
+  bool sessionOpen = false;  // a Focus Session line is open in the log
   unsigned long lastPersistRetryMs = 0;
 
   // Called after every state change (never per tick) so the session survives restarts.
@@ -68,6 +94,11 @@ class FocusService {
   void markPending();
   void loadSettings();
   void saveSettings() const;
+  // Focus Session log: failures only log, the timer never depends on them.
+  void logWorkStarted(int64_t epoch);
+  void logWorkEnded(int64_t endedAt, bool completed);
+  void logStopped(int64_t epoch);
+  void restoreSessionLog(int64_t epoch);
 };
 
 #define FOCUS FocusService::getInstance()
