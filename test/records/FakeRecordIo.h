@@ -16,6 +16,7 @@ class FakeRecordIo : public records::RecordIo {
   bool failRename = false;
   // Like the SDK replaceFile: the destination is removed before the rename fails.
   bool failRenameAfterRemove = false;
+  int renameFailuresLeft = 0;  // like failRenameAfterRemove for this many renames, then renames work
   bool failTruncate = false;
   bool failReads = false;
   bool failFileSize = false;  // the size lookup cannot tell whether the file exists
@@ -53,7 +54,8 @@ class FakeRecordIo : public records::RecordIo {
   }
   bool rename(const char* from, const char* to) override {
     if (failRename) return false;
-    if (failRenameAfterRemove) {
+    if (failRenameAfterRemove || renameFailuresLeft > 0) {
+      if (renameFailuresLeft > 0) --renameFailuresLeft;
       files.erase(to);
       return false;
     }

@@ -174,6 +174,9 @@ EditableStore::Result EditableStore::persist() {
       tempPending = true;
       return Result::Ok;
     default:
+      // Whether the old file survived is unknown, but the temp file is complete: one more rename settles it
+      // either way (replacing the old file or taking its place), and then this save did happen.
+      if (io.rename(tmp.c_str(), path.c_str())) return Result::Ok;
       stateUnknown = true;  // keep both files and refuse saves until the main file can be checked
       return Result::IoError;
   }

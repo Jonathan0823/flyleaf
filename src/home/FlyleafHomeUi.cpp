@@ -321,6 +321,9 @@ void FlyleafHomeUi::reloadTasksIfDayChanged() {
     // also covers a contact too young to have been routed yet; with no finger down it does nothing.
     gpio.suppressTouchContact();
     closeRouting();
+    // The suppressed contact never reports its release, so end the router's discard-until-release state now;
+    // otherwise it would swallow the next tap.
+    app.touchReleasedUnrouted();
     deskTasks.load();
   }
 }
