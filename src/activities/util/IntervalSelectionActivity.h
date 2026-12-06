@@ -17,7 +17,8 @@ class IntervalSelectionActivity final : public Activity, private UiAppHost {
   explicit IntervalSelectionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const char* activityName,
                                      StrId titleId, int initialValue, int minValue, int maxValue, int smallStep,
                                      int largeStep, StrId valueFormatId = StrId::STR_NONE_OPT,
-                                     bool readerActivity = false, StrId maxBoundaryLabelId = StrId::STR_NONE_OPT);
+                                     bool readerActivity = false, StrId maxBoundaryLabelId = StrId::STR_NONE_OPT,
+                                     StrId minBoundaryLabelId = StrId::STR_NONE_OPT);
 
   void onEnter() override;
   void loop() override;
@@ -36,6 +37,7 @@ class IntervalSelectionActivity final : public Activity, private UiAppHost {
   StrId titleId;
   StrId valueFormatId;
   StrId maxBoundaryLabelId;
+  StrId minBoundaryLabelId;
   int value;
   int minValue;
   int maxValue;

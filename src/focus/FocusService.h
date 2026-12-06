@@ -40,6 +40,12 @@ class FocusService {
   // A missing, corrupt or unknown-version record leaves the session Idle.
   void restore();
 
+  // Plays the work-end cue at the saved repeat count so the user hears the
+  // choice; silent while sound is off.
+  void previewCue() const;
+  // Silences a playing cue early (any button press, tap or remote action does this).
+  static void stopCue();
+
   const PomodoroSettings& settings() const { return pomodoroSettings; }
   // Clamps, saves to the Flyleaf settings file and applies the lengths to phases
   // started afterwards; a running or paused phase keeps the length it began with.

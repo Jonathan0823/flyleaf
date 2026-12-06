@@ -3,8 +3,10 @@
 #include <cstddef>
 #include <cstdint>
 
-// Pure timing for the phase-end buzzer cues, kept free of hardware so it can be
-// unit tested. A cue is a list of steps; freqHz == 0 is silence.
+// Pure timing for the buzzer cues, kept free of hardware so it can be unit
+// tested. A cue is a short motif (a list of steps; freqHz == 0 is silence) that
+// repeats a chosen number of times with a pause between repeats. New cues (P11
+// nudges) add a motif to the table below.
 namespace cue {
 
 enum class Cue : uint8_t { WorkEnded, BreakEnded };
@@ -14,9 +16,14 @@ struct Step {
   uint16_t durationMs;
 };
 
-// Work ended: two short beeps. Break ended: one longer, lower beep.
-inline constexpr Step kWorkEnded[] = {{2000, 120}, {0, 100}, {2000, 120}};
-inline constexpr Step kBreakEnded[] = {{1500, 500}};
+// Work ended: a rising three-note chirp. Break ended: two longer, lower tones.
+inline constexpr Step kWorkEnded[] = {{2000, 150}, {0, 50}, {2500, 150}, {0, 50}, {3000, 150}};
+inline constexpr Step kBreakEnded[] = {{1800, 300}, {0, 150}, {1800, 300}};
+
+// Silence between two repeats of a motif.
+inline constexpr uint32_t kRepeatGapMs = 700;
+// Upper bound on repeats, so a cue always ends on its own.
+inline constexpr uint8_t kMaxRepeats = 10;
 
 struct Pattern {
   const Step* steps;
@@ -33,27 +40,38 @@ inline Pattern pattern(Cue c) {
   return {nullptr, 0};
 }
 
-inline const Step* steps(Cue c) { return pattern(c).steps; }
-inline size_t stepCount(Cue c) { return pattern(c).count; }
+inline uint8_t clampRepeats(uint8_t repeats) { return repeats > kMaxRepeats ? kMaxRepeats : repeats; }
 
-inline uint32_t totalMs(Cue c) {
+// Length of one motif.
+inline uint32_t motifMs(Cue c) {
+  const Pattern p = pattern(c);
   uint32_t total = 0;
-  const Step* s = steps(c);
-  for (size_t i = 0; i < stepCount(c); i++) total += s[i].durationMs;
+  for (size_t i = 0; i < p.count; i++) total += p.steps[i].durationMs;
   return total;
 }
 
-// True once the whole pattern has played.
-inline bool finished(Cue c, uint32_t elapsedMs) { return elapsedMs >= totalMs(c); }
+// Length of the whole cue: repeats motifs with a gap between each two. Zero repeats is silent.
+inline uint32_t totalMs(Cue c, uint8_t repeats) {
+  repeats = clampRepeats(repeats);
+  if (repeats == 0) return 0;
+  return repeats * motifMs(c) + (repeats - 1) * kRepeatGapMs;
+}
+
+// True once the whole cue has played.
+inline bool finished(Cue c, uint8_t repeats, uint32_t elapsedMs) { return elapsedMs >= totalMs(c, repeats); }
 
 // Tone frequency that should sound elapsedMs after the cue started; 0 means silent
-// (a gap, or the pattern is over).
-inline uint32_t freqAt(Cue c, uint32_t elapsedMs) {
-  const Step* s = steps(c);
+// (a gap, or the cue is over).
+inline uint32_t freqAt(Cue c, uint8_t repeats, uint32_t elapsedMs) {
+  if (finished(c, repeats, elapsedMs)) return 0;
+  const uint32_t motif = motifMs(c);
+  const uint32_t pos = elapsedMs % (motif + kRepeatGapMs);
+  if (pos >= motif) return 0;  // pause between repeats
+  const Pattern p = pattern(c);
   uint32_t start = 0;
-  for (size_t i = 0; i < stepCount(c); i++) {
-    if (elapsedMs < start + s[i].durationMs) return s[i].freqHz;
-    start += s[i].durationMs;
+  for (size_t i = 0; i < p.count; i++) {
+    if (pos < start + p.steps[i].durationMs) return p.steps[i].freqHz;
+    start += p.steps[i].durationMs;
   }
   return 0;
 }
