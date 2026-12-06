@@ -43,6 +43,7 @@ void buildPomodoro(const Inputs::Focus& f, PomodoroView& out) {
   const bool work = f.phase == FocusSession::Phase::Work;
   if (f.status == FocusSession::Status::AwaitingNext) {
     out.kind = work ? PomodoroKind::WorkEnded : PomodoroKind::BreakEnded;
+    out.minutes = work ? f.breakMinutes : f.workMinutes;  // the next phase's length
     return;
   }
   const bool running = f.status == FocusSession::Status::Running;

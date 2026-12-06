@@ -95,7 +95,7 @@ TEST(HomeLayoutTest, ButtonTouchBoxGrowsByTheSlopButStaysInsideTheBar) {
 }
 
 // ---- desk Home (M2, #52) ----
-// Coordinates from the M2 mockup (800x480).
+// Coordinates from the M2 mockup (800x480), with the column widened for the firmware fonts.
 
 namespace {
 DeskLayout desk() { return computeDeskLayout(Box{0, 0, 800, 480}); }
@@ -105,13 +105,13 @@ TEST(DeskLayoutTest, MatchesTheM2MockupAt800x480) {
   const auto l = desk();
   EXPECT_EQ(l.homeIcon.x, 40);
   EXPECT_EQ(l.homeIcon.y, 28);
-  EXPECT_EQ(l.rule.x, 560);
-  EXPECT_EQ(l.rule.y, 228);
+  EXPECT_EQ(l.rule.x, 480);
+  EXPECT_EQ(l.rule.y, 196);
   EXPECT_EQ(l.rule.y + l.rule.h, 452);
-  EXPECT_EQ(l.pomodoro.x, 583);
+  EXPECT_EQ(l.pomodoro.x, 510);
   EXPECT_EQ(l.pomodoro.x + l.pomodoro.w, 760);
-  EXPECT_EQ(l.pomodoro.y, 228);
-  EXPECT_EQ(l.reading.y, 336);
+  EXPECT_EQ(l.pomodoro.y, 196);
+  EXPECT_EQ(l.reading.y, 324);
   EXPECT_EQ(l.hint.y + l.hint.h, 452);
   EXPECT_EQ(l.left, 40);
   EXPECT_EQ(l.clockBaseline, 442);

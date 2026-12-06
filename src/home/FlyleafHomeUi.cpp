@@ -730,33 +730,29 @@ void FlyleafHomeUi::drawDeskPomodoro(const Box& b) {
   const PomodoroView& p = drawn.pomodoro;
   // Baselines inside the block, from the mockup: label, the big line, the bar, the end time.
   constexpr int LABEL_BASELINE = 17;
-  constexpr int MAIN_BASELINE = 60;
+  constexpr int MAIN_BASELINE = 58;
   constexpr int BAR_TOP = 70;
-  constexpr int END_BASELINE = 90;
+  constexpr int END_BASELINE = 92;
 
-  const char* name = tr(STR_POMODORO);
-  const char* state = nullptr;
+  // One word for the state, like the mockup's "FOCUS": the label never joins two.
+  const char* label = tr(STR_POMODORO);
   switch (p.kind) {
     case PomodoroKind::Working:
-      state = tr(STR_POMODORO_WORK);
+      label = tr(STR_POMODORO_WORK);
       break;
     case PomodoroKind::Break:
-      state = tr(STR_POMODORO_BREAK);
+      label = tr(STR_POMODORO_BREAK);
       break;
     case PomodoroKind::WorkPaused:
     case PomodoroKind::BreakPaused:
-      state = tr(STR_POMODORO_PAUSED);
+      label = tr(STR_POMODORO_PAUSED);
       break;
-    case PomodoroKind::Ready:
     case PomodoroKind::WorkEnded:
     case PomodoroKind::BreakEnded:
+      label = tr(STR_POMODORO_ENDED);
       break;
-  }
-  char label[64];
-  if (state != nullptr) {
-    snprintf(label, sizeof(label), "%s · %s", name, state);
-  } else {
-    snprintf(label, sizeof(label), "%s", name);
+    case PomodoroKind::Ready:
+      break;
   }
   trackedText(renderer, SMALL_FONT_ID, b.x, b.y + LABEL_BASELINE, upper(label).c_str(), b.w);
 
@@ -765,10 +761,9 @@ void FlyleafHomeUi::drawDeskPomodoro(const Box& b) {
   if (p.kind == PomodoroKind::Ready && p.clockMissing) {
     snprintf(main, sizeof(main), "%s", tr(STR_POMODORO_NO_CLOCK));
     font = UI_10_FONT_ID;
-  } else if (p.kind == PomodoroKind::WorkEnded || p.kind == PomodoroKind::BreakEnded) {
-    snprintf(main, sizeof(main), "%s", tr(STR_POMODORO_ENDED));
   } else {
-    // Whole minutes only: the screen changes once a minute at most.
+    // Whole minutes only: the screen changes once a minute at most. Ended: the next phase's length, which the hint
+    // (START BREAK / START WORK) names.
     snprintf(main, sizeof(main), tr(STR_POMODORO_MINUTES_LEFT), p.minutes);
   }
   textFitted(renderer, font, b.x, b.y + MAIN_BASELINE, main, b.w);
@@ -794,18 +789,18 @@ void FlyleafHomeUi::drawDeskPomodoro(const Box& b) {
 
 void FlyleafHomeUi::drawDeskReading(const Box& b) {
   constexpr int LABEL_BASELINE = 15;
-  constexpr int TITLE_BASELINE = 40;
-  constexpr int DETAIL_BASELINE = 62;
+  constexpr int TITLE_BASELINE = 42;
+  constexpr int DETAIL_BASELINE = 68;
   constexpr auto ITALIC = EpdFontFamily::ITALIC;
 
   if (!drawn.book.present) {
     trackedText(renderer, SMALL_FONT_ID, b.x, b.y + LABEL_BASELINE, upper(tr(STR_HOME_NO_BOOK_YET)).c_str(), b.w);
-    textFitted(renderer, NOTOSANS_14_FONT_ID, b.x, b.y + TITLE_BASELINE, tr(STR_HOME_CHOOSE_BOOK), b.w, ITALIC);
+    textFitted(renderer, NOTOSANS_12_FONT_ID, b.x, b.y + TITLE_BASELINE, tr(STR_HOME_CHOOSE_BOOK), b.w, ITALIC);
     textFitted(renderer, SMALL_FONT_ID, b.x, b.y + DETAIL_BASELINE, tr(STR_HOME_OPEN_LIBRARY_HINT), b.w);
     return;
   }
   trackedText(renderer, SMALL_FONT_ID, b.x, b.y + LABEL_BASELINE, upper(tr(STR_CONTINUE_READING)).c_str(), b.w);
-  textFitted(renderer, NOTOSANS_14_FONT_ID, b.x, b.y + TITLE_BASELINE, title.c_str(), b.w, ITALIC);
+  textFitted(renderer, NOTOSANS_12_FONT_ID, b.x, b.y + TITLE_BASELINE, title.c_str(), b.w, ITALIC);
 
   // "Author · 42%": either part alone when the other is unknown.
   std::string detail = author;
@@ -817,6 +812,6 @@ void FlyleafHomeUi::drawDeskReading(const Box& b) {
   }
   if (!detail.empty()) {
     // The author is cut before the percent is.
-    textFitted(renderer, NOTOSANS_14_FONT_ID, b.x, b.y + DETAIL_BASELINE, detail.c_str(), b.w, ITALIC);
+    textFitted(renderer, NOTOSANS_12_FONT_ID, b.x, b.y + DETAIL_BASELINE, detail.c_str(), b.w, ITALIC);
   }
 }

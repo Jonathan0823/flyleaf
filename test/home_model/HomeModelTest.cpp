@@ -421,6 +421,16 @@ TEST(HomeModelDeskTest, FocusOrderIsPomodoroCommandThenBookThenHomeIcon) {
   EXPECT_EQ(m.focusIndexOf(Action::None), -1);
 }
 
+TEST(HomeModelDeskTest, EndedPhaseCarriesTheNextPhasesLength) {
+  Inputs work = withFocus(FocusSession::Phase::Work, FocusSession::Status::AwaitingNext, 0);
+  work.focus.workMinutes = 30;
+  work.focus.breakMinutes = 7;
+  EXPECT_EQ(buildDesk(work).pomodoro.minutes, 7);
+  Inputs rest = work;
+  rest.focus.phase = FocusSession::Phase::Break;
+  EXPECT_EQ(buildDesk(rest).pomodoro.minutes, 30);
+}
+
 TEST(HomeModelDeskTest, ClockCarriesTheYearForTheDate) {
   Inputs in = withTime(21, 56);
   in.time.year = 2026;
