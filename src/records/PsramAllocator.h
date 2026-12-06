@@ -3,12 +3,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <exception>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #ifdef ESP_PLATFORM
 #include <HalMemory.h>
+#include <Logging.h>
 #endif
 
 // Allocator for std containers holding Record data. Firmware: HalMemory::allocatePsram
@@ -17,7 +19,8 @@
 // Firmware builds with -fno-exceptions, so a failed allocate() inside a container
 // cannot be reported. Callers therefore probe first: canAllocate(bytes) before any
 // growth (see reserveFor / assignChecked), and map a false result to OutOfMemory.
-// allocate() itself aborts when it fails, which the probes make unreachable.
+// allocate() itself cannot return null (a std allocator must not): when it fails after a probe passed, which
+// needs another task to take the PSRAM in between, it logs the size and stops, since nothing else is safe.
 namespace records {
 
 namespace psram {
@@ -29,6 +32,16 @@ inline long& hostAllocBudget() {
   return budget;
 }
 #endif
+
+// Last resort of PsramAllocator::allocate(): a container cannot be told about the failure.
+[[noreturn]] inline void failed(size_t bytes) {
+#ifdef ESP_PLATFORM
+  LOG_ERR("REC", "PSRAM allocation of %zu bytes failed after the probe passed", bytes);
+#else
+  (void)bytes;
+#endif
+  std::terminate();
+}
 
 inline void* tryAllocate(size_t bytes) {
 #ifdef ESP_PLATFORM
@@ -78,7 +91,7 @@ struct PsramAllocator {
 
   static T* allocate(size_t n) {
     void* p = psram::tryAllocate(n * sizeof(T));
-    if (!p) std::abort();  // unreachable when callers probe with canAllocate first
+    if (!p) psram::failed(n * sizeof(T));  // unreachable when callers probe with canAllocate first
     return static_cast<T*>(p);
   }
   static void deallocate(T* p, size_t) { psram::release(p); }

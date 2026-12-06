@@ -45,10 +45,16 @@ SdRecordIo& SdRecordIo::instance() {
 
 RecordIo::ReadResult SdRecordIo::readAll(const char* path, size_t cap, PsramString& out) {
   out.clear();
-  if (!Storage.ready()) return ReadResult::Error;
+  if (!Storage.ready()) {
+    LOG_ERR(TAG, "Storage not ready, cannot read %s", path);
+    return ReadResult::Error;
+  }
   if (!Storage.exists(path)) return ReadResult::Missing;
   HalFile file;
-  if (!Storage.openFileForRead(TAG, path, file) || file.isDirectory()) return ReadResult::Error;
+  if (!Storage.openFileForRead(TAG, path, file) || file.isDirectory()) {
+    LOG_ERR(TAG, "Cannot open %s for reading", path);
+    return ReadResult::Error;
+  }
   const size_t size = file.size();
   if (size > cap) {
     LOG_ERR(TAG, "%s is %zu bytes, over the %zu cap", path, size, cap);
@@ -59,59 +65,105 @@ RecordIo::ReadResult SdRecordIo::readAll(const char* path, size_t cap, PsramStri
 
 RecordIo::ReadResult SdRecordIo::readTail(const char* path, size_t maxBytes, PsramString& out) {
   out.clear();
-  if (!Storage.ready()) return ReadResult::Error;
+  if (!Storage.ready()) {
+    LOG_ERR(TAG, "Storage not ready, cannot read %s", path);
+    return ReadResult::Error;
+  }
   if (!Storage.exists(path)) return ReadResult::Missing;
   HalFile file;
-  if (!Storage.openFileForRead(TAG, path, file) || file.isDirectory()) return ReadResult::Error;
+  if (!Storage.openFileForRead(TAG, path, file) || file.isDirectory()) {
+    LOG_ERR(TAG, "Cannot open %s for reading", path);
+    return ReadResult::Error;
+  }
   const size_t size = file.size();
   const size_t count = size < maxBytes ? size : maxBytes;
-  if (!file.seekSet(size - count)) return ReadResult::Error;
+  if (!file.seekSet(size - count)) {
+    LOG_ERR(TAG, "Cannot seek in %s", path);
+    return ReadResult::Error;
+  }
   return toResult(readInto(file, count, out));
 }
 
 bool SdRecordIo::writeFile(const char* path, std::string_view data) {
-  if (!Storage.ready()) return false;
+  if (!Storage.ready()) {
+    LOG_ERR(TAG, "Storage not ready, %s not written", path);
+    return false;
+  }
   HalFile file = Storage.open(path, O_WRONLY | O_CREAT | O_TRUNC);
-  if (!file) return false;
+  if (!file) {
+    LOG_ERR(TAG, "Cannot open %s for writing", path);
+    return false;
+  }
   const size_t written = file.write(data.data(), data.size());
   file.flush();
-  file.close();
-  return written == data.size();
+  if (written != data.size()) {
+    LOG_ERR(TAG, "Short write to %s: %zu of %zu bytes", path, written, data.size());
+    return false;
+  }
+  return true;  // the handle closes at scope exit, before the caller renames the file
 }
 
-bool SdRecordIo::rename(const char* from, const char* to) { return Storage.replaceFile(from, to); }
+bool SdRecordIo::rename(const char* from, const char* to) {
+  if (Storage.replaceFile(from, to)) return true;
+  LOG_ERR(TAG, "Cannot replace %s with %s", to, from);
+  return false;
+}
 
-bool SdRecordIo::remove(const char* path) { return !Storage.exists(path) || Storage.remove(path); }
+bool SdRecordIo::remove(const char* path) {
+  if (!Storage.exists(path) || Storage.remove(path)) return true;
+  LOG_ERR(TAG, "Cannot remove %s", path);
+  return false;
+}
 
 bool SdRecordIo::appendFile(const char* path, std::string_view data) {
-  if (!Storage.ready()) return false;
+  if (!Storage.ready()) {
+    LOG_ERR(TAG, "Storage not ready, %s not appended", path);
+    return false;
+  }
   HalFile file = Storage.open(path, O_WRONLY | O_CREAT | O_APPEND);
-  if (!file) return false;
+  if (!file) {
+    LOG_ERR(TAG, "Cannot open %s for appending", path);
+    return false;
+  }
   const size_t written = file.write(data.data(), data.size());
   file.flush();
-  file.close();
-  return written == data.size();
+  if (written != data.size()) {
+    LOG_ERR(TAG, "Short append to %s: %zu of %zu bytes", path, written, data.size());
+    return false;
+  }
+  return true;
 }
 
 bool SdRecordIo::fileSize(const char* path, size_t& size) {
   if (!Storage.ready() || !Storage.exists(path)) return false;
   HalFile file = Storage.open(path, O_RDONLY);
-  if (!file) return false;
+  if (!file) {
+    LOG_ERR(TAG, "Cannot open %s to read its size", path);
+    return false;
+  }
   size = file.size();
   return true;
 }
 
 bool SdRecordIo::truncate(const char* path, size_t size) {
   HalFile file = Storage.open(path, O_WRONLY);
-  if (!file) return false;
-  const bool ok = file.truncate(size);
-  file.close();
-  return ok;
+  if (!file) {
+    LOG_ERR(TAG, "Cannot open %s to truncate it", path);
+    return false;
+  }
+  if (file.truncate(size)) return true;
+  LOG_ERR(TAG, "Cannot truncate %s to %zu bytes", path, size);
+  return false;
 }
 
 bool SdRecordIo::ensureDir(const char* path) {
-  if (!Storage.ready()) return false;
-  return Storage.exists(path) || Storage.mkdir(path);
+  if (!Storage.ready()) {
+    LOG_ERR(TAG, "Storage not ready, cannot create %s", path);
+    return false;
+  }
+  if (Storage.exists(path) || Storage.mkdir(path)) return true;
+  LOG_ERR(TAG, "Cannot create %s", path);
+  return false;
 }
 
 }  // namespace records
