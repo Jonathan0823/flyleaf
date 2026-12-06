@@ -19,12 +19,14 @@ MonthlyLog::Result MonthlyLog::append(int year, int month, const std::string& li
   Header h;
   if (!parseHeader(line, h)) return Result::BadRecord;
   if (h.version > maxVersion) return Result::NewerSchema;
-  if (!io.ensureDir(dir.c_str())) return Result::IoError;
-
   const std::string path = pathFor(year, month);
-  size_t size = 0;
-  const bool existed = io.fileSize(path.c_str(), size);
-  if (existed && size > 0) {
+  const bool known = !checkedPath.empty() && checkedPath == path;
+  checkedPath.clear();
+  if (!known && !io.ensureDir(dir.c_str())) return Result::IoError;
+
+  size_t size = known ? checkedSize : 0;
+  const bool existed = known || io.fileSize(path.c_str(), size);
+  if (!known && existed && size > 0) {
     // Trim a torn last line so the new line starts on its own.
     PsramString tail;
     const auto tr = io.readTail(path.c_str(), kMaxLineBytes + 8, tail);
@@ -45,6 +47,8 @@ MonthlyLog::Result MonthlyLog::append(int year, int month, const std::string& li
       io.remove(path.c_str());
     return Result::IoError;
   }
+  checkedPath = path;
+  checkedSize = size + line.size() + 1;
   return Result::Ok;
 }
 

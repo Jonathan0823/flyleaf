@@ -136,7 +136,8 @@ TEST(ReadingLog, ACutOffLastLineIsIgnored) {
   Totals t;
   ASSERT_TRUE(log.totalsBetween(kDay, kDayEnd, t));
   EXPECT_EQ(t.sessions, 1u);
-  EXPECT_EQ(log.append(session(kDay + 2000, 300), kDay + 2400), ReadingLog::Result::Ok);
+  ReadingLog afterRestart(io);  // the torn tail is trimmed by the first append of a boot
+  EXPECT_EQ(afterRestart.append(session(kDay + 2000, 300), kDay + 2400), ReadingLog::Result::Ok);
   ASSERT_TRUE(log.totalsBetween(kDay, kDayEnd, t));
   EXPECT_EQ(t.sessions, 2u);
 }

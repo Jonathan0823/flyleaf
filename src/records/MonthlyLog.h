@@ -44,6 +44,10 @@ class MonthlyLog {
   std::string dir;
   uint32_t maxVersion;
   mutable bool readOom = false;
+  // The file last appended to successfully this boot: it ends on a line break and has this size, so the next
+  // append skips the directory, size and tail checks. Any failure forgets it.
+  std::string checkedPath;
+  size_t checkedSize = 0;
 };
 
 }  // namespace records

@@ -340,6 +340,34 @@ TEST(MonthlyLog, AppendsAndReadsBackInOrder) {
   EXPECT_TRUE(lines.empty());
 }
 
+TEST(MonthlyLog, ALogValidatedThisBootIsAppendedToWithoutExtraOpens) {
+  FakeRecordIo io;
+  MonthlyLog log(io, kDir, 1);
+  ASSERT_EQ(log.append(2026, 12, makeLine(kIdA, "one")), MonthlyLog::Result::Ok);
+  const int sizes = io.fileSizeCalls, tails = io.readTailCalls, dirs = io.ensureDirCalls;
+  ASSERT_EQ(log.append(2026, 12, makeLine(kIdB, "two")), MonthlyLog::Result::Ok);
+  EXPECT_EQ(io.fileSizeCalls, sizes);
+  EXPECT_EQ(io.readTailCalls, tails);
+  EXPECT_EQ(io.ensureDirCalls, dirs);
+  LineList lines;
+  ASSERT_TRUE(log.readMonth(2026, 12, lines));
+  EXPECT_EQ(lines.size(), 2u);
+}
+
+TEST(MonthlyLog, AFailedAppendMakesTheNextOneCheckTheTailAgain) {
+  FakeRecordIo io;
+  MonthlyLog log(io, kDir, 1);
+  ASSERT_EQ(log.append(2026, 12, makeLine(kIdA, "one")), MonthlyLog::Result::Ok);
+  io.partialWriteBytes = 7;
+  io.failTruncate = true;  // the rollback fails too, so a torn tail stays
+  EXPECT_EQ(log.append(2026, 12, makeLine(kIdB, "two")), MonthlyLog::Result::IoError);
+  io.failTruncate = false;
+  EXPECT_EQ(log.append(2026, 12, makeLine(kIdB, "two")), MonthlyLog::Result::Ok);
+  LineList lines;
+  ASSERT_TRUE(log.readMonth(2026, 12, lines));
+  EXPECT_EQ(lines.size(), 2u);
+}
+
 TEST(MonthlyLog, IgnoresACutOffLastLineWhenReading) {
   FakeRecordIo io;
   MonthlyLog log(io, kDir, 1);
@@ -492,9 +520,10 @@ TEST(RecordsOutOfMemory, AppendReportsOutOfMemoryReadingTheTail) {
   MonthlyLog log(io, kDir, 1);
   ASSERT_EQ(log.append(2026, 12, makeLine(kIdA, std::string(200, 'x'))), MonthlyLog::Result::Ok);
   const std::string before = io.files[log.pathFor(2026, 12)];
+  MonthlyLog afterRestart(io, kDir, 1);  // a log not yet validated this boot reads the tail
   {
     PsramBudget none(0);
-    EXPECT_EQ(log.append(2026, 12, makeLine(kIdB, "two")), MonthlyLog::Result::OutOfMemory);
+    EXPECT_EQ(afterRestart.append(2026, 12, makeLine(kIdB, "two")), MonthlyLog::Result::OutOfMemory);
   }
   EXPECT_EQ(io.files[log.pathFor(2026, 12)], before);
 }

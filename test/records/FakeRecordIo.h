@@ -16,6 +16,9 @@ class FakeRecordIo : public records::RecordIo {
   bool failRename = false;
   bool failTruncate = false;
   bool failReads = false;
+  int fileSizeCalls = 0;
+  int readTailCalls = 0;
+  int ensureDirCalls = 0;
 
   ReadResult readAll(const char* path, size_t cap, records::PsramString& out) override {
     out.clear();
@@ -27,6 +30,7 @@ class FakeRecordIo : public records::RecordIo {
     return ReadResult::Ok;
   }
   ReadResult readTail(const char* path, size_t maxBytes, records::PsramString& out) override {
+    ++readTailCalls;
     out.clear();
     auto it = files.find(path);
     if (it == files.end()) return ReadResult::Missing;
@@ -66,6 +70,7 @@ class FakeRecordIo : public records::RecordIo {
     return true;
   }
   bool fileSize(const char* path, size_t& size) override {
+    ++fileSizeCalls;
     auto it = files.find(path);
     if (it == files.end()) return false;
     size = it->second.size();
@@ -79,6 +84,7 @@ class FakeRecordIo : public records::RecordIo {
     return true;
   }
   bool ensureDir(const char* path) override {
+    ++ensureDirCalls;
     dirs.insert(path);
     return true;
   }
