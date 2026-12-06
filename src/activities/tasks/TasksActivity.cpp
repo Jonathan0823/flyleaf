@@ -17,6 +17,7 @@
 #include "components/UITheme.h"
 #include "focus/FocusService.h"
 #include "habits/HabitStreak.h"
+#include "reading/ClockHint.h"
 #include "records/SdRecordIo.h"
 #include "util/LocalUtcOffset.h"
 
@@ -344,6 +345,9 @@ void TasksActivity::showHabitResult(habits::TickResult result) {
     case habits::TickResult::BeforeStart:
       return;
     case habits::TickResult::ClockUnset:
+      reading::clockHint().noteSessionSkipped();  // Home asks for the clock too
+      showMessage(StrId::STR_HABITS_ASK_DATE);
+      return;
     case habits::TickResult::ClockBehind:
       showMessage(StrId::STR_HABITS_ASK_DATE);
       return;

@@ -9,6 +9,7 @@
 #include <esp_random.h>
 
 #include "habits/HabitLinker.h"
+#include "reading/ClockHint.h"
 #include "records/JsonLine.h"
 #include "records/Record.h"
 #include "records/SdRecordIo.h"
@@ -197,7 +198,10 @@ void FocusService::logWorkStarted(const int64_t epoch) {
   openTaskId = nextTaskId;
   nextIntent.clear();
   nextTaskId.clear();
-  if (!records::clockIsSane(epoch)) return;  // an unset clock: the timer works, nothing is recorded
+  if (!records::clockIsSane(epoch)) {           // an unset clock: the timer works, nothing is recorded
+    reading::clockHint().noteSessionSkipped();  // Home then asks for the clock
+    return;
+  }
   const focuslog::FocusLog::Result r =
       sessionLog().begin(epoch, esp_random() & 0x3FFFFFFFu, focus.phaseLengthSeconds(), openIntent, openTaskId);
   if (r != focuslog::FocusLog::Result::Ok) {

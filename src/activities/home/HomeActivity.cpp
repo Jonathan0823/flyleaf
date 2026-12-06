@@ -758,7 +758,7 @@ void HomeActivity::renderFlyleaf() {
   renderer.clearScreen();
   flyleafUi->render(selectorIndex, flyleafSelectionVisible);
   // A reading session went unsaved because the clock isn't set (issue #55): a small line under the tiles.
-  if (reading::clockHint().shouldShow(FocusService::now()) && !devicemodeui::isLandscape(renderer)) {
+  if (reading::clockHint().shouldShow(FocusService::now())) {  // portrait and the landscape desk screen
     const int hintWidth = renderer.getTextWidth(SMALL_FONT_ID, tr(STR_SET_CLOCK_HINT));
     renderer.drawText(SMALL_FONT_ID, (renderer.getScreenWidth() - hintWidth) / 2,
                       renderer.getScreenHeight() - renderer.getLineHeight(SMALL_FONT_ID) - 12, tr(STR_SET_CLOCK_HINT));

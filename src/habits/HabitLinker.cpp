@@ -6,6 +6,7 @@
 #include "HabitClock.h"
 #include "HabitTicker.h"
 #include "focus/FocusLog.h"
+#include "reading/ClockHint.h"
 #include "reading/ReadingLog.h"
 #include "records/Record.h"
 #include "records/SdRecordIo.h"
@@ -17,7 +18,10 @@ namespace {
 void run(const habits::Link kind, const int64_t sessionStart) {
   if (habits::HabitList::knownNoLinked()) return;  // nothing to tick: no SD read at all
   const tasks::DayContext ctx = habits::localDayContext();
-  if (!ctx.valid || !records::clockIsSane(sessionStart)) return;
+  if (!ctx.valid || !records::clockIsSane(sessionStart)) {
+    reading::clockHint().noteSessionSkipped();  // a Tick that could not be made: Home asks for the clock
+    return;
+  }
 
   records::RecordIo& io = records::SdRecordIo::instance();
   habits::HabitList list(io);
