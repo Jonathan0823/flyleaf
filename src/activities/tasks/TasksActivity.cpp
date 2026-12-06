@@ -21,6 +21,7 @@
 #include "reading/ClockHint.h"
 #include "records/SdRecordIo.h"
 #include "util/LocalUtcOffset.h"
+#include "util/TaskDueText.h"
 
 namespace fui = freeink::ui;
 using tasks::Group;
@@ -78,7 +79,7 @@ void TasksActivity::onEnter() {
 }
 
 const char* TasksActivity::headerTitle() const {
-  return view == View::Today ? tr(STR_HOME_TASKS) : tr(STR_TASKS_ALL_OPEN);
+  return view == View::Today ? tr(STR_TASKS_TODAY) : tr(STR_TASKS_ALL_OPEN);
 }
 
 void TasksActivity::refreshClock() {
@@ -96,8 +97,8 @@ bool TasksActivity::dayRolledOver() {
   return true;
 }
 
-// Rebuilds every row from the Task list and the clock. Habit rows go after the Task rows (Today view
-// only), under their own heading; the Stats entry goes after the "All open Tasks" row.
+// Rebuilds every row from the Task list and the clock. Today view: Add, Overdue / Today / Pinned, Habits, Done,
+// All open Tasks, Reading stats.
 void TasksActivity::rebuildRows() {
   refreshClock();
   refreshHabitInfo();  // reads the Tick files, so before the lock
@@ -152,15 +153,15 @@ void TasksActivity::rebuildRowsLocked() {
       rows.push_back({RowKind::Empty, -1});
       headings.push_back(nullptr);
     }
+    // Overdue, Today, Pinned, then Habits (#61), then what is done today.
+    for (size_t i = 0; i < habitRows.size() && i < habits::kMaxHabits; ++i) {
+      rows.push_back({RowKind::Habit, static_cast<int16_t>(i)});
+      headings.push_back(i == 0 ? tr(STR_HABITS_TITLE) : nullptr);
+    }
     bool firstDone = true;
     for (size_t index : done) {
       addTaskRow(index, firstDone ? tr(STR_TASKS_DONE) : nullptr);
       firstDone = false;
-    }
-    // Habits come after the Tasks (#61).
-    for (size_t i = 0; i < habitRows.size() && i < habits::kMaxHabits; ++i) {
-      rows.push_back({RowKind::Habit, static_cast<int16_t>(i)});
-      headings.push_back(i == 0 ? tr(STR_HABITS_TITLE) : nullptr);
     }
     rows.push_back({RowKind::OpenAll, -1});
     headings.push_back(nullptr);
@@ -192,7 +193,7 @@ void TasksActivity::rebuildRowsLocked() {
     if (rows[i].kind != RowKind::Task) continue;
     const tasks::Task& t = all[rows[i].task];
     std::string s;
-    if (t.hasDue) s = tasks::formatDay(t.due);
+    if (t.hasDue) s = taskDueText(t.due, day);
     if (t.pinned && !t.done) s += s.empty() ? tr(STR_TASKS_PINNED) : std::string(", ") + tr(STR_TASKS_PINNED);
     records::assignChecked(subtitles[i], s);  // on failure the row simply has no subtitle
   }
