@@ -57,14 +57,14 @@ void DeskTasks::pick() {
   for (const auto& entry : today) {
     if (shown >= kMax) break;
     const tasks::Task& task = list.tasks()[entry.index];
-    Row& row = rows[shown++];
-    row.id.assign(task.id.data(), task.id.size());
-    row.title.assign(task.title.data(), titleBytes(task.title));
-    row.overdue = entry.group == tasks::Group::Overdue;
+    Row& out = rows[shown++];
+    out.id.assign(task.id.data(), task.id.size());
+    out.title.assign(task.title.data(), titleBytes(task.title));
+    out.overdue = entry.group == tasks::Group::Overdue;
     if (task.hasDue) {
-      row.due = taskDueText(task.due, day);
+      out.due = taskDueText(task.due, day);
     } else {
-      row.due = task.pinned ? tr(STR_TASKS_PINNED) : "";
+      out.due = task.pinned ? tr(STR_TASKS_PINNED) : "";
     }
   }
 }

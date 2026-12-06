@@ -799,7 +799,7 @@ void FlyleafHomeUi::drawDeskToday(const DeskLayout& l, const Action selectedActi
   for (int i = 0; i < drawn.deskTaskCount; ++i) {
     const TaskRowView& task = drawn.deskTasks[i];
     const Box& check = l.taskCheck[i];
-    const Box& title = l.taskTitle[i];
+    const Box& titleBox = l.taskTitle[i];
     const int boxY = check.y + (check.h - CHECK_SIZE) / 2;
     renderer.drawRect(check.x + CHECK_INSET, boxY, CHECK_SIZE, CHECK_SIZE, 2, true);
     if (selectedAction == task.tick) {
@@ -809,10 +809,10 @@ void FlyleafHomeUi::drawDeskToday(const DeskLayout& l, const Action selectedActi
     const std::string text(task.title);
     const std::string due(task.due);
     const int baseline = due.empty() ? TITLE_ALONE_BASELINE : TITLE_BASELINE;
-    textFitted(renderer, UI_10_FONT_ID, title.x, title.y + baseline, text.c_str(), title.w, BOLD);
+    textFitted(renderer, UI_10_FONT_ID, titleBox.x, titleBox.y + baseline, text.c_str(), titleBox.w, BOLD);
     if (!due.empty()) {
       // An overdue date reads bold.
-      textFitted(renderer, SMALL_FONT_ID, title.x, title.y + DUE_BASELINE, due.c_str(), title.w,
+      textFitted(renderer, SMALL_FONT_ID, titleBox.x, titleBox.y + DUE_BASELINE, due.c_str(), titleBox.w,
                  task.overdue ? BOLD : EpdFontFamily::REGULAR);
     }
   }
