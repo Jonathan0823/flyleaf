@@ -949,6 +949,9 @@ void loop() {
   }
 
   FOCUS.tick();
+  // Any press or tap silences a playing cue. This runs before the activity loop,
+  // so a cue the activity starts on this frame's release (a preview) still plays.
+  if (gpio.wasAnyPressed() || gpio.wasTouchActivity()) FocusService::stopCue();
 
   // Check for any user activity (button press or release) or active background work
   static unsigned long lastActivityTime = millis();

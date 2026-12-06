@@ -25,6 +25,10 @@ uint16_t PomodoroSettings::clampBreak(const uint32_t minutes) {
   return static_cast<uint16_t>(std::clamp<uint32_t>(minutes, kMinMinutes, kMaxBreakMinutes));
 }
 
+uint8_t PomodoroSettings::clampSoundRepeats(const uint32_t repeats) {
+  return static_cast<uint8_t>(std::clamp<uint32_t>(repeats, kMinSoundRepeats, kMaxSoundRepeats));
+}
+
 void PomodoroSettings::serialise(uint8_t (&out)[kRecordSize]) const {
   std::fill(out, out + kRecordSize, static_cast<uint8_t>(0));
   out[0] = kSchemaVersion;
@@ -33,6 +37,7 @@ void PomodoroSettings::serialise(uint8_t (&out)[kRecordSize]) const {
   out[3] = static_cast<uint8_t>(workMinutes >> 8);
   out[4] = static_cast<uint8_t>(breakMinutes & 0xFF);
   out[5] = static_cast<uint8_t>(breakMinutes >> 8);
+  out[6] = soundRepeats;
   const uint32_t checksum = fnv1a(out, kChecksumOffset);
   for (int i = 0; i < 4; i++) out[kChecksumOffset + i] = static_cast<uint8_t>((checksum >> (8 * i)) & 0xFF);
 }
@@ -49,6 +54,7 @@ bool PomodoroSettings::restore(const uint8_t* const data, const size_t size, Pom
   loaded.soundOn = data[1] == 1;
   loaded.workMinutes = clampWork(static_cast<uint32_t>(data[2] | (data[3] << 8)));
   loaded.breakMinutes = clampBreak(static_cast<uint32_t>(data[4] | (data[5] << 8)));
+  loaded.soundRepeats = data[6] == 0 ? kDefaultSoundRepeats : clampSoundRepeats(data[6]);
   out = loaded;
   return true;
 }

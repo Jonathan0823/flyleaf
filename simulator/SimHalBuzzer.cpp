@@ -6,6 +6,10 @@
 
 HalBuzzer HalBuzzer::instance;
 
-void HalBuzzer::play(cue::Cue c) { LOG_INF("BUZ", "cue %d (no buzzer in the simulator)", static_cast<int>(c)); }
+void HalBuzzer::play(cue::Cue c, uint8_t count) {
+  LOG_INF("BUZ", "cue %d x%d (no buzzer in the simulator)", static_cast<int>(c), static_cast<int>(count));
+}
 
 void HalBuzzer::update() {}
+
+void HalBuzzer::stop() {}

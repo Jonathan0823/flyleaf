@@ -4,21 +4,24 @@
 
 #include "CuePattern.h"
 
-// Non-blocking phase-end cues. play() starts the first tone; update() is called
-// from the main loop and steps or stops the tone. Boards without a buzzer (and
-// the emulator) get a no-op.
+// Non-blocking buzzer cues. play() starts the first tone; update() is called
+// from the main loop and steps or stops the tone; stop() silences a cue early.
+// Boards without a buzzer (and the emulator) get a no-op.
 class HalBuzzer {
  public:
   static HalBuzzer& getInstance() { return instance; }
 
-  void play(cue::Cue c);
+  // Plays the cue's motif the given number of times (clamped to cue::kMaxRepeats); 0 plays nothing.
+  void play(cue::Cue c, uint8_t repeats);
   void update();
+  void stop();
 
  private:
   static HalBuzzer instance;
 
   bool playing = false;
   cue::Cue current = cue::Cue::WorkEnded;
+  uint8_t repeats = 1;
   unsigned long startMs = 0;
   uint32_t lastFreq = 0;
 };

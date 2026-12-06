@@ -45,7 +45,8 @@ class PomodoroActivity final : public Activity, private UiAppHost {
   // Settings take effect for the next phase started; they never touch a running one.
   void editWorkLength();
   void editBreakLength();
-  void toggleSound();
+  // Opens the repeat slider: 0 turns sound off, 1-10 repeats the cue; confirming plays a preview.
+  void editSound();
   void editLength(const char* activityName, StrId titleId, int current, int minValue, int maxValue, bool work);
   void formatSettingLabels();
 

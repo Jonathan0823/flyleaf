@@ -108,6 +108,7 @@ void FocusService::updateSettings(const PomodoroSettings& next) {
   pomodoroSettings.workMinutes = PomodoroSettings::clampWork(next.workMinutes);
   pomodoroSettings.breakMinutes = PomodoroSettings::clampBreak(next.breakMinutes);
   pomodoroSettings.soundOn = next.soundOn;
+  pomodoroSettings.soundRepeats = PomodoroSettings::clampSoundRepeats(next.soundRepeats);
   focus.setLengths(pomodoroSettings.workMinutes, pomodoroSettings.breakMinutes);
   changeCount++;
   saveSettings();
@@ -189,13 +190,20 @@ void FocusService::tick(const bool storageUsable) {
     case FocusSession::Event::None:
       return;
     case FocusSession::Event::WorkEnded:
-      HAL_BUZZER.play(cue::Cue::WorkEnded);
+      HAL_BUZZER.play(cue::Cue::WorkEnded, pomodoroSettings.soundRepeats);
       return;
     case FocusSession::Event::BreakEnded:
-      HAL_BUZZER.play(cue::Cue::BreakEnded);
+      HAL_BUZZER.play(cue::Cue::BreakEnded, pomodoroSettings.soundRepeats);
       return;
   }
 }
+
+void FocusService::previewCue() const {
+  if (!pomodoroSettings.soundOn) return;
+  HAL_BUZZER.play(cue::Cue::WorkEnded, pomodoroSettings.soundRepeats);
+}
+
+void FocusService::stopCue() { HAL_BUZZER.stop(); }
 
 bool FocusService::startWork() {
   const int64_t epoch = now();

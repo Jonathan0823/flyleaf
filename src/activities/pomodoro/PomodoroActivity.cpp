@@ -55,7 +55,7 @@ void PomodoroActivity::onEnter() {
   app.on(ACTION_SKIP, &PomodoroActivity::onActionEvent<&PomodoroActivity::skipAction>, this);
   app.on(ACTION_WORK_LENGTH, &PomodoroActivity::onActionEvent<&PomodoroActivity::editWorkLength>, this);
   app.on(ACTION_BREAK_LENGTH, &PomodoroActivity::onActionEvent<&PomodoroActivity::editBreakLength>, this);
-  app.on(ACTION_SOUND, &PomodoroActivity::onActionEvent<&PomodoroActivity::toggleSound>, this);
+  app.on(ACTION_SOUND, &PomodoroActivity::onActionEvent<&PomodoroActivity::editSound>, this);
   app.setScreen(&PomodoroActivity::screenTrampoline, this);
   requestUpdate();
 }
@@ -160,19 +160,40 @@ void PomodoroActivity::editBreakLength() {
              PomodoroSettings::kMinMinutes, PomodoroSettings::kMaxBreakMinutes, false);
 }
 
-void PomodoroActivity::toggleSound() {
-  PomodoroSettings next = FOCUS.settings();
-  next.soundOn = !next.soundOn;
-  FOCUS.updateSettings(next);
-  requestUpdate();
+void PomodoroActivity::editSound() {
+  const PomodoroSettings& current = FOCUS.settings();
+  startActivityForResult(std::make_unique<IntervalSelectionActivity>(
+                             renderer, mappedInput, "PomodoroSoundRepeats", StrId::STR_POMODORO_SOUND_REPEATS,
+                             current.soundOn ? current.soundRepeats : 0, 0, PomodoroSettings::kMaxSoundRepeats, 1, 3,
+                             StrId::STR_POMODORO_SOUND_REPEATS_VALUE, false, StrId::STR_NONE_OPT, StrId::STR_STATE_OFF),
+                         [this](const ActivityResult& result) {
+                           if (!result.isCancelled) {
+                             PomodoroSettings next = FOCUS.settings();
+                             const uint32_t repeats = std::get<IntervalResult>(result.data).value;
+                             next.soundOn = repeats > 0;
+                             // Off keeps the last count, so turning sound back on starts from it.
+                             if (repeats > 0) next.soundRepeats = PomodoroSettings::clampSoundRepeats(repeats);
+                             FOCUS.updateSettings(next);
+                             FOCUS.previewCue();
+                           }
+                           lastRevision = FOCUS.revision();
+                           lastMinutes = displayMinutes();
+                           requestUpdate();
+                         });
 }
 
 void PomodoroActivity::formatSettingLabels() {
   const PomodoroSettings& settings = FOCUS.settings();
   snprintf(workLabel, sizeof(workLabel), "%s %d", tr(STR_POMODORO_WORK), static_cast<int>(settings.workMinutes));
   snprintf(breakLabel, sizeof(breakLabel), "%s %d", tr(STR_POMODORO_BREAK), static_cast<int>(settings.breakMinutes));
-  snprintf(soundLabel, sizeof(soundLabel), "%s: %s", tr(STR_POMODORO_SOUND),
-           settings.soundOn ? tr(STR_STATE_ON) : tr(STR_STATE_OFF));
+  if (settings.soundOn) {
+    char repeats[16];
+    snprintf(repeats, sizeof(repeats), tr(STR_POMODORO_SOUND_REPEATS_VALUE),
+             static_cast<unsigned int>(settings.soundRepeats));
+    snprintf(soundLabel, sizeof(soundLabel), "%s %s", tr(STR_POMODORO_SOUND), repeats);
+  } else {
+    snprintf(soundLabel, sizeof(soundLabel), "%s %s", tr(STR_POMODORO_SOUND), tr(STR_STATE_OFF));
+  }
 }
 
 void PomodoroActivity::loop() {
@@ -201,7 +222,7 @@ void PomodoroActivity::loop() {
   }
 
   if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
-    toggleSound();
+    editSound();
     return;
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Up)) {
