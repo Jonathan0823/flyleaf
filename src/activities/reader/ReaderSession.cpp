@@ -19,16 +19,21 @@ void ReaderSession::noteTurn(const bool forward, const bool succeeded) {
 
 void ReaderSession::onRenderComplete(const uint32_t monotonicMs, const int64_t trustedEpoch, const int progressBp) {
   const uint16_t progress = clampProgress(progressBp);
-  if (hasAnchor && anchorEpoch > 0 && pendingSucceeded) {
-    const uint32_t elapsedSeconds = (monotonicMs - anchorMs) / 1000;
+  if (recHasAnchor && recAnchorEpoch > 0 && pendingSucceeded) {
+    const uint32_t elapsedSeconds = (monotonicMs - recAnchorMs) / 1000;
     recSeconds += std::min(elapsedSeconds, kRecordIdleCapSeconds);
-    if (recPages < MAX_RECORD_PAGES) ++recPages;
+    if (pendingForward && recPages < MAX_RECORD_PAGES) ++recPages;
   }
-  if (!hasAnchor && trustedEpoch > 0 && recStart == 0) {
+  if (!recHasAnchor && trustedEpoch > 0 && recStart == 0) {
     recStart = trustedEpoch;
     recStartBp = progress;
   }
   recEndBp = progress;
+  if (!recHasAnchor || pendingSucceeded) {
+    recAnchorMs = monotonicMs;
+    recAnchorEpoch = trustedEpoch;
+    recHasAnchor = true;
+  }
   if (pendingForward && hasAnchor && anchorEpoch > 0) {
     const uint32_t elapsedSeconds = (monotonicMs - anchorMs) / 1000;
     if (elapsedSeconds >= MIN_DWELL_SECONDS) {
@@ -52,11 +57,11 @@ void ReaderSession::onRenderComplete(const uint32_t monotonicMs, const int64_t t
 }
 
 void ReaderSession::endSession(const uint32_t monotonicMs) {
-  if (!hasAnchor || anchorEpoch <= 0 || recStart == 0) return;
-  const uint32_t tail = std::min((monotonicMs - anchorMs) / 1000, kRecordIdleCapSeconds);
+  if (!recHasAnchor || recAnchorEpoch <= 0 || recStart == 0) return;
+  const uint32_t tail = std::min((monotonicMs - recAnchorMs) / 1000, kRecordIdleCapSeconds);
   recSeconds += tail;
-  recEnd = anchorEpoch + tail;
-  hasAnchor = false;  // a second call adds nothing
+  recEnd = recAnchorEpoch + tail;
+  recHasAnchor = false;  // a second call adds nothing
 }
 
 void ReaderSession::reset() {
@@ -74,6 +79,9 @@ void ReaderSession::reset() {
   recStartBp = 0;
   recEndBp = 0;
   hasAnchor = false;
+  recAnchorMs = 0;
+  recAnchorEpoch = 0;
+  recHasAnchor = false;
   pendingForward = false;
   pendingSucceeded = false;
 }

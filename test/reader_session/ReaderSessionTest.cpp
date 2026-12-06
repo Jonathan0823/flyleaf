@@ -129,11 +129,46 @@ TEST(ReaderSessionRecord, CountsDwellAndPagesFromAnySuccessfulTurn) {
   turnAndRender(s, true, false, 70000, 1070, 550);  // a failed turn does not
   s.endSession(70000);
   EXPECT_EQ(s.recordStart(), 1000);
-  EXPECT_EQ(s.recordSeconds(), 50u);
-  EXPECT_EQ(s.recordPages(), 2u);
+  EXPECT_EQ(s.recordSeconds(), 70u);  // the failed turn is not a turn: the wait after the last one is the tail
+  EXPECT_EQ(s.recordPages(), 1u);  // forward turns only
   EXPECT_EQ(s.recordStartBp(), 500);
   EXPECT_EQ(s.recordEndBp(), 550);
   EXPECT_EQ(s.recordEnd(), 1070);
+}
+
+TEST(ReaderSessionRecord, RendersThatAreNotPageTurnsDoNotMoveTheIdleAnchor) {
+  ReaderSession s;
+  anchor(s, 0, 1000, 0);
+  anchor(s, 100000, 1100, 0);  // a menu closed, the page was only re-rendered
+  anchor(s, 200000, 1200, 0);
+  turnAndRender(s, true, true, 250000, 1250, 100);
+  s.endSession(250000);
+  EXPECT_EQ(s.recordSeconds(), 250u);
+  EXPECT_EQ(s.recordEnd(), 1250);
+}
+
+TEST(ReaderSessionRecord, TailRunsFromTheLastTurnNotTheLastRender) {
+  ReaderSession s;
+  anchor(s, 0, 1000, 0);
+  turnAndRender(s, true, true, 40000, 1040, 100);
+  anchor(s, 100000, 1100, 100);  // relayout
+  s.endSession(100000 + 400000);
+  EXPECT_EQ(s.recordSeconds(), 340u);  // 40 s to the turn, then capped at 300 s
+  EXPECT_EQ(s.recordEnd(), 1340);
+}
+
+TEST(ReaderSessionRecord, FinishedOnlyWhenTheSessionReachedTheEnd) {
+  ReaderSession moved;
+  anchor(moved, 0, 1000, 9000);
+  turnAndRender(moved, true, true, 70000, 1070, 10000);
+  moved.endSession(70000);
+  EXPECT_TRUE(moved.finishedBook(true));
+  EXPECT_FALSE(moved.finishedBook(false));
+
+  ReaderSession reopened;  // the book already sat at its end
+  anchor(reopened, 0, 1000, 10000);
+  reopened.endSession(90000);
+  EXPECT_FALSE(reopened.finishedBook(true));
 }
 
 TEST(ReaderSessionRecord, IdleCutOffIsFiveMinutesPerGap) {

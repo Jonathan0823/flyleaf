@@ -30,7 +30,7 @@ bool save(const ReaderSession& session, const std::string& bookPath, const std::
   rec.pages = session.recordPages();
   rec.startBp = session.recordStartBp();
   rec.endBp = session.recordEndBp();
-  rec.finished = finished;
+  rec.finished = session.finishedBook(finished);
 
   reading::ReadingLog log(records::SdRecordIo::instance());
   const auto result = log.append(rec, rec.end);

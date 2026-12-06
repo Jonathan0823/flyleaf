@@ -11,8 +11,9 @@ class ReaderSession {
   void reset();
 
   // Reading Session record (issue #59), kept beside the plugin-event summary above. Time counts only up to
-  // kRecordIdleCapSeconds after a page turn; endSession() adds the tail after the last render, capped the same.
-  // Call endSession() once, when the book closes or the device sleeps, before reading the record* values.
+  // kRecordIdleCapSeconds after a page turn (only turns move that anchor); pages count forward turns only; endSession()
+  // adds the tail after the last render, capped the same. Call endSession() once, when the book closes or the device
+  // sleeps, before reading the record* values.
   static constexpr uint32_t kRecordIdleCapSeconds = 300;
   static constexpr uint32_t kRecordMinSeconds = 60;
   void endSession(uint32_t monotonicMs);
@@ -23,6 +24,9 @@ class ReaderSession {
   uint16_t recordPages() const { return recPages; }
   uint16_t recordStartBp() const { return recStartBp; }
   uint16_t recordEndBp() const { return recEndBp; }
+  // True only when this session moved forward to the end: reopening a book that already sits at its end does
+  // not finish it again.
+  bool finishedBook(bool atEndOfBook) const { return atEndOfBook && recEndBp > recStartBp; }
 
   bool isEmitWorthy() const { return startEpoch > 0 && duration >= 10 && endTime() > startEpoch; }
   int64_t startTime() const { return startEpoch; }
@@ -47,6 +51,9 @@ class ReaderSession {
   uint16_t recPages = 0;
   uint16_t recStartBp = 0;
   uint16_t recEndBp = 0;
+  uint32_t recAnchorMs = 0;  // moved only by page turns, so menus and relayouts do not drop reading time
+  int64_t recAnchorEpoch = 0;
+  bool recHasAnchor = false;
   bool hasAnchor = false;
   bool pendingForward = false;
   bool pendingSucceeded = false;
