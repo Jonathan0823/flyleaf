@@ -1,0 +1,203 @@
+#include "HabitApi.h"
+
+namespace habits::api {
+
+using records::api::error;
+using records::api::Get;
+
+namespace {
+
+using R = HabitList::Result;
+
+std::string currentMember(const Habit& h) { return "\"habit\":" + habitJson(h); }
+
+Response failure(R r) {
+  switch (r) {
+    case R::BadTitle:
+      return error(400, "bad_title", "Title is empty");
+    case R::BadLink:
+      return error(400, "bad_link", "A link needs 1-600 minutes (read) or 1-20 sessions (focus)");
+    case R::CapReached:
+      return error(409, "cap_reached", "Too many Habits (20)");
+    case R::NotFound:
+      return error(404, "not_found", "No such Habit");
+    case R::NewerSchema:
+      return error(403, "newer_schema", "Written by newer firmware: read-only");
+    case R::TooLarge:
+      return error(413, "too_large", "Habit is too large");
+    case R::OutOfMemory:
+      return error(503, "out_of_memory", "Out of memory; try again");
+    case R::Ok:
+    case R::IoError:
+      break;
+  }
+  return error(500, "io_error", "Could not read or write the Habits file");
+}
+
+bool notReady(const HabitList& list, Response& out) {
+  if (list.loaded()) return false;
+  out = error(500, "io_error", "Could not read the Habits file");
+  return true;
+}
+
+bool readClientUpdated(std::string_view body, int64_t& u, Response& out) {
+  u = 0;
+  const Get g = records::api::getInt(body, "u", u);
+  if (g == Get::Missing) return true;
+  if (g != Get::Ok || !records::api::clientUpdatedValid(u)) {
+    out = error(400, "bad_u", "u must be an updated time in UTC epoch seconds");
+    return false;
+  }
+  return true;
+}
+
+bool readTitle(std::string_view body, bool required, std::optional<std::string>& title, Response& out) {
+  std::string text;
+  const Get g = records::api::getString(body, "title", text);
+  if (g == Get::Missing) {
+    if (!required) return true;
+    out = error(400, "bad_title", "title is required");
+    return false;
+  }
+  if (g != Get::Ok) {
+    out = error(400, "bad_title", "title must be a string");
+    return false;
+  }
+  std::string clean = tasks::cleanTitle(text);
+  if (clean.empty()) {
+    out = error(400, "bad_title", "Title is empty");
+    return false;
+  }
+  title = std::move(clean);
+  return true;
+}
+
+// What the body says about the link. `present`: "link" or "amount" was sent. `link`/`amount` are the
+// requested values (null link = None). `amountSent`: "amount" given. False = bad input (response filled).
+struct LinkRequest {
+  bool linkSent = false;
+  bool amountSent = false;
+  Link link = Link::None;
+  int64_t amount = 0;
+};
+
+bool readLink(std::string_view body, LinkRequest& req, Response& out) {
+  std::string text;
+  const Get g = records::api::getString(body, "link", text);
+  req.linkSent = g != Get::Missing;
+  if (g == Get::WrongType || (g == Get::Ok && text != "read" && text != "focus" && !text.empty())) {
+    out = error(400, "bad_link", "link must be \"read\", \"focus\" or null");
+    return false;
+  }
+  if (g == Get::Ok) req.link = text == "read" ? Link::Reading : text == "focus" ? Link::Focus : Link::None;
+  const Get a = records::api::getInt(body, "amount", req.amount);
+  req.amountSent = a != Get::Missing;
+  if (a == Get::WrongType || (a == Get::Ok && (req.amount < 0 || req.amount > 100000))) {
+    out = error(400, "bad_link", "amount must be a whole number");
+    return false;
+  }
+  return true;
+}
+
+}  // namespace
+
+std::string habitJson(const Habit& h) {
+  records::LineWriter w;
+  w.str("id", std::string_view(h.id)).str("title", std::string_view(h.title));
+  if (h.link == Link::None) {
+    w.raw("link", "null").raw("amount", "null");
+  } else {
+    w.str("link", h.link == Link::Reading ? "read" : "focus").num("amount", h.amount);
+  }
+  w.num("best", h.best)
+      .num("created", h.created)
+      .num("updated", h.updated)
+      .num("version", h.version)
+      .boolean("readOnly", h.version > kSchemaVersion);
+  return w.finish();
+}
+
+void listJson(const HabitList& list, const std::function<void(std::string_view)>& sink) {
+  sink("{\"habits\":[");
+  bool first = true;
+  for (const Habit& h : list.habits()) {
+    if (!first) sink(",");
+    first = false;
+    sink(habitJson(h));
+  }
+  sink("]}");
+}
+
+Response create(HabitList& list, std::string_view body, int64_t now, uint32_t random) {
+  Response out;
+  if (!records::api::checkBody(body, out) || notReady(list, out)) return out;
+  std::optional<std::string> title;
+  LinkRequest req;
+  if (!readTitle(body, true, title, out) || !readLink(body, req, out)) return out;
+  if (req.link != Link::None && !req.amountSent) return error(400, "bad_link", "A link needs an amount");
+  std::string id;
+  const R r = list.add(*title, req.link, static_cast<uint32_t>(req.amount), now, random, &id);
+  if (r != R::Ok) return failure(r);
+  const Habit* h = list.find(id);
+  if (!h) return error(500, "io_error", "Saved, but could not read the Habit back");
+  return {201, habitJson(*h)};
+}
+
+Response update(HabitList& list, std::string_view idView, std::string_view body, int64_t now) {
+  Response out;
+  if (!records::api::checkBody(body, out) || notReady(list, out)) return out;
+  const std::string id(idView);
+  HabitEdit edit;
+  LinkRequest req;
+  int64_t clientUpdated = 0;
+  if (!readTitle(body, false, edit.title, out) || !readLink(body, req, out) ||
+      !readClientUpdated(body, clientUpdated, out)) {
+    return out;
+  }
+  const bool touchesLink = req.linkSent || req.amountSent;
+  if (!edit.title && !touchesLink) return error(400, "no_changes", "Nothing to change: send title, link or amount");
+  const Habit* h = list.find(id);
+  if (!h) return error(404, "not_found", "No such Habit");
+  if (h->version > kSchemaVersion) return failure(R::NewerSchema);
+  if (clientUpdated > 0 && records::api::isStale(clientUpdated, h->updated)) {
+    return error(409, "stale", "A newer save already exists", currentMember(*h));
+  }
+  if (req.amountSent && !req.linkSent && h->link == Link::None) {
+    return error(400, "bad_link", "An amount needs a link: send \"link\" too");
+  }
+  if (touchesLink) {
+    // Missing parts keep their stored value: "amount" alone changes the amount of the current link.
+    edit.setLink = true;
+    edit.link = req.linkSent ? req.link : h->link;
+    edit.amount = req.amountSent ? static_cast<uint32_t>(req.amount) : (edit.link == h->link ? h->amount : 0);
+    if (edit.link == Link::None) edit.amount = 0;
+    if (!validLink(edit.link, edit.amount)) return failure(R::BadLink);
+  }
+  const int64_t stamp = records::api::stampFor(clientUpdated, now, h->updated);
+  const R r = list.update(id, edit, stamp);
+  if (r != R::Ok) return failure(r);
+  const Habit* saved = list.find(id);
+  if (!saved) return error(500, "io_error", "Saved, but could not read the Habit back");
+  return {200, habitJson(*saved)};
+}
+
+Response remove(HabitList& list, std::string_view idView, int64_t clientUpdated, int64_t now) {
+  Response out;
+  if (notReady(list, out)) return out;
+  const std::string id(idView);
+  if (clientUpdated != 0 && !records::api::clientUpdatedValid(clientUpdated)) {
+    return error(400, "bad_u", "u must be an updated time in UTC epoch seconds");
+  }
+  const Habit* h = list.find(id);
+  if (!h) return error(404, "not_found", "No such Habit");
+  if (h->version > kSchemaVersion) return failure(R::NewerSchema);
+  if (clientUpdated > 0 && records::api::isStale(clientUpdated, h->updated)) {
+    return error(409, "stale", "A newer save already exists", currentMember(*h));
+  }
+  const int64_t stamp = records::api::stampFor(clientUpdated, now, h->updated);
+  const R r = list.remove(id, stamp);
+  if (r != R::Ok) return failure(r);
+  return {200, "{\"deleted\":true,\"id\":" + records::quoteString(id) + "}"};
+}
+
+}  // namespace habits::api
