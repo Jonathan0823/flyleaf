@@ -1,6 +1,7 @@
 #include "JsonLine.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 
@@ -31,6 +32,16 @@ bool scanString(std::string_view s, size_t& i, std::string_view& content) {
   return false;
 }
 
+// true, false, null or something number-shaped (digits with an optional sign, dot and exponent).
+bool isScalarToken(std::string_view t) {
+  if (t == "true" || t == "false" || t == "null") return true;
+  const bool digit = std::any_of(t.begin(), t.end(), [](char c) { return c >= '0' && c <= '9'; });
+  const bool shaped = std::all_of(t.begin(), t.end(), [](char c) {
+    return (c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == 'e' || c == 'E';
+  });
+  return digit && shaped;
+}
+
 bool scanValue(std::string_view s, size_t& i, std::string_view& value) {
   const size_t start = i;
   if (i >= s.size()) return false;
@@ -38,7 +49,7 @@ bool scanValue(std::string_view s, size_t& i, std::string_view& value) {
     std::string_view ignored;
     if (!scanString(s, i, ignored)) return false;
   } else if (s[i] == '{' || s[i] == '[') {
-    int depth = 0;
+    std::string open;  // the closers still expected, innermost last
     while (i < s.size()) {
       const char c = s[i];
       if (c == '"') {
@@ -46,17 +57,20 @@ bool scanValue(std::string_view s, size_t& i, std::string_view& value) {
         if (!scanString(s, i, ignored)) return false;
         continue;
       }
-      if (c == '{' || c == '[') depth++;
-      if (c == '}' || c == ']') depth--;
+      if (c == '{' || c == '[') open += (c == '{' ? '}' : ']');
+      if (c == '}' || c == ']') {
+        if (open.empty() || open.back() != c) return false;
+        open.pop_back();
+      }
       i++;
-      if (depth == 0) break;
+      if (open.empty()) break;
     }
-    if (depth != 0) return false;
+    if (!open.empty()) return false;
   } else {
     while (i < s.size() && s[i] != ',' && s[i] != '}' && s[i] != ' ' && s[i] != '\t' && s[i] != '\r' && s[i] != '\n') {
       i++;
     }
-    if (i == start) return false;
+    if (i == start || !isScalarToken(s.substr(start, i - start))) return false;
   }
   value = s.substr(start, i - start);
   return true;
@@ -230,6 +244,7 @@ std::string LineWriter::finish() const { return out + "}"; }
 
 bool scanObject(std::string_view line, std::vector<Member>& members) {
   members.clear();
+  members.reserve(16);  // a Record has about a dozen members: one allocation instead of several regrowths
   size_t i = 0;
   skipWs(line, i);
   if (i >= line.size() || line[i] != '{') return false;
@@ -265,10 +280,19 @@ bool scanObject(std::string_view line, std::vector<Member>& members) {
   return i == line.size();
 }
 
+namespace {
+// A member name matches by its decoded text (the escaped form of "u" is "u").
+bool keyIs(std::string_view rawKey, std::string_view key) {
+  if (rawKey.find('\\') == std::string_view::npos) return rawKey == key;
+  std::string decoded;
+  return unescape(rawKey, decoded) && decoded == key;
+}
+}  // namespace
+
 bool fieldRaw(std::string_view line, std::string_view key, std::string_view& raw) {
   std::vector<Member> members;
   if (!scanObject(line, members)) return false;
-  const auto it = std::find_if(members.begin(), members.end(), [&](const Member& m) { return m.key == key; });
+  const auto it = std::find_if(members.begin(), members.end(), [&](const Member& m) { return keyIs(m.key, key); });
   if (it == members.end()) return false;
   raw = it->value;
   return true;
@@ -289,7 +313,10 @@ bool fieldInt(std::string_view line, std::string_view key, int64_t& out) {
     return false;
   }
   const std::string copy(raw);
-  out = strtoll(copy.c_str(), nullptr, 10);
+  errno = 0;
+  const long long parsed = strtoll(copy.c_str(), nullptr, 10);
+  if (errno == ERANGE) return false;  // not representable: don't hand back a saturated value
+  out = parsed;
   return true;
 }
 
@@ -320,7 +347,7 @@ std::string setFields(std::string_view line, const std::vector<std::pair<std::st
   };
   std::vector<bool> used(fields.size(), false);
   for (const Member& m : members) {
-    const auto it = std::find_if(fields.begin(), fields.end(), [&](const auto& f) { return f.first == m.key; });
+    const auto it = std::find_if(fields.begin(), fields.end(), [&](const auto& f) { return keyIs(m.key, f.first); });
     if (it == fields.end()) {
       add(m.key, m.value);
     } else {

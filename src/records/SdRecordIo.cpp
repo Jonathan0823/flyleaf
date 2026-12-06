@@ -100,7 +100,11 @@ bool SdRecordIo::writeFile(const char* path, std::string_view data) {
     LOG_ERR(TAG, "Short write to %s: %zu of %zu bytes", path, written, data.size());
     return false;
   }
-  return true;  // the handle closes at scope exit, before the caller renames the file
+  if (!file.close()) {
+    LOG_ERR(TAG, "Cannot close %s after writing", path);
+    return false;
+  }
+  return true;  // closed before the caller renames the file
 }
 
 bool SdRecordIo::rename(const char* from, const char* to) {
@@ -129,6 +133,10 @@ bool SdRecordIo::appendFile(const char* path, std::string_view data) {
   file.flush();
   if (written != data.size()) {
     LOG_ERR(TAG, "Short append to %s: %zu of %zu bytes", path, written, data.size());
+    return false;
+  }
+  if (!file.close()) {
+    LOG_ERR(TAG, "Cannot close %s after appending", path);
     return false;
   }
   return true;

@@ -20,12 +20,16 @@ MonthlyLog::Result MonthlyLog::append(int year, int month, const std::string& li
   if (!parseHeader(line, h)) return Result::BadRecord;
   if (h.version > maxVersion) return Result::NewerSchema;
   const std::string path = pathFor(year, month);
-  const bool known = !checkedPath.empty() && checkedPath == path;
+  // The cache only holds while nobody else appended: another writer of the same month (Tasks and the habit
+  // calendar each own a log) would otherwise have its line cut off by our rollback.
+  const bool cached = !checkedPath.empty() && checkedPath == path;
+  const size_t cachedSize = checkedSize;
   checkedPath.clear();
+  size_t size = 0;
+  const bool existed = io.fileSize(path.c_str(), size);
+  const bool known = cached && existed && size == cachedSize;
   if (!known && !io.ensureDir(dir.c_str())) return Result::IoError;
 
-  size_t size = known ? checkedSize : 0;
-  const bool existed = known || io.fileSize(path.c_str(), size);
   if (!known && existed && size > 0) {
     // Trim a torn last line so the new line starts on its own.
     PsramString tail;
@@ -40,6 +44,8 @@ MonthlyLog::Result MonthlyLog::append(int year, int month, const std::string& li
       size = keep;
     }
   }
+  // A file past the cap could not be read back, so refuse the line rather than lose the whole month.
+  if (size + line.size() + 1 > kMaxFileBytes) return Result::TooLarge;
   if (!io.appendFile(path.c_str(), line + "\n")) {
     if (existed)
       io.truncate(path.c_str(), size);

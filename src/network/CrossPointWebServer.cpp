@@ -1712,6 +1712,10 @@ struct HabitsApiOps {
 template <typename Ops>
 void CrossPointWebServer::handleRecordApi() const {
   const HTTPMethod method = server->method();
+  if (method == HTTP_OPTIONS) {  // CORS preflight; enableCORS() adds the Allow headers
+    server->send(204, "text/plain", "");
+    return;
+  }
   if (method != HTTP_GET && method != HTTP_POST && method != HTTP_PUT && method != HTTP_DELETE) {
     sendApiResponse(405, records::api::error(405, "method_not_allowed", "Use GET, POST, PUT or DELETE").body);
     return;

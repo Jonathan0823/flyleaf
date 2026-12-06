@@ -95,6 +95,10 @@ bool readTitle(std::string_view body, bool required, std::optional<std::string>&
     out = error(400, "bad_title", "title must be a string");
     return false;
   }
+  if (text.find('\0') != std::string::npos) {  // the row labels are C strings and would cut the title
+    out = error(400, "bad_title", "title must not contain NUL");
+    return false;
+  }
   std::string clean = cleanTitle(text);
   if (clean.empty()) {
     out = error(400, "bad_title", "Title is empty");

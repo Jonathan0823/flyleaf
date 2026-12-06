@@ -74,6 +74,27 @@ TEST(JsonLine, RejectsTornAndMalformedLines) {
   EXPECT_TRUE(isCompleteObject("{}"));
 }
 
+TEST(JsonLine, MemberNamesMatchByDecodedText) {
+  const std::string line = "{\"\\u0075\":5,\"title\":\"x\"}";
+  int64_t v = 0;
+  ASSERT_TRUE(fieldInt(line, "u", v));
+  EXPECT_EQ(v, 5);
+  EXPECT_EQ(setFields(line, {{"u", "7"}}), "{\"\\u0075\":7,\"title\":\"x\"}");
+}
+
+TEST(JsonLine, RejectsBadScalarsAndMismatchedBrackets) {
+  EXPECT_FALSE(isCompleteObject("{\"a\":wat}"));
+  EXPECT_FALSE(isCompleteObject("{\"a\":[1,2}}"));
+  EXPECT_FALSE(isCompleteObject("{\"a\":{\"b\":1]}"));
+  EXPECT_TRUE(isCompleteObject("{\"a\":[1,{\"b\":null}],\"c\":-1.5e3,\"d\":true}"));
+}
+
+TEST(JsonLine, OutOfRangeIntegersAreRejected) {
+  int64_t v = 0;
+  EXPECT_FALSE(fieldInt("{\"n\":9223372036854775808}", "n", v));
+  EXPECT_TRUE(fieldInt("{\"n\":9223372036854775807}", "n", v));
+}
+
 TEST(JsonLine, SetFieldsKeepsUnknownMembersByteForByte) {
   const std::string line = "{\"a\":1,\"future\":{\"x\": [1, 2]},\"b\":\"y\"}";
   EXPECT_EQ(setFields(line, {{"a", "9"}, {"z", "true"}}),
@@ -346,12 +367,34 @@ TEST(MonthlyLog, ALogValidatedThisBootIsAppendedToWithoutExtraOpens) {
   ASSERT_EQ(log.append(2026, 12, makeLine(kIdA, "one")), MonthlyLog::Result::Ok);
   const int sizes = io.fileSizeCalls, tails = io.readTailCalls, dirs = io.ensureDirCalls;
   ASSERT_EQ(log.append(2026, 12, makeLine(kIdB, "two")), MonthlyLog::Result::Ok);
-  EXPECT_EQ(io.fileSizeCalls, sizes);
+  EXPECT_EQ(io.fileSizeCalls, sizes + 1);  // one size lookup guards the cache against other writers
   EXPECT_EQ(io.readTailCalls, tails);
   EXPECT_EQ(io.ensureDirCalls, dirs);
   LineList lines;
   ASSERT_TRUE(log.readMonth(2026, 12, lines));
   EXPECT_EQ(lines.size(), 2u);
+}
+
+TEST(MonthlyLog, AnAppendByAnotherWriterSurvivesOurFailedAppend) {
+  FakeRecordIo io;
+  MonthlyLog ours(io, kDir, 1);
+  MonthlyLog other(io, kDir, 1);
+  ASSERT_EQ(ours.append(2026, 12, makeLine(kIdA, "one")), MonthlyLog::Result::Ok);
+  ASSERT_EQ(other.append(2026, 12, makeLine(kIdB, "two")), MonthlyLog::Result::Ok);
+  io.partialWriteBytes = 5;
+  EXPECT_EQ(ours.append(2026, 12, makeLine(kIdA, "three")), MonthlyLog::Result::IoError);
+  LineList lines;
+  ASSERT_TRUE(ours.readMonth(2026, 12, lines));
+  EXPECT_EQ(lines.size(), 2u);
+}
+
+TEST(MonthlyLog, RefusesALineThatWouldPushTheFilePastTheCap) {
+  FakeRecordIo io;
+  MonthlyLog log(io, kDir, 1);
+  const std::string path = log.pathFor(2026, 12);
+  io.files[path] = std::string(MonthlyLog::kMaxFileBytes - 10, '\n');
+  EXPECT_EQ(log.append(2026, 12, makeLine(kIdA, "one")), MonthlyLog::Result::TooLarge);
+  EXPECT_EQ(io.files[path].size(), MonthlyLog::kMaxFileBytes - 10);
 }
 
 TEST(MonthlyLog, AFailedAppendMakesTheNextOneCheckTheTailAgain) {

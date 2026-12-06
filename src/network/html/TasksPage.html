@@ -42,7 +42,7 @@
         <option value="read">Reading minutes</option>
         <option value="focus">Focus Sessions</option>
       </select>
-      <input type="number" id="h-amount" min="1" max="600" value="20" aria-label="Amount" style="width: 90px; display: none;" />
+      <input type="number" id="h-amount" disabled min="1" max="600" value="20" aria-label="Amount" style="width: 90px; display: none;" />
       <button type="submit" class="btn btn-primary">Add</button>
     </form>
     <p id="h-status" role="status" class="t-meta"></p>
@@ -168,15 +168,22 @@
       }).catch(function () { say('Device not reachable.', true); });
     }
 
+    var adding = false;
     document.getElementById('t-form').onsubmit = function (ev) {
       ev.preventDefault();
       var title = document.getElementById('t-title');
       var due = document.getElementById('t-due');
       var pin = document.getElementById('t-pin');
+      if (adding) return;  // a create is still pending: don't send it twice
       var body = { title: title.value, pinned: pin.checked };
       if (due.value) body.due = due.value;
+      adding = true;
       save('POST', '', body).then(function (ok) {
-        if (ok) { title.value = ''; due.value = ''; pin.checked = false; }
+        adding = false;
+        // Clear only what was sent: keep anything typed while the request ran.
+        if (ok && title.value === body.title) { title.value = ''; }
+        if (ok && due.value === (body.due || '')) { due.value = ''; }
+        if (ok && pin.checked === body.pinned) { pin.checked = false; }
       });
     };
     load();
@@ -261,7 +268,7 @@
       amount.max = maxFor(h.link);
       amount.value = h.amount || 20;
       amount.style.width = '90px';
-      amount.disabled = h.readOnly;
+      amount.disabled = h.readOnly || !h.link;
       amount.style.display = h.link ? '' : 'none';
       amount.setAttribute('aria-label', 'Amount');
       link.onchange = function () {
@@ -303,16 +310,21 @@
 
     linkSel.onchange = function () {
       amountIn.style.display = linkSel.value ? '' : 'none';
+      amountIn.disabled = !linkSel.value;
       amountIn.max = maxFor(linkSel.value);
       if (parseInt(amountIn.value, 10) > maxFor(linkSel.value)) amountIn.value = maxFor(linkSel.value);
     };
+    var adding = false;
     document.getElementById('h-form').onsubmit = function (ev) {
       ev.preventDefault();
       var title = document.getElementById('h-title');
+      if (adding) return;  // a create is still pending: don't send it twice
       var body = { title: title.value };
       if (linkSel.value) { body.link = linkSel.value; body.amount = parseInt(amountIn.value, 10) || 1; }
+      adding = true;
       save('POST', '', body).then(function (ok) {
-        if (ok) { title.value = ''; }
+        adding = false;
+        if (ok && title.value === body.title) { title.value = ''; }
       });
     };
     load();

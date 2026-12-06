@@ -63,6 +63,10 @@ bool readTitle(std::string_view body, bool required, std::optional<std::string>&
     out = error(400, "bad_title", "title must be a string");
     return false;
   }
+  if (text.find('\0') != std::string::npos) {  // the row labels are C strings and would cut the title
+    out = error(400, "bad_title", "title must not contain NUL");
+    return false;
+  }
   std::string clean = tasks::cleanTitle(text);
   if (clean.empty()) {
     out = error(400, "bad_title", "Title is empty");
@@ -166,7 +170,8 @@ Response update(HabitList& list, std::string_view idView, std::string_view body,
     return error(400, "bad_link", "An amount needs a link: send \"link\" too");
   }
   if (touchesLink) {
-    // Missing parts keep their stored value: "amount" alone changes the amount of the current link.
+    // A missing "link" keeps the stored link ("amount" alone changes its amount). A missing "amount" keeps the
+    // stored amount only while the link stays the same; a new link needs its own amount.
     edit.setLink = true;
     edit.link = req.linkSent ? req.link : h->link;
     edit.amount = req.amountSent ? static_cast<uint32_t>(req.amount) : (edit.link == h->link ? h->amount : 0);
