@@ -26,6 +26,7 @@ bool parseTick(std::string_view line, Tick& out) {
   memcpy(t.habit, habit.data(), records::kIdLength);
   t.created = h.created;
   t.deleted = h.isDeleted();
+  t.version = h.version;
   records::fieldBool(line, "auto", t.automatic);
   out = t;
   return true;
@@ -121,6 +122,11 @@ TickLog::Result TickLog::set(MonthTicks& view, std::string_view habit, int64_t d
     if (on && existing == nullptr) existing = &t;
   }
   if (!on && targets.empty()) return Result::Ok;
+  // Rewriting would drop the fields a newer firmware added, and the newer line would lose to ours.
+  if (existing != nullptr && existing->version > kTickSchemaVersion) return Result::NewerSchema;
+  for (size_t index : targets) {
+    if (view.list[index].version > kTickSchemaVersion) return Result::NewerSchema;
+  }
 
   auto lineFor = [&](const char* id, int64_t created, bool deleted) {
     records::Header h;
@@ -229,7 +235,7 @@ int64_t TickBook::newestDay(int64_t today) {
       ny++;
     }
     const MonthTicks* v = view(ny, nm);
-    if (v == nullptr) continue;
+    if (v == nullptr) return kNewestUnknown;
     const int64_t day = v->newestDay();
     if (day != kNoDay && (newest == kNoDay || day > newest)) newest = day;
   }

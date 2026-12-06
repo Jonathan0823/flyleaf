@@ -103,7 +103,7 @@ TaskList::Result TaskList::setDone(const std::string& id, bool done, int64_t now
   if (e->header.version > kSchemaVersion) return Result::NewerSchema;
   if (t->done == done) return Result::Ok;
   if (!done && !canOpenAnother(openCount())) return Result::CapReached;
-  return replaceLine(withDone(e->line, done, now));
+  return replaceLine(withDone(e->line, done, now, t->updated));
 }
 
 TaskList::Result TaskList::setPinned(const std::string& id, bool pinned, int64_t now) {
@@ -111,7 +111,7 @@ TaskList::Result TaskList::setPinned(const std::string& id, bool pinned, int64_t
   const auto* e = store.find(id);
   if (!e || e->header.isDeleted()) return Result::NotFound;
   if (e->header.version > kSchemaVersion) return Result::NewerSchema;
-  return replaceLine(withPinned(e->line, pinned, now));
+  return replaceLine(withPinned(e->line, pinned, std::max(now, e->header.updated)));
 }
 
 TaskList::Result TaskList::setDue(const std::string& id, bool hasDue, int64_t due, int64_t now) {
@@ -119,7 +119,7 @@ TaskList::Result TaskList::setDue(const std::string& id, bool hasDue, int64_t du
   const auto* e = store.find(id);
   if (!e || e->header.isDeleted()) return Result::NotFound;
   if (e->header.version > kSchemaVersion) return Result::NewerSchema;
-  return replaceLine(withDue(e->line, hasDue, due, now));
+  return replaceLine(withDue(e->line, hasDue, due, std::max(now, e->header.updated)));
 }
 
 TaskList::Result TaskList::update(const std::string& id, const TaskEdit& edit, int64_t stamp) {
@@ -130,7 +130,10 @@ TaskList::Result TaskList::update(const std::string& id, const TaskEdit& edit, i
   if (e->header.version > kSchemaVersion) return Result::NewerSchema;
   if (edit.title && edit.title->empty()) return Result::BadTitle;
   if (edit.done && !*edit.done && t->done && !canOpenAnother(openCount())) return Result::CapReached;
-  return replaceLine(withEdit(e->line, edit, stamp));
+  // A "done" that does not change keeps the completion time.
+  TaskEdit applied = edit;
+  if (applied.done && *applied.done == t->done) applied.done.reset();
+  return replaceLine(withEdit(e->line, applied, stamp));
 }
 
 TaskList::Result TaskList::remove(const std::string& id, int64_t now) {

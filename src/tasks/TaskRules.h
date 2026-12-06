@@ -87,7 +87,8 @@ std::string newTaskLine(std::string_view id, int64_t now, std::string_view clean
                         bool pinned);
 
 // Edits that keep every other member (including ones newer firmware added) byte for byte.
-std::string withDone(std::string_view line, bool done, int64_t now);
+// "u" never goes below `updatedFloor` (the stored one), so a clock set back cannot make a save look older.
+std::string withDone(std::string_view line, bool done, int64_t now, int64_t updatedFloor = 0);
 std::string withPinned(std::string_view line, bool pinned, int64_t now);
 std::string withDue(std::string_view line, bool hasDue, int64_t due, int64_t now);
 
