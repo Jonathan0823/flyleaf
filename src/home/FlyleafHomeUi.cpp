@@ -17,6 +17,7 @@
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "RecentBooksStore.h"
+#include "components/StatusBandTapExclusion.h"
 #include "components/UITheme.h"
 #include "devicemode/DeviceModeService.h"
 #include "devicemode/DeviceModeUi.h"
@@ -336,6 +337,7 @@ void FlyleafHomeUi::draw(UiScreen& screen) {
     drawDesk(screen, area, selectedAction);
     return;
   }
+  StatusBandTapExclusion::clear();
   HandheldLayout layout = computeHandheldLayout(area);
   // Five tiles leave the slot before Settings empty, so Settings keeps the mockup's bottom-right corner.
   if (drawn.tileCount == HomeModel::kMaxTiles - 1) {
@@ -691,6 +693,8 @@ void FlyleafHomeUi::drawDesk(UiScreen& screen, const Box& area, const Action sel
   publish(l.reading, drawn.book.action);
   publish(hintBox, Action::PomodoroPrimary);
   publish(l.homeTouch, Action::ToggleMode);
+  // The icon sits in the control center's tap band; keep its taps for the mode toggle.
+  StatusBandTapExclusion::set(l.homeTouch.x, l.homeTouch.y, l.homeTouch.w, l.homeTouch.h);
 }
 
 void FlyleafHomeUi::drawDeskPomodoro(const Box& b) {
