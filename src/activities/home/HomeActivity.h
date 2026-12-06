@@ -18,6 +18,7 @@ class HomeActivity final : public Activity {
   std::unique_ptr<FlyleafHomeUi> flyleafUi;
   bool flyleafSelectionVisible = false;  // the ring shows only after a button press
   bool flyleafRedrawRequested = false;
+  bool deskTickFailed = false;  // the last desk checkbox tap could not save: the next render says so
   unsigned long flyleafLastCheckMs = 0;
   ButtonNavigator buttonNavigator;
   int selectorIndex = 0;

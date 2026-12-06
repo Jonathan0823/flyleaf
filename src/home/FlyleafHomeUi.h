@@ -49,7 +49,7 @@ class FlyleafHomeUi final : public UiAppHost {
   // was set), so Today's block follows the Day. The caller redraws. A comparison of two integers otherwise.
   void reloadTasksIfDayChanged();
   // Desk Home: ticks the Task in the given slot (one write); the caller redraws.
-  void tickTask(int slot) { deskTasks.tick(slot); }
+  DeskTasks::TickResult tickTask(int slot) { return deskTasks.tick(slot); }
 
   // The control tapped this pass (on touch release), or Action::None. Routes through the published table.
   homemodel::Action tappedAction(const MappedInputManager& input);

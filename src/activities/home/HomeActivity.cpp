@@ -713,7 +713,8 @@ void HomeActivity::performFlyleafAction(const homemodel::Action action) {
       break;
     case Action::TickTask1:
     case Action::TickTask2:
-      flyleafUi->tickTask(action == Action::TickTask1 ? 0 : 1);
+      // A tap on rows the screen has not shown yet is ignored; a failed write says so on the redraw.
+      deskTickFailed = flyleafUi->tickTask(action == Action::TickTask1 ? 0 : 1) == DeskTasks::TickResult::Failed;
       requestUpdate();  // FAST_REFRESH, like every Home redraw
       break;
     case Action::None:
@@ -766,6 +767,10 @@ void HomeActivity::renderFlyleaf() {
     const int hintWidth = renderer.getTextWidth(SMALL_FONT_ID, tr(STR_SET_CLOCK_HINT));
     renderer.drawText(SMALL_FONT_ID, (renderer.getScreenWidth() - hintWidth) / 2,
                       renderer.getScreenHeight() - renderer.getLineHeight(SMALL_FONT_ID) - 12, tr(STR_SET_CLOCK_HINT));
+  }
+  if (deskTickFailed) {
+    deskTickFailed = false;  // shown once, until the next redraw
+    GUI.drawPopup(renderer, tr(STR_TASKS_SAVE_FAILED));
   }
   // FAST_REFRESH is also the minute tick: no flashing full refresh for a clock change.
   renderer.displayBuffer(cleanInitialRefresh && !firstRenderDone ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);

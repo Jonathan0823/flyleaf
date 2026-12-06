@@ -489,6 +489,7 @@ void TasksActivity::askHabitAmount(const std::string& habitName, habits::LinkCho
 
 void TasksActivity::createHabit(const std::string& habitName, habits::LinkChoice choice, uint32_t amount) {
   refreshClock();
+  refreshHabitInfo();  // the Day may have changed while the name and amount were picked; reads the Tick files
   habits::HabitList::Result result;
   {
     RenderLock lock(*this);

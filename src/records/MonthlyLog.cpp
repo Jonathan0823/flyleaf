@@ -26,7 +26,10 @@ MonthlyLog::Result MonthlyLog::append(int year, int month, const std::string& li
   const size_t cachedSize = checkedSize;
   checkedPath.clear();
   size_t size = 0;
-  const bool existed = io.fileSize(path.c_str(), size);
+  const auto sized = io.fileSize(path.c_str(), size);
+  // A month that exists but cannot be measured must not be treated as new: a failed append would remove it.
+  if (sized == RecordIo::ReadResult::Error || sized == RecordIo::ReadResult::OutOfMemory) return Result::IoError;
+  const bool existed = sized == RecordIo::ReadResult::Ok;
   const bool known = cached && existed && size == cachedSize;
   if (!known && !io.ensureDir(dir.c_str())) return Result::IoError;
 
