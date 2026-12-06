@@ -52,6 +52,22 @@ bool isOpen(const Task& t) { return !t.done; }
 
 int64_t dayOf(int64_t utcEpoch, int32_t utcOffsetSeconds) { return floorDiv(utcEpoch + utcOffsetSeconds, 86400); }
 
+void civilOfDay(int64_t day, int& year, int& month, int& dayOfMonth) {
+  int64_t y = 0;
+  civilFromDays(day, y, month, dayOfMonth);
+  year = static_cast<int>(y);
+}
+
+int64_t dayOfCivil(int year, int month, int dayOfMonth) { return daysFromCivil(year, month, dayOfMonth); }
+
+int monthLength(int year, int month) { return daysInMonth(year, month); }
+
+int weekdayOfDay(int64_t day) {
+  // Day 0 (1970-01-01) was a Thursday, which is 3 with Monday = 0.
+  const int64_t w = (day + 3) % 7;
+  return static_cast<int>(w < 0 ? w + 7 : w);
+}
+
 bool parseDay(std::string_view text, int64_t& day) {
   if (text.size() != 10 || text[4] != '-' || text[7] != '-') return false;
   auto digits = [&](size_t from, size_t count, int& out) {

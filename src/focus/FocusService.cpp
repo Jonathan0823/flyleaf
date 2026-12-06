@@ -8,6 +8,7 @@
 #include <TrustedTime.h>
 #include <esp_random.h>
 
+#include "habits/HabitLinker.h"
 #include "records/JsonLine.h"
 #include "records/Record.h"
 #include "records/SdRecordIo.h"
@@ -211,6 +212,11 @@ void FocusService::logWorkEnded(const int64_t endedAt, const bool completed) {
     return;
   }
   awaitingOutcome = true;
+  if (completed) {
+    // The Linked Habit check runs once per finished work phase (the timer ran out), never on a timer.
+    focuslog::Entry entry;
+    if (sessionLog().findOpen(now(), entry)) habitlinker::onFocusCompleted(entry.start);
+  }
 }
 
 void FocusService::logStopped(const int64_t epoch) {

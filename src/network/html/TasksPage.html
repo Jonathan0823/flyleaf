@@ -32,7 +32,22 @@
     <div id="t-list"></div>
     <p class="t-meta">Changes are saved at once. The device rereads them when Transfer closes.</p>
   </div>
-  <!-- HABITS SECTION (#61): a second .card here, built on /api/habits the same way as the Tasks card. -->
+  <div class="card" id="habits-section">
+    <h2>Habits</h2>
+    <p class="t-meta">A Habit is done or not done each day. Tick it on the device. A linked Habit ticks itself once the day's reading minutes or finished Focus Sessions reach the amount. Up to 20 Habits.</p>
+    <form class="t-add" id="h-form">
+      <input type="text" id="h-title" placeholder="New Habit" maxlength="200" aria-label="Habit title" required />
+      <select id="h-link" aria-label="Link">
+        <option value="">Not linked</option>
+        <option value="read">Reading minutes</option>
+        <option value="focus">Focus Sessions</option>
+      </select>
+      <input type="number" id="h-amount" min="1" max="600" value="20" aria-label="Amount" style="width: 90px; display: none;" />
+      <button type="submit" class="btn btn-primary">Add</button>
+    </form>
+    <p id="h-status" role="status" class="t-meta"></p>
+    <div id="h-list"></div>
+  </div>
 </main>
 <!--#include file="shared/Footer.html.inc" -->
 
@@ -162,6 +177,142 @@
       if (due.value) body.due = due.value;
       save('POST', '', body).then(function (ok) {
         if (ok) { title.value = ''; due.value = ''; pin.checked = false; }
+      });
+    };
+    load();
+  })();
+
+  // Habits card: the same calls against /api/habits.
+  (function () {
+    var API = '/api/habits';
+    var listEl = document.getElementById('h-list');
+    var statusEl = document.getElementById('h-status');
+    var linkSel = document.getElementById('h-link');
+    var amountIn = document.getElementById('h-amount');
+
+    function say(text, isError) {
+      statusEl.textContent = text || '';
+      statusEl.style.color = isError ? '#b00020' : '';
+    }
+    function nowSecs() { return Math.floor(Date.now() / 1000); }
+    function call(method, query, body) {
+      var opts = { method: method, headers: {} };
+      if (body !== undefined) {
+        opts.headers['Content-Type'] = 'application/json';
+        opts.body = JSON.stringify(body);
+      }
+      return fetch(API + (query || ''), opts).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (data) {
+          return { status: r.status, data: data };
+        });
+      });
+    }
+    function problem(res) {
+      if (res.status === 409 && res.data.error === 'stale') return 'Changed elsewhere meanwhile. Showing the latest.';
+      if (res.status === 409) return 'Too many Habits (20).';
+      if (res.status === 403) return 'Written by newer firmware: read-only.';
+      return res.data.message || 'Could not save (' + res.status + ').';
+    }
+    function save(method, query, body) {
+      say('Saving...');
+      return call(method, query, body).then(function (res) {
+        var ok = res.status >= 200 && res.status < 300;
+        say(ok ? '' : problem(res), !ok);
+        return load().then(function () { return ok; });
+      }).catch(function () { say('Device not reachable.', true); });
+    }
+    function el(tag, cls, text) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text !== undefined) e.textContent = text;
+      return e;
+    }
+    function maxFor(link) { return link === 'read' ? 600 : 20; }
+    function unitFor(link) { return link === 'read' ? 'min of reading' : 'Focus Sessions'; }
+
+    function row(h) {
+      var r = el('div', 't-row');
+      var q = '?id=' + encodeURIComponent(h.id);
+
+      var title = el('input', 't-title');
+      title.type = 'text';
+      title.value = h.title;
+      title.maxLength = 200;
+      title.disabled = h.readOnly;
+      title.setAttribute('aria-label', 'Title');
+      title.onchange = function () {
+        if (!title.value.trim()) { title.value = h.title; return; }
+        save('PUT', q, { title: title.value, u: nowSecs() });
+      };
+      r.appendChild(title);
+
+      var link = el('select');
+      [['', 'Not linked'], ['read', 'Reading minutes'], ['focus', 'Focus Sessions']].forEach(function (o) {
+        var opt = el('option', '', o[1]);
+        opt.value = o[0];
+        link.appendChild(opt);
+      });
+      link.value = h.link || '';
+      link.disabled = h.readOnly;
+      link.setAttribute('aria-label', 'Link');
+      var amount = el('input');
+      amount.type = 'number';
+      amount.min = 1;
+      amount.max = maxFor(h.link);
+      amount.value = h.amount || 20;
+      amount.style.width = '90px';
+      amount.disabled = h.readOnly;
+      amount.style.display = h.link ? '' : 'none';
+      amount.setAttribute('aria-label', 'Amount');
+      link.onchange = function () {
+        if (!link.value) { save('PUT', q, { link: null, u: nowSecs() }); return; }
+        save('PUT', q, { link: link.value, amount: Math.min(parseInt(amount.value, 10) || 20, maxFor(link.value)), u: nowSecs() });
+      };
+      amount.onchange = function () {
+        var n = parseInt(amount.value, 10);
+        if (!(n >= 1 && n <= maxFor(h.link))) { amount.value = h.amount; say('Amount must be 1 to ' + maxFor(h.link) + '.', true); return; }
+        save('PUT', q, { amount: n, u: nowSecs() });
+      };
+      r.appendChild(link);
+      r.appendChild(amount);
+      if (h.link) r.appendChild(el('span', 't-meta', unitFor(h.link)));
+      r.appendChild(el('span', 't-meta', 'Best streak: ' + h.best));
+
+      if (h.readOnly) {
+        r.appendChild(el('span', 't-meta', 'Read-only (newer firmware)'));
+      } else {
+        var del = el('button', 'btn btn-danger', 'Delete');
+        del.type = 'button';
+        del.onclick = function () {
+          if (confirm('Delete this Habit? Its past Ticks stay on the card.')) save('DELETE', q + '&u=' + nowSecs());
+        };
+        r.appendChild(del);
+      }
+      return r;
+    }
+
+    function load() {
+      return call('GET').then(function (res) {
+        if (res.status !== 200) { say(problem(res), true); return; }
+        var list = res.data.habits || [];
+        listEl.textContent = '';
+        if (!list.length) listEl.appendChild(el('p', 't-meta', 'No Habits yet.'));
+        list.forEach(function (h) { listEl.appendChild(row(h)); });
+      }).catch(function () { say('Device not reachable.', true); });
+    }
+
+    linkSel.onchange = function () {
+      amountIn.style.display = linkSel.value ? '' : 'none';
+      amountIn.max = maxFor(linkSel.value);
+      if (parseInt(amountIn.value, 10) > maxFor(linkSel.value)) amountIn.value = maxFor(linkSel.value);
+    };
+    document.getElementById('h-form').onsubmit = function (ev) {
+      ev.preventDefault();
+      var title = document.getElementById('h-title');
+      var body = { title: title.value };
+      if (linkSel.value) { body.link = linkSel.value; body.amount = parseInt(amountIn.value, 10) || 1; }
+      save('POST', '', body).then(function (ok) {
+        if (ok) { title.value = ''; }
       });
     };
     load();

@@ -10,11 +10,13 @@
 #include <cstdio>
 #include <ctime>
 
+#include "HabitDetailActivity.h"
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "focus/FocusService.h"
+#include "habits/HabitStreak.h"
 #include "records/SdRecordIo.h"
 #include "util/LocalUtcOffset.h"
 
@@ -49,16 +51,26 @@ bool reserveChecked(V& v, size_t count) {
 
 TasksActivity::TasksActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
     : UiListActivity("Tasks", renderer, mappedInput, /*wantsTouchLongPress=*/true),
-      list(records::SdRecordIo::instance()) {}
+      list(records::SdRecordIo::instance()),
+      habitList(records::SdRecordIo::instance()),
+      tickLog(records::SdRecordIo::instance()),
+      tickBook(tickLog) {}
 
 void TasksActivity::onEnter() {
   UiListActivity::onEnter();
   view = View::Today;
   const bool ok = list.load();
+  // Habits are reread on every entry: the web page may have changed them while Transfer was open.
+  habitsLoaded = habitList.load();
+  tickBook.clear();
+  newestTickFor = INT64_MIN;
   rebuildRows();
   if (!ok) {
     LOG_ERR("TASKS", "Could not read the Tasks file");
     showMessage(StrId::STR_TASKS_LOAD_FAILED);
+  } else if (!habitsLoaded) {
+    LOG_ERR("TASKS", "Could not read the Habits file");
+    showMessage(StrId::STR_HABITS_LOAD_FAILED);
   }
   requestUpdate();
 }
@@ -82,8 +94,8 @@ bool TasksActivity::dayRolledOver() {
   return true;
 }
 
-// Rebuilds every row from the Task list and the clock. Habit rows (#61) go right after the Add row,
-// under their own heading; the Stats entry (#59) goes after the "All open Tasks" row.
+// Rebuilds every row from the Task list and the clock. Habit rows go right after the Add row (Today view
+// only), under their own heading; the Stats entry goes after the "All open Tasks" row.
 void TasksActivity::rebuildRows() {
   {
     RenderLock lock(*this);
@@ -98,11 +110,13 @@ void TasksActivity::rebuildRowsLocked() {
   refreshClock();
   rowsOutOfMemory = false;
   const auto& all = list.tasks();
+  const auto& habitRows = habitList.habits();
+  refreshHabitInfo();
 
   rows.clear();
   subtitles.clear();
   items.clear();
-  const size_t capacity = all.size() + 8;
+  const size_t capacity = all.size() + habitRows.size() + 8;
   if (!reserveChecked(rows, capacity) || !reserveChecked(subtitles, capacity) || !reserveChecked(items, capacity)) {
     LOG_ERR("TASKS", "Out of memory for %u rows", static_cast<unsigned>(capacity));
     rowsOutOfMemory = true;
@@ -120,7 +134,10 @@ void TasksActivity::rebuildRowsLocked() {
   };
 
   if (view == View::Today) {
-    // HABITS SECTION (#61): add the Habit rows here.
+    for (size_t i = 0; i < habitRows.size() && i < habits::kMaxHabits; ++i) {
+      rows.push_back({RowKind::Habit, static_cast<int16_t>(i)});
+      headings.push_back(i == 0 ? tr(STR_HABITS_TITLE) : nullptr);
+    }
     const auto today = tasks::todayRows(all, day);
     bool haveGroup = false;
     Group last = Group::Overdue;
@@ -158,6 +175,15 @@ void TasksActivity::rebuildRowsLocked() {
   // Subtitles first, so `subtitles` never reallocates once the items point into it.
   subtitles.assign(rows.size(), records::PsramString());
   for (size_t i = 0; i < rows.size(); ++i) {
+    if (rows[i].kind == RowKind::Habit) {
+      const HabitInfo& info = habitInfo[rows[i].task];
+      if (info.streak > 0) {
+        char streakText[32];
+        snprintf(streakText, sizeof(streakText), tr(STR_HABITS_STREAK_ROW), static_cast<unsigned>(info.streak));
+        records::assignChecked(subtitles[i], streakText);
+      }
+      continue;
+    }
     if (rows[i].kind != RowKind::Task) continue;
     const tasks::Task& t = all[rows[i].task];
     std::string s;
@@ -182,6 +208,14 @@ void TasksActivity::rebuildRowsLocked() {
         if (!subtitles[i].empty()) item.subtitle = subtitles[i].c_str();
         item.toggle = true;
         item.toggleChecked = t.done;
+        break;
+      }
+      case RowKind::Habit: {
+        const habits::Habit& h = habitRows[rows[i].task];
+        item.label = h.title.c_str();
+        if (!subtitles[i].empty()) item.subtitle = subtitles[i].c_str();
+        item.toggle = true;
+        item.toggleChecked = habitInfo[rows[i].task].ticked;
         break;
       }
       case RowKind::Empty:
@@ -217,6 +251,90 @@ void TasksActivity::switchView(View next) {
   nav.reset();
   rebuildRows();
   requestUpdate();
+}
+
+// Today's Tick and the streak of every Habit. Reads only the cached month files: today's month, and the
+// previous one when a streak reaches back past the 1st. The newest Tick Day (for the clock check) is read
+// once per Day.
+void TasksActivity::refreshHabitInfo() {
+  for (HabitInfo& info : habitInfo) info = HabitInfo{};
+  if (!habitsLoaded || !day.valid) return;
+  tickBook.resetFailure();
+  if (newestTickFor != day.today) {
+    newestTick = tickBook.newestDay(day.today);
+    newestTickFor = day.today;
+  }
+  const auto& all = habitList.habits();
+  for (size_t i = 0; i < all.size() && i < habits::kMaxHabits; ++i) {
+    const std::string_view id(all[i].id.data(), all[i].id.size());
+    const habits::TickedFn ticked = [&](int64_t d) { return tickBook.ticked(id, d); };
+    habitInfo[i].ticked = ticked(day.today);
+    habitInfo[i].streak = habits::currentStreak(ticked, day.today);
+  }
+  if (tickBook.readFailed()) LOG_ERR("TASKS", "Could not read this month's Ticks");
+}
+
+void TasksActivity::toggleHabit(int habitIndex) {
+  if (habitIndex < 0 || habitIndex >= static_cast<int>(habitList.habits().size())) return;
+  const habits::Habit& habit = habitList.habits()[habitIndex];
+  const std::string id(habit.id.data(), habit.id.size());  // copied: the list is rebuilt below
+  const bool on = !habitInfo[habitIndex].ticked;
+  refreshClock();
+  habits::TickResult result;
+  {
+    RenderLock lock(*this);
+    result = habits::setTick(habitList, tickBook, id, day.today, on, /*automatic=*/false, day, newestTick,
+                             esp_random() & 0x3FFFFFFFu);
+    if (result == habits::TickResult::Ok && on && (newestTick == habits::kNoDay || day.today > newestTick)) {
+      newestTick = day.today;
+    }
+    rebuildRowsLocked();
+  }
+  finishEdit();
+  showHabitResult(result);
+  requestUpdate();
+}
+
+void TasksActivity::openHabit(int habitIndex) {
+  if (habitIndex < 0 || habitIndex >= static_cast<int>(habitList.habits().size())) return;
+  const habits::Habit& habit = habitList.habits()[habitIndex];
+  const std::string id(habit.id.data(), habit.id.size());
+  startActivityForResult(std::make_unique<HabitDetailActivity>(renderer, mappedInput, id),
+                         [this](const ActivityResult&) { reloadHabits(); });
+}
+
+// After the calendar closes: it may have changed Ticks and the best streak, so read everything again.
+void TasksActivity::reloadHabits() {
+  {
+    RenderLock lock(*this);
+    habitsLoaded = habitList.load();
+    tickBook.clear();
+    newestTickFor = INT64_MIN;
+    rebuildRowsLocked();
+  }
+  finishEdit();
+  requestUpdate();
+}
+
+void TasksActivity::showHabitResult(habits::TickResult result) {
+  switch (result) {
+    case habits::TickResult::Ok:
+    case habits::TickResult::NotFound:
+    case habits::TickResult::Future:
+    case habits::TickResult::BeforeStart:
+      return;
+    case habits::TickResult::ClockUnset:
+    case habits::TickResult::ClockBehind:
+      showMessage(StrId::STR_HABITS_ASK_DATE);
+      return;
+    case habits::TickResult::ReadFailed:
+    case habits::TickResult::SaveFailed:
+      showMessage(StrId::STR_HABITS_SAVE_FAILED);
+      return;
+    case habits::TickResult::OutOfMemory:
+      showMessage(StrId::STR_TASKS_NO_MEMORY);
+      return;
+  }
 }
 
 void TasksActivity::showMessage(StrId message) {
@@ -324,6 +442,9 @@ void TasksActivity::activateIndex(int index) {
     case RowKind::Task:
       toggleDone(row.task);
       return;
+    case RowKind::Habit:
+      toggleHabit(row.task);
+      return;
     case RowKind::Empty:
       return;
     case RowKind::OpenAll:
@@ -339,9 +460,15 @@ void TasksActivity::activateIndex(int index) {
 }
 
 void TasksActivity::onRowLongPress(int index) {
-  if (index < 0 || index >= static_cast<int>(rows.size()) || rows[index].kind != RowKind::Task) return;
+  if (index < 0 || index >= static_cast<int>(rows.size())) return;
+  const RowKind kind = rows[index].kind;
+  if (kind != RowKind::Task && kind != RowKind::Habit) return;
   app.clearTapFlash();
   if (dayRolledOver()) return;
+  if (kind == RowKind::Habit) {
+    openHabit(rows[index].task);  // hold a Habit for its calendar; a tap ticks it
+    return;
+  }
   showTaskMenu(rows[index].task);
 }
 

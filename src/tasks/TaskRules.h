@@ -38,6 +38,12 @@ int64_t dayOf(int64_t utcEpoch, int32_t utcOffsetSeconds);
 bool parseDay(std::string_view text, int64_t& day);
 std::string formatDay(int64_t day);
 
+// Calendar helpers on Days (the Habit calendar and Tick files use them). Months are 1..12.
+void civilOfDay(int64_t day, int& year, int& month, int& dayOfMonth);
+int64_t dayOfCivil(int year, int month, int dayOfMonth);
+int monthLength(int year, int month);
+int weekdayOfDay(int64_t day);  // Monday = 0 ... Sunday = 6
+
 // What "today" is. `valid` is false while the clock was never set (records::clockIsSane):
 // then no Task is overdue or due today and Today shows only Pinned Tasks.
 struct DayContext {

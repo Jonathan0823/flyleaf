@@ -1,0 +1,64 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+
+#include "activities/Activity.h"
+#include "habits/HabitList.h"
+#include "habits/HabitTicker.h"
+#include "habits/TickLog.h"
+#include "tasks/TaskRules.h"
+
+// One Habit's calendar (#61), opened by holding a Habit on the Today screen: the current and best streak and
+// a one-month calendar. Ticked Days are filled, today has an outline. Tap a past Day (back to the Day the
+// Habit was created) to add or remove its Tick; future Days can't be edited. Previous / next month by the
+// on-screen arrows (or the Left / Right buttons).
+//
+// Battery: nothing runs on a timer. The calendar reads only the shown month's Tick file (cached, so a month is
+// read once); the streak is read when the screen opens and after an edit, not when paging months. The Day is
+// re-checked on entry and before each tap: when it changed the screen redraws and ignores that tap. A tap
+// redraws once (a partial refresh) and writes one Tick line.
+class HabitDetailActivity final : public Activity {
+ public:
+  HabitDetailActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string habitId);
+
+  void onEnter() override;
+  void loop() override;
+  void render(RenderLock&&) override;
+
+ private:
+  struct Layout {
+    int left = 0;   // content left edge
+    int width = 0;  // content width
+    int navY = 0;   // month row
+    int navH = 0;
+    int arrowW = 0;  // width of each arrow button
+    int weekdayY = 0;
+    int gridX = 0;
+    int gridY = 0;
+    int cellW = 0;
+    int cellH = 0;
+  };
+
+  Layout layout() const;
+  bool dayRolledOver();
+  void refreshToday();    // the clock, the Day, the newest Tick
+  void refreshStreaks();  // current and best streak (reads the month files a streak needs)
+  void changeMonth(int delta);
+  void handleTap(int x, int y);
+  void tapDay(int64_t dayToChange);
+  bool isHabitUsable() const { return loaded && list.find(habitId) != nullptr; }
+
+  std::string habitId;
+  habits::HabitList list;
+  habits::TickLog tickLog;
+  habits::TickBook book;
+  tasks::DayContext today;
+  int64_t newestTick = habits::kNoDay;
+  int viewYear = 0;
+  int viewMonth = 0;
+  uint32_t streak = 0;
+  uint32_t best = 0;
+  bool loaded = false;
+  const char* status = nullptr;  // a translated message under the calendar, or null
+};

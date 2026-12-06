@@ -181,6 +181,7 @@ class CrossPointWebServer {
   // (/api/habits) follow the same pattern: see handleTasksApi.
   void handleTasksPage() const;  // GET /tasks -> "Tasks & Habits" page
   void handleTasksApi() const;   // /api/tasks: GET list, POST create, PUT update, DELETE (?id=, ?u=)
+  void handleHabitsApi() const;  // /api/habits: same shape (logic in habits/HabitApi)
   void sendApiResponse(int status, const std::string& body) const;
 
   void handleGetOpdsServers() const;
