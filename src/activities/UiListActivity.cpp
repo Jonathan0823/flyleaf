@@ -260,6 +260,7 @@ void UiListActivity::render(RenderLock&&) {
     drawChrome();
     renderUi();
   }
+  drawOverlay();
   drawFooter();
   renderer.displayBuffer();
 }

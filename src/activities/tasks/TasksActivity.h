@@ -6,6 +6,7 @@
 
 #include "activities/UiListActivity.h"
 #include "components/OptionPopup.h"
+#include "habits/HabitDraft.h"
 #include "habits/HabitList.h"
 #include "habits/HabitTicker.h"
 #include "habits/TickLog.h"
@@ -20,9 +21,10 @@
 //   Add a task | Overdue / Today / Pinned Tasks | Habits (Today view only) | Done today | All open Tasks
 //   | Reading stats
 // Tap a Task to tick it; long-press or swipe left (then tap the icon) for Pin / Delete. Tap a Habit to tick
-// today; long-press it, or swipe it left and tap the icon, for its calendar (HabitDetailActivity). The Day is
-// re-checked on entry and before each tap, never on a timer (the screen must allow auto-sleep). Ticks are written only
-// on a tap.
+// today; tap the chevron at its right end, long-press it, or swipe it left and tap the icon, for its calendar
+// (HabitDetailActivity). The Habits section always shows, ending with "Add a habit" (name, how it is ticked, amount).
+// The Day is re-checked on entry and before each tap, never on a timer (the screen must allow auto-sleep). Ticks are
+// written only on a tap.
 class TasksActivity final : public UiListActivity {
  public:
   TasksActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
@@ -32,7 +34,7 @@ class TasksActivity final : public UiListActivity {
 
  private:
   enum class View : uint8_t { Today, AllOpen };
-  enum class RowKind : uint8_t { Add, Task, Habit, Empty, OpenAll, BackToToday, Stats };
+  enum class RowKind : uint8_t { Add, Task, Habit, AddHabit, Empty, OpenAll, BackToToday, Stats };
   struct Row {
     RowKind kind;
     int16_t task;  // index into list.tasks() for RowKind::Task, into habitList.habits() for RowKind::Habit
@@ -53,6 +55,9 @@ class TasksActivity final : public UiListActivity {
   bool swipeRevealOpens(int index) const override;
 #endif
   bool handleCustomInput() override;
+  void drawOverlay() override;
+  // Touch only: a tap on a Habit row's right-hand chevron zone opens its calendar instead of ticking it.
+  bool handleChevronTap();
   void onBackButton() override;
   const char* headerTitle() const override;
 
@@ -78,6 +83,10 @@ class TasksActivity final : public UiListActivity {
   void openHabit(int habitIndex);
   void reloadHabits();
   void showHabitResult(habits::TickResult result);
+  void askHabitName();
+  void askHabitLink(const std::string& habitName);
+  void askHabitAmount(const std::string& habitName, habits::LinkChoice choice);
+  void createHabit(const std::string& habitName, habits::LinkChoice choice, uint32_t amount);
 
   tasks::TaskList list;
   habits::HabitList habitList;
