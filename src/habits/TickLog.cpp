@@ -64,7 +64,7 @@ int64_t MonthTicks::newestDay() const {
 
 TickLog::TickLog(records::RecordIo& io, const char* dir) : log(io, dir, kTickSchemaVersion) {}
 
-TickLog::Result TickLog::map(records::MonthlyLog::Result r) const {
+TickLog::Result TickLog::map(records::MonthlyLog::Result r) {
   using R = records::MonthlyLog::Result;
   switch (r) {
     case R::Ok:

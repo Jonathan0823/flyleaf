@@ -71,7 +71,7 @@ class TickLog {
              uint32_t random);
 
  private:
-  Result map(records::MonthlyLog::Result r) const;
+  static Result map(records::MonthlyLog::Result r);
   records::MonthlyLog log;
 };
 

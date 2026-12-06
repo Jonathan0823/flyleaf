@@ -1,5 +1,7 @@
 #include "HabitRules.h"
 
+#include <iterator>
+
 #include "records/JsonLine.h"
 
 namespace habits {
@@ -76,7 +78,8 @@ std::string withEdit(std::string_view line, const HabitEdit& edit, int64_t stamp
   std::vector<std::pair<std::string, std::string>> fields{{"u", std::to_string(stamp)}};
   if (edit.title) fields.emplace_back("title", records::quoteString(*edit.title));
   if (edit.setLink) {
-    for (auto& f : linkFields(edit.link, edit.amount)) fields.push_back(std::move(f));
+    auto extra = linkFields(edit.link, edit.amount);
+    fields.insert(fields.end(), std::make_move_iterator(extra.begin()), std::make_move_iterator(extra.end()));
   }
   return records::setFields(line, fields);
 }

@@ -1,5 +1,7 @@
 #include "HabitList.h"
 
+#include <algorithm>
+
 #include "records/RecordId.h"
 
 namespace habits {
@@ -31,8 +33,9 @@ HabitList::Result HabitList::fromStore(StoreResult r) {
 
 bool HabitList::rebuildCache() {
   cache.clear();
-  size_t live = 0;
-  for (const auto& e : store.entries()) live += e.header.isDeleted() ? 0 : 1;
+  const auto& entries = store.entries();
+  const size_t live = static_cast<size_t>(
+      std::count_if(entries.begin(), entries.end(), [](const auto& e) { return !e.header.isDeleted(); }));
   if (live > cache.capacity()) {
     if (!records::psram::canAllocate(live * sizeof(Habit))) return false;
     cache.reserve(live);
@@ -59,10 +62,9 @@ bool HabitList::load() {
 }
 
 const Habit* HabitList::find(std::string_view id) const {
-  for (const Habit& h : cache) {
-    if (std::string_view(h.id) == id) return &h;
-  }
-  return nullptr;
+  const auto it =
+      std::find_if(cache.begin(), cache.end(), [id](const Habit& h) { return std::string_view(h.id) == id; });
+  return it == cache.end() ? nullptr : &*it;
 }
 
 HabitList::Result HabitList::closeAfterOom() {

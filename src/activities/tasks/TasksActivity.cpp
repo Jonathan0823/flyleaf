@@ -257,7 +257,7 @@ void TasksActivity::switchView(View next) {
 // previous one when a streak reaches back past the 1st. The newest Tick Day (for the clock check) is read
 // once per Day.
 void TasksActivity::refreshHabitInfo() {
-  for (HabitInfo& info : habitInfo) info = HabitInfo{};
+  std::fill(std::begin(habitInfo), std::end(habitInfo), HabitInfo{});
   if (!habitsLoaded || !day.valid) return;
   tickBook.resetFailure();
   if (newestTickFor != day.today) {
