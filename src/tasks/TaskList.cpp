@@ -1,0 +1,111 @@
+#include "TaskList.h"
+
+#include <new>
+
+#include "records/RecordId.h"
+
+namespace tasks {
+
+using StoreResult = records::EditableStore::Result;
+
+TaskList::TaskList(records::RecordIo& io, const char* path) : store(io, path, kSchemaVersion) {}
+
+TaskList::Result TaskList::fromStore(StoreResult r) {
+  switch (r) {
+    case StoreResult::Ok:
+      return Result::Ok;
+    case StoreResult::NotFound:
+      return Result::NotFound;
+    case StoreResult::CapReached:
+      return Result::CapReached;
+    case StoreResult::NewerSchema:
+      return Result::NewerSchema;
+    case StoreResult::TooLarge:
+      return Result::TooLarge;
+    case StoreResult::BadRecord:
+    case StoreResult::IoError:
+      break;
+  }
+  return Result::IoError;
+}
+
+void TaskList::rebuildCache() {
+  cache.clear();
+  for (const auto& e : store.entries()) {
+    if (e.header.isDeleted()) continue;
+    Task t;
+    if (parseTask(e.line, t)) cache.push_back(std::move(t));
+  }
+}
+
+bool TaskList::load() {
+  isLoaded = store.load();
+  rebuildCache();
+  return isLoaded;
+}
+
+const Task* TaskList::find(const std::string& id) const {
+  for (const Task& t : cache) {
+    if (t.id == id) return &t;
+  }
+  return nullptr;
+}
+
+TaskList::Result TaskList::add(std::string_view title, bool hasDue, int64_t due, bool pinned, int64_t now,
+                               uint32_t random, std::string* newId) {
+  if (!isLoaded) return Result::IoError;
+  const std::string clean = cleanTitle(title);
+  if (clean.empty()) return Result::BadTitle;
+  if (!canOpenAnother(openCount())) return Result::CapReached;
+  const std::string id = records::makeId(now > 0 ? now * 1000 : 0, random);
+  const std::string line = newTaskLine(id, now, clean, hasDue, due, pinned);
+  const Result r = fromStore(store.put(line));
+  if (r != Result::Ok) return r;
+  rebuildCache();
+  if (newId) *newId = id;
+  return Result::Ok;
+}
+
+TaskList::Result TaskList::replaceLine(const std::string& line) {
+  if (line.empty()) return Result::IoError;
+  const Result r = fromStore(store.put(line));
+  if (r == Result::Ok) rebuildCache();
+  return r;
+}
+
+TaskList::Result TaskList::setDone(const std::string& id, bool done, int64_t now) {
+  if (!isLoaded) return Result::IoError;
+  const Task* t = find(id);
+  const auto* e = store.find(id);
+  if (!t || !e) return Result::NotFound;
+  if (e->header.version > kSchemaVersion) return Result::NewerSchema;
+  if (t->done == done) return Result::Ok;
+  if (!done && !canOpenAnother(openCount())) return Result::CapReached;
+  return replaceLine(withDone(e->line, done, now));
+}
+
+TaskList::Result TaskList::setPinned(const std::string& id, bool pinned, int64_t now) {
+  if (!isLoaded) return Result::IoError;
+  const auto* e = store.find(id);
+  if (!e || e->header.isDeleted()) return Result::NotFound;
+  if (e->header.version > kSchemaVersion) return Result::NewerSchema;
+  return replaceLine(withPinned(e->line, pinned, now));
+}
+
+TaskList::Result TaskList::setDue(const std::string& id, bool hasDue, int64_t due, int64_t now) {
+  if (!isLoaded) return Result::IoError;
+  const auto* e = store.find(id);
+  if (!e || e->header.isDeleted()) return Result::NotFound;
+  if (e->header.version > kSchemaVersion) return Result::NewerSchema;
+  return replaceLine(withDue(e->line, hasDue, due, now));
+}
+
+TaskList::Result TaskList::remove(const std::string& id, int64_t now) {
+  if (!isLoaded) return Result::IoError;
+  if (const auto* e = store.find(id); e && e->header.version > kSchemaVersion) return Result::NewerSchema;
+  const Result r = fromStore(store.markDeleted(id, now > 0 ? now : 1));  // a deleted mark of 0 would read as live
+  if (r == Result::Ok) rebuildCache();
+  return r;
+}
+
+}  // namespace tasks

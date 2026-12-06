@@ -1,0 +1,212 @@
+#include "TaskRules.h"
+
+#include <algorithm>
+#include <cstdio>
+
+#include "records/JsonLine.h"
+
+namespace tasks {
+
+namespace {
+
+int64_t floorDiv(int64_t a, int64_t b) {
+  int64_t q = a / b;
+  if ((a % b != 0) && ((a < 0) != (b < 0))) --q;
+  return q;
+}
+
+// Howard Hinnant's civil-date algorithms (days since 1970-01-01).
+int64_t daysFromCivil(int64_t y, int m, int d) {
+  y -= m <= 2;
+  const int64_t era = floorDiv(y, 400);
+  const int64_t yoe = y - era * 400;
+  const int64_t doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  const int64_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return era * 146097 + doe - 719468;
+}
+
+void civilFromDays(int64_t z, int64_t& y, int& m, int& d) {
+  z += 719468;
+  const int64_t era = floorDiv(z, 146097);
+  const int64_t doe = z - era * 146097;
+  const int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+  y = yoe + era * 400;
+  const int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+  const int64_t mp = (5 * doy + 2) / 153;
+  d = static_cast<int>(doy - (153 * mp + 2) / 5 + 1);
+  m = static_cast<int>(mp < 10 ? mp + 3 : mp - 9);
+  y += m <= 2;
+}
+
+bool isLeap(int64_t y) { return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0; }
+
+int daysInMonth(int64_t y, int m) {
+  static constexpr int kDays[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+  return m == 2 && isLeap(y) ? 29 : kDays[m - 1];
+}
+
+bool isOpen(const Task& t) { return !t.done; }
+
+}  // namespace
+
+int64_t dayOf(int64_t utcEpoch, int32_t utcOffsetSeconds) { return floorDiv(utcEpoch + utcOffsetSeconds, 86400); }
+
+bool parseDay(std::string_view text, int64_t& day) {
+  if (text.size() != 10 || text[4] != '-' || text[7] != '-') return false;
+  auto digits = [&](size_t from, size_t count, int& out) {
+    out = 0;
+    for (size_t i = from; i < from + count; ++i) {
+      if (text[i] < '0' || text[i] > '9') return false;
+      out = out * 10 + (text[i] - '0');
+    }
+    return true;
+  };
+  int y = 0, m = 0, d = 0;
+  if (!digits(0, 4, y) || !digits(5, 2, m) || !digits(8, 2, d)) return false;
+  if (m < 1 || m > 12 || d < 1 || d > daysInMonth(y, m)) return false;
+  day = daysFromCivil(y, m, d);
+  return true;
+}
+
+std::string formatDay(int64_t day) {
+  int64_t y = 0;
+  int m = 0, d = 0;
+  civilFromDays(day, y, m, d);
+  char buf[24];
+  snprintf(buf, sizeof(buf), "%04d-%02d-%02d", static_cast<int>(y), m, d);
+  return buf;
+}
+
+DayContext makeDayContext(int64_t utcNow, int32_t utcOffsetSeconds) {
+  DayContext c;
+  c.utcOffset = utcOffsetSeconds;
+  c.now = utcNow;
+  c.valid = records::clockIsSane(utcNow);
+  if (c.valid) c.today = dayOf(utcNow, utcOffsetSeconds);
+  return c;
+}
+
+bool parseTask(std::string_view line, Task& out) {
+  records::Header h;
+  if (!records::parseHeader(line, h) || h.type != kType || h.isDeleted()) return false;
+  Task t;
+  t.id = h.id;
+  t.created = h.created;
+  t.updated = h.updated;
+  t.version = h.version;
+  if (!records::fieldString(line, "title", t.title)) return false;
+  std::string due;
+  if (records::fieldString(line, "due", due)) {
+    int64_t day = 0;
+    if (parseDay(due, day)) {
+      t.hasDue = true;
+      t.due = day;
+    }
+  }
+  records::fieldBool(line, "done", t.done);
+  records::fieldInt(line, "dt", t.doneAt);
+  records::fieldBool(line, "pin", t.pinned);
+  out = std::move(t);
+  return true;
+}
+
+std::string cleanTitle(std::string_view title) {
+  size_t b = 0, e = title.size();
+  auto space = [](char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; };
+  while (b < e && space(title[b])) ++b;
+  while (e > b && space(title[e - 1])) --e;
+  return records::truncateUtf8(title.substr(b, e - b), kMaxTitleBytes);
+}
+
+std::string newTaskLine(const std::string& id, int64_t now, std::string_view cleanedTitle, bool hasDue, int64_t due,
+                        bool pinned) {
+  records::Header h;
+  h.id = id;
+  h.type = kType;
+  h.version = kSchemaVersion;
+  h.created = now;
+  h.updated = now;
+  records::LineWriter w = records::newRecordWriter(h);
+  w.str("title", cleanedTitle);
+  if (hasDue) w.str("due", formatDay(due));
+  if (pinned) w.boolean("pin", true);
+  return w.finish();
+}
+
+std::string withDone(std::string_view line, bool done, int64_t now) {
+  const std::string stamp = std::to_string(now);
+  return records::setFields(line, {{"u", stamp}, {"done", done ? "true" : "false"}, {"dt", done ? stamp : "0"}});
+}
+
+std::string withPinned(std::string_view line, bool pinned, int64_t now) {
+  return records::setFields(line, {{"u", std::to_string(now)}, {"pin", pinned ? "true" : "false"}});
+}
+
+std::string withDue(std::string_view line, bool hasDue, int64_t due, int64_t now) {
+  // No way to drop a member, so "no due date" is an empty string (parseTask reads it as none).
+  const std::string value = hasDue ? "\"" + formatDay(due) + "\"" : "\"\"";
+  return records::setFields(line, {{"u", std::to_string(now)}, {"due", value}});
+}
+
+std::vector<TodayRow> todayRows(const std::vector<Task>& tasks, const DayContext& ctx) {
+  std::vector<TodayRow> rows;
+  for (size_t i = 0; i < tasks.size(); ++i) {
+    const Task& t = tasks[i];
+    if (!isOpen(t)) continue;
+    if (ctx.valid && t.hasDue && t.due < ctx.today) {
+      rows.push_back({i, Group::Overdue});
+    } else if (ctx.valid && t.hasDue && t.due == ctx.today) {
+      rows.push_back({i, Group::DueToday});
+    } else if (t.pinned) {
+      rows.push_back({i, Group::Pinned});
+    }
+  }
+  std::stable_sort(rows.begin(), rows.end(), [&](const TodayRow& a, const TodayRow& b) {
+    if (a.group != b.group) return a.group < b.group;
+    const Task& x = tasks[a.index];
+    const Task& y = tasks[b.index];
+    if (a.group == Group::Overdue && x.due != y.due) return x.due < y.due;
+    if (x.created != y.created) return x.created < y.created;
+    return x.id < y.id;
+  });
+  return rows;
+}
+
+std::vector<size_t> allOpenRows(const std::vector<Task>& tasks) {
+  std::vector<size_t> rows;
+  for (size_t i = 0; i < tasks.size(); ++i) {
+    if (isOpen(tasks[i])) rows.push_back(i);
+  }
+  std::stable_sort(rows.begin(), rows.end(), [&](size_t a, size_t b) {
+    const Task& x = tasks[a];
+    const Task& y = tasks[b];
+    if (x.hasDue != y.hasDue) return x.hasDue;
+    if (x.hasDue && x.due != y.due) return x.due < y.due;
+    if (x.created != y.created) return x.created < y.created;
+    return x.id < y.id;
+  });
+  return rows;
+}
+
+std::vector<size_t> recentDoneRows(const std::vector<Task>& tasks, const DayContext& ctx, int withinDays) {
+  std::vector<size_t> rows;
+  if (!ctx.valid) return rows;
+  const int64_t oldest = ctx.today - std::max(withinDays, 0);
+  for (size_t i = 0; i < tasks.size(); ++i) {
+    const Task& t = tasks[i];
+    if (!t.done || t.doneAt <= 0) continue;
+    if (dayOf(t.doneAt, ctx.utcOffset) >= oldest) rows.push_back(i);
+  }
+  std::stable_sort(rows.begin(), rows.end(), [&](size_t a, size_t b) {
+    if (tasks[a].doneAt != tasks[b].doneAt) return tasks[a].doneAt > tasks[b].doneAt;
+    return tasks[a].id < tasks[b].id;
+  });
+  if (rows.size() > kMaxDoneShown) rows.resize(kMaxDoneShown);
+  return rows;
+}
+
+size_t openCount(const std::vector<Task>& tasks) {
+  return static_cast<size_t>(std::count_if(tasks.begin(), tasks.end(), isOpen));
+}
+
+}  // namespace tasks
