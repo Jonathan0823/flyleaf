@@ -94,75 +94,59 @@ TEST(HomeLayoutTest, ButtonTouchBoxGrowsByTheSlopButStaysInsideTheBar) {
   EXPECT_LE(touch.y + touch.h, l.pomodoroBar.y + l.pomodoroBar.h);
 }
 
-// ---- desk Home (D2) ----
-// Coordinates from the approved mockup in issue #41 (800x480).
+// ---- desk Home (M2, #52) ----
+// Coordinates from the M2 mockup (800x480), with the column widened for the firmware fonts.
 
 namespace {
-DeskLayout desk(int tiles = 5) { return computeDeskLayout(Box{0, 0, 800, 480}, tiles); }
+DeskLayout desk() { return computeDeskLayout(Box{0, 0, 800, 480}); }
 }  // namespace
 
-TEST(DeskLayoutTest, MatchesTheApprovedMockupAt800x480) {
+TEST(DeskLayoutTest, MatchesTheM2MockupAt800x480) {
   const auto l = desk();
-  EXPECT_EQ(l.divider.x, 20);
-  EXPECT_EQ(l.divider.y, 146);
-  EXPECT_EQ(l.divider.w, 760);
-  EXPECT_EQ(l.bookCard.x, 20);
-  EXPECT_EQ(l.bookCard.y, 164);
-  EXPECT_EQ(l.bookCard.w, 360);
-  EXPECT_EQ(l.bookCard.h, 124);
-  EXPECT_EQ(l.bookCover.x, 36);
-  EXPECT_EQ(l.bookCover.y, 180);
-  EXPECT_EQ(l.bookCover.w, 64);
-  EXPECT_EQ(l.bookCover.h, 92);
-  EXPECT_EQ(l.pomodoroCard.x, 392);
-  EXPECT_EQ(l.pomodoroCard.y, 164);
-  EXPECT_EQ(l.pomodoroCard.w, 388);
-  EXPECT_EQ(l.pomodoroCard.h, 124);
-  // The handheld bar's 74 px of contents, centred: the button sits 16 px into them.
-  EXPECT_EQ(l.pomodoroButton.x, 664);
-  EXPECT_EQ(l.pomodoroButton.y, 205);
-  EXPECT_EQ(l.pomodoroButton.w, 100);
-  EXPECT_EQ(l.pomodoroButton.h, 42);
-  const int xs[5] = {20, 174, 328, 482, 636};
-  for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(l.tiles[i].x, xs[i]) << i;
-    EXPECT_EQ(l.tiles[i].y, 308) << i;
-    EXPECT_EQ(l.tiles[i].w, 143) << i;
-    EXPECT_EQ(l.tiles[i].h, 152) << i;
-  }
+  EXPECT_EQ(l.homeIcon.x, 40);
+  EXPECT_EQ(l.homeIcon.y, 28);
+  EXPECT_EQ(l.rule.x, 480);
+  EXPECT_EQ(l.rule.y, 196);
+  EXPECT_EQ(l.rule.y + l.rule.h, 452);
+  EXPECT_EQ(l.pomodoro.x, 510);
+  EXPECT_EQ(l.pomodoro.x + l.pomodoro.w, 760);
+  EXPECT_EQ(l.pomodoro.y, 196);
+  EXPECT_EQ(l.hint.y, 306);
+  EXPECT_EQ(l.reading.y, 376);
+  EXPECT_EQ(l.reading.y + l.reading.h, 452);
+  EXPECT_EQ(l.left, 40);
+  EXPECT_EQ(l.clockBaseline, 442);
 }
 
-TEST(DeskLayoutTest, EverythingFitsInsideTheScreenWithFiveOrSixTiles) {
-  for (const int n : {5, 6}) {
-    const auto l = desk(n);
-    for (int i = 0; i < n; ++i) {
-      EXPECT_LE(l.tiles[i].x + l.tiles[i].w, 800 - DeskLayout::kMargin) << n << ":" << i;
-      EXPECT_LE(l.tiles[i].y + l.tiles[i].h, 480) << n << ":" << i;
-      if (i > 0) EXPECT_GE(l.tiles[i].x, l.tiles[i - 1].x + l.tiles[i - 1].w + DeskLayout::kTileGap) << n << ":" << i;
-    }
-  }
-  EXPECT_EQ(desk().pomodoroCard.x + desk().pomodoroCard.w, 780);
+TEST(DeskLayoutTest, ColumnStacksPomodoroThenItsButtonThenReadingInsideTheRule) {
+  const auto l = desk();
+  EXPECT_LE(l.pomodoro.y + l.pomodoro.h, l.hint.y);
+  EXPECT_LE(l.hint.y + l.hint.h, l.reading.y);
+  EXPECT_GE(l.pomodoro.y, l.rule.y);
+  EXPECT_LE(l.reading.y + l.reading.h, l.rule.y + l.rule.h);
+  EXPECT_GT(l.pomodoro.x, l.rule.x + l.rule.w);
 }
 
-TEST(DeskLayoutTest, ShortContentAreaSqueezesTilesButKeepsThemOnScreen) {
-  const auto l = computeDeskLayout(Box{0, 0, 800, 440}, 5);
-  EXPECT_LT(l.tiles[0].h, 152);
-  EXPECT_LE(l.tiles[0].y + l.tiles[0].h, 440);
+TEST(DeskLayoutTest, LeftSideStaysLeftOfTheRuleAndBelowTheStatusLine) {
+  const auto l = desk();
+  EXPECT_GT(l.weekdayBaseline, l.homeTouch.y + l.homeTouch.h);
+  EXPECT_LT(l.weekdayBaseline, l.dateBaseline);
+  EXPECT_LT(l.dateBaseline, l.clockBaseline - DeskLayout::kClockDigitHeight);
+  EXPECT_LT(l.left, l.rule.x);
+}
+
+TEST(DeskLayoutTest, ShortContentAreaKeepsTheBottomMargin) {
+  const auto l = computeDeskLayout(Box{0, 0, 800, 440});
+  EXPECT_EQ(l.rule.y + l.rule.h, 440 - DeskLayout::kBottom);
+  EXPECT_EQ(l.homeIcon.y, DeskLayout::kHomeIconTop);
+  EXPECT_GT(l.weekdayBaseline, l.homeTouch.y + l.homeTouch.h);
 }
 
 TEST(DeskLayoutTest, ContentAreaOffsetMovesEverything) {
   const auto base = desk();
-  const auto shifted = computeDeskLayout(Box{6, 4, 800, 480}, 5);
-  EXPECT_EQ(shifted.bookCard.x, base.bookCard.x + 6);
-  EXPECT_EQ(shifted.tiles[4].y, base.tiles[4].y + 4);
-  EXPECT_EQ(shifted.pomodoroButton.x, base.pomodoroButton.x + 6);
-}
-
-TEST(DeskLayoutTest, PomodoroButtonTouchBoxGrowsByTheSlopButStaysInsideTheCard) {
-  const auto l = desk();
-  const Box touch = l.pomodoroButton.grownBy(DeskLayout::kButtonTouchSlop);
-  EXPECT_GE(touch.x, l.pomodoroCard.x);
-  EXPECT_GE(touch.y, l.pomodoroCard.y);
-  EXPECT_LE(touch.x + touch.w, l.pomodoroCard.x + l.pomodoroCard.w);
-  EXPECT_LE(touch.y + touch.h, l.pomodoroCard.y + l.pomodoroCard.h);
+  const auto shifted = computeDeskLayout(Box{6, 4, 800, 480});
+  EXPECT_EQ(shifted.homeIcon.x, base.homeIcon.x + 6);
+  EXPECT_EQ(shifted.hint.y, base.hint.y + 4);
+  EXPECT_EQ(shifted.reading.x, base.reading.x + 6);
+  EXPECT_EQ(shifted.clockBaseline, base.clockBaseline + 4);
 }

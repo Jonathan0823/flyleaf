@@ -157,6 +157,14 @@ void drawIcon(const GfxRenderer& renderer, const Icon icon, const int x, const i
       pen.line(17, 8, 17, 40);
       pen.line(31, 8, 31, 40);
       break;
+    case Icon::Home: {
+      // Lucide "house" at twice its 24 px grid: roof and walls, then the door.
+      const double house[5][2] = {{6, 20}, {24, 5}, {42, 20}, {42, 42}, {6, 42}};
+      pen.polyline(house, 5, true);
+      const double door[4][2] = {{18, 42}, {18, 27}, {30, 27}, {30, 42}};
+      pen.polyline(door, 4, false);
+      break;
+    }
   }
 }
 

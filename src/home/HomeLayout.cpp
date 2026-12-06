@@ -35,34 +35,27 @@ HandheldLayout computeHandheldLayout(const Box area) {
   return layout;
 }
 
-DeskLayout computeDeskLayout(const Box area, const int tileCount) {
+DeskLayout computeDeskLayout(const Box area) {
   using L = DeskLayout;
   DeskLayout layout;
   layout.area = area;
+  layout.left = area.x + L::kMargin;
+  const int right = area.x + area.w - L::kMargin;
 
-  const int cardW = area.w - 2 * L::kMargin;
-  const int left = area.x + L::kMargin;
-  layout.divider = Box{left, area.y + 146, cardW, 2};
+  layout.homeIcon = Box{layout.left, area.y + L::kHomeIconTop, L::kHomeIconSize, L::kHomeIconSize};
+  layout.homeTouch = layout.homeIcon.grownBy(L::kHomeTouchSlop);
 
-  // 360 + 12 + 388 at 760 wide; the book card takes its share of any other width.
-  const int bookW = (cardW - L::kCardGap) * 360 / 748;
-  const int pomodoroW = cardW - L::kCardGap - bookW;
-  using C = CardMetrics;
-  const int cardTop = area.y + L::kCardTop;
-  layout.bookCard = Box{left, cardTop, bookW, C::kBookCardHeight};
-  layout.bookCover = Box{left + C::kCoverInset, cardTop + C::kCoverInset, C::kCoverWidth, C::kCoverHeight};
-  layout.pomodoroCard = Box{left + bookW + L::kCardGap, cardTop, pomodoroW, C::kBookCardHeight};
-  // The bar's contents sit centred in the taller card, the button where the bar would put it.
-  const int contentTop = cardTop + (C::kBookCardHeight - C::kPomodoroContentHeight) / 2;
-  layout.pomodoroButton = Box{layout.pomodoroCard.x + pomodoroW - C::kButtonWidth - C::kButtonInset,
-                              contentTop + C::kButtonInset, C::kButtonWidth, C::kButtonHeight};
+  const int columnX = right - L::kColumnWidth;
+  const int bottom = area.y + area.h - L::kBottom;
+  const int top = bottom - L::kColumnHeight;
+  layout.rule = Box{columnX - L::kRuleGap, top, L::kRuleWidth, L::kColumnHeight};
+  layout.pomodoro = Box{columnX, top, L::kColumnWidth, L::kPomodoroHeight};
+  layout.reading = Box{columnX, top + L::kReadingTop, L::kColumnWidth, L::kReadingHeight};
+  layout.hint = Box{columnX, top + L::kHintTop, L::kColumnWidth, L::kHintHeight};
 
-  const int count = std::clamp(tileCount, 1, HomeModel::kMaxTiles);
-  const int tileW = (cardW - (count - 1) * L::kTileGap) / count;
-  const int tileH = std::clamp(area.h - L::kTileTop - L::kBottomMargin, L::kTileMinHeight, L::kTileMaxHeight);
-  for (int i = 0; i < HomeModel::kMaxTiles; ++i) {
-    layout.tiles[i] = Box{left + i * (tileW + L::kTileGap), area.y + L::kTileTop, tileW, tileH};
-  }
+  layout.clockBaseline = bottom - L::kClockLift;
+  layout.dateBaseline = layout.clockBaseline - L::kClockDigitHeight - L::kDateGap;
+  layout.weekdayBaseline = layout.dateBaseline - L::kWeekdayStep;
   return layout;
 }
 

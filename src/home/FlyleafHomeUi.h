@@ -14,11 +14,10 @@ class MappedInputManager;
 struct RecentBook;
 
 // Draws the Flyleaf Home from a HomeModel: the handheld launcher (design B) on a portrait screen, the desk
-// Home (design D2) on a landscape one (desk mode), both from the same pure model and with the same drawing
-// helpers. Each render publishes the book card, Pomodoro bar and button and the tiles as controls carrying their
-// homemodel::Action; UiAppHost owns the interaction table and the uiReady handshake. Owns no navigation: HomeActivity
-// maps the returned Actions. Gathers the live Inputs (clock, battery, focus session, device mode) itself so the pure
-// model stays I/O-free.
+// Home (design M2, issue #52) on a landscape one (desk mode), both from the same pure model. Each render publishes
+// its touch targets as controls carrying their homemodel::Action; UiAppHost owns the interaction table and the uiReady
+// handshake. Owns no navigation: HomeActivity maps the returned Actions. Gathers the live Inputs (clock, battery, focus
+// session, device mode) itself so the pure model stays I/O-free.
 class FlyleafHomeUi final : public UiAppHost {
  public:
   static constexpr int COVER_WIDTH = homemodel::CardMetrics::kCoverWidth;
@@ -33,7 +32,8 @@ class FlyleafHomeUi final : public UiAppHost {
   void begin(const RecentBook* book, bool hasPlugins, bool hasOpds);
   // The book's cover path template (with [HEIGHT]); resolves it to THUMB_HEIGHT and drops any snapshot.
   void setCoverPath(const std::string& coverBmpPath);
-  bool coverAvailable() const { return coverCache.ready(); }
+  // The desk Home draws no cover, so it never asks for a thumbnail.
+  bool coverAvailable() const { return !desk && coverCache.ready(); }
 
   // Draws the whole screen into the framebuffer (the caller clears first and displays after) and publishes its
   // controls. selected is an index into the model's focus order; the ring shows only when showSelection.
@@ -61,20 +61,25 @@ class FlyleafHomeUi final : public UiAppHost {
   homemodel::Inputs gatherInputs(bool charging) const;
   homemodel::HomeModel buildModel(const homemodel::Inputs& in) const;
 
-  // Where the status band's pieces sit; the handheld and desk forms differ only in these numbers.
+  // Where the handheld status band's pieces sit.
   struct StatusOffsets {
     int clockFont;
     int clockX;
     int clockBaseline;
     int dateFont;
-    int dateX;  // left edge when left-aligned; also the right margin of the fitted date
+    int dateX;  // left edge; also the right margin of the fitted date
     int dateBaseline;
-    bool dateAtRight;       // right-aligned at the margin (desk) instead of left-aligned under the clock (handheld)
     int percentRightInset;  // battery percent text, right edge, from the area's right edge
     int percentBaseline;
     int batteryTop;  // the glyph sits left of the percent text
   };
   void drawStatusBand(const homemodel::Box& area, const StatusOffsets& offsets);
+  // The battery glyph (with the charging bolt) and the percent, right-aligned at percentRight: one look on both forms.
+  void drawBatteryStatus(int percentRight, int percentBaseline, int glyphTop);
+  // The M2 desk Home: draws it and publishes its controls.
+  void drawDesk(UiScreen& screen, const homemodel::Box& area, homemodel::Action selectedAction);
+  void drawDeskPomodoro(const homemodel::Box& block);
+  void drawDeskReading(const homemodel::Box& block);
 
   // What decides a redraw, from live state only.
   struct LiveKey {
