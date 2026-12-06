@@ -130,7 +130,7 @@ TEST(ReaderSessionRecord, CountsDwellAndPagesFromAnySuccessfulTurn) {
   s.endSession(70000);
   EXPECT_EQ(s.recordStart(), 1000);
   EXPECT_EQ(s.recordSeconds(), 70u);  // the failed turn is not a turn: the wait after the last one is the tail
-  EXPECT_EQ(s.recordPages(), 1u);  // forward turns only
+  EXPECT_EQ(s.recordPages(), 1u);     // forward turns only
   EXPECT_EQ(s.recordStartBp(), 500);
   EXPECT_EQ(s.recordEndBp(), 550);
   EXPECT_EQ(s.recordEnd(), 1070);
