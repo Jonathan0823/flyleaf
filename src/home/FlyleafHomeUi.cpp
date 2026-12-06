@@ -148,49 +148,18 @@ std::string upper(const char* text) {
   return out;
 }
 
-// Calls f with each UTF-8 character of text as its own string.
-template <typename F>
-void forEachChar(const char* text, F&& f) {
-  char one[5];
-  for (const char* p = text; *p != '\0';) {
-    const auto lead = static_cast<uint8_t>(*p);
-    const int len = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1;
-    int i = 0;
-    for (; i < len && p[i] != '\0'; ++i) one[i] = p[i];
-    one[i] = '\0';
-    f(one);
-    p += i;
+constexpr int8_t TRACKING = 2;  // extra space between the letters of the desk's spaced capitals
+
+// Spaced capitals, as the mockup's date line. One drawText call, so the renderer still resolves right-to-left
+// text; plain truncated text when the spaced form does not fit.
+void trackedText(const GfxRenderer& r, const int font, const int x, const int baseline, const char* text,
+                 const int maxWidth) {
+  if (r.getTextAdvanceX(font, text, EpdFontFamily::REGULAR, TRACKING) > maxWidth) {
+    textFitted(r, font, x, baseline, text, maxWidth);
+    return;
   }
-}
-
-constexpr int TRACKING = 2;  // extra space between the letters of the desk's spaced capitals
-
-int trackedWidth(const GfxRenderer& r, const int font, const char* text, const EpdFontFamily::Style style) {
-  int width = 0;
-  int count = 0;
-  forEachChar(text, [&](const char* one) {
-    width += r.getTextWidth(font, one, style);
-    ++count;
-  });
-  return count > 0 ? width + (count - 1) * TRACKING : 0;
-}
-
-// Spaced capitals, as the mockup's labels; plain truncated text when the spaced form does not fit. Returns the
-// right edge of what was drawn.
-int trackedText(const GfxRenderer& r, const int font, const int x, const int baseline, const char* text,
-                const int maxWidth, const bool black = true,
-                const EpdFontFamily::Style style = EpdFontFamily::REGULAR) {
-  if (trackedWidth(r, font, text, style) > maxWidth) {
-    const std::string fitted = r.truncatedText(font, text, maxWidth, style);
-    textAt(r, font, x, baseline, fitted.c_str(), black, style);
-    return x + r.getTextWidth(font, fitted.c_str(), style);
-  }
-  int cx = x;
-  forEachChar(text, [&](const char* one) {
-    textAt(r, font, cx, baseline, one, black, style);
-    cx += r.getTextWidth(font, one, style) + TRACKING;
-  });
-  return cx - TRACKING;
+  r.drawText(font, x, baseline - r.getFontAscenderSize(font), text, true, EpdFontFamily::REGULAR,
+             BidiUtils::BidiBaseDir::AUTO, TRACKING);
 }
 
 uint32_t fnv1a(const char* text, uint32_t hash) {
@@ -800,13 +769,20 @@ void FlyleafHomeUi::drawDeskReading(const Box& b) {
   textFitted(renderer, UI_10_FONT_ID, b.x, b.y + LABEL_BASELINE, tr(STR_CONTINUE_READING), b.w);
   textFitted(renderer, UI_10_FONT_ID, b.x, b.y + TITLE_BASELINE, title.c_str(), b.w, BOLD);
 
-  // "Author, 42%": either part alone when the other is unknown.
-  std::string detail = author;
-  if (drawn.book.progressPercent >= 0) {
-    char percent[8];
-    snprintf(percent, sizeof(percent), "%d%%", drawn.book.progressPercent);
-    if (!detail.empty()) detail += ", ";
-    detail += percent;
+  // "Author, 42%": either part alone when the other is unknown. A long author is cut, never the percent.
+  const int detailBaseline = b.y + DETAIL_BASELINE;
+  if (drawn.book.progressPercent < 0) {
+    if (!author.empty()) textFitted(renderer, SMALL_FONT_ID, b.x, detailBaseline, author.c_str(), b.w);
+    return;
   }
-  if (!detail.empty()) textFitted(renderer, SMALL_FONT_ID, b.x, b.y + DETAIL_BASELINE, detail.c_str(), b.w);
+  char suffix[12];
+  snprintf(suffix, sizeof(suffix), author.empty() ? "%d%%" : ", %d%%", drawn.book.progressPercent);
+  const int suffixW = renderer.getTextWidth(SMALL_FONT_ID, suffix);
+  int x = b.x;
+  if (!author.empty()) {
+    const std::string fitted = renderer.truncatedText(SMALL_FONT_ID, author.c_str(), std::max(0, b.w - suffixW));
+    textAt(renderer, SMALL_FONT_ID, x, detailBaseline, fitted.c_str());
+    x += renderer.getTextWidth(SMALL_FONT_ID, fitted.c_str());
+  }
+  textAt(renderer, SMALL_FONT_ID, x, detailBaseline, suffix);
 }
