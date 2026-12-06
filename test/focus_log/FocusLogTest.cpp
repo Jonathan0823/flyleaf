@@ -90,6 +90,20 @@ TEST(FocusLog, AFailedWriteMakesTheNextCallReadTheFileAgain) {
   EXPECT_EQ(open.end, kNow + 61);
 }
 
+TEST(FocusLog, AFailedMonthReadIsNotNothingOpen) {
+  FakeRecordIo io;
+  {
+    FocusLog first(io);
+    ASSERT_EQ(first.begin(kNow, 1, kWork, "", ""), R::Ok);
+  }
+  FocusLog restarted(io);  // knows nothing about the open Session: it must read the file
+  io.failReads = true;
+  EXPECT_EQ(restarted.closeUnanswered(kNow + 60), R::IoError);
+  EXPECT_EQ(restarted.begin(kNow + 61, 2, kWork, "", ""), R::IoError);  // no second Session beside a stale one
+  io.failReads = false;
+  EXPECT_EQ(restarted.closeUnanswered(kNow + 62), R::Ok);
+}
+
 TEST(FocusLog, StopClosesWithoutAnAnswer) {
   FakeRecordIo io;
   FocusLog log(io);

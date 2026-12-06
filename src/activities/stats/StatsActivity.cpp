@@ -50,7 +50,7 @@ void StatsActivity::onEnter() {
 void StatsActivity::loop() {
   int x = 0;
   int y = 0;
-  if (mappedInput.wasPressed(MappedInputManager::Button::Back) || mappedInput.wasScreenTapped(x, y)) {
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back) || mappedInput.wasScreenTapped(x, y)) {
     finish();
   }
 }

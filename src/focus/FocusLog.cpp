@@ -119,6 +119,12 @@ bool FocusLog::latestEntries(const int year, const int month, records::LineList&
 }
 
 bool FocusLog::findOpen(const int64_t now, Entry& out) const {
+  bool readFailed = false;
+  return findOpen(now, out, readFailed);
+}
+
+bool FocusLog::findOpen(const int64_t now, Entry& out, bool& readFailed) const {
+  readFailed = false;
   if (!records::clockIsSane(now)) return false;
   int year = 0, month = 0;
   records::utcYearMonth(now, year, month);
@@ -129,7 +135,10 @@ bool FocusLog::findOpen(const int64_t now, Entry& out) const {
     const int y = monthIndex / 12;
     const int m = monthIndex % 12 + 1;
     records::LineList lines;
-    if (!latestEntries(y, m, lines)) continue;
+    if (!latestEntries(y, m, lines)) {
+      readFailed = true;
+      continue;
+    }
     for (const auto& line : lines) {
       Entry e;
       if (!parseEntry(std::string_view(line.data(), line.size()), e) || !e.isOpen()) continue;
@@ -152,7 +161,11 @@ FocusLog::Result FocusLog::closeOpen(const int64_t now, const int64_t endedAt, c
     open = openEntry;
     line = openLine;
   } else {
-    if (!findOpen(now, open)) return Result::NothingOpen;
+    bool readFailed = false;
+    if (!findOpen(now, open, readFailed)) {
+      // A month that could not be read may hold the open Session: never report "nothing open" then.
+      return readFailed ? Result::IoError : Result::NothingOpen;
+    }
     // Re-read the line itself: findOpen keeps the parsed fields, the raw line keeps unknown members.
     int year = 0, month = 0;
     records::utcYearMonth(open.start, year, month);

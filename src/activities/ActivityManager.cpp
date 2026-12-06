@@ -280,7 +280,14 @@ void ActivityManager::goToFileTransfer() {
   replaceActivity(std::make_unique<CrossPointWebServerActivity>(renderer, mappedInput));
 }
 
-void ActivityManager::goToStats() { pushActivity(std::make_unique<StatsActivity>(renderer, mappedInput)); }
+void ActivityManager::goToStats() {
+  auto activity = makeUniqueNoThrow<StatsActivity>(renderer, mappedInput);
+  if (!activity) {
+    LOG_ERR("ACT", "OOM: Stats activity");
+    return;
+  }
+  pushActivity(std::move(activity));
+}
 
 void ActivityManager::goToPomodoro() { replaceActivity(std::make_unique<PomodoroActivity>(renderer, mappedInput)); }
 

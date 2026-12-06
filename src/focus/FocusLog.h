@@ -90,13 +90,16 @@ class FocusLog {
   // Query API for Linked Habits (#61): Sessions that STARTED in [from, to) (UTC epoch seconds; use local
   // midnights for a Day). False on a read error.
   bool totalsBetween(int64_t from, int64_t to, Totals& out) const;
-  // "Focus Sessions completed on Day X": the timer ran out. Pass the Day's local midnight and the next one.
+  // "Focus Sessions completed on Day X": the timer ran out. Counts Sessions that STARTED in the range, by
+  // start Day (not by the Day they ended). Pass the Day's local midnight and the next one.
   bool completedBetween(int64_t from, int64_t to, uint32_t& count) const;
 
  private:
   Result appendLine(int64_t start, const std::string& line);
   static Result mapAppend(records::MonthlyLog::Result r);
   bool latestEntries(int year, int month, records::LineList& lines) const;
+  // As findOpen; readFailed is set when a month could not be read (a missing month counts as empty).
+  bool findOpen(int64_t now, Entry& out, bool& readFailed) const;
   Result closeOpen(int64_t now, int64_t endedAt, bool setEnd, bool completed, Outcome outcome);
 
   records::MonthlyLog log;

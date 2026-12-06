@@ -235,8 +235,9 @@ void PomodoroActivity::showOutcomePopup() {
     static constexpr focuslog::Outcome kOutcomes[3] = {focuslog::Outcome::Done, focuslog::Outcome::Partly,
                                                        focuslog::Outcome::NotDone};
     if (choice < 0 || choice > 2) return;
-    FOCUS.answerOutcome(kOutcomes[choice]);
+    const bool saved = FOCUS.answerOutcome(kOutcomes[choice]);
     lastRevision = FOCUS.revision();
+    if (!saved) return;  // still pending: the Outcome button asks again
     // A Task is only ever ticked after asking.
     if (choice == 0 && !taskId.empty()) askMarkTaskDone(taskId, intent);
   });
@@ -245,7 +246,9 @@ void PomodoroActivity::showOutcomePopup() {
 
 void PomodoroActivity::askMarkTaskDone(const std::string& taskId, const std::string& title) {
   const char* options[2] = {tr(STR_YES), tr(STR_NO)};
-  optionPopup.show(tr(STR_FOCUS_MARK_TASK), title.c_str(), options, 2, 0, [taskId](int choice) {
+  // The caller's strings live in the Outcome callback that show() replaces: keep own copies until it returns.
+  const std::string titleCopy = title;
+  optionPopup.show(tr(STR_FOCUS_MARK_TASK), titleCopy.c_str(), options, 2, 0, [taskId](int choice) {
     if (choice != 0) return;
     tasks::TaskList list(records::SdRecordIo::instance());
     if (!list.load() || list.setDone(taskId, true, FocusService::now()) != tasks::TaskList::Result::Ok) {
