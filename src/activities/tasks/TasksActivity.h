@@ -1,0 +1,112 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "activities/UiListActivity.h"
+#include "components/OptionPopup.h"
+#include "habits/HabitDraft.h"
+#include "habits/HabitList.h"
+#include "habits/HabitTicker.h"
+#include "habits/TickLog.h"
+#include "records/PsramAllocator.h"
+#include "tasks/TaskList.h"
+
+// The Today screen (#56): Today's Tasks with one-tap ticking, "+" quick add (title only, on-screen
+// keyboard) and an "All open Tasks" view. The Task rules live in src/tasks (host-tested); this class
+// only presents them. The screen allows auto-sleep (no preventAutoSleep override).
+//
+// Rows, top to bottom (see rebuildRows):
+//   Add a task | Overdue / Today / Pinned Tasks | Habits (Today view only) | Done today | All open Tasks
+//   | Reading stats
+// Tap a Task to tick it; long-press or swipe left (then tap the icon) for Pin / Delete. Tap a Habit to tick
+// today; tap the chevron at its right end, long-press it, or swipe it left and tap the icon, for its calendar
+// (HabitDetailActivity). The Habits section always shows, ending with "Add a habit" (name, how it is ticked, amount).
+// The Day is re-checked on entry and before each tap, never on a timer (the screen must allow auto-sleep). Ticks are
+// written only on a tap.
+class TasksActivity final : public UiListActivity {
+ public:
+  TasksActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
+
+  void onEnter() override;
+  void render(RenderLock&&) override;
+
+ private:
+  enum class View : uint8_t { Today, AllOpen };
+  enum class RowKind : uint8_t { Add, Task, Habit, AddHabit, Empty, OpenAll, BackToToday, Stats };
+  struct Row {
+    RowKind kind;
+    int16_t task;  // index into list.tasks() for RowKind::Task, into habitList.habits() for RowKind::Habit
+  };
+  struct HabitInfo {
+    bool ticked = false;
+    uint32_t streak = 0;
+  };
+
+  int listCount() const override { return static_cast<int>(rows.size()); }
+  void buildScreen(UiScreen& screen) override;
+  void activateIndex(int index) override;
+  void onRowLongPress(int index) override;
+#if FREEINK_CAP_TOUCH
+  // Swipe a Task row left, tap the revealed icon: the Pin / Delete menu (touch needs no long-press).
+  bool canSwipeDelete(int index) const override;
+  void swipeDelete(int index) override;
+  bool swipeRevealOpens(int index) const override;
+#endif
+  bool handleCustomInput() override;
+  void drawOverlay() override;
+  // Touch only: a tap on a Habit row's right-hand chevron zone opens its calendar instead of ticking it.
+  bool handleChevronTap();
+  void onBackButton() override;
+  const char* headerTitle() const override;
+
+  void refreshClock();
+  // Re-reads the Day. If it changed since the rows were drawn, rebuilds and redraws and returns true:
+  // the caller then ignores its tap. No timer: checked on entry and before each tap.
+  bool dayRolledOver();
+  void rebuildRows();
+  void rebuildRowsLocked();
+  // Under the lock: drop the rows (they point into the lists) so they can be reloaded outside it.
+  void dropRowsLocked();
+  void finishEdit();
+  void addTask(const std::string& title);
+  void toggleDone(int taskIndex);
+  void showTaskMenu(int taskIndex);
+  void showMessage(StrId message);
+  void showResult(tasks::TaskList::Result result);
+  void switchView(View next);
+
+  // Habits (#61). Edits run under the render lock like the Task edits; files are read outside it.
+  void refreshHabitInfo();  // today's Tick and streak per Habit, from the cached month files (never under the lock)
+  void toggleHabit(int habitIndex);
+  void openHabit(int habitIndex);
+  void reloadHabits();
+  void showHabitResult(habits::TickResult result);
+  void askHabitName();
+  void askHabitLink(const std::string& habitName);
+  void askHabitAmount(const std::string& habitName, habits::LinkChoice choice);
+  void createHabit(const std::string& habitName, habits::LinkChoice choice, uint32_t amount);
+
+  tasks::TaskList list;
+  habits::HabitList habitList;
+  habits::TickLog tickLog;
+  habits::TickBook tickBook;
+  HabitInfo habitInfo[habits::kMaxHabits];
+  int64_t newestTick = habits::kNoDay;  // newest Tick Day on file, for the "clock is behind" check
+  int64_t newestTickFor = INT64_MIN;    // the Day newestTick was read for (read again only on a new Day)
+  bool habitsLoaded = false;
+  tasks::DayContext day;
+  View view = View::Today;
+  OptionPopup optionPopup;
+  bool outOfMemoryShown = false;
+  bool rowsOutOfMemory = false;
+
+  // Row storage. Pointers inside `items` point into `subtitles` and the Task titles, so all of it is
+  // rebuilt together under the render lock and `subtitles` is sized before `items` is filled.
+  // In PSRAM (up to ~500 Tasks); sized with a probe first because a failed allocation would abort.
+  std::vector<Row, records::PsramAllocator<Row>> rows;
+  std::vector<records::PsramString, records::PsramAllocator<records::PsramString>> subtitles;
+  std::vector<freeink::ui::ListItem, records::PsramAllocator<freeink::ui::ListItem>> items;
+  char openAllValue[16] = {};
+};

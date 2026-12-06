@@ -1,0 +1,60 @@
+# Flyleaf
+
+Flyleaf is personal firmware for the reTerminal Sticky: a CrossPoint e-reader first, with small offline tools for focus and daily life around it.
+
+## Records
+
+**Record**:
+One saved piece of the owner's data (a Task, a Habit, a session, an expense) with a stable identity that never changes, even across restarts, edits and later sync.
+_Avoid_: entry, item, row
+
+## Tasks
+
+**Task**:
+One personal thing to do, with a title and an optional due date; it is either open or done. Project work stays in Jira, not here.
+_Avoid_: to-do, todo, item
+
+**Today**:
+The open Tasks due today or earlier, plus any Task the owner has pinned for today.
+_Avoid_: agenda, daily list
+
+**Pinned**:
+A Task the owner has put on Today by hand, whatever its due date.
+
+## Habits
+
+**Habit**:
+Something the owner wants to do every day; each day it is either done or not. No weekly targets or streaks.
+_Avoid_: routine, goal
+
+**Tick**:
+The Record that a Habit was done on a given day, made by the owner or automatically by a Linked Habit. Undoing an automatic Tick holds for the rest of that day.
+_Avoid_: check-in, completion
+
+**Linked Habit**:
+A Habit ticked automatically once the day's Reading Sessions reach N minutes, or the day's Focus Sessions reach N sessions.
+_Avoid_: auto habit, smart habit
+
+## Days
+
+**Day**:
+The span from one local midnight to the next, in the device's time zone; Today, due dates and Ticks all use it.
+_Avoid_: date (for the span)
+
+## Sessions
+
+**Reading Session**:
+One stretch of reading a single book, from opening it until it is closed, the device sleeps or the mode changes; only time up to shortly after the last page turn counts.
+_Avoid_: reading log, read time
+
+**Focus Session**:
+One Pomodoro work phase, with its optional Intent and the Outcome the owner gives when it ends. Breaks are not Focus Sessions.
+_Avoid_: pomodoro (for the record), focus block
+
+**Intent**:
+What a Focus Session is for: either a Task or one line of free text. Optional.
+_Avoid_: goal, purpose
+
+**Outcome**:
+The owner's verdict on a finished Focus Session: done, partly or not.
+_Avoid_: result, rating

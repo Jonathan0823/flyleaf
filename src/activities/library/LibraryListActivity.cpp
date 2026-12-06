@@ -16,7 +16,9 @@
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
+#include "OpdsServerStore.h"
 #include "RecentBooksStore.h"
+#include "activities/ActivityManager.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UIScale.h"
@@ -280,12 +282,21 @@ void LibraryListActivity::showRecentBookOptions(const int entry) {
     }
   }
 
-  const char* STORE_OPTIONS[] = {tr(STR_OPEN), tr(STR_REMOVE_FROM_RECENTS), tr(STR_DELETE), tr(STR_LIBRARY_REBUILD)};
-  const char* INDEX_OPTIONS[] = {tr(STR_OPEN), tr(STR_DELETE), tr(STR_LIBRARY_REBUILD)};
+  // The last entry (when there is one) opens Plugins or OPDS: the way in for boards without the header button.
+  const char* catalog = catalogLabel();
+  const char* STORE_OPTIONS[] = {tr(STR_OPEN), tr(STR_REMOVE_FROM_RECENTS), tr(STR_DELETE), tr(STR_LIBRARY_REBUILD),
+                                 catalog};
+  const char* INDEX_OPTIONS[] = {tr(STR_OPEN), tr(STR_DELETE), tr(STR_LIBRARY_REBUILD), catalog};
+  const int baseCount = isStoreRow ? 4 : 3;
+  const int optionCount = baseCount + (catalog != nullptr ? 1 : 0);
   app.clearTapFlash();
-  optionPopup.show(tr(STR_LIBRARY), title.c_str(), isStoreRow ? STORE_OPTIONS : INDEX_OPTIONS, isStoreRow ? 4 : 3, 0,
-                   [this, path, title, isStoreRow](const int choice) {
+  optionPopup.show(tr(STR_LIBRARY), title.c_str(), isStoreRow ? STORE_OPTIONS : INDEX_OPTIONS, optionCount, 0,
+                   [this, path, title, isStoreRow, baseCount, optionCount](const int choice) {
                      swallowHeldReleases();
+                     if (choice == baseCount && optionCount > baseCount) {
+                       openCatalog();
+                       return;
+                     }
                      switch (choice) {
                        case 0:
                          openBookByPath(path);
@@ -699,7 +710,39 @@ void LibraryListActivity::backActionTrampoline(const fui::ActionEvent&, void* us
 }
 
 void LibraryListActivity::rebuildActionTrampoline(const fui::ActionEvent&, void* user) {
-  static_cast<LibraryListActivity*>(user)->promptRebuildIndex();
+  static_cast<LibraryListActivity*>(user)->showMoreMenu();
+}
+
+const char* LibraryListActivity::catalogLabel() const {
+  if (SETTINGS.pluginsEnabled != 0) return tr(STR_PLUGINS);  // its screen also lists OPDS
+  return OPDS_STORE.hasServers() ? tr(STR_OPDS_BROWSER) : nullptr;
+}
+
+void LibraryListActivity::openCatalog() {
+  if (SETTINGS.pluginsEnabled != 0) {
+    activityManager.goToPlugins(OPDS_STORE.hasServers());
+  } else {
+    activityManager.goToBrowser();
+  }
+}
+
+void LibraryListActivity::showMoreMenu() {
+  const char* catalog = catalogLabel();
+  if (catalog == nullptr) {
+    promptRebuildIndex();  // nothing else to offer: the button is just the refresh
+    return;
+  }
+  const char* options[] = {catalog, tr(STR_LIBRARY_REBUILD)};
+  app.clearTapFlash();
+  optionPopup.show(tr(STR_LIBRARY), options, 2, 0, [this](const int choice) {
+    swallowHeldReleases();
+    if (choice == 0) {
+      openCatalog();
+    } else if (choice == 1) {
+      promptRebuildIndex();
+    }
+  });
+  requestUpdate();
 }
 
 // Title and author for one entry, read straight from the index. Only ever
@@ -759,7 +802,11 @@ bool LibraryListActivity::handleButtons() {
   // the freshly opened confirmation and select its default.
   if (mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, LONG_PRESS_MS)) {
     if (tabsFocused()) {
-      if (!degraded) toggleSortDirection();
+      if (count == 0 && catalogLabel() != nullptr) {
+        showMoreMenu();  // an empty shelf has no rows to hold: the menu is the way to Plugins or OPDS
+      } else if (!degraded) {
+        toggleSortDirection();
+      }
     } else if (isRecentSort(sortOrder)) {
       showRecentBookOptions(selectedEntry());
     } else if (deleteEligible()) {
@@ -970,7 +1017,10 @@ void LibraryListActivity::buildHeader(UiScreen& screen) {
     header.trailingIcon = fui::bitmapFromIcon(icon_search_32);
     header.trailingAction = ACTION_SEARCH;
     if (mappedInput.hasTouch()) {
-      header.trailingAdjacentIcon = fui::bitmapFromIcon(icon_refresh_cw_32);
+      // With Plugins or OPDS available the button is their menu (it also holds the refresh); else just the refresh.
+      header.trailingAdjacentIcon = fui::bitmapFromIcon(catalogLabel() == nullptr      ? icon_refresh_cw_32
+                                                        : SETTINGS.pluginsEnabled != 0 ? icon_blocks_32
+                                                                                       : icon_radio_tower_32);
       header.trailingAdjacentAction = ACTION_REBUILD;
     }
     // Vertical placement comes from applyHeaderStatus: buttons center on the

@@ -6,6 +6,13 @@
 #include <HalStorage.h>
 #include <Logging.h>
 #include <TrustedTime.h>
+#include <esp_random.h>
+
+#include "habits/HabitLinker.h"
+#include "reading/ClockHint.h"
+#include "records/JsonLine.h"
+#include "records/Record.h"
+#include "records/SdRecordIo.h"
 
 FocusService FocusService::instance;
 
@@ -25,6 +32,11 @@ struct PendingRecord {
 RTC_NOINIT_ATTR PendingRecord pendingRecord;
 
 void clearPending() { pendingRecord.magic = 0; }
+
+focuslog::FocusLog& sessionLog() {
+  static focuslog::FocusLog log(records::SdRecordIo::instance());
+  return log;
+}
 
 // Writes via a temp file and rename so a power cut never leaves a torn record.
 bool writeAtomic(const char* const path, const char* const tmpPath, const uint8_t* const data, const size_t size) {
@@ -157,7 +169,115 @@ void FocusService::restore() {
     LOG_ERR("FOC", "Clock unset, restored session not advanced");
     return;
   }
-  if (focus.advance(epoch).event != FocusSession::Event::None) persist();
+  const FocusSession::EventResult caughtUp = focus.advance(epoch);
+  if (caughtUp.event != FocusSession::Event::None) persist();
+  restoreSessionLog(epoch);
+  if (sessionOpen && !awaitingOutcome && focus.phase() == FocusSession::Phase::Work &&
+      focus.status() == FocusSession::Status::AwaitingNext) {
+    // The work phase ended while the device was off, or during a USB handoff that never wrote its end.
+    logWorkEnded(focus.endTime(), true);
+  }
+}
+
+void FocusService::restoreSessionLog(const int64_t epoch) {
+  if (!records::clockIsSane(epoch) || focus.phase() != FocusSession::Phase::Work) return;
+  focuslog::Entry open;
+  if (!sessionLog().findOpen(epoch, open)) return;
+  sessionOpen = true;
+  openStart = open.start;
+  openIntent = open.intent;
+  openTaskId = open.taskId;
+  awaitingOutcome = open.end != 0 && focus.status() == FocusSession::Status::AwaitingNext;
+}
+
+void FocusService::logWorkStarted(const int64_t epoch) {
+  sessionOpen = false;
+  awaitingOutcome = false;
+  endPending = false;
+  openIntent = nextIntent;
+  openTaskId = nextTaskId;
+  nextIntent.clear();
+  nextTaskId.clear();
+  if (!records::clockIsSane(epoch)) {           // an unset clock: the timer works, nothing is recorded
+    reading::clockHint().noteSessionSkipped();  // Home then asks for the clock
+    return;
+  }
+  const focuslog::FocusLog::Result r =
+      sessionLog().begin(epoch, esp_random() & 0x3FFFFFFFu, focus.phaseLengthSeconds(), openIntent, openTaskId);
+  if (r != focuslog::FocusLog::Result::Ok) {
+    LOG_ERR("FOC", "Focus Session not recorded (%d)", static_cast<int>(r));
+    return;
+  }
+  sessionOpen = true;
+  openStart = epoch;
+}
+
+void FocusService::logWorkEnded(const int64_t endedAt, const bool completed) {
+  if (!sessionOpen) return;
+  endPending = false;
+  const focuslog::FocusLog::Result r = sessionLog().end(now(), endedAt, completed);
+  if (r != focuslog::FocusLog::Result::Ok) {
+    LOG_ERR("FOC", "Focus Session end not recorded (%d)", static_cast<int>(r));
+    using Result = focuslog::FocusLog::Result;
+    if (r == Result::NothingOpen || r == Result::NewerSchema) {
+      sessionOpen = false;  // retrying cannot help
+    } else {
+      // Keep the end time and status: tick() retries the same write when storage is usable.
+      endPending = true;
+      pendingEndedAt = endedAt;
+      pendingCompleted = completed;
+    }
+    return;
+  }
+  awaitingOutcome = true;
+  if (completed) {
+    // The Linked Habit check runs once per finished work phase (the timer ran out), never on a timer.
+    habitlinker::onFocusCompleted(openStart);
+  }
+}
+
+void FocusService::logStopped(const int64_t epoch) {
+  if (sessionOpen) {
+    const focuslog::FocusLog::Result r = sessionLog().closeUnanswered(epoch);
+    if (r != focuslog::FocusLog::Result::Ok)
+      LOG_ERR("FOC", "Focus Session close not recorded (%d)", static_cast<int>(r));
+  }
+  sessionOpen = false;
+  awaitingOutcome = false;
+  endPending = false;
+  openIntent.clear();
+  openTaskId.clear();
+}
+
+void FocusService::setIntent(const std::string_view text, const std::string_view taskId) {
+  nextIntent = records::truncateUtf8(text, focuslog::kMaxIntentBytes);
+  nextTaskId = std::string(taskId);
+  changeCount++;
+}
+
+void FocusService::clearIntent() { setIntent("", ""); }
+
+bool FocusService::canSetIntent() const {
+  return focus.phase() == FocusSession::Phase::Idle ||
+         (focus.phase() == FocusSession::Phase::Break && focus.status() == FocusSession::Status::AwaitingNext);
+}
+
+const std::string& FocusService::shownIntent() const {
+  return focus.phase() == FocusSession::Phase::Work ? openIntent : nextIntent;
+}
+
+bool FocusService::answerOutcome(const focuslog::Outcome outcome) {
+  if (!awaitingOutcome) return false;
+  const focuslog::FocusLog::Result r = sessionLog().answer(now(), outcome);
+  if (r != focuslog::FocusLog::Result::Ok) {
+    // The question stays open so the owner can answer again; starting the next phase still closes it.
+    LOG_ERR("FOC", "Outcome not recorded (%d)", static_cast<int>(r));
+    return false;
+  }
+  awaitingOutcome = false;
+  sessionOpen = false;
+  changeCount++;
+  return true;
 }
 
 int64_t FocusService::now() { return trustedtime::trustedNow(); }
@@ -168,6 +288,10 @@ void FocusService::tick(const bool storageUsable) {
   if (storageUsable && persistPending && millis() - lastPersistRetryMs >= 1000) {
     lastPersistRetryMs = millis();
     persist();
+  }
+  if (storageUsable && endPending && millis() - lastEndRetryMs >= 1000) {
+    lastEndRetryMs = millis();
+    logWorkEnded(pendingEndedAt, pendingCompleted);  // a work-end that failed or came during a USB handoff
   }
   if (!focus.isRunning()) return;
   const unsigned long nowMs = millis();
@@ -181,8 +305,14 @@ void FocusService::tick(const bool storageUsable) {
   // While storage is detached (USB handoff) the write waits for the next tick that can reach it.
   if (storageUsable) {
     changed();
+    if (result.event == FocusSession::Event::WorkEnded) logWorkEnded(focus.endTime(), true);
   } else {
     changedDeferred();
+    if (result.event == FocusSession::Event::WorkEnded && sessionOpen) {
+      endPending = true;
+      pendingEndedAt = focus.endTime();
+      pendingCompleted = true;
+    }
   }
   // Only on-time ends are audible; late ones (device was asleep) stay silent, and
   // so is everything while sound is off.
@@ -212,8 +342,10 @@ bool FocusService::startWork() {
     LOG_ERR("FOC", "Clock unset, cannot start a phase");
     return false;
   }
+  logStopped(epoch);  // a Session still open from before is closed first
   focus.startWork(epoch);
   changed();
+  logWorkStarted(epoch);
   return true;
 }
 
@@ -223,8 +355,10 @@ bool FocusService::startNext() {
     LOG_ERR("FOC", "Clock unset, cannot start a phase");
     return false;
   }
+  logStopped(epoch);  // an unanswered Outcome is closed here
   focus.startNext(epoch);
   changed();
+  if (focus.phase() == FocusSession::Phase::Work) logWorkStarted(epoch);
   return true;
 }
 
@@ -254,11 +388,15 @@ void FocusService::skip() {
     LOG_ERR("FOC", "Clock unset, command ignored");
     return;
   }
+  const bool wasWork =
+      focus.phase() == FocusSession::Phase::Work && focus.status() != FocusSession::Status::AwaitingNext;
   focus.skip(epoch);
   changed();
+  if (wasWork) logWorkEnded(epoch, false);
 }
 
 void FocusService::stop() {
   focus.stop();
   changed();
+  logStopped(now());
 }

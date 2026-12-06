@@ -24,14 +24,15 @@ enum class Action : uint8_t {
   PomodoroOpen,     // the bar body: open the Pomodoro screen (its own button focus stop)
   Library,
   Files,
-  Transfer,
+  Connect,
   Settings,
   ToggleMode,
-  Opds,
-  Plugins,
+  Tasks,      // the Today tile, or a desk Today row's title or label: open the Today screen
+  TickTask1,  // the desk Today row's checkbox: tick that Task
+  TickTask2,
 };
 
-enum class Tile : uint8_t { Library, Files, Transfer, Settings, DeskMode, HandheldMode, Opds, Plugins, Tasks };
+enum class Tile : uint8_t { Library, Files, Connect, Settings, DeskMode, HandheldMode, Tasks };
 
 enum class PomodoroKind : uint8_t { Ready, Working, WorkPaused, Break, BreakPaused, WorkEnded, BreakEnded };
 enum class PomodoroCommand : uint8_t { Start, Pause, Resume, StartBreak, StartWork };
@@ -48,9 +49,15 @@ struct Inputs {
     int progressPercent = -1;  // 0..100, -1 when unknown
   } book;
 
-  // Plugins is global opt-in; OPDS needs a configured server.
-  bool hasPlugins = false;
-  bool hasOpds = false;
+  // The Tasks Today has, first rows first: shown on the desk Home in place of the book while there are any.
+  // Only the first kDeskTasks are used. The caller keeps the text alive while the model is used.
+  struct TodayTask {
+    std::string_view title;
+    std::string_view due;  // already formatted ("Fri 4 Dec"); empty without a due date
+    bool overdue = false;
+  };
+  int todayTaskCount = 0;
+  std::array<TodayTask, 2> todayTasks{};
 
   struct Time {
     bool known = false;  // trusted clock set
@@ -115,17 +122,27 @@ struct PomodoroView {
   int64_t endEpoch = 0;
 };
 
+// One Task row of the desk Home's Today block.
+struct TaskRowView {
+  std::string_view title;
+  std::string_view due;
+  bool overdue = false;
+  Action tick = Action::TickTask1;  // the checkbox
+};
+
 struct TileView {
   Tile tile = Tile::Library;
   Action action = Action::Library;
-  // A dimmed placeholder (desk Tasks, "coming in v0.2"): drawn grayed, no action, not a focus stop.
+  // A tile without an action is drawn grayed and is not a focus stop.
   bool enabled = true;
 };
 
 class HomeModel {
  public:
-  // Library, Files, Transfer, Settings, the mode toggle, then one library slot. The grid is 3x2.
+  // Library, Files, Connect, the mode toggle, Today and Settings. The grid is 3x2.
   static constexpr int kMaxTiles = 6;
+  // The desk Home's Today block shows at most this many Tasks.
+  static constexpr int kDeskTasks = 2;
   // Book card, Pomodoro bar, Pomodoro button, then the tiles.
   static constexpr int kMaxFocus = 3 + kMaxTiles;
 
@@ -133,6 +150,9 @@ class HomeModel {
   BatteryView battery;
   BookCardView book;
   PomodoroView pomodoro;
+  // Desk only: the Today block that replaces the reading block while Today has Tasks.
+  std::array<TaskRowView, kDeskTasks> deskTasks{};
+  int deskTaskCount = 0;
   std::array<TileView, kMaxTiles> tiles{};
   int tileCount = 0;
 
@@ -153,12 +173,12 @@ class HomeModel {
 // Which command the Pomodoro button runs for a session in this state.
 PomodoroCommand pomodoroCommandFor(FocusSession::Phase phase, FocusSession::Status status);
 
-// Handheld launcher (design B): Library, Files, Transfer, Settings, the mode toggle, then the library slot.
+// Handheld launcher (design B): Library, Files, Connect, the mode toggle, Today, Settings.
 HomeModel buildHandheld(const Inputs& in);
 
 // Desk Home (design M2, issue #52): a big clock and one info column, no tiles. Button order: the Pomodoro
-// command (default), the book, then the Home icon (back to handheld mode). Same clock, battery, book and
-// Pomodoro views as buildHandheld().
+// command (default), the book (or, while Today has Tasks, each Task's checkbox then the Today block), then the
+// Home icon (back to handheld mode). Same clock, battery, book and Pomodoro views as buildHandheld().
 HomeModel buildDesk(const Inputs& in);
 
 }  // namespace homemodel
