@@ -34,7 +34,8 @@ class EditableStore {
   // cap on non-deleted Records (0 = none).
   EditableStore(RecordIo& io, std::string path, uint32_t maxVersion, size_t maxLive = 0);
 
-  // Reads the file; a missing file is an empty store. Lines that aren't a
+  // Reads the file; a missing file is an empty store, unless a complete temp
+  // file from an interrupted save is left (then that is loaded). Lines that aren't a
   // valid Record are skipped (see skippedLines()). False on a read error, a file over the cap or
   // out of PSRAM (see outOfMemory()); the store is empty then.
   bool load();
@@ -56,6 +57,7 @@ class EditableStore {
 
  private:
   Result persist();
+  RecordIo::ReadResult recoverTemp(PsramString& data);
   bool failOutOfMemory();  // clears the store, flags oom, returns false
 
   RecordIo& io;

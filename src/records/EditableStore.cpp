@@ -13,7 +13,8 @@ bool EditableStore::load() {
   skipped = 0;
   oom = false;
   PsramString data;
-  const auto r = io.readAll(path.c_str(), kMaxFileBytes, data);
+  auto r = io.readAll(path.c_str(), kMaxFileBytes, data);
+  if (r == RecordIo::ReadResult::Missing) r = recoverTemp(data);
   if (r == RecordIo::ReadResult::Missing) return true;
   if (r == RecordIo::ReadResult::OutOfMemory) {
     oom = true;
@@ -43,6 +44,22 @@ bool EditableStore::load() {
       items.push_back(std::move(e));
   }
   return true;
+}
+
+// persist() replaces the file with a rename that may remove the old file first
+// (SDK replaceFile). A power cut or failed rename between the two steps leaves
+// only the temp file, which was fully written and closed before the rename was
+// tried. Adopt it when it ends on a complete line.
+RecordIo::ReadResult EditableStore::recoverTemp(PsramString& data) {
+  const std::string tmp = path + ".tmp";
+  const auto r = io.readAll(tmp.c_str(), kMaxFileBytes, data);
+  if (r != RecordIo::ReadResult::Ok) return r;
+  if (!data.empty() && data.back() != '\n') {
+    data.clear();
+    return RecordIo::ReadResult::Missing;  // cut write: never adopt a partial file
+  }
+  io.rename(tmp.c_str(), path.c_str());  // best effort; the data is used either way
+  return r;
 }
 
 bool EditableStore::failOutOfMemory() {
@@ -122,10 +139,13 @@ EditableStore::Result EditableStore::persist() {
   const size_t slash = path.rfind('/');
   if (slash != std::string::npos && slash > 0 && !io.ensureDir(path.substr(0, slash).c_str())) return Result::IoError;
   const std::string tmp = path + ".tmp";
-  if (!io.writeFile(tmp.c_str(), data) || !io.rename(tmp.c_str(), path.c_str())) {
+  if (!io.writeFile(tmp.c_str(), data)) {
     io.remove(tmp.c_str());
     return Result::IoError;
   }
+  // Keep the complete temp file when the rename fails: the old file may already
+  // be gone, and load() recovers the temp file then.
+  if (!io.rename(tmp.c_str(), path.c_str())) return Result::IoError;
   return Result::Ok;
 }
 

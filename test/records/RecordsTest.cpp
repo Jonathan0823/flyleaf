@@ -252,6 +252,34 @@ TEST(EditableStore, PowerCutWhileWritingKeepsThePreviousVersion) {
   EXPECT_EQ(reloaded.entries().size(), 1u);
 }
 
+TEST(EditableStore, CutAfterTheOldFileIsRemovedRecoversTheTempFile) {
+  FakeRecordIo io;
+  EditableStore s(io, kPath, 1);
+  ASSERT_TRUE(s.load());
+  ASSERT_EQ(s.put(makeLine(kIdA, "keep me")), EditableStore::Result::Ok);
+
+  io.failRenameAfterRemove = true;  // replaceFile removed the file, then the rename failed
+  EXPECT_EQ(s.put(makeLine(kIdB, "new")), EditableStore::Result::IoError);
+  EXPECT_EQ(io.files.count(kPath), 0u);
+  io.failRenameAfterRemove = false;
+
+  EditableStore reloaded(io, kPath, 1);
+  ASSERT_TRUE(reloaded.load());
+  EXPECT_EQ(reloaded.entries().size(), 2u);
+  EXPECT_NE(reloaded.find(kIdA), nullptr);
+  EXPECT_NE(reloaded.find(kIdB), nullptr);
+  EXPECT_EQ(io.files.count(kPath), 1u);  // the temp file took the file's place
+  EXPECT_EQ(io.files.count(std::string(kPath) + ".tmp"), 0u);
+}
+
+TEST(EditableStore, TornTempFileIsNotAdoptedWhenTheFileIsMissing) {
+  FakeRecordIo io;
+  io.files[std::string(kPath) + ".tmp"] = makeLine(kIdA, "ok") + "\n{\"id\":\"torn";
+  EditableStore s(io, kPath, 1);
+  ASSERT_TRUE(s.load());
+  EXPECT_TRUE(s.entries().empty());
+}
+
 TEST(EditableStore, LeftoverTempFileFromACutDoesNotAffectLoading) {
   FakeRecordIo io;
   io.files[std::string(kPath) + ".tmp"] = "{\"id\":\"torn";
