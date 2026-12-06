@@ -171,8 +171,10 @@ void FocusService::restore() {
   const FocusSession::EventResult caughtUp = focus.advance(epoch);
   if (caughtUp.event != FocusSession::Event::None) persist();
   restoreSessionLog(epoch);
-  if (caughtUp.event == FocusSession::Event::WorkEnded && sessionOpen && !awaitingOutcome) {
-    logWorkEnded(focus.endTime(), true);  // the work phase ended while the device was off
+  if (sessionOpen && !awaitingOutcome && focus.phase() == FocusSession::Phase::Work &&
+      focus.status() == FocusSession::Status::AwaitingNext) {
+    // The work phase ended while the device was off, or during a USB handoff that never wrote its end.
+    logWorkEnded(focus.endTime(), true);
   }
 }
 
@@ -181,6 +183,7 @@ void FocusService::restoreSessionLog(const int64_t epoch) {
   focuslog::Entry open;
   if (!sessionLog().findOpen(epoch, open)) return;
   sessionOpen = true;
+  openStart = open.start;
   openIntent = open.intent;
   openTaskId = open.taskId;
   awaitingOutcome = open.end != 0 && focus.status() == FocusSession::Status::AwaitingNext;
@@ -189,6 +192,7 @@ void FocusService::restoreSessionLog(const int64_t epoch) {
 void FocusService::logWorkStarted(const int64_t epoch) {
   sessionOpen = false;
   awaitingOutcome = false;
+  endPending = false;
   openIntent = nextIntent;
   openTaskId = nextTaskId;
   nextIntent.clear();
@@ -201,6 +205,7 @@ void FocusService::logWorkStarted(const int64_t epoch) {
     return;
   }
   sessionOpen = true;
+  openStart = epoch;
 }
 
 void FocusService::logWorkEnded(const int64_t endedAt, const bool completed) {
@@ -214,8 +219,7 @@ void FocusService::logWorkEnded(const int64_t endedAt, const bool completed) {
   awaitingOutcome = true;
   if (completed) {
     // The Linked Habit check runs once per finished work phase (the timer ran out), never on a timer.
-    focuslog::Entry entry;
-    if (sessionLog().findOpen(now(), entry)) habitlinker::onFocusCompleted(entry.start);
+    habitlinker::onFocusCompleted(openStart);
   }
 }
 
@@ -227,6 +231,7 @@ void FocusService::logStopped(const int64_t epoch) {
   }
   sessionOpen = false;
   awaitingOutcome = false;
+  endPending = false;
   openIntent.clear();
   openTaskId.clear();
 }
@@ -266,6 +271,10 @@ void FocusService::tick(const bool storageUsable) {
     lastPersistRetryMs = millis();
     persist();
   }
+  if (storageUsable && endPending) {
+    endPending = false;
+    logWorkEnded(pendingEndedAt, true);  // the work phase that ended during a USB handoff
+  }
   if (!focus.isRunning()) return;
   const unsigned long nowMs = millis();
   if (nowMs - lastTickMs < 1000) return;
@@ -281,6 +290,10 @@ void FocusService::tick(const bool storageUsable) {
     if (result.event == FocusSession::Event::WorkEnded) logWorkEnded(focus.endTime(), true);
   } else {
     changedDeferred();
+    if (result.event == FocusSession::Event::WorkEnded && sessionOpen) {
+      endPending = true;
+      pendingEndedAt = focus.endTime();
+    }
   }
   // Only on-time ends are audible; late ones (device was asleep) stay silent, and
   // so is everything while sound is off.

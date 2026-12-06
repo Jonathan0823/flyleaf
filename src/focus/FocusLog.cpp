@@ -145,17 +145,23 @@ bool FocusLog::findOpen(const int64_t now, Entry& out) const {
 FocusLog::Result FocusLog::closeOpen(const int64_t now, const int64_t endedAt, const bool setEnd, const bool completed,
                                      const Outcome outcome) {
   if (!records::clockIsSane(now)) return Result::NoClock;
+  if (openState == OpenState::None) return Result::NothingOpen;
   Entry open;
-  if (!findOpen(now, open)) return Result::NothingOpen;
-  // Re-read the line itself: findOpen keeps the parsed fields, the raw line keeps unknown members.
-  int year = 0, month = 0;
-  records::utcYearMonth(open.start, year, month);
-  records::LineList lines;
-  if (!latestEntries(year, month, lines)) return Result::IoError;
   std::string line;
-  for (const auto& l : lines) {
-    Entry e;
-    if (parseEntry(std::string_view(l.data(), l.size()), e) && e.id == open.id) line.assign(l.data(), l.size());
+  if (openState == OpenState::Open) {
+    open = openEntry;
+    line = openLine;
+  } else {
+    if (!findOpen(now, open)) return Result::NothingOpen;
+    // Re-read the line itself: findOpen keeps the parsed fields, the raw line keeps unknown members.
+    int year = 0, month = 0;
+    records::utcYearMonth(open.start, year, month);
+    records::LineList lines;
+    if (!latestEntries(year, month, lines)) return Result::IoError;
+    for (const auto& l : lines) {
+      Entry e;
+      if (parseEntry(std::string_view(l.data(), l.size()), e) && e.id == open.id) line.assign(l.data(), l.size());
+    }
   }
   if (line.empty()) return Result::NothingOpen;
   if (setEnd && open.end == 0) {
@@ -166,7 +172,19 @@ FocusLog::Result FocusLog::closeOpen(const int64_t now, const int64_t endedAt, c
     line = withOutcome(line, outcome, now);
     if (line.empty()) return Result::IoError;
   }
-  return appendLine(open.start, line);
+  const Result r = appendLine(open.start, line);
+  if (r != Result::Ok) {
+    openState = OpenState::Unknown;  // the file may hold a torn line: read it again next time
+    return r;
+  }
+  if (outcome == Outcome::Pending && parseEntry(line, openEntry)) {
+    openLine = std::move(line);
+    openState = OpenState::Open;
+  } else {
+    openState = OpenState::None;
+    openLine.clear();
+  }
+  return Result::Ok;
 }
 
 FocusLog::Result FocusLog::begin(const int64_t now, const uint32_t random, const uint32_t plannedSeconds,
@@ -179,7 +197,17 @@ FocusLog::Result FocusLog::begin(const int64_t now, const uint32_t random, const
   const std::string id = records::makeId(now * 1000, random);
   const std::string line = newSessionLine(id, now, plannedSeconds, intent, taskId);
   const Result r = appendLine(now, line);
-  if (r == Result::Ok && newId != nullptr) *newId = id;
+  if (r != Result::Ok) {
+    openState = OpenState::Unknown;
+    return r;
+  }
+  if (parseEntry(line, openEntry)) {
+    openLine = line;
+    openState = OpenState::Open;
+  } else {
+    openState = OpenState::Unknown;
+  }
+  if (newId != nullptr) *newId = id;
   return r;
 }
 

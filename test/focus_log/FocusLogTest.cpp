@@ -61,6 +61,35 @@ TEST(FocusLog, IntentAndOutcomeSurviveARestart) {
   EXPECT_FALSE(e.isOpen());
 }
 
+TEST(FocusLog, TheOpenSessionStaysInRamSoEndingAndAnsweringReadNoFile) {
+  FakeRecordIo io;
+  FocusLog log(io);
+  ASSERT_EQ(log.begin(kNow, 1, kWork, "write", "TASKID0000000001"), R::Ok);
+  io.failReads = true;  // any month-file read would now fail
+  ASSERT_EQ(log.end(kNow + kWork, kNow + kWork, true), R::Ok);
+  ASSERT_EQ(log.answer(kNow + kWork + 5, Outcome::Done), R::Ok);
+  EXPECT_EQ(log.closeUnanswered(kNow + kWork + 9), R::NothingOpen);
+  io.failReads = false;
+  Entry open;
+  EXPECT_FALSE(log.findOpen(kNow + kWork + 10, open));
+  Totals t;
+  ASSERT_TRUE(log.totalsBetween(kNow - 10, kNow + 10000, t));
+  EXPECT_EQ(t.completed, 1u);
+  EXPECT_EQ(t.done, 1u);
+}
+
+TEST(FocusLog, AFailedWriteMakesTheNextCallReadTheFileAgain) {
+  FakeRecordIo io;
+  FocusLog log(io);
+  ASSERT_EQ(log.begin(kNow, 1, kWork, "", ""), R::Ok);
+  io.partialWriteBytes = 10;
+  EXPECT_NE(log.end(kNow + 60, kNow + 60, false), R::Ok);
+  EXPECT_EQ(log.end(kNow + 61, kNow + 61, false), R::Ok);  // read back from the repaired file
+  Entry open;
+  ASSERT_TRUE(log.findOpen(kNow + 70, open));
+  EXPECT_EQ(open.end, kNow + 61);
+}
+
 TEST(FocusLog, StopClosesWithoutAnAnswer) {
   FakeRecordIo io;
   FocusLog log(io);

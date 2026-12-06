@@ -17,7 +17,7 @@ class FocusService {
 
   // Main loop hook: advances a running session at most once per second. With
   // storageUsable false (SD card detached) the record write is deferred to the
-  // first tick that has storage again; the buzzer cue still plays.
+  // first tick that has storage again (the Focus Session end record too); the buzzer cue still plays.
   void tick(bool storageUsable = true);
 
   // True only while a phase is Running (paused, idle and ended sessions let the device sleep).
@@ -85,6 +85,10 @@ class FocusService {
   std::string openTaskId;
   bool awaitingOutcome = false;
   bool sessionOpen = false;  // a Focus Session line is open in the log
+  int64_t openStart = 0;     // start of that Session (for the Linked Habit check), kept so no file is read
+  // A work phase that ended while storage was detached (USB handoff): its end record waits here.
+  bool endPending = false;
+  int64_t pendingEndedAt = 0;
   unsigned long lastPersistRetryMs = 0;
 
   // Called after every state change (never per tick) so the session survives restarts.

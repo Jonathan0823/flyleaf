@@ -100,6 +100,12 @@ class FocusLog {
   Result closeOpen(int64_t now, int64_t endedAt, bool setEnd, bool completed, Outcome outcome);
 
   records::MonthlyLog log;
+  // What this instance last wrote: the open Session line is kept in RAM, so ending and answering it reads no
+  // file. Unknown (after a restart, or a failed write) falls back to reading the month files once.
+  enum class OpenState : uint8_t { Unknown, None, Open };
+  OpenState openState = OpenState::Unknown;
+  Entry openEntry;
+  std::string openLine;
 };
 
 }  // namespace focuslog
