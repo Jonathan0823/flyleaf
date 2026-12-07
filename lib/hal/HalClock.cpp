@@ -62,6 +62,8 @@ bool HalClock::readUtc(time_t& out) const {
   Rtc::DateTime dt;
   if (!_sdkRtc.now(dt)) {
     LOG_ERR("CLK", "RTC read failed");
+    _hasCachedTime = false;  // as in localTime(): callers fall back instead of reading the old sample
+    _lastPollMs = 0;
     return false;
   }
   _cachedUtc = epochFromUtc(dt);

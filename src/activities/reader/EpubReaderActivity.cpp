@@ -891,6 +891,7 @@ void EpubReaderActivity::loop() {
         startClipSelection();
         return;
       case HomeButtonAction::ReaderMenu:
+        pendingManualTurn = 0;  // as the other menu paths: a queued turn must not fire after the toolbar closes
         if (usesToolbarMenu() && section)
           openOverlay(Overlay::Toolbar);
         else
