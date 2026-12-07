@@ -304,8 +304,7 @@ FlyleafHomeUi::LiveKey FlyleafHomeUi::liveKey() const {
   LiveKey key;
   struct tm local{};
   if (wallclock::localNow(local)) {
-    key.minute =
-        (static_cast<int64_t>(local.tm_year) * 366 + local.tm_yday) * 1440 + local.tm_hour * 60 + local.tm_min;
+    key.minute = (static_cast<int64_t>(local.tm_year) * 366 + local.tm_yday) * 1440 + local.tm_hour * 60 + local.tm_min;
   }
   key.revision = FOCUS.revision();
   if (session.isRunning()) key.pomodoroMinutes = static_cast<int>((session.remainingSeconds(now) + 59) / 60);
