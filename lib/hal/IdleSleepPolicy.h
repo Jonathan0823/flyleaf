@@ -52,7 +52,8 @@ struct Plan {
 // holds off deep sleep, never light sleep.
 constexpr bool blocksSleep(const Inputs& in) {
   return in.lockHeld || in.wifiOn || in.bleOn || in.usbPowered || in.buzzerPlaying || in.fingerDown ||
-         in.skipLoopDelay || in.navCannotWake || in.preventAutoSleep || in.sdWritePending || in.exclusiveStorage || in.holdsCpu;
+         in.skipLoopDelay || in.navCannotWake || in.preventAutoSleep || in.sdWritePending || in.exclusiveStorage ||
+         in.holdsCpu;
 }
 
 // A sleep longer than a slice needs a screen that opts in, every wake line armable and at rest, and no
