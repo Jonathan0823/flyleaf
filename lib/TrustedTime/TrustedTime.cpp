@@ -4,11 +4,7 @@
 #include <Logging.h>
 #include <Preferences.h>
 #include <esp_sntp.h>
-#ifdef SIMULATOR
-#include <chrono>
-#else
 #include <esp_timer.h>
-#endif
 
 #include <cstdio>
 #include <cstdlib>
@@ -79,12 +75,7 @@ void onTimeSynced(struct timeval* tv) {
   note();
   const int64_t epoch = tv ? static_cast<int64_t>(tv->tv_sec) : static_cast<int64_t>(time(nullptr));
   if (epoch < MIN_VALID_EPOCH || epoch > MAX_VALID_EPOCH) return;
-#ifdef SIMULATOR  // no ESP-IDF timer on the host
-  const auto sinceStart = std::chrono::steady_clock::now().time_since_epoch();
-  const int64_t atUs = std::chrono::duration_cast<std::chrono::microseconds>(sinceStart).count();
-#else
   const int64_t atUs = esp_timer_get_time();
-#endif
   portENTER_CRITICAL(&networkLock);
   network.epoch = epoch;
   network.atUs = atUs;

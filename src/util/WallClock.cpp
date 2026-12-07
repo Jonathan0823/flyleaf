@@ -3,9 +3,7 @@
 #include <Arduino.h>
 #include <HalClock.h>
 #include <TrustedTime.h>
-#ifndef SIMULATOR
-#include <esp_timer.h>  // syncSystemClock() only; the simulator has no ESP-IDF timer
-#endif
+#include <esp_timer.h>
 
 #include <cstdint>
 #include <cstdio>
