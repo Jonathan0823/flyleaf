@@ -33,9 +33,10 @@ void init();
 void adopt(int64_t epoch);
 
 // Pull the system clock back onto the RTC. The system clock drifts while the CPU is in light
-// sleep (it is timed by the slow RC oscillator); the RTC chip does not. Corrects either way,
-// lowering the in-RAM floor for a small backward step, but ignores a gap under the RTC's 1 s
-// resolution and one over ten minutes (a fault or a clock change, which boot and SNTP handle).
+// sleep (it is timed by the slow RC oscillator); the RTC chip does not. Corrects either way, but
+// never lowers the floor: after a backward step trustedNow() holds until the clock catches up.
+// Ignores a gap under the RTC's 1 s resolution and one over ten minutes (a fault or a clock
+// change, which boot and SNTP handle).
 void resync(int64_t rtcEpoch);
 
 // Persist the floor when the clock advanced past it. Cheap (one NVS read,

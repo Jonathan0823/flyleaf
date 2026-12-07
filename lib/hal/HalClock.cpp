@@ -44,7 +44,11 @@ bool HalClock::localTime(struct tm& out) const {
     Rtc::DateTime dt;
     // A failed read drops the cache: an old sample would freeze the clock instead of letting callers fall back.
     _hasCachedTime = _sdkRtc.now(dt);
-    if (_hasCachedTime) _cachedUtc = epochFromUtc(dt);
+    if (_hasCachedTime) {
+      _cachedUtc = epochFromUtc(dt);
+    } else {
+      LOG_ERR("CLK", "RTC read failed");
+    }
     _lastPollMs = now != 0 ? now : 1;  // 0 doubles as the invalidation sentinel
   }
   if (!_hasCachedTime) return false;
@@ -56,7 +60,10 @@ bool HalClock::readUtc(time_t& out) const {
   if (!_available) return false;
   const std::lock_guard<std::mutex> lock(_mutex);
   Rtc::DateTime dt;
-  if (!_sdkRtc.now(dt)) return false;
+  if (!_sdkRtc.now(dt)) {
+    LOG_ERR("CLK", "RTC read failed");
+    return false;
+  }
   _cachedUtc = epochFromUtc(dt);
   _hasCachedTime = true;
   const unsigned long now = millis();
@@ -112,7 +119,10 @@ bool HalClock::setUtc(const time_t utc) {
   dt.second = static_cast<uint8_t>(timeinfo.tm_sec);
   dt.weekday = static_cast<uint8_t>(timeinfo.tm_wday);
   const std::lock_guard<std::mutex> lock(_mutex);
-  if (!_sdkRtc.set(dt)) return false;
+  if (!_sdkRtc.set(dt)) {
+    LOG_ERR("CLK", "RTC write failed");
+    return false;
+  }
   _cachedUtc = utc;
   _hasCachedTime = true;
   _lastPollMs = 0;

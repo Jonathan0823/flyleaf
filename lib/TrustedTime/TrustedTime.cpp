@@ -133,10 +133,7 @@ void resync(const int64_t rtcEpoch) {
   const int64_t gap = static_cast<int64_t>(time(nullptr)) - rtcEpoch;
   const int64_t size = gap < 0 ? -gap : gap;
   if (size < MIN_RESYNC_SECS || size > MAX_RESYNC_SECS) return;
-  portENTER_CRITICAL(&ramFloorLock);
-  // A floor only drift put ahead of the RTC comes down with the clock; a larger lead stays.
-  if (ramFloor > rtcEpoch && ramFloor - rtcEpoch <= MAX_RESYNC_SECS) ramFloor = rtcEpoch;
-  portEXIT_CRITICAL(&ramFloorLock);
+  // The floor stays where it is: trustedNow() holds still for a backward step instead of rewinding.
   timeval tv = {static_cast<time_t>(rtcEpoch), 0};
   settimeofday(&tv, nullptr);
   raiseFloor(rtcEpoch);
