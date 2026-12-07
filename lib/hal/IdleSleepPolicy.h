@@ -30,6 +30,7 @@ struct Inputs {
   bool holdsCpu = false;                 // a radio host asked for full speed
   bool debouncePending = false;          // a button edge is mid-debounce: re-poll fast
   bool tiltActive = false;               // tilt page turn reads the gyro every slice
+  bool navCannotWake = false;            // up or down cannot wake light sleep: keep raw polling
   bool wakeSourcesIdle = false;          // touch INT usable and touch, up, down and power all at rest
   uint32_t msToDeadline = kNoDeadline;   // time to the next scheduled redraw or phase end
   uint32_t msToAutoSleep = kNoDeadline;  // time to the deep-sleep timeout, kNoDeadline when it is off
@@ -51,7 +52,7 @@ struct Plan {
 // holds off deep sleep, never light sleep.
 constexpr bool blocksSleep(const Inputs& in) {
   return in.lockHeld || in.wifiOn || in.bleOn || in.usbPowered || in.buzzerPlaying || in.fingerDown ||
-         in.skipLoopDelay || in.preventAutoSleep || in.sdWritePending || in.exclusiveStorage || in.holdsCpu;
+         in.skipLoopDelay || in.navCannotWake || in.preventAutoSleep || in.sdWritePending || in.exclusiveStorage || in.holdsCpu;
 }
 
 // A sleep longer than a slice needs a screen that opts in, every wake line armable and at rest, and no

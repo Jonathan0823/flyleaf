@@ -1,5 +1,10 @@
 #include "power/IdleSleep.h"
 
+#ifdef SIMULATOR
+// The simulator has no light sleep: the legacy idle tail runs.
+bool runIdleSleep(unsigned long, uint32_t, bool) { return false; }
+#else
+
 #include <BlePageTurner.h>
 #include <HalBuzzer.h>
 #include <HalGPIO.h>
@@ -58,7 +63,7 @@ bool runIdleSleep(const unsigned long idleMs, const uint32_t msToAutoSleep, cons
   in.usbPowered = gpio.isUsbConnectedCached();
   in.buzzerPlaying = HAL_BUZZER.isPlaying();
   in.fingerDown = gpio.isFingerDown();
-  in.skipLoopDelay = activityManager.skipLoopDelay();
+  // skipLoopDelay stays false: main only gets here when the hint it read under RenderLock was off.
   in.preventAutoSleep = activityManager.preventAutoSleep();  // not FOCUS: a Pomodoro only holds off deep sleep
   in.sdWritePending = FOCUS.writePending();                  // settings and progress saves are synchronous
   in.exclusiveStorage = activityManager.requiresExclusiveStorageLoop();
@@ -66,6 +71,7 @@ bool runIdleSleep(const unsigned long idleMs, const uint32_t msToAutoSleep, cons
   in.debouncePending = gpio.isDebouncePending();
   in.tiltActive = halTiltSensor.isPolling(SETTINGS.tiltPageTurn, activityManager.isReaderActivity());
   in.wakeSourcesIdle = powerManager.inputWakeIdle(gpio);
+  in.navCannotWake = !powerManager.navButtonsCanWake();
   in.msToDeadline =
       idlesleep::msToNextDeadline(FocusService::now(), FOCUS.session().isRunning(), FOCUS.session().endTime());
   in.msToAutoSleep = msToAutoSleep;
@@ -92,3 +98,5 @@ bool runIdleSleep(const unsigned long idleMs, const uint32_t msToAutoSleep, cons
   }
   return false;
 }
+
+#endif  // SIMULATOR

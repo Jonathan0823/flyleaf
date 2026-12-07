@@ -81,6 +81,8 @@ TEST(IdleSleepPolicy, FingerDownKeepsTheCpuUp) { expectLegacy(&Inputs::fingerDow
 
 TEST(IdleSleepPolicy, SkipLoopDelayKeepsTheCpuUp) { expectLegacy(&Inputs::skipLoopDelay); }
 
+TEST(IdleSleepPolicy, NavButtonsThatCannotWakeKeepRawPolling) { expectLegacy(&Inputs::navCannotWake); }
+
 TEST(IdleSleepPolicy, PreventAutoSleepKeepsTheCpuUp) { expectLegacy(&Inputs::preventAutoSleep); }
 
 TEST(IdleSleepPolicy, SdWritePendingKeepsTheCpuUp) { expectLegacy(&Inputs::sdWritePending); }

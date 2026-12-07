@@ -6,6 +6,7 @@
 #include <Logging.h>
 #include <freertos/semphr.h>
 
+#include <atomic>
 #include <cassert>
 
 #include "HalGPIO.h"
@@ -23,6 +24,7 @@ class HalPowerManager {
   enum LockMode { None, NormalSpeed };
   LockMode currentLockMode = None;
   SemaphoreHandle_t modeMutex = nullptr;  // Protect access to currentLockMode
+  std::atomic<uint8_t> lockWaiters{0};    // Locks being acquired: light sleep declines while any is
 
  public:
 #if BOARD_HAS_PSRAM
@@ -58,6 +60,8 @@ class HalPowerManager {
   // Light-sleeps for ms; the power button, and on the Sticky touch INT, up and down, end it early. Declined
   // means it did not sleep (a Lock, Wi-Fi, USB, buzzer, blocked() or an active wake line); the caller polls.
   SleepEnd lightSleep(const HalGPIO& gpio, uint32_t ms, bool (*blocked)() = nullptr) const;
+  // True when up and down can wake light sleep (Sticky); elsewhere only the power button can.
+  bool navButtonsCanWake() const;
   // True when touch and every button can wake light sleep on their own and none is active right now.
   bool inputWakeIdle(const HalGPIO& gpio) const;
 
