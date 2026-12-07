@@ -39,9 +39,9 @@ void syncSystemClock() {
 #ifndef SIMULATOR  // the simulator runs on the host clock
   if (!halClock.isAvailable()) return;
   struct HardwareClocks {
-    void setSystemClock(const int64_t epoch) { trustedtime::resync(epoch); }
-    bool writeRtc(const int64_t epoch) { return halClock.setUtc(static_cast<time_t>(epoch)); }  // logs a failure
-    bool readRtc(int64_t& epoch) {
+    static void setSystemClock(const int64_t epoch) { trustedtime::resync(epoch); }
+    static bool writeRtc(const int64_t epoch) { return halClock.setUtc(static_cast<time_t>(epoch)); }  // logs a failure
+    static bool readRtc(int64_t& epoch) {
       time_t utc = 0;
       if (!halClock.readUtc(utc)) return false;
       epoch = static_cast<int64_t>(utc);
