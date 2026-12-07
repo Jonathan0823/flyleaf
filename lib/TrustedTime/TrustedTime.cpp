@@ -27,6 +27,9 @@ constexpr int64_t MAX_VALID_EPOCH = 4102444800LL;
 constexpr int64_t MAX_RTC_LEAD_SECS = 31536000LL;
 // NVS wear guard: only rewrite the floor when it moved by at least this much.
 constexpr int64_t MIN_ADVANCE_SECS = 60;
+// resync() leaves a gap below this alone (RTC resolution) and refuses one above the cap.
+constexpr int64_t MIN_RESYNC_SECS = 2;
+constexpr int64_t MAX_RESYNC_SECS = 600;
 
 constexpr const char* PREFS_NAMESPACE = "cptime";
 constexpr const char* PREFS_KEY = "floor";
@@ -116,6 +119,21 @@ void adopt(const int64_t epoch) {
   timeval tv = {static_cast<time_t>(candidate), 0};
   settimeofday(&tv, nullptr);
   if (candidate - readFloor() >= MIN_ADVANCE_SECS) writeFloor(candidate);
+}
+
+void resync(const int64_t rtcEpoch) {
+  if (rtcEpoch < MIN_VALID_EPOCH || rtcEpoch > MAX_VALID_EPOCH) return;
+  const int64_t gap = static_cast<int64_t>(time(nullptr)) - rtcEpoch;
+  const int64_t size = gap < 0 ? -gap : gap;
+  if (size < MIN_RESYNC_SECS || size > MAX_RESYNC_SECS) return;
+  portENTER_CRITICAL(&ramFloorLock);
+  // A floor only drift put ahead of the RTC comes down with the clock; a larger lead stays.
+  if (ramFloor > rtcEpoch && ramFloor - rtcEpoch <= MAX_RESYNC_SECS) ramFloor = rtcEpoch;
+  portEXIT_CRITICAL(&ramFloorLock);
+  timeval tv = {static_cast<time_t>(rtcEpoch), 0};
+  settimeofday(&tv, nullptr);
+  raiseFloor(rtcEpoch);
+  LOG_DBG("TIME", "System clock resynced to RTC (%+lld s)", static_cast<long long>(-gap));
 }
 
 void startSync() {

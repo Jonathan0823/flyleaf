@@ -15,4 +15,8 @@ bool localNow(struct tm& out);
 // known or the buffer is too small.
 bool formatNow(char* buf, size_t size, bool use12Hour);
 
+// Keeps the system clock (time(), the Pomodoro, the redraw schedule) on the RTC: one fresh RTC read
+// a minute, correcting the drift light sleep adds. Cheap to call every loop; no-op without an RTC.
+void syncSystemClock();
+
 }  // namespace wallclock

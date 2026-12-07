@@ -52,6 +52,18 @@ bool HalClock::localTime(struct tm& out) const {
   return true;
 }
 
+bool HalClock::readUtc(time_t& out) const {
+  if (!_available) return false;
+  Rtc::DateTime dt;
+  if (!_sdkRtc.now(dt)) return false;
+  _cachedUtc = epochFromUtc(dt);
+  _hasCachedTime = true;
+  const unsigned long now = millis();
+  _lastPollMs = now != 0 ? now : 1;
+  out = _cachedUtc;
+  return true;
+}
+
 bool HalClock::getTime(uint8_t& hour, uint8_t& minute) const {
   struct tm local;
   if (!localTime(local)) return false;

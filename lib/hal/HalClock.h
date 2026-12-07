@@ -36,6 +36,10 @@ class HalClock {
   // Returns false if RTC is not available.
   bool localTime(struct tm& out) const;
 
+  // A fresh read of the RTC as a UTC epoch, bypassing the cache (which it refreshes).
+  // Returns false if the RTC is not available or the read fails.
+  bool readUtc(time_t& out) const;
+
   // Get current local hour (0-23) and minute (0-59).
   // Returns false if RTC is not available.
   bool getTime(uint8_t& hour, uint8_t& minute) const;

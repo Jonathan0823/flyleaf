@@ -58,6 +58,7 @@
 #include "util/ScreenshotUtil.h"
 #include "util/SlideSwitch.h"
 #include "util/Timezones.h"
+#include "util/WallClock.h"
 
 #if CROSSPOINT_VECTOR_FONTS
 // Rendering (incl. FreeType TTF rasterization) runs on the Arduino loop task.
@@ -1117,6 +1118,8 @@ void loop() {
 
   // A desk/handheld switch made on a non-reader screen rotates the UI before this pass paints.
   devicemodeui::syncPendingUiOrientation(renderer);
+
+  wallclock::syncSystemClock();  // once a minute: light sleep makes the system clock drift off the RTC
 
   const unsigned long activityStartTime = millis();
   activityManager.loop();
