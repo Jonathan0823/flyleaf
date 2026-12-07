@@ -24,7 +24,7 @@ Inputs longSleepReady(uint32_t msToDeadline) {
 }
 
 // Raising one guard on an otherwise sleepy screen must hand the loop back to the legacy tail.
-void expectLegacy(bool Inputs::*guard) {
+void expectLegacy(bool Inputs::* guard) {
   Inputs in = longSleepReady(idlesleep::kNoDeadline);
   in.idleMs = 60000;
   in.*guard = true;
@@ -227,9 +227,7 @@ TEST(IdleSleepAutoSleep, DisabledTimeoutHasNoDeadline) {
   EXPECT_EQ(idlesleep::msToAutoSleep(0, 5000), idlesleep::kNoDeadline);
 }
 
-TEST(IdleSleepAutoSleep, CountsDownFromTheTimeout) {
-  EXPECT_EQ(idlesleep::msToAutoSleep(60000, 15000), 45000u);
-}
+TEST(IdleSleepAutoSleep, CountsDownFromTheTimeout) { EXPECT_EQ(idlesleep::msToAutoSleep(60000, 15000), 45000u); }
 
 TEST(IdleSleepAutoSleep, IsDueOnceTheTimeoutHasPassed) {
   EXPECT_EQ(idlesleep::msToAutoSleep(60000, 60000), 0u);

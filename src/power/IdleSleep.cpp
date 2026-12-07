@@ -66,8 +66,8 @@ bool runIdleSleep(const unsigned long idleMs, const uint32_t msToAutoSleep, cons
   in.debouncePending = gpio.isDebouncePending();
   in.tiltActive = halTiltSensor.isPolling(SETTINGS.tiltPageTurn, activityManager.isReaderActivity());
   in.wakeSourcesIdle = powerManager.inputWakeIdle(gpio);
-  in.msToDeadline = idlesleep::msToNextDeadline(FocusService::now(), FOCUS.session().isRunning(),
-                                                FOCUS.session().endTime());
+  in.msToDeadline =
+      idlesleep::msToNextDeadline(FocusService::now(), FOCUS.session().isRunning(), FOCUS.session().endTime());
   in.msToAutoSleep = msToAutoSleep;
 
   const idlesleep::Plan plan = idlesleep::plan(in);

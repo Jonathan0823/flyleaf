@@ -56,9 +56,7 @@ constexpr bool blocksSleep(const Inputs& in) {
 
 // A sleep longer than a slice needs a screen that opts in, every wake line armable and at rest, and no
 // tilt polling (the gyro is read after each slice).
-constexpr bool longSleepAllowed(const Inputs& in) {
-  return in.longSleepScreen && in.wakeSourcesIdle && !in.tiltActive;
-}
+constexpr bool longSleepAllowed(const Inputs& in) { return in.longSleepScreen && in.wakeSourcesIdle && !in.tiltActive; }
 
 // Length of a long sleep: capped by the status poll interval, the deep-sleep timeout and, one clock
 // tick early, the next redraw.

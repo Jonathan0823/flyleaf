@@ -15,8 +15,8 @@
 #include <HalStorage.h>
 #include <HalSystem.h>
 #include <HalTiltSensor.h>
-#include <IdleSleepPolicy.h>
 #include <I18n.h>
+#include <IdleSleepPolicy.h>
 #include <Logging.h>
 #include <SPI.h>
 #include <TrustedTime.h>
