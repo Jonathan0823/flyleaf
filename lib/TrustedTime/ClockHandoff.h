@@ -60,4 +60,27 @@ class Planner {
   uint32_t triedGeneration = 0;
 };
 
+// One main-loop pass with the clocks behind `clocks`: setSystemClock(int64_t), writeRtc(int64_t) -> bool and
+// readRtc(int64_t&) -> bool.
+template <typename Clocks>
+void runPass(Planner& planner, const NetworkTime& network, const uint32_t nowMs, const int64_t monoUs, Clocks& clocks) {
+  switch (planner.next(network.generation, nowMs)) {
+    case Step::None:
+      return;
+    case Step::WriteNetworkTime: {
+      const int64_t epoch = projectedEpoch(network, monoUs);
+      // The system clock first: a resync that ran after the sync stepped it back to the old RTC time,
+      // and a failed RTC write must not leave it there until the retry.
+      clocks.setSystemClock(epoch);
+      if (clocks.writeRtc(epoch)) planner.written(network.generation);
+      return;
+    }
+    case Step::ResyncFromRtc: {
+      int64_t rtcEpoch = 0;
+      if (clocks.readRtc(rtcEpoch)) clocks.setSystemClock(rtcEpoch);
+      return;
+    }
+  }
+}
+
 }  // namespace clockhandoff

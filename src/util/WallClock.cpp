@@ -38,25 +38,20 @@ bool formatNow(char* buf, const size_t size, const bool use12Hour) {
 void syncSystemClock() {
 #ifndef SIMULATOR  // the simulator runs on the host clock
   if (!halClock.isAvailable()) return;
+  struct HardwareClocks {
+    void setSystemClock(const int64_t epoch) { trustedtime::resync(epoch); }
+    bool writeRtc(const int64_t epoch) { return halClock.setUtc(static_cast<time_t>(epoch)); }  // logs a failure
+    bool readRtc(int64_t& epoch) {
+      time_t utc = 0;
+      if (!halClock.readUtc(utc)) return false;
+      epoch = static_cast<int64_t>(utc);
+      return true;
+    }
+  };
   static clockhandoff::Planner planner;
+  HardwareClocks clocks;
   const clockhandoff::NetworkTime network = trustedtime::latestNetworkTime();
-  switch (planner.next(network.generation, static_cast<uint32_t>(millis()))) {
-    case clockhandoff::Step::None:
-      return;
-    case clockhandoff::Step::WriteNetworkTime: {
-      // Wi-Fi was on anyway: SNTP is the better clock, so correct the RTC chip from it.
-      const int64_t epoch = clockhandoff::projectedEpoch(network, esp_timer_get_time());
-      if (!halClock.setUtc(static_cast<time_t>(epoch))) return;  // logged; kept and retried next period
-      planner.written(network.generation);
-      trustedtime::resync(epoch);  // undoes an RTC resync that ran between the sync and this write
-      return;
-    }
-    case clockhandoff::Step::ResyncFromRtc: {
-      time_t rtcEpoch = 0;
-      if (halClock.readUtc(rtcEpoch)) trustedtime::resync(static_cast<int64_t>(rtcEpoch));
-      return;
-    }
-  }
+  clockhandoff::runPass(planner, network, static_cast<uint32_t>(millis()), esp_timer_get_time(), clocks);
 #endif
 }
 

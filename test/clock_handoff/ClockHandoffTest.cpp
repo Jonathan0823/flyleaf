@@ -5,10 +5,34 @@
 using clockhandoff::NetworkTime;
 using clockhandoff::Planner;
 using clockhandoff::projectedEpoch;
+using clockhandoff::runPass;
 using clockhandoff::Step;
 
 namespace {
 constexpr uint32_t kPeriod = Planner::kPeriodMs;
+
+// The system clock and the RTC chip. onRtcRead runs inside an RTC read, to land an SNTP sync mid-resync.
+struct FakeClocks {
+  int64_t system = 0;
+  int64_t rtc = 0;
+  bool rtcWriteFails = false;
+  void (*onRtcRead)(FakeClocks&) = nullptr;
+
+  void setSystemClock(const int64_t epoch) { system = epoch; }
+  bool writeRtc(const int64_t epoch) {
+    if (rtcWriteFails) return false;
+    rtc = epoch;
+    return true;
+  }
+  bool readRtc(int64_t& epoch) {
+    epoch = rtc;
+    if (onRtcRead) onRtcRead(*this);
+    return true;
+  }
+};
+
+constexpr int64_t kOldRtc = 1800000000;
+constexpr int64_t kNetwork = 1800000300;  // SNTP finds the chip five minutes behind
 }  // namespace
 
 TEST(ClockHandoff, FirstPassResyncsFromRtc) {
@@ -85,4 +109,47 @@ TEST(ClockHandoff, MillisWrapKeepsThePeriod) {
   EXPECT_EQ(planner.next(0, 0xFFFFFF00u), Step::ResyncFromRtc);
   EXPECT_EQ(planner.next(0, 0x00000010u), Step::None);
   EXPECT_EQ(planner.next(0, 0xFFFFFF00u + kPeriod), Step::ResyncFromRtc);
+}
+
+// SNTP corrects the system clock while a resync is reading the RTC, so the resync steps it back to the old
+// chip time; then the RTC write fails. The system clock must come back to network time at once rather than
+// stay on the old time until the retry, and no RTC resync may step it back while the write is pending.
+TEST(ClockHandoff, FailedWriteAfterAResyncRaceStillRestoresTheSystemClock) {
+  Planner planner;
+  FakeClocks clocks;
+  clocks.rtc = kOldRtc;
+  clocks.system = kOldRtc;
+  clocks.onRtcRead = [](FakeClocks& c) { c.system = kNetwork; };  // the SNTP callback lands here
+  runPass(planner, NetworkTime{}, 1000, 0, clocks);
+  EXPECT_EQ(clocks.system, kOldRtc);  // the race: the resync undid SNTP
+
+  const NetworkTime sync{kNetwork, 0, 1};
+  clocks.onRtcRead = nullptr;
+  clocks.rtcWriteFails = true;
+  runPass(planner, sync, 1010, 2000000, clocks);
+  EXPECT_EQ(clocks.system, kNetwork + 2);
+  EXPECT_EQ(clocks.rtc, kOldRtc);
+
+  clocks.system = kNetwork + 30;  // time passes; nothing may pull it back to the chip
+  runPass(planner, sync, 1010 + kPeriod - 1, 30000000, clocks);
+  EXPECT_EQ(clocks.system, kNetwork + 30);
+  EXPECT_EQ(clocks.rtc, kOldRtc);
+
+  clocks.rtcWriteFails = false;  // the retry writes the chip
+  runPass(planner, sync, 1010 + kPeriod, 60000000, clocks);
+  EXPECT_EQ(clocks.rtc, kNetwork + 60);
+  EXPECT_EQ(clocks.system, kNetwork + 60);
+
+  runPass(planner, sync, 1010 + 2 * kPeriod, 120000000, clocks);  // back to the RTC resync, now correct
+  EXPECT_EQ(clocks.system, kNetwork + 60);
+}
+
+TEST(ClockHandoff, SuccessfulWriteSetsBothClocks) {
+  Planner planner;
+  FakeClocks clocks;
+  clocks.rtc = kOldRtc;
+  clocks.system = kNetwork;
+  runPass(planner, NetworkTime{kNetwork, 0, 1}, 1000, 5000000, clocks);
+  EXPECT_EQ(clocks.rtc, kNetwork + 5);
+  EXPECT_EQ(clocks.system, kNetwork + 5);
 }
