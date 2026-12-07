@@ -22,6 +22,7 @@ class PomodoroActivity final : public Activity, private UiAppHost {
   void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;
+  bool allowsIdleLightSleep() const override { return true; }
 
  private:
   static void screenTrampoline(UiScreen& screen, void* user);

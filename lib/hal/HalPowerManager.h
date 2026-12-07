@@ -30,7 +30,7 @@ class HalPowerManager {
 #else
   static constexpr int LOW_POWER_FREQ = 10;  // MHz
 #endif
-  static constexpr unsigned long IDLE_POWER_SAVING_MS = 3000;  // ms
+  static constexpr unsigned long IDLE_POWER_SAVING_MS = 3000;  // ms, idle tail of screens without idle light sleep
   static constexpr unsigned long BATTERY_POLL_MS = 1500;       // ms
 
   void begin();
@@ -52,6 +52,12 @@ class HalPowerManager {
   // false when USB went away or was never present.
   bool holdWhileUsbPowered(HalGPIO& gpio, void (*onStatus)(bool charging, uint16_t percent)) const;
 #endif
+
+  // Light-sleep for sliceMs (timer wake; the power button also wakes it early). Returns false without
+  // sleeping when it is unsafe or refused: a Lock is held, Wi-Fi is up, USB is connected, the power
+  // button is already down, or the SDK rejects the sleep. The caller then polls awake instead. Call
+  // only when IdleSleepPolicy allows; the checks here guard the race since that decision was made.
+  bool lightSleep(const HalGPIO& gpio, uint32_t sliceMs) const;
 
   // Get battery percentage (range 0-100)
   uint16_t getBatteryPercentage() const;
