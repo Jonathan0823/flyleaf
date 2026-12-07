@@ -99,6 +99,28 @@ bool HalClock::formatLocal(char* buf, size_t bufSize, const struct tm& local, bo
   return true;
 }
 
+bool HalClock::setUtc(const time_t utc) {
+  if (!_available) return false;
+  struct tm timeinfo;
+  if (gmtime_r(&utc, &timeinfo) == nullptr) return false;
+  Rtc::DateTime dt;
+  dt.year = static_cast<uint16_t>(timeinfo.tm_year + 1900);
+  dt.month = static_cast<uint8_t>(timeinfo.tm_mon + 1);
+  dt.day = static_cast<uint8_t>(timeinfo.tm_mday);
+  dt.hour = static_cast<uint8_t>(timeinfo.tm_hour);
+  dt.minute = static_cast<uint8_t>(timeinfo.tm_min);
+  dt.second = static_cast<uint8_t>(timeinfo.tm_sec);
+  dt.weekday = static_cast<uint8_t>(timeinfo.tm_wday);
+  const std::lock_guard<std::mutex> lock(_mutex);
+  if (!_sdkRtc.set(dt)) return false;
+  _cachedUtc = utc;
+  _hasCachedTime = true;
+  _lastPollMs = 0;
+  LOG_INF("CLK", "RTC set to %04u-%02u-%02u %02u:%02u:%02u UTC", dt.year, dt.month, dt.day, dt.hour, dt.minute,
+          dt.second);
+  return true;
+}
+
 bool HalClock::syncFromNTP() {
   if (!_available) return false;
 
@@ -119,28 +141,7 @@ bool HalClock::syncFromNTP() {
   constexpr int maxAttempts = 50;
   for (int i = 0; i < maxAttempts; i++) {
     if (sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED) {
-      time_t now = time(nullptr);
-      struct tm timeinfo;
-      gmtime_r(&now, &timeinfo);
-
-      Rtc::DateTime dt;
-      dt.year = static_cast<uint16_t>(timeinfo.tm_year + 1900);
-      dt.month = static_cast<uint8_t>(timeinfo.tm_mon + 1);
-      dt.day = static_cast<uint8_t>(timeinfo.tm_mday);
-      dt.hour = static_cast<uint8_t>(timeinfo.tm_hour);
-      dt.minute = static_cast<uint8_t>(timeinfo.tm_min);
-      dt.second = static_cast<uint8_t>(timeinfo.tm_sec);
-      dt.weekday = static_cast<uint8_t>(timeinfo.tm_wday);
-      std::unique_lock<std::mutex> lock(_mutex);
-      const bool ok = _sdkRtc.set(dt);
-      if (ok) {
-        _cachedUtc = epochFromUtc(dt);
-        _hasCachedTime = true;
-        _lastPollMs = 0;
-        LOG_INF("CLK", "RTC set to %04u-%02u-%02u %02u:%02u:%02u UTC", dt.year, dt.month, dt.day, dt.hour, dt.minute,
-                dt.second);
-      }
-      lock.unlock();  // setTimezone takes it again
+      const bool ok = setUtc(time(nullptr));
       setTimezone(savedTz);
       return ok;
     }

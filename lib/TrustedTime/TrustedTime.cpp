@@ -5,6 +5,7 @@
 #include <Preferences.h>
 #include <esp_sntp.h>
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -65,8 +66,14 @@ void writeFloor(const int64_t value) {
   prefs.end();
 }
 
+// Set by the SNTP callback, taken by the main loop to copy network time into the RTC chip.
+std::atomic<bool> networkTimePending{false};
+
 // SNTP sync callback (lwIP task context; Preferences/NVS is mutex-guarded).
-void onTimeSynced(struct timeval*) { note(); }
+void onTimeSynced(struct timeval*) {
+  note();
+  networkTimePending = true;
+}
 
 void configureSntp() {
   // SNTP uses UTC epochs regardless of the display timezone. Copy TZ before
@@ -151,6 +158,12 @@ bool syncNow(const uint32_t timeoutMs) {
   const bool synced = sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED;
   if (synced) note();
   return synced;
+}
+
+bool takeNetworkTime(int64_t& epoch) {
+  if (!networkTimePending.exchange(false)) return false;
+  epoch = static_cast<int64_t>(time(nullptr));
+  return epoch >= MIN_VALID_EPOCH && epoch <= MAX_VALID_EPOCH;
 }
 
 int64_t trustedNow() {

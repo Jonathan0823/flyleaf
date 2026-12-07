@@ -57,6 +57,10 @@ class HalClock {
   // Needs no RTC; same buffer sizes as formatTime. Returns false if the buffer is too small.
   static bool formatEpoch(char* buf, size_t bufSize, time_t utcEpoch, bool use12Hour = false);
 
+  // Write a UTC epoch into the RTC chip and its read cache. Returns false if the RTC is not
+  // available or the write fails.
+  bool setUtc(time_t utc);
+
   // Sync the RTC from an NTP server. Requires WiFi to be connected.
   // Blocks for up to ~5s while waiting for SNTP response.
   // Returns true if the RTC was successfully updated.

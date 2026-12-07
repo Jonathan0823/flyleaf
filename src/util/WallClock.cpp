@@ -40,6 +40,15 @@ void syncSystemClock() {
   static unsigned long lastSyncMs = 0;
   static bool synced = false;
   const unsigned long now = millis();
+  int64_t networkEpoch = 0;
+  if (trustedtime::takeNetworkTime(networkEpoch)) {
+    // Wi-Fi was on anyway: SNTP is the better clock, so correct the RTC chip from it.
+    if (halClock.setUtc(static_cast<time_t>(networkEpoch))) {
+      synced = true;
+      lastSyncMs = now;
+    }
+    return;
+  }
   if (synced && now - lastSyncMs < SYNC_PERIOD_MS) return;
   synced = true;
   lastSyncMs = now;

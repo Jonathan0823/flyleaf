@@ -16,7 +16,8 @@ bool localNow(struct tm& out);
 bool formatNow(char* buf, size_t size, bool use12Hour);
 
 // Keeps the system clock (time(), the Pomodoro, the redraw schedule) on the RTC: one fresh RTC read
-// a minute, correcting the drift light sleep adds. Cheap to call every loop; no-op without an RTC.
+// a minute, correcting the drift light sleep adds. When SNTP syncs (Wi-Fi already on), copies the
+// network time into the RTC instead. Cheap to call every loop; no-op without an RTC.
 void syncSystemClock();
 
 }  // namespace wallclock
