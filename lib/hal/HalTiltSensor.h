@@ -53,6 +53,11 @@ class HalTiltSensor {
   // True if an IMU is present on this device
   bool isAvailable() const { return _available; }
 
+  // True while update() reads the gyro: an IMU with a gyroscope, tilt page turn on, and the reader open.
+  bool isPolling(const uint8_t mode, const bool inReader) const {
+    return _available && mode != CrossPointTiltPageTurn::TILT_OFF && inReader;
+  }
+
   // Poll the accelerometer and update tilt gesture state.
   void update(const uint8_t mode, const uint8_t orientation, const bool inReader);
 

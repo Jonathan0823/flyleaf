@@ -52,6 +52,7 @@
 #include "focus/FocusService.h"
 #include "fontIds.h"
 #include "platform/UsbSerialJtagHandoff.h"
+#include "power/IdleSleep.h"
 #include "util/ButtonNavigator.h"
 #include "util/PluginEvents.h"
 #include "util/ScreenshotUtil.h"
@@ -610,10 +611,8 @@ void setup() {
   silentRebootTarget = 0;
   silentRebootPayload = 0;
 
-  // The SDK Sticky profile leaves touch.irqActiveLow at its never-set default (false), so the GT911 INT
-  // wake would stay off. The Seeed hardware overview lists touch INT on GPIO21 and the driver always
-  // programs the GT911 low-level hold, so INT asserts LOW, as in the X4 Pro profile. Must run before
-  // gpio.begin(), which configures the INT wake. TODO: set this in the SDK Sticky profile and drop it here.
+  // The GT911 INT asserts low; this must be set before gpio.begin() arms the INT wake.
+  // TODO: move into the SDK Sticky profile.
   if (BoardConfig::isSticky()) BoardConfig::ACTIVE.touch.irqActiveLow = true;
   gpio.begin();
   powerManager.begin();
@@ -870,50 +869,6 @@ void setup() {
   }
 
   allowSleepAt = millis() + 2000;
-}
-
-// Idle wait for screens that opted in to light sleep (Activity::allowsIdleLightSleep). Returns false
-// when the pre-existing idle tail must run instead. The decision is IdleSleepPolicy's; this only gathers
-// the facts and carries the plan out.
-static bool idleLightSleep(const unsigned long idleMs) {
-  const auto ble = bleturner::status();
-  idlesleep::Inputs in;
-  in.idleMs = static_cast<uint32_t>(idleMs);
-  in.screenAllowed = activityManager.allowsIdleLightSleep();
-  in.lockHeld = RenderLock::peek();
-  in.wifiOn = WiFi.getMode() != WIFI_MODE_NULL;
-  in.bleOn = ble.running || ble.stopping || ble.starting || ble.scanning || ble.connected || ble.connecting;
-  in.usbPowered = gpio.isUsbConnectedCached();
-  in.buzzerPlaying = HAL_BUZZER.isPlaying();
-  in.fingerDown = gpio.isFingerDown();
-  in.skipLoopDelay = activityManager.skipLoopDelay();
-  in.preventAutoSleep = activityManager.preventAutoSleep();  // not FOCUS: a Pomodoro only holds off deep sleep
-  in.sdWritePending = FOCUS.writePending();
-  in.exclusiveStorage = activityManager.requiresExclusiveStorageLoop();
-  in.holdsCpu = pageturner::holdsCpu.load();
-  in.debouncePending = gpio.isDebouncePending();
-  // Same condition under which HalTiltSensor::update reads the gyro, so a slice is never longer than its poll.
-  in.tiltActive = SETTINGS.tiltPageTurn != CrossPointSettings::TILT_OFF && halTiltSensor.isAvailable() &&
-                  activityManager.isReaderActivity();
-  // Touch and the buttons wake the CPU themselves, so only a tilt-polled gyro or a held line needs the slices.
-  in.wakeSourcesIdle = powerManager.inputWakeIdle(gpio);
-  in.msToDeadline = idlesleep::msToNextDeadline(FocusService::now(), FOCUS.session().isRunning(),
-                                                FOCUS.session().endTime());
-
-  const idlesleep::Plan plan = idlesleep::plan(in);
-  switch (plan.action) {
-    case idlesleep::Action::Legacy:
-      return false;
-    case idlesleep::Action::Poll:
-      powerManager.setPowerSaving(plan.lowPower);
-      delay(plan.ms);
-      return true;
-    case idlesleep::Action::Sleep:
-      powerManager.setPowerSaving(false);  // race to sleep at the normal clock
-      if (!powerManager.lightSleep(gpio, plan.ms, plan.wakeOnInput)) delay(idlesleep::kPollMs);
-      return true;
-  }
-  return false;
 }
 
 void loop() {
@@ -1193,8 +1148,15 @@ void loop() {
     powerManager.setPowerSaving(false);  // Make sure we're at full performance when skipLoopDelay is requested
     yield();                             // Give FreeRTOS a chance to run tasks, but return immediately
   } else {
-    if (idleLightSleep(millis() - lastActivityTime)) {
-      // Handled: polled or light-slept one slice (lib/hal/IdleSleepPolicy.h).
+    // Deep-sleep deadline measured the way the auto-sleep check above does.
+    const unsigned long idleNow = millis();
+    const unsigned long sinceActivity = idleNow - lastActivityTime;
+    const unsigned long sinceFocusHold = idleNow - lastFocusHoldTime;
+    const unsigned long sinceAny = sinceFocusHold < sinceActivity ? sinceFocusHold : sinceActivity;
+    const uint32_t msToAutoSleep =
+        idlesleep::msToAutoSleep(static_cast<uint32_t>(sleepTimeoutMs), static_cast<uint32_t>(sinceAny));
+    if (runIdleSleep(sinceActivity, msToAutoSleep, pageturner::holdsCpu.load())) {
+      // Handled: polled or light-slept.
     } else if (millis() - lastActivityTime >= HalPowerManager::IDLE_POWER_SAVING_MS && !pageturner::holdsCpu.load()) {
       // If we've been inactive for a while, increase the delay to save power
       powerManager.setPowerSaving(true);  // Lower CPU frequency after extended inactivity

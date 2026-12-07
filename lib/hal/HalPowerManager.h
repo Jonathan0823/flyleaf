@@ -30,7 +30,7 @@ class HalPowerManager {
 #else
   static constexpr int LOW_POWER_FREQ = 10;  // MHz
 #endif
-  static constexpr unsigned long IDLE_POWER_SAVING_MS = 3000;  // ms, idle tail of screens without idle light sleep
+  static constexpr unsigned long IDLE_POWER_SAVING_MS = 3000;  // ms, idle tail when light sleep is not in use
   static constexpr unsigned long BATTERY_POLL_MS = 1500;       // ms
 
   void begin();
@@ -53,15 +53,12 @@ class HalPowerManager {
   bool holdWhileUsbPowered(HalGPIO& gpio, void (*onStatus)(bool charging, uint16_t percent)) const;
 #endif
 
-  // Light-sleep for sliceMs (timer wake; the power button also wakes it early). Returns false without
-  // sleeping when it is unsafe or refused: a Lock is held, Wi-Fi is up, USB is connected, the power
-  // button is already down, or the SDK rejects the sleep. The caller then polls awake instead. Call
-  // only when IdleSleepPolicy allows; the checks here guard the race since that decision was made.
-  // With wakeOnInput the touch INT and the up, down and power buttons are armed too, so sliceMs may be long;
-  // it also returns false (not sleeping) if any of those lines is already at its active level.
-  bool lightSleep(const HalGPIO& gpio, uint32_t sliceMs, bool wakeOnInput = false) const;
-  // True when touch and every button can wake light sleep on their own and none is active right now
-  // (Sticky only: the other boards read their buttons through an ADC ladder).
+  enum class SleepEnd : uint8_t { Declined, Timer, Input };
+
+  // Light-sleeps for ms; the power button, and on the Sticky touch INT, up and down, end it early. Declined
+  // means it did not sleep (a Lock, Wi-Fi, USB, buzzer, blocked() or an active wake line); the caller polls.
+  SleepEnd lightSleep(const HalGPIO& gpio, uint32_t ms, bool (*blocked)() = nullptr) const;
+  // True when touch and every button can wake light sleep on their own and none is active right now.
   bool inputWakeIdle(const HalGPIO& gpio) const;
 
   // Get battery percentage (range 0-100)
