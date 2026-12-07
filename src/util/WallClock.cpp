@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <HalClock.h>
 #include <TrustedTime.h>
+#include <esp_timer.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -36,24 +37,26 @@ bool formatNow(char* buf, const size_t size, const bool use12Hour) {
 
 void syncSystemClock() {
 #ifndef SIMULATOR  // the simulator runs on the host clock
-  constexpr unsigned long SYNC_PERIOD_MS = 60000;
-  static unsigned long lastSyncMs = 0;
-  static bool synced = false;
-  const unsigned long now = millis();
-  int64_t networkEpoch = 0;
-  if (trustedtime::takeNetworkTime(networkEpoch)) {
-    // Wi-Fi was on anyway: SNTP is the better clock, so correct the RTC chip from it.
-    if (halClock.setUtc(static_cast<time_t>(networkEpoch))) {
-      synced = true;
-      lastSyncMs = now;
+  if (!halClock.isAvailable()) return;
+  static clockhandoff::Planner planner;
+  const clockhandoff::NetworkTime network = trustedtime::latestNetworkTime();
+  switch (planner.next(network.generation, static_cast<uint32_t>(millis()))) {
+    case clockhandoff::Step::None:
+      return;
+    case clockhandoff::Step::WriteNetworkTime: {
+      // Wi-Fi was on anyway: SNTP is the better clock, so correct the RTC chip from it.
+      const int64_t epoch = clockhandoff::projectedEpoch(network, esp_timer_get_time());
+      if (!halClock.setUtc(static_cast<time_t>(epoch))) return;  // logged; kept and retried next period
+      planner.written(network.generation);
+      trustedtime::resync(epoch);  // undoes an RTC resync that ran between the sync and this write
+      return;
     }
-    return;
+    case clockhandoff::Step::ResyncFromRtc: {
+      time_t rtcEpoch = 0;
+      if (halClock.readUtc(rtcEpoch)) trustedtime::resync(static_cast<int64_t>(rtcEpoch));
+      return;
+    }
   }
-  if (synced && now - lastSyncMs < SYNC_PERIOD_MS) return;
-  synced = true;
-  lastSyncMs = now;
-  time_t rtcEpoch = 0;
-  if (halClock.readUtc(rtcEpoch)) trustedtime::resync(static_cast<int64_t>(rtcEpoch));
 #endif
 }
 

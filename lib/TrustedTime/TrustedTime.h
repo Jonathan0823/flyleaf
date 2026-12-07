@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+#include "ClockHandoff.h"
+
 // A monotonic floor under the system clock, for loan-expiry enforcement.
 //
 // The ESP32-C3 keeps time through deep sleep but loses it on power-off, so a
@@ -51,9 +53,9 @@ void startSync();
 // right now (e.g. progress-sync timestamps). Returns true when synced.
 bool syncNow(uint32_t timeoutMs);
 
-// True once per completed SNTP sync, with the synced time in `epoch`, so the main loop can copy it
-// into the RTC chip. False when no sync arrived since the last call or its time is implausible.
-bool takeNetworkTime(int64_t& epoch);
+// The latest plausible SNTP sync (generation 0 before the first), for the main loop to copy into
+// the RTC chip through clockhandoff::Planner.
+clockhandoff::NetworkTime latestNetworkTime();
 
 // Epoch seconds when the clock is trustworthy (a plausible present-day
 // value, restored or synced), else 0. Never earlier than a time already seen

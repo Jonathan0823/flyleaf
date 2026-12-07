@@ -4,8 +4,8 @@
 #include <Logging.h>
 #include <Preferences.h>
 #include <esp_sntp.h>
+#include <esp_timer.h>
 
-#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -66,13 +66,21 @@ void writeFloor(const int64_t value) {
   prefs.end();
 }
 
-// Set by the SNTP callback, taken by the main loop to copy network time into the RTC chip.
-std::atomic<bool> networkTimePending{false};
+// The latest SNTP sync, written from the lwIP task and read by the main loop under networkLock.
+clockhandoff::NetworkTime network;
+portMUX_TYPE networkLock = portMUX_INITIALIZER_UNLOCKED;
 
 // SNTP sync callback (lwIP task context; Preferences/NVS is mutex-guarded).
-void onTimeSynced(struct timeval*) {
+void onTimeSynced(struct timeval* tv) {
   note();
-  networkTimePending = true;
+  const int64_t epoch = tv ? static_cast<int64_t>(tv->tv_sec) : static_cast<int64_t>(time(nullptr));
+  if (epoch < MIN_VALID_EPOCH || epoch > MAX_VALID_EPOCH) return;
+  const int64_t atUs = esp_timer_get_time();
+  portENTER_CRITICAL(&networkLock);
+  network.epoch = epoch;
+  network.atUs = atUs;
+  network.generation = network.generation + 1 != 0 ? network.generation + 1 : 1;
+  portEXIT_CRITICAL(&networkLock);
 }
 
 void configureSntp() {
@@ -157,10 +165,11 @@ bool syncNow(const uint32_t timeoutMs) {
   return synced;
 }
 
-bool takeNetworkTime(int64_t& epoch) {
-  if (!networkTimePending.exchange(false)) return false;
-  epoch = static_cast<int64_t>(time(nullptr));
-  return epoch >= MIN_VALID_EPOCH && epoch <= MAX_VALID_EPOCH;
+clockhandoff::NetworkTime latestNetworkTime() {
+  portENTER_CRITICAL(&networkLock);
+  const clockhandoff::NetworkTime copy = network;
+  portEXIT_CRITICAL(&networkLock);
+  return copy;
 }
 
 int64_t trustedNow() {
