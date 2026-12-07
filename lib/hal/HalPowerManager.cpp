@@ -4,6 +4,7 @@
 #include <Logging.h>
 #include <PowerManager.h>
 #include <WiFi.h>
+#include <driver/gpio.h>
 #include <esp_sleep.h>
 #include <soc/soc_caps.h>
 
@@ -13,10 +14,6 @@
 
 #if FREEINK_DEVICE_EEGO_A4 || FREEINK_DEVICE_PICCO
 #include <HalFrontlight.h>
-#endif
-
-#if FREEINK_DEVICE_PICCO
-#include <driver/gpio.h>
 #endif
 
 #if FREEINK_DEVICE_PAPERMONO
@@ -40,6 +37,41 @@ void HalPowerManager::begin() {
   normalFreq = getCpuFrequencyMhz();
   modeMutex = xSemaphoreCreateMutex();
   assert(modeMutex != nullptr);
+}
+
+bool HalPowerManager::lightSleep(const HalGPIO& gpio, const uint32_t sliceMs) const {
+  // A stale unlocked read costs at most one slice: a render started meanwhile takes its Lock before
+  // the next pass and the sleep ends on the timer.
+  if (currentLockMode != None) return false;
+  if (WiFi.getMode() != WIFI_MODE_NULL || gpio.isUsbConnectedCached()) return false;
+  if (sliceMs == 0) return false;
+
+  // The power button is a true GPIO on the Sticky: arm it as a level wake so a tap shorter than a
+  // slice is still sampled. A button already down would wake the sleep at once, so decline.
+  const int8_t powerPin = BoardConfig::ACTIVE.input.power;
+  const int activeLevel = BoardConfig::ACTIVE.input.powerActiveHigh ? HIGH : LOW;
+  if (powerPin >= 0) {
+    if (digitalRead(powerPin) == activeLevel) return false;
+    gpio_wakeup_enable(static_cast<gpio_num_t>(powerPin),
+                       BoardConfig::ACTIVE.input.powerActiveHigh ? GPIO_INTR_HIGH_LEVEL : GPIO_INTR_LOW_LEVEL);
+    esp_sleep_enable_gpio_wakeup();
+  }
+  esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(sliceMs) * 1000ULL);
+
+  const esp_err_t err = esp_light_sleep_start();
+
+  // Disarm everything: a leftover timer or level wake would cut the next deep sleep short.
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+  if (powerPin >= 0) {
+    gpio_wakeup_disable(static_cast<gpio_num_t>(powerPin));
+    // The level type survives gpio_wakeup_disable and would storm the ISR service later.
+    gpio_set_intr_type(static_cast<gpio_num_t>(powerPin), GPIO_INTR_DISABLE);
+  }
+  if (err != ESP_OK) {
+    LOG_DBG("PWR", "Light sleep rejected: %d", static_cast<int>(err));
+    return false;
+  }
+  return true;
 }
 
 void HalPowerManager::setPowerSaving(bool enabled) {

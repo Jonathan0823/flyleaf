@@ -5,6 +5,7 @@
 #include <FontCacheManager.h>
 #include <FontDecompressor.h>
 #include <GfxRenderer.h>
+#include <HalBuzzer.h>
 #include <HalClock.h>
 #include <HalDisplay.h>
 #include <HalFrontlight.h>
@@ -14,6 +15,7 @@
 #include <HalStorage.h>
 #include <HalSystem.h>
 #include <HalTiltSensor.h>
+#include <IdleSleepPolicy.h>
 #include <I18n.h>
 #include <Logging.h>
 #include <SPI.h>
@@ -865,6 +867,43 @@ void setup() {
   allowSleepAt = millis() + 2000;
 }
 
+// Idle wait for screens that opted in to light sleep (Activity::allowsIdleLightSleep). Returns false
+// when the pre-existing idle tail must run instead. The decision is IdleSleepPolicy's; this only gathers
+// the facts and carries the plan out.
+static bool idleLightSleep(const unsigned long idleMs) {
+  const auto ble = bleturner::status();
+  idlesleep::Inputs in;
+  in.idleMs = static_cast<uint32_t>(idleMs);
+  in.screenAllowed = activityManager.allowsIdleLightSleep();
+  in.lockHeld = RenderLock::peek();
+  in.wifiOn = WiFi.getMode() != WIFI_MODE_NULL;
+  in.bleOn = ble.running || ble.stopping || ble.starting || ble.scanning || ble.connected || ble.connecting;
+  in.usbPowered = gpio.isUsbConnectedCached();
+  in.buzzerPlaying = HAL_BUZZER.isPlaying();
+  in.fingerDown = gpio.isFingerDown();
+  in.skipLoopDelay = activityManager.skipLoopDelay();
+  in.preventAutoSleep = activityManager.preventAutoSleep();  // not FOCUS: a Pomodoro only holds off deep sleep
+  in.sdWritePending = FOCUS.writePending();
+  in.exclusiveStorage = activityManager.requiresExclusiveStorageLoop();
+  in.holdsCpu = pageturner::holdsCpu.load();
+  in.debouncePending = gpio.isDebouncePending();
+
+  const idlesleep::Plan plan = idlesleep::plan(in);
+  switch (plan.action) {
+    case idlesleep::Action::Legacy:
+      return false;
+    case idlesleep::Action::Poll:
+      powerManager.setPowerSaving(plan.lowPower);
+      delay(plan.ms);
+      return true;
+    case idlesleep::Action::Sleep:
+      powerManager.setPowerSaving(false);  // race to sleep at the normal clock
+      if (!powerManager.lightSleep(gpio, plan.ms)) delay(idlesleep::kPollMs);
+      return true;
+  }
+  return false;
+}
+
 void loop() {
   static unsigned long maxLoopDuration = 0;
   const unsigned long loopStartTime = millis();
@@ -1142,7 +1181,9 @@ void loop() {
     powerManager.setPowerSaving(false);  // Make sure we're at full performance when skipLoopDelay is requested
     yield();                             // Give FreeRTOS a chance to run tasks, but return immediately
   } else {
-    if (millis() - lastActivityTime >= HalPowerManager::IDLE_POWER_SAVING_MS && !pageturner::holdsCpu.load()) {
+    if (idleLightSleep(millis() - lastActivityTime)) {
+      // Handled: polled or light-slept one slice (lib/hal/IdleSleepPolicy.h).
+    } else if (millis() - lastActivityTime >= HalPowerManager::IDLE_POWER_SAVING_MS && !pageturner::holdsCpu.load()) {
       // If we've been inactive for a while, increase the delay to save power
       powerManager.setPowerSaving(true);  // Lower CPU frequency after extended inactivity
       // Sleep in short slices and wake the poll as soon as a button contact closes.

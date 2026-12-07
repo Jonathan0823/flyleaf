@@ -45,6 +45,9 @@ class Activity {
 
   virtual bool skipLoopDelay() { return false; }
   virtual bool preventAutoSleep() { return false; }
+  // Opt in to light sleep between idle polls (lib/hal/IdleSleepPolicy.h). Off by default so a screen
+  // only gets it once its redraws and input have been checked against the sleep cadence.
+  virtual bool allowsIdleLightSleep() const { return false; }
   // Exclusive storage activities suspend global controls and normal activity
   // transitions so no filesystem code races a raw SD-card owner.
   virtual bool requiresExclusiveStorageLoop() const { return false; }
