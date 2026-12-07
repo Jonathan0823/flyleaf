@@ -261,7 +261,7 @@ class EpubReaderActivity final : public ReaderActivity {
   void onReturnFromEndOfBook() override;
 
   bool skipLoopDelay() override;
-  bool allowsLongIdleSleep() const override { return !automaticPageTurnActive && !showClippingMessage; }
+  bool allowsLongIdleSleep() const override;
 
   ScreenshotInfo getScreenshotInfo() const override;
   CrossPointPosition getCurrentPosition() const;

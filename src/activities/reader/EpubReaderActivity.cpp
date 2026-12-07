@@ -1613,6 +1613,12 @@ bool EpubReaderActivity::skipLoopDelay() {
   return overlay == Overlay::None && !buildHeapPaused && backgroundBuildWanted();
 }
 
+// loop() runs these on millis(): the automatic page turn, the toasts' dismissal and the radio restart after a build.
+bool EpubReaderActivity::allowsLongIdleSleep() const {
+  return !automaticPageTurnActive && !showClippingMessage && !showBookmarkMessage && !showDictionaryMessage &&
+         !showFontDamagedMessage && !radioReleasedForBuild.load();
+}
+
 void EpubReaderActivity::renderBook() {
   currentPageLinks.clear();
   if (!epub) return;
