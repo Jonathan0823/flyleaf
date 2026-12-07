@@ -22,6 +22,8 @@
  */
 class KOReaderSyncActivity final : public Activity, private UiAppHost {
  public:
+  // The result screen returns on a timer.
+  bool allowsLongIdleSleep() const override { return autoReturnAt == 0; }
   void closeTouchRouting() override { closeRouting(); }
   explicit KOReaderSyncActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const std::string& epubPath,
                                 CrossPointPosition localPosition, SavedProgressPosition localKoPos,

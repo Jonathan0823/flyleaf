@@ -34,6 +34,8 @@ class XtcReaderActivity final : public ReaderActivity {
   void applyInitialOrientation() override;
 
  public:
+  // No timers or background work while idle: long idle light sleep is safe.
+  bool allowsLongIdleSleep() const override { return true; }
   explicit XtcReaderActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string bookPath,
                              bool allowFastInitialRefresh)
       : ReaderActivity("XtcReader", renderer, mappedInput, std::move(bookPath), allowFastInitialRefresh) {}

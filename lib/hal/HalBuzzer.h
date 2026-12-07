@@ -15,6 +15,8 @@ class HalBuzzer {
   void play(cue::Cue c, uint8_t repeats);
   void update();
   void stop();
+  // True while a cue is sounding. The LEDC tone stops in light sleep, so the idle loop must not sleep.
+  bool isPlaying() const { return playing; }
 
  private:
   static HalBuzzer instance;

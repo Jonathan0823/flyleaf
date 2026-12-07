@@ -490,6 +490,10 @@ bool ActivityManager::handleForcedRefresh() { return currentActivity && currentA
 
 bool ActivityManager::skipLoopDelay() const { return currentActivity && currentActivity->skipLoopDelay(); }
 
+bool ActivityManager::allowsLongIdleSleep() const {
+  return pendingAction == PendingAction::None && currentActivity && currentActivity->allowsLongIdleSleep();
+}
+
 ScreenshotInfo ActivityManager::getScreenshotInfo() const {
   if (currentActivity) {
     return currentActivity->getScreenshotInfo();

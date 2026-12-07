@@ -44,6 +44,7 @@ struct Preferences {
 };
 ''',
     "Logging.h": '#pragma once\n#define LOG_DBG(...) ((void)0)\n',
+    "esp_timer.h": '#pragma once\n#include <cstdint>\ninline int64_t esp_timer_get_time() { return 0; }\n',
     "esp_sntp.h": r'''
 #pragma once
 #include <Arduino.h>

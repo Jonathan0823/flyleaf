@@ -4,6 +4,11 @@
 #include <Logging.h>
 #include <Preferences.h>
 #include <esp_sntp.h>
+#ifdef SIMULATOR
+#include <chrono>
+#else
+#include <esp_timer.h>
+#endif
 
 #include <cstdio>
 #include <cstdlib>
@@ -27,6 +32,9 @@ constexpr int64_t MAX_VALID_EPOCH = 4102444800LL;
 constexpr int64_t MAX_RTC_LEAD_SECS = 31536000LL;
 // NVS wear guard: only rewrite the floor when it moved by at least this much.
 constexpr int64_t MIN_ADVANCE_SECS = 60;
+// resync() leaves a gap below this alone (RTC resolution) and refuses one above the cap.
+constexpr int64_t MIN_RESYNC_SECS = 2;
+constexpr int64_t MAX_RESYNC_SECS = 600;
 
 constexpr const char* PREFS_NAMESPACE = "cptime";
 constexpr const char* PREFS_KEY = "floor";
@@ -62,8 +70,27 @@ void writeFloor(const int64_t value) {
   prefs.end();
 }
 
+// The latest SNTP sync, written from the lwIP task and read by the main loop under networkLock.
+clockhandoff::NetworkTime network;
+portMUX_TYPE networkLock = portMUX_INITIALIZER_UNLOCKED;
+
 // SNTP sync callback (lwIP task context; Preferences/NVS is mutex-guarded).
-void onTimeSynced(struct timeval*) { note(); }
+void onTimeSynced(struct timeval* tv) {
+  note();
+  const int64_t epoch = tv ? static_cast<int64_t>(tv->tv_sec) : static_cast<int64_t>(time(nullptr));
+  if (epoch < MIN_VALID_EPOCH || epoch > MAX_VALID_EPOCH) return;
+#ifdef SIMULATOR  // no ESP-IDF timer on the host
+  const auto sinceStart = std::chrono::steady_clock::now().time_since_epoch();
+  const int64_t atUs = std::chrono::duration_cast<std::chrono::microseconds>(sinceStart).count();
+#else
+  const int64_t atUs = esp_timer_get_time();
+#endif
+  portENTER_CRITICAL(&networkLock);
+  network.epoch = epoch;
+  network.atUs = atUs;
+  network.generation = network.generation + 1 != 0 ? network.generation + 1 : 1;
+  portEXIT_CRITICAL(&networkLock);
+}
 
 void configureSntp() {
   // SNTP uses UTC epochs regardless of the display timezone. Copy TZ before
@@ -118,6 +145,18 @@ void adopt(const int64_t epoch) {
   if (candidate - readFloor() >= MIN_ADVANCE_SECS) writeFloor(candidate);
 }
 
+void resync(const int64_t rtcEpoch) {
+  if (rtcEpoch < MIN_VALID_EPOCH || rtcEpoch > MAX_VALID_EPOCH) return;
+  const int64_t gap = static_cast<int64_t>(time(nullptr)) - rtcEpoch;
+  const int64_t size = gap < 0 ? -gap : gap;
+  if (size < MIN_RESYNC_SECS || size > MAX_RESYNC_SECS) return;
+  // The floor stays where it is: trustedNow() holds still for a backward step instead of rewinding.
+  timeval tv = {static_cast<time_t>(rtcEpoch), 0};
+  settimeofday(&tv, nullptr);
+  raiseFloor(rtcEpoch);
+  LOG_DBG("TIME", "System clock resynced to RTC (%+lld s)", static_cast<long long>(-gap));
+}
+
 void startSync() {
   if (esp_sntp_enabled()) return;  // running; the sync callback handles the rest
   configureSntp();
@@ -133,6 +172,13 @@ bool syncNow(const uint32_t timeoutMs) {
   const bool synced = sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED;
   if (synced) note();
   return synced;
+}
+
+clockhandoff::NetworkTime latestNetworkTime() {
+  portENTER_CRITICAL(&networkLock);
+  const clockhandoff::NetworkTime copy = network;
+  portEXIT_CRITICAL(&networkLock);
+  return copy;
 }
 
 int64_t trustedNow() {

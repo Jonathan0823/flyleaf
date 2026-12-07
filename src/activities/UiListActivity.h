@@ -20,6 +20,8 @@
 // should NOT derive from this — they use UiAppHost directly.
 class UiListActivity : public Activity, protected UiAppHost {
  public:
+  // Lists only react to input. Subclasses with timers return false.
+  bool allowsLongIdleSleep() const override { return true; }
   void closeTouchRouting() override { closeRouting(); }
   void onEnter() override;
   void loop() override;

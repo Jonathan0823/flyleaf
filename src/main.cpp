@@ -5,6 +5,7 @@
 #include <FontCacheManager.h>
 #include <FontDecompressor.h>
 #include <GfxRenderer.h>
+#include <HalBuzzer.h>
 #include <HalClock.h>
 #include <HalDisplay.h>
 #include <HalFrontlight.h>
@@ -15,6 +16,7 @@
 #include <HalSystem.h>
 #include <HalTiltSensor.h>
 #include <I18n.h>
+#include <IdleSleepPolicy.h>
 #include <Logging.h>
 #include <SPI.h>
 #include <TrustedTime.h>
@@ -50,11 +52,13 @@
 #include "focus/FocusService.h"
 #include "fontIds.h"
 #include "platform/UsbSerialJtagHandoff.h"
+#include "power/IdleSleep.h"
 #include "util/ButtonNavigator.h"
 #include "util/PluginEvents.h"
 #include "util/ScreenshotUtil.h"
 #include "util/SlideSwitch.h"
 #include "util/Timezones.h"
+#include "util/WallClock.h"
 
 #if CROSSPOINT_VECTOR_FONTS
 // Rendering (incl. FreeType TTF rasterization) runs on the Arduino loop task.
@@ -608,6 +612,9 @@ void setup() {
   silentRebootTarget = 0;
   silentRebootPayload = 0;
 
+  // The GT911 INT asserts low; this must be set before gpio.begin() arms the INT wake.
+  // TODO: move into the SDK Sticky profile.
+  if (BoardConfig::isSticky()) BoardConfig::ACTIVE.touch.irqActiveLow = true;
   gpio.begin();
   powerManager.begin();
 
@@ -1112,6 +1119,8 @@ void loop() {
   // A desk/handheld switch made on a non-reader screen rotates the UI before this pass paints.
   devicemodeui::syncPendingUiOrientation(renderer);
 
+  wallclock::syncSystemClock();  // once a minute: light sleep makes the system clock drift off the RTC
+
   const unsigned long activityStartTime = millis();
   activityManager.loop();
   const unsigned long activityDuration = millis() - activityStartTime;
@@ -1142,7 +1151,16 @@ void loop() {
     powerManager.setPowerSaving(false);  // Make sure we're at full performance when skipLoopDelay is requested
     yield();                             // Give FreeRTOS a chance to run tasks, but return immediately
   } else {
-    if (millis() - lastActivityTime >= HalPowerManager::IDLE_POWER_SAVING_MS && !pageturner::holdsCpu.load()) {
+    // Deep-sleep deadline measured the way the auto-sleep check above does.
+    const unsigned long idleNow = millis();
+    const unsigned long sinceActivity = idleNow - lastActivityTime;
+    const unsigned long sinceFocusHold = idleNow - lastFocusHoldTime;
+    const unsigned long sinceAny = sinceFocusHold < sinceActivity ? sinceFocusHold : sinceActivity;
+    const uint32_t msToAutoSleep =
+        idlesleep::msToAutoSleep(static_cast<uint32_t>(sleepTimeoutMs), static_cast<uint32_t>(sinceAny));
+    if (runIdleSleep(sinceActivity, msToAutoSleep, pageturner::holdsCpu.load())) {
+      // Handled: polled or light-slept.
+    } else if (millis() - lastActivityTime >= HalPowerManager::IDLE_POWER_SAVING_MS && !pageturner::holdsCpu.load()) {
       // If we've been inactive for a while, increase the delay to save power
       powerManager.setPowerSaving(true);  // Lower CPU frequency after extended inactivity
       // Sleep in short slices and wake the poll as soon as a button contact closes.

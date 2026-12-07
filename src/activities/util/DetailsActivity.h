@@ -33,6 +33,8 @@ struct DetailsSpec {
 // dictionary's EPUB-engine layout; when that fails they fall back to plain text.
 class DetailsActivity final : public Activity, private UiAppHost {
  public:
+  // No timers or background work while idle: long idle light sleep is safe.
+  bool allowsLongIdleSleep() const override { return true; }
   void closeTouchRouting() override { closeRouting(); }
   DetailsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, DetailsSpec spec);
 

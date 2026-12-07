@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include <Rtc.h>
 
+#include <mutex>
+
 class HalClock;
 extern HalClock halClock;  // Singleton
 
@@ -15,6 +17,8 @@ class HalClock {
   mutable time_t _cachedUtc = 0;
   mutable bool _hasCachedTime = false;
   mutable unsigned long _lastPollMs = 0;
+  // The main loop and the render task both read the clock: one RTC read and its cache update at a time.
+  mutable std::mutex _mutex;
 
   static constexpr unsigned long CLOCK_POLL_MS = 10000;  // 10 seconds
 
@@ -33,8 +37,12 @@ class HalClock {
   void setTimezone(const char* posixTz);
 
   // Current wall-clock time in the configured timezone.
-  // Returns false if RTC is not available.
+  // Returns false if RTC is not available or its last read failed.
   bool localTime(struct tm& out) const;
+
+  // A fresh read of the RTC as a UTC epoch, bypassing the cache (which it refreshes).
+  // Returns false if the RTC is not available or the read fails.
+  bool readUtc(time_t& out) const;
 
   // Get current local hour (0-23) and minute (0-59).
   // Returns false if RTC is not available.
@@ -48,6 +56,10 @@ class HalClock {
   // Same format for an arbitrary UTC epoch, shown in the configured timezone.
   // Needs no RTC; same buffer sizes as formatTime. Returns false if the buffer is too small.
   static bool formatEpoch(char* buf, size_t bufSize, time_t utcEpoch, bool use12Hour = false);
+
+  // Write a UTC epoch into the RTC chip and its read cache. Returns false if the RTC is not
+  // available or the write fails.
+  bool setUtc(time_t utc);
 
   // Sync the RTC from an NTP server. Requires WiFi to be connected.
   // Blocks for up to ~5s while waiting for SNTP response.

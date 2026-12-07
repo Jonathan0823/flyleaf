@@ -138,6 +138,8 @@ class ActivityManager {
   bool remoteShortcut(bool readerMenu);
   bool handleForcedRefresh();
   bool skipLoopDelay() const;
+  // The foreground screen opted in to long idle sleep (never while a screen change is pending).
+  bool allowsLongIdleSleep() const;
   ScreenshotInfo getScreenshotInfo() const;
   void prepareForSleep();
 

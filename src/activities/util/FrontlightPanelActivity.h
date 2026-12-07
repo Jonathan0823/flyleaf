@@ -71,6 +71,8 @@ class FrontlightPanelActivity final : public Activity, private UiAppHost {
   bool cleanRefreshPending = false;
 
  public:
+  // No timers or background work while idle: long idle light sleep is safe.
+  bool allowsLongIdleSleep() const override { return true; }
   void closeTouchRouting() override { closeRouting(); }
   explicit FrontlightPanelActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
   void onEnter() override;

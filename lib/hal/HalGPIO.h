@@ -128,6 +128,18 @@ class HalGPIO {
 
   // Check if USB is connected
   bool isUsbConnected() const;
+  // The last state update() sampled; no I2C or charger read.
+  bool isUsbConnectedCached() const { return lastUsbConnected; }
+  // A button edge is mid-debounce: poll again soon instead of sleeping.
+  bool isDebouncePending() const { return inputMgr.isDebouncePending(); }
+  // GT911 INT as a light-sleep wake line (FREEINK_GT911_INT_WAKE): -1 when unusable. Query before each sleep.
+  int8_t touchWakeIrqPin() const { return inputMgr.touchWakeIrqPin(); }
+  bool touchWakeIrqActiveLow() const { return inputMgr.touchWakeIrqActiveLow(); }
+  // A finger is on the glass (a suppressed contact is not counted).
+  bool isFingerDown() const {
+    float nx = 0, ny = 0;
+    return inputMgr.isTouchHeldAt(nx, ny);
+  }
 
   // Whether a cold boot with no USB detected can be trusted to mean a held
   // power button (Xteink-style button-energized rail with reliable USB

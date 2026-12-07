@@ -45,6 +45,9 @@ class Activity {
 
   virtual bool skipLoopDelay() { return false; }
   virtual bool preventAutoSleep() { return false; }
+  // True when the screen keeps no millis() timers, so a long idle light sleep (lib/hal/IdleSleepPolicy.h)
+  // cannot delay it. Other screens still sleep in short slices.
+  virtual bool allowsLongIdleSleep() const { return false; }
   // Exclusive storage activities suspend global controls and normal activity
   // transitions so no filesystem code races a raw SD-card owner.
   virtual bool requiresExclusiveStorageLoop() const { return false; }

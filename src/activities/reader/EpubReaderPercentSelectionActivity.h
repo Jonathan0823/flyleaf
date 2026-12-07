@@ -7,6 +7,8 @@
 
 class EpubReaderPercentSelectionActivity final : public Activity, private UiAppHost {
  public:
+  // No timers or background work while idle: long idle light sleep is safe.
+  bool allowsLongIdleSleep() const override { return true; }
   void closeTouchRouting() override { closeRouting(); }
   // Slider-style percent selector for jumping within a book.
   explicit EpubReaderPercentSelectionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,

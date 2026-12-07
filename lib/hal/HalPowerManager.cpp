@@ -4,19 +4,19 @@
 #include <Logging.h>
 #include <PowerManager.h>
 #include <WiFi.h>
+#include <driver/gpio.h>
 #include <esp_sleep.h>
 #include <soc/soc_caps.h>
 
 #include <cassert>
+#include <cstddef>
 
+#include "HalBuzzer.h"
 #include "HalGPIO.h"
+#include "IdleSleepPolicy.h"
 
 #if FREEINK_DEVICE_EEGO_A4 || FREEINK_DEVICE_PICCO
 #include <HalFrontlight.h>
-#endif
-
-#if FREEINK_DEVICE_PICCO
-#include <driver/gpio.h>
 #endif
 
 #if FREEINK_DEVICE_PAPERMONO
@@ -40,6 +40,107 @@ void HalPowerManager::begin() {
   normalFreq = getCpuFrequencyMhz();
   modeMutex = xSemaphoreCreateMutex();
   assert(modeMutex != nullptr);
+}
+
+namespace {
+
+struct WakeLine {
+  int8_t pin;
+  bool activeLow;
+};
+
+// The lines that can end a light sleep: the power button everywhere, plus up, down and touch INT on the
+// Sticky, where they are true GPIOs with external pull-ups.
+struct WakeLines {
+  WakeLine line[4];
+  size_t count = 0;
+  bool allInputs = false;  // touch, up, down and power are all armable
+};
+
+bool navWakeArmable() {
+  const auto& in = BoardConfig::ACTIVE.input;
+  return BoardConfig::isSticky() && in.power >= 0 && in.up >= 0 && in.down >= 0;
+}
+
+WakeLines collectWakeLines(const HalGPIO& gpio) {
+  WakeLines wake;
+  const auto& in = BoardConfig::ACTIVE.input;
+  if (in.power >= 0) wake.line[wake.count++] = {in.power, !in.powerActiveHigh};
+  if (!navWakeArmable()) return wake;
+  wake.line[wake.count++] = {in.up, true};
+  wake.line[wake.count++] = {in.down, true};
+  const int8_t touchPin = gpio.touchWakeIrqPin();  // -1 after a failed status read
+  if (touchPin < 0) return wake;
+  wake.line[wake.count++] = {touchPin, gpio.touchWakeIrqActiveLow()};
+  wake.allInputs = true;
+  return wake;
+}
+
+bool lineActive(const WakeLine& line) { return digitalRead(line.pin) == (line.activeLow ? LOW : HIGH); }
+
+}  // namespace
+
+bool HalPowerManager::navButtonsCanWake() const { return navWakeArmable(); }
+
+bool HalPowerManager::inputWakeIdle(const HalGPIO& gpio) const {
+  const WakeLines wake = collectWakeLines(gpio);
+  if (!wake.allInputs) return false;
+  for (size_t i = 0; i < wake.count; i++) {
+    if (lineActive(wake.line[i])) return false;
+  }
+  return true;
+}
+
+HalPowerManager::SleepEnd HalPowerManager::lightSleep(const HalGPIO& gpio, const uint32_t ms,
+                                                      bool (*const blocked)()) const {
+  if (ms == 0) return SleepEnd::Declined;
+  const bool longSleep = ms > idlesleep::kSliceMs;
+  const WakeLines wake = collectWakeLines(gpio);
+  if (longSleep && !wake.allInputs) return SleepEnd::Declined;
+
+  // A line already at its active level would wake the sleep at once: decline so the caller polls the input.
+  for (size_t i = 0; i < wake.count; i++) {
+    if (lineActive(wake.line[i])) return SleepEnd::Declined;
+  }
+  const WakeLine* const armed = wake.line;
+  const size_t count = wake.count;
+
+  // Last look at what the radios, the buzzer and a render need awake.
+  if (WiFi.getMode() != WIFI_MODE_NULL || gpio.isUsbConnectedCached()) return SleepEnd::Declined;
+  if (HAL_BUZZER.isPlaying() || (blocked && blocked())) return SleepEnd::Declined;
+
+  // Lock() raises lockWaiters before it takes modeMutex. Holding the mutex from this check to the wake keeps
+  // a Lock from being granted mid-sleep, and a render that is already arriving makes the sleep decline.
+  if (!xSemaphoreTake(modeMutex, 0)) return SleepEnd::Declined;
+  if (currentLockMode != None || lockWaiters.load() != 0) {
+    xSemaphoreGive(modeMutex);
+    return SleepEnd::Declined;
+  }
+
+  for (size_t i = 0; i < count; i++) {
+    gpio_wakeup_enable(static_cast<gpio_num_t>(armed[i].pin),
+                       armed[i].activeLow ? GPIO_INTR_LOW_LEVEL : GPIO_INTR_HIGH_LEVEL);
+  }
+  if (count > 0) esp_sleep_enable_gpio_wakeup();
+  esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(ms) * 1000ULL);
+
+  const esp_err_t err = esp_light_sleep_start();
+  const esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
+  xSemaphoreGive(modeMutex);
+
+  // Disarm everything: a leftover timer or level wake would cut the next deep sleep short.
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+  for (size_t i = 0; i < count; i++) {
+    gpio_wakeup_disable(static_cast<gpio_num_t>(armed[i].pin));
+    // The level type survives gpio_wakeup_disable and would storm the ISR service later. The SDK polls
+    // these pins with digitalRead and attaches no interrupt to them, so there is no type to restore.
+    gpio_set_intr_type(static_cast<gpio_num_t>(armed[i].pin), GPIO_INTR_DISABLE);
+  }
+  if (err != ESP_OK) {
+    LOG_DBG("PWR", "Light sleep rejected: %d", static_cast<int>(err));
+    return SleepEnd::Declined;
+  }
+  return cause == ESP_SLEEP_WAKEUP_GPIO ? SleepEnd::Input : SleepEnd::Timer;
 }
 
 void HalPowerManager::setPowerSaving(bool enabled) {
@@ -227,7 +328,9 @@ uint16_t HalPowerManager::getBatteryPercentage() const {
 }
 
 HalPowerManager::Lock::Lock() {
+  powerManager.lockWaiters++;
   xSemaphoreTake(powerManager.modeMutex, portMAX_DELAY);
+  powerManager.lockWaiters--;
   // Current limitation: only one lock at a time
   if (powerManager.currentLockMode != None) {
     LOG_ERR("PWR", "Lock already held, ignore");

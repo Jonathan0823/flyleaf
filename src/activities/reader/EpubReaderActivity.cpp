@@ -891,6 +891,7 @@ void EpubReaderActivity::loop() {
         startClipSelection();
         return;
       case HomeButtonAction::ReaderMenu:
+        pendingManualTurn = 0;  // as the other menu paths: a queued turn must not fire after the toolbar closes
         if (usesToolbarMenu() && section)
           openOverlay(Overlay::Toolbar);
         else
@@ -1611,6 +1612,13 @@ bool EpubReaderActivity::skipLoopDelay() {
   // is down: a press that starts inside a long build step gets its second debounce sample ~5 ms
   // after the step instead of after a 10 ms sleep.
   return overlay == Overlay::None && !buildHeapPaused && backgroundBuildWanted();
+}
+
+// loop() runs these on its next pass or on millis(): a queued turn, the automatic page turn, the toasts' dismissal
+// and the radio restart after a build.
+bool EpubReaderActivity::allowsLongIdleSleep() const {
+  return !automaticPageTurnActive && !showClippingMessage && !showBookmarkMessage && !showDictionaryMessage &&
+         !showFontDamagedMessage && !radioReleasedForBuild.load() && pendingManualTurn == 0;
 }
 
 void EpubReaderActivity::renderBook() {

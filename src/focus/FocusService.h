@@ -23,6 +23,8 @@ class FocusService {
   // True only while a phase is Running (paused, idle and ended sessions let the device sleep).
   // An unset clock cannot advance the session, so it never holds the device awake.
   bool preventAutoSleep() const { return focus.isRunning() && now() != 0; }
+  // A record or work-end write is still waiting for the card; the device must not light-sleep on it.
+  bool writePending() const { return persistPending || endPending; }
 
   const FocusSession& session() const { return focus; }
   // Bumped on every state change so screens know when to redraw.

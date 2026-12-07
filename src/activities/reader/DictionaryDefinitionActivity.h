@@ -20,6 +20,8 @@
 // page renders spans of the original string, so no per-line copies are held.
 class DictionaryDefinitionActivity final : public Activity {
  public:
+  // Messages dismiss on a timer.
+  bool allowsLongIdleSleep() const override { return !messageVisible && !initialLayoutFailed; }
   explicit DictionaryDefinitionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string headword,
                                         std::string definition, bool htmlDefinition = false)
       : Activity("DictionaryDefinition", renderer, mappedInput),

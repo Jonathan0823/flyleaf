@@ -25,6 +25,7 @@
 #include "fontIds.h"
 #include "home/FlyleafHomeIcons.h"
 #include "util/BookProgress.h"
+#include "util/WallClock.h"
 
 namespace fui = freeink::ui;
 using namespace homemodel;
@@ -269,22 +270,19 @@ Inputs FlyleafHomeUi::gatherInputs(const bool charging) const {
     }
   }
 
-  // The trusted clock, like the Pomodoro screen; localtime_r applies the configured timezone.
-  const int64_t now = FocusService::now();
-  if (now != 0) {
-    const time_t epoch = static_cast<time_t>(now);
-    struct tm local{};
-    if (localtime_r(&epoch, &local) != nullptr) {
-      in.time.known = true;
-      in.time.hour = local.tm_hour;
-      in.time.minute = local.tm_min;
-      in.time.year = local.tm_year + 1900;
-      in.time.month = local.tm_mon + 1;
-      in.time.day = local.tm_mday;
-      in.time.weekday = local.tm_wday;
-      in.time.use12h = SETTINGS.clockFormat == 1;
-    }
+  struct tm local{};
+  if (wallclock::localNow(local)) {
+    in.time.known = true;
+    in.time.hour = local.tm_hour;
+    in.time.minute = local.tm_min;
+    in.time.year = local.tm_year + 1900;
+    in.time.month = local.tm_mon + 1;
+    in.time.day = local.tm_mday;
+    in.time.weekday = local.tm_wday;
+    in.time.use12h = SETTINGS.clockFormat == 1;
   }
+  // The Pomodoro keeps the trusted clock, like the Pomodoro screen.
+  const int64_t now = FocusService::now();
   in.batteryPercent = static_cast<int>(powerManager.getBatteryPercentage());
   in.charging = charging;
 
@@ -304,7 +302,10 @@ FlyleafHomeUi::LiveKey FlyleafHomeUi::liveKey() const {
   const int64_t now = FocusService::now();
   const FocusSession& session = FOCUS.session();
   LiveKey key;
-  key.minute = now / 60;
+  struct tm local{};
+  if (wallclock::localNow(local)) {
+    key.minute = (static_cast<int64_t>(local.tm_year) * 366 + local.tm_yday) * 1440 + local.tm_hour * 60 + local.tm_min;
+  }
   key.revision = FOCUS.revision();
   if (session.isRunning()) key.pomodoroMinutes = static_cast<int>((session.remainingSeconds(now) + 59) / 60);
   key.batteryBucket = static_cast<int>(powerManager.getBatteryPercentage()) / BATTERY_BUCKET_PERCENT;
