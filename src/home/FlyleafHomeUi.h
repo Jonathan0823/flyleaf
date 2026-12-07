@@ -91,7 +91,7 @@ class FlyleafHomeUi final : public UiAppHost {
 
   // What decides a redraw, from live state only.
   struct LiveKey {
-    int64_t minute = 0;        // epoch minutes; 0 while the clock is unset
+    int64_t minute = 0;        // the shown local minute (year, day, hour, minute); 0 while no clock is known
     uint32_t revision = 0;     // FocusService revision: every session change
     int pomodoroMinutes = -1;  // minutes left of a running phase (ticks off the wall-clock minute), else -1
     int batteryBucket = -1;
