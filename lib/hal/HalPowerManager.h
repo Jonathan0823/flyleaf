@@ -57,7 +57,12 @@ class HalPowerManager {
   // sleeping when it is unsafe or refused: a Lock is held, Wi-Fi is up, USB is connected, the power
   // button is already down, or the SDK rejects the sleep. The caller then polls awake instead. Call
   // only when IdleSleepPolicy allows; the checks here guard the race since that decision was made.
-  bool lightSleep(const HalGPIO& gpio, uint32_t sliceMs) const;
+  // With wakeOnInput the touch INT and the up, down and power buttons are armed too, so sliceMs may be long;
+  // it also returns false (not sleeping) if any of those lines is already at its active level.
+  bool lightSleep(const HalGPIO& gpio, uint32_t sliceMs, bool wakeOnInput = false) const;
+  // True when touch and every button can wake light sleep on their own and none is active right now
+  // (Sticky only: the other boards read their buttons through an ADC ladder).
+  bool inputWakeIdle(const HalGPIO& gpio) const;
 
   // Get battery percentage (range 0-100)
   uint16_t getBatteryPercentage() const;

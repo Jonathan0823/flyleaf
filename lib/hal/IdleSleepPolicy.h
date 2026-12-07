@@ -12,9 +12,12 @@
 // stay up hands the loop back to the pre-existing idle tail (Action::Legacy), so a screen or a state
 // the policy does not cover behaves exactly as before.
 //
-// Extension points: allowing more screens is Inputs::screenAllowed (ticket #80); longer sleeps and
-// more wake sources raise Plan::ms and add Inputs fields (ticket #79). msToDeadline only ever
-// shortens a slice, so a scheduled redraw or phase end is never slept through.
+// Long sleeps (ticket #79): when touch and the buttons can wake the CPU themselves (Inputs::wakeSourcesIdle)
+// and tilt page turn is not polling the gyro, the sleep stretches to the next scheduled work instead of
+// a 50 ms slice, and Plan::wakeOnInput asks the caller to arm those wake lines. Otherwise the slices stay.
+//
+// Extension points: allowing more screens is Inputs::screenAllowed (ticket #80). msToDeadline never
+// lets a sleep run past the next scheduled work (minute redraw, phase end).
 namespace idlesleep {
 
 inline constexpr uint32_t kDownclockMs = 500;    // full speed -> lowered clock
@@ -22,6 +25,8 @@ inline constexpr uint32_t kLightSleepMs = 1000;  // 100 Hz polling -> light slee
 inline constexpr uint32_t kSliceMs = 50;         // one light-sleep timer slice
 inline constexpr uint32_t kPollMs = 10;          // awake poll cadence
 inline constexpr uint32_t kNoDeadline = UINT32_MAX;
+inline constexpr uint32_t kMaxSleepMs = 30000;     // longest single sleep: bounds battery, deep-sleep timer checks
+inline constexpr uint32_t kDeadlineGuardMs = 1000;  // the clock has 1 s resolution: wake this early, then slice
 
 struct Inputs {
   uint32_t idleMs = 0;                  // time since the last user or background activity
@@ -39,6 +44,7 @@ struct Inputs {
   bool holdsCpu = false;                // a radio host asked for full speed
   bool debouncePending = false;         // a button edge is mid-debounce: re-poll fast
   bool tiltActive = false;              // tilt page turn is on in the reader: the gyro is read after each slice
+  bool wakeSourcesIdle = false;         // touch INT usable and touch, up, down and power all at rest
   uint32_t msToDeadline = kNoDeadline;  // time to the next scheduled work (minute redraw, phase end)
 };
 
@@ -52,6 +58,7 @@ struct Plan {
   Action action = Action::Legacy;
   bool lowPower = false;  // lowered CPU clock for the wait
   uint32_t ms = 0;
+  bool wakeOnInput = false;  // Sleep only: arm touch INT and the buttons as wake lines
 };
 
 // Whether a sleep longer than kSliceMs is allowed (ticket #79). Tilt detection reads the gyro every
@@ -72,7 +79,35 @@ constexpr Plan plan(const Inputs& in) {
   if (in.debouncePending) return {Action::Poll, false, kPollMs};
   const uint32_t slice = in.msToDeadline < kSliceMs ? in.msToDeadline : kSliceMs;
   if (slice == 0) return {Action::Poll, false, kPollMs};
+  if (longSleepAllowed(in) && in.wakeSourcesIdle) {
+    uint32_t longMs = kMaxSleepMs;
+    if (in.msToDeadline < kMaxSleepMs) {
+      // Stop short of a real deadline by the clock's resolution; the final stretch runs in slices.
+      longMs = in.msToDeadline > kDeadlineGuardMs ? in.msToDeadline - kDeadlineGuardMs : 0;
+    }
+    if (longMs > kSliceMs) return {Action::Sleep, false, longMs, true};
+  }
   return {Action::Sleep, false, slice};
+}
+
+// Milliseconds to the next scheduled redraw or phase end, for Inputs::msToDeadline. The Home clock redraws
+// when the wall minute turns; a running Pomodoro also when its displayed minutes (remaining, rounded up)
+// change; the phase end cue is due at phaseEnd. Epoch seconds, so the result is a whole number of seconds.
+// A minute edge that has only just passed reports one second (the slice stretch) so that the once-a-second
+// redraw check catches it before the next long sleep starts. nowSec <= 0 (clock unset) has no schedule.
+constexpr uint32_t msToNextDeadline(int64_t nowSec, bool pomodoroRunning, int64_t phaseEndSec) {
+  if (nowSec <= 0) return kNoDeadline;
+  // 59 and 60 s to an edge mean it has only just passed: report 1 s, which keeps the loop slicing.
+  const auto untilEdge = [](int64_t secs) { return secs >= 59 ? int64_t{1} : secs; };
+  int64_t secs = untilEdge(60 - nowSec % 60);  // next wall minute
+  if (pomodoroRunning) {
+    const int64_t remaining = phaseEndSec - nowSec;
+    if (remaining <= 0) return 0;
+    const int64_t displayEdge = untilEdge((remaining - 1) % 60 + 1);  // ceil(remaining / 60) drops
+    if (displayEdge < secs) secs = displayEdge;
+    if (remaining < secs) secs = remaining;
+  }
+  return static_cast<uint32_t>(secs) * 1000u;
 }
 
 }  // namespace idlesleep
