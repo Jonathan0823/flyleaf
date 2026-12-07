@@ -30,7 +30,7 @@ inline constexpr uint32_t kDeadlineGuardMs = 1000;  // the clock has 1 s resolut
 
 struct Inputs {
   uint32_t idleMs = 0;                  // time since the last user or background activity
-  bool screenAllowed = false;           // the foreground screen opted in (Pomodoro, desk Home)
+  bool screenAllowed = false;           // the foreground screen allows idle light sleep
   bool lockHeld = false;                // a HalPowerManager::Lock (render in flight) is held
   bool wifiOn = false;                  // Wi-Fi mode is not off
   bool bleOn = false;                   // radio running, starting, stopping, scanning or linked
@@ -43,7 +43,7 @@ struct Inputs {
   bool exclusiveStorage = false;        // the host owns the SD card (USB Drive)
   bool holdsCpu = false;                // a radio host asked for full speed
   bool debouncePending = false;         // a button edge is mid-debounce: re-poll fast
-  bool tiltActive = false;              // tilt page turn is polling the gyro: keep 50 ms slices
+  bool tiltActive = false;              // tilt page turn is on in the reader: the gyro is read after each slice
   bool wakeSourcesIdle = false;         // touch INT usable and touch, up, down and power all at rest
   uint32_t msToDeadline = kNoDeadline;  // time to the next scheduled work (minute redraw, phase end)
 };
@@ -61,6 +61,10 @@ struct Plan {
   bool wakeOnInput = false;  // Sleep only: arm touch INT and the buttons as wake lines
 };
 
+// Whether a sleep longer than kSliceMs is allowed (ticket #79). Tilt detection reads the gyro every
+// kSliceMs, so a slice that long is the most it may sleep while tilt is active.
+constexpr bool longSleepAllowed(const Inputs& in) { return !in.tiltActive; }
+
 // True while any rule says the CPU must stay up. A running Pomodoro is deliberately not here: it only
 // holds off deep sleep, never light sleep.
 constexpr bool blocksSleep(const Inputs& in) {
@@ -75,7 +79,7 @@ constexpr Plan plan(const Inputs& in) {
   if (in.debouncePending) return {Action::Poll, false, kPollMs};
   const uint32_t slice = in.msToDeadline < kSliceMs ? in.msToDeadline : kSliceMs;
   if (slice == 0) return {Action::Poll, false, kPollMs};
-  if (!in.tiltActive && in.wakeSourcesIdle) {
+  if (longSleepAllowed(in) && in.wakeSourcesIdle) {
     uint32_t longMs = kMaxSleepMs;
     if (in.msToDeadline < kMaxSleepMs) {
       // Stop short of a real deadline by the clock's resolution; the final stretch runs in slices.

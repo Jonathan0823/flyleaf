@@ -86,6 +86,21 @@ TEST(IdleSleepPolicy, DebouncePendingRepollsFastInsteadOfSleeping) {
   EXPECT_FALSE(p.lowPower);
 }
 
+TEST(IdleSleepPolicy, TiltActiveStillSleepsInFiftyMsSlices) {
+  Inputs in = idleOnAllowedScreen(60000);
+  in.tiltActive = true;
+  const Plan p = idlesleep::plan(in);
+  EXPECT_EQ(p.action, Action::Sleep);
+  EXPECT_EQ(p.ms, 50u);
+}
+
+TEST(IdleSleepPolicy, TiltActiveDeniesLongSleeps) {
+  Inputs in = idleOnAllowedScreen(60000);
+  EXPECT_TRUE(idlesleep::longSleepAllowed(in));
+  in.tiltActive = true;
+  EXPECT_FALSE(idlesleep::longSleepAllowed(in));
+}
+
 TEST(IdleSleepPolicy, NearDeadlineShortensTheSlice) {
   Inputs in = idleOnAllowedScreen(5000);
   in.msToDeadline = 20;

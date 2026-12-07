@@ -892,9 +892,10 @@ static bool idleLightSleep(const unsigned long idleMs) {
   in.exclusiveStorage = activityManager.requiresExclusiveStorageLoop();
   in.holdsCpu = pageturner::holdsCpu.load();
   in.debouncePending = gpio.isDebouncePending();
-  // Long sleeps: touch and buttons wake the CPU themselves, so only tilt page turn (which polls the gyro) and
-  // a held line need the 50 ms slices. Tilt is only read in the reader, but check the setting too.
-  in.tiltActive = SETTINGS.tiltPageTurn != CrossPointSettings::TILT_OFF && halTiltSensor.isAvailable();
+  // Same condition under which HalTiltSensor::update reads the gyro, so a slice is never longer than its poll.
+  in.tiltActive = SETTINGS.tiltPageTurn != CrossPointSettings::TILT_OFF && halTiltSensor.isAvailable() &&
+                  activityManager.isReaderActivity();
+  // Touch and the buttons wake the CPU themselves, so only a tilt-polled gyro or a held line needs the slices.
   in.wakeSourcesIdle = powerManager.inputWakeIdle(gpio);
   in.msToDeadline = idlesleep::msToNextDeadline(FocusService::now(), FOCUS.session().isRunning(),
                                                 FOCUS.session().endTime());
