@@ -14,12 +14,12 @@ bool runIdleSleep(unsigned long, uint32_t, bool) { return false; }
 #include <Logging.h>
 #include <WiFi.h>
 
+#include <string_view>
+
 #include "CrossPointSettings.h"
 #include "activities/ActivityManager.h"
 #include "activities/RenderLock.h"
 #include "focus/FocusService.h"
-
-#include <string_view>
 
 static_assert(idlesleep::kStatusPollMs <= HalPowerManager::BATTERY_POLL_MS,
               "a long sleep must not outlast the battery poll interval");
