@@ -610,6 +610,11 @@ void setup() {
   silentRebootTarget = 0;
   silentRebootPayload = 0;
 
+  // The SDK Sticky profile leaves touch.irqActiveLow at its never-set default (false), so the GT911 INT
+  // wake would stay off. The Seeed hardware overview lists touch INT on GPIO21 and the driver always
+  // programs the GT911 low-level hold, so INT asserts LOW, as in the X4 Pro profile. Must run before
+  // gpio.begin(), which configures the INT wake. TODO: set this in the SDK Sticky profile and drop it here.
+  if (BoardConfig::isSticky()) BoardConfig::ACTIVE.touch.irqActiveLow = true;
   gpio.begin();
   powerManager.begin();
 
@@ -887,6 +892,12 @@ static bool idleLightSleep(const unsigned long idleMs) {
   in.exclusiveStorage = activityManager.requiresExclusiveStorageLoop();
   in.holdsCpu = pageturner::holdsCpu.load();
   in.debouncePending = gpio.isDebouncePending();
+  // Long sleeps: touch and buttons wake the CPU themselves, so only tilt page turn (which polls the gyro) and
+  // a held line need the 50 ms slices. Tilt is only read in the reader, but check the setting too.
+  in.tiltActive = SETTINGS.tiltPageTurn != CrossPointSettings::TILT_OFF && halTiltSensor.isAvailable();
+  in.wakeSourcesIdle = powerManager.inputWakeIdle(gpio);
+  in.msToDeadline = idlesleep::msToNextDeadline(FocusService::now(), FOCUS.session().isRunning(),
+                                                FOCUS.session().endTime());
 
   const idlesleep::Plan plan = idlesleep::plan(in);
   switch (plan.action) {
@@ -898,7 +909,7 @@ static bool idleLightSleep(const unsigned long idleMs) {
       return true;
     case idlesleep::Action::Sleep:
       powerManager.setPowerSaving(false);  // race to sleep at the normal clock
-      if (!powerManager.lightSleep(gpio, plan.ms)) delay(idlesleep::kPollMs);
+      if (!powerManager.lightSleep(gpio, plan.ms, plan.wakeOnInput)) delay(idlesleep::kPollMs);
       return true;
   }
   return false;
