@@ -12,7 +12,8 @@
 namespace wallclock {
 
 bool localNow(struct tm& out) {
-  if (halClock.isAvailable() && halClock.localTime(out)) return true;
+  // RTC first, inside the 2025-2099 window trustedtime::adopt() accepts: a reset chip reads 2000.
+  if (halClock.isAvailable() && halClock.localTime(out) && out.tm_year >= 125 && out.tm_year < 200) return true;
   const int64_t now = FocusService::now();  // the trusted system clock, 0 while unset
   if (now == 0) return false;
   const time_t epoch = static_cast<time_t>(now);

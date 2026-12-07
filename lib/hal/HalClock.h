@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include <Rtc.h>
 
+#include <mutex>
+
 class HalClock;
 extern HalClock halClock;  // Singleton
 
@@ -15,6 +17,8 @@ class HalClock {
   mutable time_t _cachedUtc = 0;
   mutable bool _hasCachedTime = false;
   mutable unsigned long _lastPollMs = 0;
+  // The main loop and the render task both read the clock: one RTC read and its cache update at a time.
+  mutable std::mutex _mutex;
 
   static constexpr unsigned long CLOCK_POLL_MS = 10000;  // 10 seconds
 
@@ -33,7 +37,7 @@ class HalClock {
   void setTimezone(const char* posixTz);
 
   // Current wall-clock time in the configured timezone.
-  // Returns false if RTC is not available.
+  // Returns false if RTC is not available or its last read failed.
   bool localTime(struct tm& out) const;
 
   // A fresh read of the RTC as a UTC epoch, bypassing the cache (which it refreshes).

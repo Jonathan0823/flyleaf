@@ -31,29 +31,30 @@ time_t epochFromUtc(const Rtc::DateTime& dt) {
 void HalClock::setTimezone(const char* posixTz) {
   setenv("TZ", posixTz && posixTz[0] != '\0' ? posixTz : "UTC0", 1);
   tzset();
+  const std::lock_guard<std::mutex> lock(_mutex);
   _lastPollMs = 0;  // re-derive local time under the new rule immediately
 }
 
 bool HalClock::localTime(struct tm& out) const {
   if (!_available) return false;
 
+  const std::lock_guard<std::mutex> lock(_mutex);
   const unsigned long now = millis();
   if (_lastPollMs == 0 || (now - _lastPollMs) >= CLOCK_POLL_MS) {
     Rtc::DateTime dt;
-    if (_sdkRtc.now(dt)) {
-      _cachedUtc = epochFromUtc(dt);
-      _hasCachedTime = true;
-    } else if (!_hasCachedTime) {
-      return false;
-    }
+    // A failed read drops the cache: an old sample would freeze the clock instead of letting callers fall back.
+    _hasCachedTime = _sdkRtc.now(dt);
+    if (_hasCachedTime) _cachedUtc = epochFromUtc(dt);
     _lastPollMs = now != 0 ? now : 1;  // 0 doubles as the invalidation sentinel
   }
+  if (!_hasCachedTime) return false;
   localtime_r(&_cachedUtc, &out);
   return true;
 }
 
 bool HalClock::readUtc(time_t& out) const {
   if (!_available) return false;
+  const std::lock_guard<std::mutex> lock(_mutex);
   Rtc::DateTime dt;
   if (!_sdkRtc.now(dt)) return false;
   _cachedUtc = epochFromUtc(dt);
@@ -130,6 +131,7 @@ bool HalClock::syncFromNTP() {
       dt.minute = static_cast<uint8_t>(timeinfo.tm_min);
       dt.second = static_cast<uint8_t>(timeinfo.tm_sec);
       dt.weekday = static_cast<uint8_t>(timeinfo.tm_wday);
+      std::unique_lock<std::mutex> lock(_mutex);
       const bool ok = _sdkRtc.set(dt);
       if (ok) {
         _cachedUtc = epochFromUtc(dt);
@@ -138,6 +140,7 @@ bool HalClock::syncFromNTP() {
         LOG_INF("CLK", "RTC set to %04u-%02u-%02u %02u:%02u:%02u UTC", dt.year, dt.month, dt.day, dt.hour, dt.minute,
                 dt.second);
       }
+      lock.unlock();  // setTimezone takes it again
       setTimezone(savedTz);
       return ok;
     }

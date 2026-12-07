@@ -1613,10 +1613,11 @@ bool EpubReaderActivity::skipLoopDelay() {
   return overlay == Overlay::None && !buildHeapPaused && backgroundBuildWanted();
 }
 
-// loop() runs these on millis(): the automatic page turn, the toasts' dismissal and the radio restart after a build.
+// loop() runs these on its next pass or on millis(): a queued turn, the automatic page turn, the toasts' dismissal
+// and the radio restart after a build.
 bool EpubReaderActivity::allowsLongIdleSleep() const {
   return !automaticPageTurnActive && !showClippingMessage && !showBookmarkMessage && !showDictionaryMessage &&
-         !showFontDamagedMessage && !radioReleasedForBuild.load();
+         !showFontDamagedMessage && !radioReleasedForBuild.load() && pendingManualTurn == 0;
 }
 
 void EpubReaderActivity::renderBook() {
