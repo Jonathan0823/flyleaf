@@ -25,7 +25,7 @@ inline constexpr uint32_t kNoDeadline = UINT32_MAX;
 
 struct Inputs {
   uint32_t idleMs = 0;                  // time since the last user or background activity
-  bool screenAllowed = false;           // the foreground screen opted in (Pomodoro, desk Home)
+  bool screenAllowed = false;           // the foreground screen allows idle light sleep
   bool lockHeld = false;                // a HalPowerManager::Lock (render in flight) is held
   bool wifiOn = false;                  // Wi-Fi mode is not off
   bool bleOn = false;                   // radio running, starting, stopping, scanning or linked
@@ -38,6 +38,7 @@ struct Inputs {
   bool exclusiveStorage = false;        // the host owns the SD card (USB Drive)
   bool holdsCpu = false;                // a radio host asked for full speed
   bool debouncePending = false;         // a button edge is mid-debounce: re-poll fast
+  bool tiltActive = false;              // tilt page turn is on in the reader: the gyro is read after each slice
   uint32_t msToDeadline = kNoDeadline;  // time to the next scheduled work (minute redraw, phase end)
 };
 
@@ -52,6 +53,10 @@ struct Plan {
   bool lowPower = false;  // lowered CPU clock for the wait
   uint32_t ms = 0;
 };
+
+// Whether a sleep longer than kSliceMs is allowed (ticket #79). Tilt detection reads the gyro every
+// kSliceMs, so a slice that long is the most it may sleep while tilt is active.
+constexpr bool longSleepAllowed(const Inputs& in) { return !in.tiltActive; }
 
 // True while any rule says the CPU must stay up. A running Pomodoro is deliberately not here: it only
 // holds off deep sleep, never light sleep.

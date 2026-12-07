@@ -887,6 +887,9 @@ static bool idleLightSleep(const unsigned long idleMs) {
   in.exclusiveStorage = activityManager.requiresExclusiveStorageLoop();
   in.holdsCpu = pageturner::holdsCpu.load();
   in.debouncePending = gpio.isDebouncePending();
+  // Same condition under which HalTiltSensor::update reads the gyro, so a slice is never longer than its poll.
+  in.tiltActive = SETTINGS.tiltPageTurn != CrossPointSettings::TILT_OFF && halTiltSensor.isAvailable() &&
+                  activityManager.isReaderActivity();
 
   const idlesleep::Plan plan = idlesleep::plan(in);
   switch (plan.action) {
