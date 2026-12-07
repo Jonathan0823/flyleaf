@@ -15,6 +15,8 @@
 // markers, Confirm jumps to that footnote, Back returns to the reader.
 class EpubReaderFootnoteSelectActivity final : public Activity {
  public:
+  // No timers or background work while idle: long idle light sleep is safe.
+  bool allowsLongIdleSleep() const override { return true; }
   explicit EpubReaderFootnoteSelectActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                             std::unique_ptr<Page> page, int marginLeft, int marginTop)
       : Activity("EpubReaderFootnoteSelect", renderer, mappedInput),

@@ -13,6 +13,8 @@ class FullScreenMessageActivity final : public Activity {
   HalDisplay::RefreshMode refreshMode;
 
  public:
+  // No timers or background work while idle: long idle light sleep is safe.
+  bool allowsLongIdleSleep() const override { return true; }
   explicit FullScreenMessageActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string text,
                                      const EpdFontFamily::Style style = EpdFontFamily::REGULAR,
                                      const HalDisplay::RefreshMode refreshMode = HalDisplay::FAST_REFRESH)

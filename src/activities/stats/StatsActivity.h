@@ -11,6 +11,8 @@
 // TODO: hit-testing is hand-rolled here; docs/contributing/touch-and-ui.md asks for UiAppHost / FreeInk builders.
 class StatsActivity final : public Activity {
  public:
+  // No timers or background work while idle: long idle light sleep is safe.
+  bool allowsLongIdleSleep() const override { return true; }
   explicit StatsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
       : Activity("Stats", renderer, mappedInput) {}
 

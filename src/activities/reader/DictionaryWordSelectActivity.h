@@ -15,6 +15,8 @@
 // Indexing, Not found, Error).
 class DictionaryWordSelectActivity final : public Activity {
  public:
+  // A pending lookup runs on the next pass; popups dismiss on a timer.
+  bool allowsLongIdleSleep() const override { return !lookupPending && popup == Popup::None; }
   explicit DictionaryWordSelectActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                         std::unique_ptr<Page> page, int marginLeft, int marginTop,
                                         std::string lookupText = {})

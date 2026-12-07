@@ -22,6 +22,8 @@
 // builders. Convert once the grid has a FreeInk widget.
 class HabitDetailActivity final : public Activity {
  public:
+  // No timers or background work while idle: long idle light sleep is safe.
+  bool allowsLongIdleSleep() const override { return true; }
   HabitDetailActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string habitId);
 
   void onEnter() override;

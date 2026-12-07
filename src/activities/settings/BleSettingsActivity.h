@@ -14,6 +14,8 @@ class MappedInputManager;
 // The radio and the remote belong to lib/BlePageTurner; this screen only asks it.
 class BleSettingsActivity final : public UiListActivity {
  public:
+  // Polls the radio and times remote button learning.
+  bool allowsLongIdleSleep() const override { return false; }
   explicit BleSettingsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
       : UiListActivity("BleSettings", renderer, mappedInput, true) {}
 

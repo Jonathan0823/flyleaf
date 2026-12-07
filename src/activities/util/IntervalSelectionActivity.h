@@ -13,6 +13,8 @@ class GfxRenderer;
 
 class IntervalSelectionActivity final : public Activity, private UiAppHost {
  public:
+  // No timers or background work while idle: long idle light sleep is safe.
+  bool allowsLongIdleSleep() const override { return true; }
   void closeTouchRouting() override { closeRouting(); }
   explicit IntervalSelectionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const char* activityName,
                                      StrId titleId, int initialValue, int minValue, int maxValue, int smallStep,

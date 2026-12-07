@@ -7,6 +7,8 @@
 
 class QrDisplayActivity final : public Activity {
  public:
+  // No timers or background work while idle: long idle light sleep is safe.
+  bool allowsLongIdleSleep() const override { return true; }
   explicit QrDisplayActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const std::string& textPayload)
       : Activity("QrDisplay", renderer, mappedInput), textPayload(textPayload) {}
 
