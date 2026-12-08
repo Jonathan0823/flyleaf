@@ -588,6 +588,7 @@ void setupDisplayAndFonts(bool seamless = false) {
 void redrawSleepScreenAndSleep() {
   setupDisplayAndFonts(true);
   activityManager.goToSleep(false, /*orientationRedraw=*/true);
+  sleeporientation::redrawDone();
   display.deepSleep();
   Storage.prepareForDeepSleep();
   powerManager.startDeepSleep(gpio, false, sleeporientation::wakePinsForSleep());

@@ -40,8 +40,8 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                          {StrId::STR_NONE_OPT, StrId::STR_FILTER_CONTRAST, StrId::STR_INVERTED},
                          "sleepScreenCoverFilter", StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Enum(StrId::STR_SLEEP_ORIENTATION, &CrossPointSettings::sleepScreenOrientation,
-                         {StrId::STR_NORMAL, StrId::STR_UPSIDE_DOWN}, "sleepScreenOrientation",
-                         StrId::STR_CAT_DISPLAY));
+                         {StrId::STR_NORMAL, StrId::STR_UPSIDE_DOWN, StrId::STR_FOLLOW_READER},
+                         "sleepScreenOrientation", StrId::STR_CAT_DISPLAY));
   // Always persisted; getSettingsList() hides it on boards that cannot check orientation while asleep.
   emit(SettingInfo::Enum(StrId::STR_SLEEP_AUTO_ROTATE, &CrossPointSettings::sleepScreenAutoRotate,
                          {StrId::STR_STATE_OFF, StrId::STR_ON_BUTTON_PRESS, StrId::STR_AUTOMATIC},

@@ -25,6 +25,9 @@ bool isCheckWake();
 // On a check wake: re-reads the IMU. True when the facing changed and the sleep screen needs a redraw.
 bool facingChangedAfterWake();
 
+// After a check wake's redraw has reached the panel: records the new facing.
+void redrawDone();
+
 // The extra wake lines for the coming deep sleep, beyond the power button; arms the IMU interrupt in
 // Automatic. Call last before HalPowerManager::startDeepSleep: it waits briefly for Up/Down to release.
 uint64_t wakePinsForSleep();

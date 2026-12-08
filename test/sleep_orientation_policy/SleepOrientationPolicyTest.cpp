@@ -45,3 +45,12 @@ TEST(SleepOrientationPolicy, UnknownSettingValuesMeanOff) {
   EXPECT_EQ(sleeporientation::autoRotateFromSetting(2), AutoRotate::Automatic);
   EXPECT_EQ(sleeporientation::autoRotateFromSetting(7), AutoRotate::Off);
 }
+
+TEST(SleepOrientationPolicy, DefaultFacingSetting) {
+  using sleeporientation::preferredFacing;
+  EXPECT_EQ(preferredFacing(0, true), Facing::Upright);
+  EXPECT_EQ(preferredFacing(1, false), Facing::UpsideDown);
+  EXPECT_EQ(preferredFacing(2, true), Facing::UpsideDown);
+  EXPECT_EQ(preferredFacing(2, false), Facing::Upright);
+  EXPECT_EQ(preferredFacing(9, true), Facing::Upright);
+}

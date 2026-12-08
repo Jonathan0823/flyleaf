@@ -8,10 +8,14 @@
 namespace sleeporientation {
 bool autoRotateSupported() { return false; }
 void prepareForSleep(bool) {}
-bool sleepScreenUpsideDown() { return SETTINGS.sleepScreenOrientation == CrossPointSettings::SLEEP_UPSIDE_DOWN; }
+bool sleepScreenUpsideDown() {
+  return preferredFacing(SETTINGS.sleepScreenOrientation, SETTINGS.orientation == CrossPointSettings::INVERTED) ==
+         Facing::UpsideDown;
+}
 bool isCheckWake() { return false; }
 bool facingChangedAfterWake() { return false; }
 uint64_t wakePinsForSleep() { return 0; }
+void redrawDone() {}
 void rememberImage(const std::string&) {}
 const char* rememberedImage() { return ""; }
 }  // namespace sleeporientation
@@ -39,7 +43,8 @@ constexpr float UPRIGHT_SIGN = 1.0f;
 // A key pressed to wake the device is usually still down when it goes back to sleep.
 constexpr unsigned long KEY_RELEASE_WAIT_MS = 1000;
 
-constexpr size_t IMAGE_PATH_LEN = 192;
+// "/.sleep/" plus the longest file name the custom image picker accepts (255 bytes and its terminator).
+constexpr size_t IMAGE_PATH_LEN = 8 + 256;
 
 struct State {
   uint8_t facing;      // Facing the panel shows
@@ -47,6 +52,11 @@ struct State {
   char image[IMAGE_PATH_LEN];
 };
 RTC_DATA_ATTR State state;
+
+// A facing a check wake is redrawing to. It reaches state only once the redraw is done, so a failed boot
+// leaves the old facing and the next check retries.
+bool redrawPending = false;
+Facing redrawFacing = Facing::Upright;
 
 // Fresh-drawn sleep screens can be redrawn on a later boot. Transparent and Quick Resume draw over the
 // frame left on the panel, which a wake loses.
@@ -90,7 +100,7 @@ bool autoRotateSupported() {
 
 void prepareForSleep(const bool quickResume) {
   const Facing preferred =
-      SETTINGS.sleepScreenOrientation == CrossPointSettings::SLEEP_UPSIDE_DOWN ? Facing::UpsideDown : Facing::Upright;
+      preferredFacing(SETTINGS.sleepScreenOrientation, SETTINGS.orientation == CrossPointSettings::INVERTED);
   const AutoRotate mode =
       autoRotateSupported() ? autoRotateFromSetting(SETTINGS.sleepScreenAutoRotate) : AutoRotate::Off;
   float verticalG = 0;
@@ -98,13 +108,17 @@ void prepareForSleep(const bool quickResume) {
   state.facing = static_cast<uint8_t>(facingForSleep(mode, preferred, haveReading, verticalG));
   state.autoRotate = static_cast<uint8_t>(canRedraw(quickResume) ? mode : AutoRotate::Off);
   state.image[0] = '\0';
+  redrawPending = false;
   if (mode != AutoRotate::Off) {
     LOG_INF("SLO", "Sleep facing %s, checks %s", state.facing ? "upside down" : "upright",
             state.autoRotate ? "armed" : "off for this screen");
   }
 }
 
-bool sleepScreenUpsideDown() { return state.facing == static_cast<uint8_t>(Facing::UpsideDown); }
+bool sleepScreenUpsideDown() {
+  const Facing shown = redrawPending ? redrawFacing : static_cast<Facing>(state.facing);
+  return shown == Facing::UpsideDown;
+}
 
 bool isCheckWake() {
 #if SOC_PM_SUPPORT_EXT1_WAKEUP
@@ -124,9 +138,16 @@ bool facingChangedAfterWake() {
   const auto current = static_cast<Facing>(state.facing);
   const Facing next = decideFacing(verticalG, current);
   if (next == current) return false;
-  state.facing = static_cast<uint8_t>(next);
+  redrawFacing = next;
+  redrawPending = true;
   LOG_INF("SLO", "Turned %s; redrawing the sleep screen", next == Facing::UpsideDown ? "upside down" : "upright");
   return true;
+}
+
+void redrawDone() {
+  if (!redrawPending) return;
+  state.facing = static_cast<uint8_t>(redrawFacing);
+  redrawPending = false;
 }
 
 uint64_t wakePinsForSleep() {

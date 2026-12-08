@@ -245,7 +245,12 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   enum SHOW_READER_MENU { READER_MENU_OFF = 0, READER_MENU_TAP = 1, READER_MENU_SWIPE_UP = 2, SHOW_READER_MENU_COUNT };
 
   // Sleep screen facing; Auto-Rotate falls back to it when the IMU has no clear reading.
-  enum SLEEP_SCREEN_ORIENTATION { SLEEP_UPRIGHT = 0, SLEEP_UPSIDE_DOWN = 1, SLEEP_SCREEN_ORIENTATION_COUNT };
+  enum SLEEP_SCREEN_ORIENTATION {
+    SLEEP_UPRIGHT = 0,
+    SLEEP_UPSIDE_DOWN = 1,
+    SLEEP_FOLLOW_READER = 2,
+    SLEEP_SCREEN_ORIENTATION_COUNT
+  };
   // Values match sleeporientation::AutoRotate.
   enum SLEEP_AUTO_ROTATE {
     SLEEP_ROTATE_OFF = 0,

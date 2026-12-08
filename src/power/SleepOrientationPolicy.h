@@ -7,6 +7,22 @@ namespace sleeporientation {
 
 enum class Facing : uint8_t { Upright = 0, UpsideDown = 1 };
 
+// The Sleep Screen Orientation setting. Values match the persisted setting.
+enum class DefaultFacing : uint8_t { Normal = 0, UpsideDown = 1, FollowReader = 2 };
+
+// The facing the user chose. Follow Reader matches a reader turned upside down; sleep screens stay portrait,
+// so a landscape reader keeps the normal facing.
+constexpr Facing preferredFacing(const uint8_t setting, const bool readerInverted) {
+  switch (static_cast<DefaultFacing>(setting)) {
+    case DefaultFacing::UpsideDown:
+      return Facing::UpsideDown;
+    case DefaultFacing::FollowReader:
+      return readerInverted ? Facing::UpsideDown : Facing::Upright;
+    default:
+      return Facing::Upright;
+  }
+}
+
 // What makes the sleeping device check its orientation. Values match the persisted setting.
 enum class AutoRotate : uint8_t { Off = 0, OnButton = 1, Automatic = 2 };
 
