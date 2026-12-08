@@ -31,9 +31,17 @@
 #include "fontIds.h"
 #include "images/Logo120.h"
 #include "images/MoonIcon.h"
+#include "power/SleepOrientation.h"
 #include "util/ArtworkPreview.h"
 
 namespace {
+// Lock-screen artwork is portrait in every device mode (desk mode draws its UI in landscape), turned
+// upside down by the sleep orientation setting or the IMU.
+GfxRenderer::Orientation sleepScreenOrientation() {
+  return sleeporientation::sleepScreenUpsideDown() ? GfxRenderer::Orientation::PortraitInverted
+                                                   : GfxRenderer::Orientation::Portrait;
+}
+
 // Metalio: B/W sleep images use the full 0xF7 waveform instead of HALF (two
 // 0xFC partials), matching the clean pass before absolute gray below.
 #if FREEINK_DEVICE_METALIO_EINK4
@@ -717,8 +725,7 @@ void SleepActivity::onEnter() {
     if (frameWasInverted) renderer.invertScreen();
     renderer.setOrientation(frameOrientation);
     drawSleepPopupPreservingFrame(renderer);
-    // Lock-screen artwork is portrait in every device mode (desk mode draws its UI in landscape).
-    renderer.setOrientation(GfxRenderer::Orientation::Portrait);
+    renderer.setOrientation(sleepScreenOrientation());
     releaseSdFontCachesForDecode(renderer);
     if (sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::COVER_TRANSPARENT) {
       return renderCoverSleepScreen();
@@ -726,11 +733,12 @@ void SleepActivity::onEnter() {
     return renderTransparentCustomSleepScreen();
   }
 
-  // The popup lands on the retained frame, so it takes that frame's orientation.
-  renderer.setOrientation(frameOrientation);
-  GUI.drawPopup(renderer, tr(STR_ENTERING_SLEEP));
-  // Lock-screen artwork is portrait in every device mode (desk mode draws its UI in landscape).
-  renderer.setOrientation(GfxRenderer::Orientation::Portrait);
+  if (!orientationRedraw) {
+    // The popup lands on the retained frame, so it takes that frame's orientation.
+    renderer.setOrientation(frameOrientation);
+    GUI.drawPopup(renderer, tr(STR_ENTERING_SLEEP));
+  }
+  renderer.setOrientation(sleepScreenOrientation());
 
   switch (SETTINGS.sleepScreen) {
     case (CrossPointSettings::SLEEP_SCREEN_MODE::BLANK):
@@ -801,11 +809,17 @@ void SleepActivity::renderCustomSleepScreen() const {
   // /sleep.bmp on the SD root takes priority over both custom sleep directories.
   if (renderCustomSleepBmp("/sleep.bmp")) return;
 
+  const char* shownImage = sleeporientation::rememberedImage();
+  if (orientationRedraw && shownImage[0] != '\0' && renderCustomSleepBmp(shownImage)) return;
+
   std::string selectedPath;
   selectRandomSleepFile("/.sleep", "/sleep", SleepRecentKind::Standard, selectedPath);
   if (!selectedPath.empty()) {
     delay(100);
-    if (renderCustomSleepBmp(selectedPath)) return;
+    if (renderCustomSleepBmp(selectedPath)) {
+      sleeporientation::rememberImage(selectedPath);
+      return;
+    }
   }
 
   renderDefaultSleepScreen();

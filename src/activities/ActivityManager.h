@@ -107,7 +107,8 @@ class ActivityManager {
   void goToBrowser();
   void goToPlugins(bool showOpds);
   void goToReader(std::string path, bool allowFastInitialRefresh = false);
-  void goToSleep(bool fromTimeout = false);
+  // orientationRedraw: redraw the sleep screen after the sleeping device turned over (no popup).
+  void goToSleep(bool fromTimeout = false, bool orientationRedraw = false);
   void goToBoot();
   void goToFullScreenMessage(std::string message, EpdFontFamily::Style style = EpdFontFamily::REGULAR);
   void goToCrashReport();

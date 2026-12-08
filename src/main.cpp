@@ -53,6 +53,7 @@
 #include "fontIds.h"
 #include "platform/UsbSerialJtagHandoff.h"
 #include "power/IdleSleep.h"
+#include "power/SleepOrientation.h"
 #include "util/ButtonNavigator.h"
 #include "util/PluginEvents.h"
 #include "util/ScreenshotUtil.h"
@@ -505,6 +506,7 @@ void enterDeepSleep(bool fromTimeout = false) {
 
   APP_STATE.saveToFile();
 
+  sleeporientation::prepareForSleep(isQuickResumeSleep);
   activityManager.goToSleep(fromTimeout);
 
   if (isQuickResumeSleep) {
@@ -535,7 +537,7 @@ void enterDeepSleep(bool fromTimeout = false) {
   Storage.prepareForDeepSleep();
   LOG_DBG("MAIN", "Entering deep sleep");
 
-  powerManager.startDeepSleep(gpio, wakeOnHeldButton);
+  powerManager.startDeepSleep(gpio, wakeOnHeldButton, wakeOnHeldButton ? 0 : sleeporientation::wakePinsForSleep());
 }
 
 void setupDisplayAndFonts(bool seamless = false) {
@@ -580,6 +582,15 @@ void setupDisplayAndFonts(bool seamless = false) {
   sdFontSystem.begin(renderer);
 
   LOG_DBG("MAIN", "Fonts setup");
+}
+
+// The sleeping device turned over: draw the sleep screen in the new facing and sleep again.
+void redrawSleepScreenAndSleep() {
+  setupDisplayAndFonts(true);
+  activityManager.goToSleep(false, /*orientationRedraw=*/true);
+  display.deepSleep();
+  Storage.prepareForDeepSleep();
+  powerManager.startDeepSleep(gpio, false, sleeporientation::wakePinsForSleep());
 }
 
 void setup() {
@@ -630,23 +641,31 @@ void setup() {
   }
 
   const auto wakeupReason = gpio.getWakeupReason();
+  // An Up/Down key or the IMU woke the chip only to check the sleep screen's orientation (ext1 reads as a
+  // power-button wake): no hold check, recovery or UI.
+  const bool orientationCheckWake = sleeporientation::isCheckWake();
   // Sample the wake hold now — a click wake is released within milliseconds of
   // boot — but defer the sleep-or-boot decision until SETTINGS is loaded below:
   // click-to-wake is a setting, and an X4 battery power-off cuts all power, so
   // only SD state survives to the next boot.
   // The Metalio boots after the button is released, so it skips the check.
-  const bool wakeHoldVerified = wakeupReason != HalGPIO::WakeupReason::PowerButton || BoardConfig::isMetalioEInk4() ||
-                                gpio.verifyPowerButtonWakeup();
+  const bool wakeHoldVerified = wakeupReason != HalGPIO::WakeupReason::PowerButton || orientationCheckWake ||
+                                BoardConfig::isMetalioEInk4() || gpio.verifyPowerButtonWakeup();
 
   // X4 Pro and X4 Classic both map BTN_UP to GPIO0 — an ESP32-S3 boot strap — so
   // gate recovery on the non-strap Down key (GPIO7) to avoid a stuck-in-recovery loop.
   const auto recoveryButton = (BoardConfig::isX4Pro() || BoardConfig::isX4Classic()) ? MappedInputManager::Button::Down
                                                                                      : MappedInputManager::Button::Up;
   // The Picco has no second app slot to flash into (partitions_picco.csv).
-  const bool recoveryFirmwareMode = wakeupReason == HalGPIO::WakeupReason::PowerButton && !BoardConfig::isPaperMono() &&
-                                    !BoardConfig::isPicco() && mappedInputManager.isPressed(recoveryButton);
+  const bool recoveryFirmwareMode = wakeupReason == HalGPIO::WakeupReason::PowerButton && !orientationCheckWake &&
+                                    !BoardConfig::isPaperMono() && !BoardConfig::isPicco() &&
+                                    mappedInputManager.isPressed(recoveryButton);
 
   halTiltSensor.begin();
+  // Unturned: straight back to sleep. Turned: redrawn below once settings and fonts are up.
+  if (orientationCheckWake && !sleeporientation::facingChangedAfterWake()) {
+    powerManager.startDeepSleep(gpio, false, sleeporientation::wakePinsForSleep());
+  }
   halClock.begin();
 
 #if FREEINK_DEVICE_X4 || FREEINK_DEVICE_X3
@@ -659,6 +678,8 @@ void setup() {
   // We need 6 open files concurrently when parsing a new chapter
   if (!Storage.begin()) {
     LOG_ERR("MAIN", "SD card initialization failed");
+    // The sleep screen stays on the panel; a redraw needs the card.
+    if (orientationCheckWake) powerManager.startDeepSleep(gpio, false, sleeporientation::wakePinsForSleep());
     setupDisplayAndFonts(isSilentReboot);
     activityManager.goToFullScreenMessage("SD card error", EpdFontFamily::BOLD);
     return;
@@ -693,6 +714,7 @@ void setup() {
   OPDS_TOKENS.loadFromFile();
   LCP_PASSPHRASES.loadFromFile();
   UITheme::getInstance().reload();
+  if (orientationCheckWake) redrawSleepScreenAndSleep();
   ButtonNavigator::setMappedInputManager(mappedInputManager);
   pluginevents::refreshSubscriptions();
   // Seed the system clock from the battery-backed RTC: on RTC boards it is the
@@ -734,7 +756,8 @@ void setup() {
           !(FREEINK_DEVICE_PICCO && gpio.isUsbConnected())) {
         LOG_DBG("MAIN", "Power-button wake not held through verification, sleeping");
         Storage.prepareForDeepSleep();
-        powerManager.startDeepSleep(gpio);
+        // The sleep screen is still on the panel, so its orientation checks stay armed.
+        powerManager.startDeepSleep(gpio, false, sleeporientation::wakePinsForSleep());
       }
       wakePowerReleasePending = true;
       break;
