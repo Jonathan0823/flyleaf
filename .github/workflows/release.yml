@@ -105,6 +105,18 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: docs/releases
+
+      # Hand-written notes for this version, when docs/releases/<tag>.md exists. GitHub's PR list follows them.
+      - name: Find release notes
+        id: notes
+        run: |
+          set -euo pipefail
+          path="docs/releases/${GITHUB_REF_NAME}.md"
+          if [ -f "$path" ]; then echo "path=$path" >> "$GITHUB_OUTPUT"; else echo "path=" >> "$GITHUB_OUTPUT"; fi
+
       - name: Download firmware artifact
         uses: actions/download-artifact@v6
         with:
@@ -116,5 +128,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*
+          body_path: ${{ steps.notes.outputs.path }}
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}

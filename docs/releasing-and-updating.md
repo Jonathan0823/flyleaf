@@ -3,8 +3,9 @@
 ## Cut a release
 
 1. Set `version` under `[flyleaf]` in `platformio.ini` (for example `0.1.0`). This is the Flyleaf version the updater compares. Leave `[crosspoint]` alone: plugin catalogs depend on it.
-2. Commit and merge to `main`.
-3. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
+2. Write the release notes in `docs/releases/v<version>.md` (for example `docs/releases/v0.3.0.md`): what changed for the reader, not the PR titles. The workflow puts them at the top of the GitHub release, with GitHub's generated PR list below. Without the file, only the generated list is published (fine for an RC).
+3. Commit and merge to `main`.
+4. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
 
 The release workflow (`.github/workflows/release.yml`) builds `sticky-gh_release`, checks that the tag minus its `v` equals the `[flyleaf]` version exactly, and publishes `flyleaf-<version>-sticky.bin` plus a `.sha256` file. A tag containing `-` is published as a pre-release, which the Wi-Fi updater ignores by default (it reads `releases/latest`). Turn on **Settings → System → Include pre-releases** to have it offer the newest release including pre-releases, for testing RCs without a PC.
 
