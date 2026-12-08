@@ -190,11 +190,7 @@
       tick.onchange = function () { save('PUT', q, { done: tick.checked, u: nowSecs() }); };
       r.appendChild(tick);
 
-      if (t.rep) {
-        var mark = el('span', 't-meta', '↻');
-        mark.title = repSummary(t.rep);
-        r.appendChild(mark);
-      }
+      if (t.rep) r.appendChild(el('span', 't-meta', '↻'));
 
       var title = el('input', 't-title');
       title.type = 'text';
