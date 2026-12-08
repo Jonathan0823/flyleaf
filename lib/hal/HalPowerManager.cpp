@@ -182,7 +182,7 @@ void HalPowerManager::setPowerSaving(bool enabled) {
   xSemaphoreGive(modeMutex);
 }
 
-void HalPowerManager::startDeepSleep(HalGPIO& gpio, const bool wakeOnHeldButton) const {
+void HalPowerManager::startDeepSleep(HalGPIO& gpio, const bool wakeOnHeldButton, const uint64_t extraWakePins) const {
 #if FREEINK_DEVICE_EEGO_A4 || FREEINK_DEVICE_PICCO
   // The frontlight driver and touch share I2C; turn the light off before touch
   // releases the bus. On Picco this also puts the TMA525C to sleep.
@@ -257,6 +257,14 @@ void HalPowerManager::startDeepSleep(HalGPIO& gpio, const bool wakeOnHeldButton)
 
   if (wakeOnHeldButton) {
     freeink::PowerManager::armPowerButtonWakeup();
+    freeink::PowerManager::deepSleep();
+  }
+  const int8_t powerPin = BoardConfig::ACTIVE.input.power;
+  if (extraWakePins != 0 && powerPin >= 0 && !BoardConfig::ACTIVE.input.powerActiveHigh) {
+    freeink::PowerManager::waitForPowerButtonRelease();
+    // One call arms every line: a second ext1 arm would replace the power button's.
+    pinMode(powerPin, INPUT_PULLUP);
+    freeink::PowerManager::armWakeOnPins((1ULL << powerPin) | extraWakePins, /*wakeLow=*/true);
     freeink::PowerManager::deepSleep();
   }
   // Waits for the power button to be physically released (so holding it doesn't
