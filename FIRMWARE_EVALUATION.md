@@ -268,3 +268,16 @@ Build: `0.1.0-rc5` (`d6ba0c0`), `sticky` env. Results reported by the owner on 2
 | Reliable sleep/wake | 20/20 cycles above | pass |
 | Compared against baseline | Power table above | pass |
 | Tag v0.1 | `v0.1.0` | pending (after this lands on main) |
+
+## 14. Highlights and dictionary hardware check (R03, R04, #62)
+
+Build: `0.3.0-rc5`, `sticky-gh_release` env. Results reported by the owner on 2026-12-08.
+
+| Check | Result | Status |
+|---|---|---|
+| R03: make a highlight (Clip), close and reopen the book | Owner: still highlighted | pass |
+| R03: add a note to a highlight | Not a feature: a clipping is the highlighted text only, with no note field. The check assumed one; adding notes would be new work | n/a |
+| R04: look up a word in an installed StarDict dictionary | Owner: works | pass |
+| R04: no dictionary installed | Fails gracefully: the Look Up entry only appears once a dictionary is in `/dictionaries/` (see H13) | pass |
+
+No fixes were needed on the Sticky.
