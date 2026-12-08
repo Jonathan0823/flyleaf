@@ -1,5 +1,6 @@
 add_executable(TasksTest
   TaskRulesTest.cpp
+  RepeatRuleTest.cpp
   TaskListTest.cpp
   TaskApiTest.cpp
   DueDateFormatTest.cpp

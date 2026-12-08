@@ -57,6 +57,28 @@ DayContext makeDayContext(int64_t utcNow, int32_t utcOffsetSeconds);
 // screen compares a fresh context against the one it drew from instead of running a timer.
 bool dayChanged(const DayContext& drawn, const DayContext& current);
 
+// --- Repeat rules ---------------------------------------------------------------------
+
+// A recurring Task rolls its due date forward when ticked (GLOSSARY.md: Repeat rule). JSON member "rep":
+//   {"every":N} (1-365 days) | {"wd":[0,3]} (Mon = 0 ... Sun = 6) | {"md":31} (1-31, short months use the last day)
+struct RepeatRule {
+  enum class Kind : uint8_t { None, Every, Weekdays, MonthDay } kind = Kind::None;
+  uint16_t every = 0;
+  uint8_t weekdays = 0;  // bit 0 = Monday
+  uint8_t monthDay = 0;
+  bool active() const { return kind != Kind::None; }
+};
+
+// False (and `out` untouched) for anything but exactly one well-formed, in-range rule object.
+bool parseRepeat(std::string_view repJsonObject, RepeatRule& out);
+std::string repeatJson(const RepeatRule& rule);  // "{}" for an inactive rule
+
+// The first occurrence on or after `day` (`day` itself for Every and for an inactive rule).
+int64_t firstOnOrAfter(const RepeatRule& rule, int64_t day);
+// The first occurrence strictly after the later of `currentDue` and `today`. Missed occurrences collapse into one;
+// Every counts from `currentDue`.
+int64_t nextDue(const RepeatRule& rule, int64_t currentDue, int64_t today);
+
 // --- The Task Record ------------------------------------------------------------------
 
 // id and title live in PSRAM like the Records they come from (a list holds up to 500 of them).
