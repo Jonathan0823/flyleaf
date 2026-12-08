@@ -13,6 +13,7 @@ bool sleepScreenUpsideDown() {
          Facing::UpsideDown;
 }
 bool isCheckWake() { return false; }
+bool powerButtonHeld() { return false; }
 bool facingChangedAfterWake() { return false; }
 uint64_t wakePinsForSleep() { return 0; }
 void redrawDone() {}
@@ -153,9 +154,18 @@ bool sleepScreenUpsideDown() {
   return shown == Facing::UpsideDown;
 }
 
+bool powerButtonHeld() {
+  const auto& in = BoardConfig::ACTIVE.input;
+  if (in.power < 0) return false;
+  pinMode(in.power, in.powerActiveHigh ? INPUT_PULLDOWN : INPUT_PULLUP);
+  return digitalRead(in.power) == (in.powerActiveHigh ? HIGH : LOW);
+}
+
 bool isCheckWake() {
 #if SOC_PM_SUPPORT_EXT1_WAKEUP
   if (state.autoRotate == static_cast<uint8_t>(AutoRotate::Off)) return false;
+  // Picking the device up turns it, so the IMU often wakes the chip just before the power press lands.
+  if (powerButtonHeld()) return false;
   if (esp_reset_reason() != ESP_RST_DEEPSLEEP || esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_EXT1) return false;
   const uint64_t woke = esp_sleep_get_ext1_wakeup_status();
   const int8_t power = BoardConfig::ACTIVE.input.power;

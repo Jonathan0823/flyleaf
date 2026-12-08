@@ -584,14 +584,23 @@ void setupDisplayAndFonts(bool seamless = false) {
   LOG_DBG("MAIN", "Fonts setup");
 }
 
+// Ends a check wake. A power press during the check turns the device on: sleeping with the button still down
+// wakes the chip straight back as a normal power wake, where the usual hold check applies.
+void sleepAfterOrientationCheck() {
+  const bool powerHeld = sleeporientation::powerButtonHeld();
+  if (powerHeld) LOG_INF("SLO", "Power pressed during the orientation check; waking");
+  powerManager.startDeepSleep(gpio, powerHeld, powerHeld ? 0 : sleeporientation::wakePinsForSleep());
+}
+
 // The sleeping device turned over: draw the sleep screen in the new facing and sleep again.
 void redrawSleepScreenAndSleep() {
+  if (sleeporientation::powerButtonHeld()) sleepAfterOrientationCheck();  // skip a redraw the wake replaces
   setupDisplayAndFonts(true);
   activityManager.goToSleep(false, /*orientationRedraw=*/true);
   sleeporientation::redrawDone();
   display.deepSleep();
   Storage.prepareForDeepSleep();
-  powerManager.startDeepSleep(gpio, false, sleeporientation::wakePinsForSleep());
+  sleepAfterOrientationCheck();
 }
 
 void setup() {
@@ -664,9 +673,7 @@ void setup() {
 
   halTiltSensor.begin();
   // Unturned: straight back to sleep. Turned: redrawn below once settings and fonts are up.
-  if (orientationCheckWake && !sleeporientation::facingChangedAfterWake()) {
-    powerManager.startDeepSleep(gpio, false, sleeporientation::wakePinsForSleep());
-  }
+  if (orientationCheckWake && !sleeporientation::facingChangedAfterWake()) sleepAfterOrientationCheck();
   halClock.begin();
 
 #if FREEINK_DEVICE_X4 || FREEINK_DEVICE_X3
@@ -680,7 +687,7 @@ void setup() {
   if (!Storage.begin()) {
     LOG_ERR("MAIN", "SD card initialization failed");
     // The sleep screen stays on the panel; a redraw needs the card.
-    if (orientationCheckWake) powerManager.startDeepSleep(gpio, false, sleeporientation::wakePinsForSleep());
+    if (orientationCheckWake) sleepAfterOrientationCheck();
     setupDisplayAndFonts(isSilentReboot);
     activityManager.goToFullScreenMessage("SD card error", EpdFontFamily::BOLD);
     return;

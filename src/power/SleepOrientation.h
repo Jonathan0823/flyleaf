@@ -19,8 +19,12 @@ void prepareForSleep(bool quickResume);
 // True when the sleep screen draws upside down.
 bool sleepScreenUpsideDown();
 
-// True when an Up/Down key or the IMU, not the power button, woke the chip from an armed sleep.
+// True when an Up/Down key or the IMU, not the power button, woke the chip from an armed sleep and the
+// power button is not down now.
 bool isCheckWake();
+
+// True while the power button is down. A check wake that sees it turns the device on instead of sleeping.
+bool powerButtonHeld();
 
 // On a check wake: turns the facing over (On Button Press) or re-reads the IMU (Automatic). True when the
 // facing changed and the sleep screen needs a redraw.
