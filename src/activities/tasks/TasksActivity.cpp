@@ -31,6 +31,11 @@ using tasks::Group;
 using TaskResult = tasks::TaskList::Result;
 
 namespace {
+constexpr int64_t kNotRolled = INT64_MIN;  // tick() leaves newDue alone unless a recurring Task rolled
+constexpr const char* kRepeatMarker = "~ ";
+}  // namespace
+
+namespace {
 constexpr size_t kMaxTitleChars = 120;
 // Right-hand zone of a Habit row: holds the chevron that opens the calendar; the tick switch sits left of it.
 constexpr int kChevronZone = 44;
@@ -125,11 +130,12 @@ void TasksActivity::rebuildRowsLocked() {
 
   rows.clear();
   subtitles.clear();
+  labels.clear();
   items.clear();
   const size_t capacity = all.size() + habitRows.size() + 8;
   // Heading text for the first row of each section; null elsewhere. Sized for every row up front.
   std::vector<const char*, records::PsramAllocator<const char*>> headings;
-  if (!reserveChecked(rows, capacity) || !reserveChecked(subtitles, capacity) || !reserveChecked(items, capacity) ||
+  if (!reserveChecked(rows, capacity) || !reserveChecked(subtitles, capacity) || !reserveChecked(labels, capacity) || !reserveChecked(items, capacity) ||
       !reserveChecked(headings, capacity)) {
     LOG_ERR("TASKS", "Out of memory for %u rows", static_cast<unsigned>(capacity));
     rowsOutOfMemory = true;
@@ -192,6 +198,7 @@ void TasksActivity::rebuildRowsLocked() {
 
   // Subtitles first, so `subtitles` never reallocates once the items point into it.
   subtitles.assign(rows.size(), records::PsramString());
+  labels.assign(rows.size(), records::PsramString());  // only recurring Tasks get one; the others show their title
   for (size_t i = 0; i < rows.size(); ++i) {
     if (rows[i].kind == RowKind::Habit) {
       const HabitInfo& info = habitInfo[rows[i].task];
@@ -223,6 +230,11 @@ void TasksActivity::rebuildRowsLocked() {
       case RowKind::Task: {
         const tasks::Task& t = all[rows[i].task];
         item.label = t.title.c_str();
+        if (t.rep.active()) {
+          // The UI font has no U+21BB, so the marker is plain ASCII. On out-of-memory the title shows as it is.
+          const std::string marked = std::string(kRepeatMarker) + std::string(t.title.data(), t.title.size());
+          if (records::assignChecked(labels[i], marked)) item.label = labels[i].c_str();
+        }
         if (!subtitles[i].empty()) item.subtitle = subtitles[i].c_str();
         item.toggle = true;
         item.toggleChecked = t.done;
@@ -262,6 +274,7 @@ void TasksActivity::rebuildRowsLocked() {
 void TasksActivity::dropRowsLocked() {
   rows.clear();
   subtitles.clear();
+  labels.clear();
   items.clear();
 }
 
@@ -384,10 +397,12 @@ void TasksActivity::showHabitResult(habits::TickResult result) {
   }
 }
 
-void TasksActivity::showMessage(StrId message) {
+void TasksActivity::showMessage(StrId message) { showMessageText(I18N.get(message)); }
+
+void TasksActivity::showMessageText(const char* text) {
   const std::string ok = tr(STR_OK_BUTTON);
   const char* options[] = {ok.c_str()};
-  optionPopup.showMessage("", I18N.get(message), options, 1, 0, [](int) {});
+  optionPopup.showMessage("", text, options, 1, 0, [](int) {});  // the popup copies the text
   requestUpdate();
 }
 
@@ -399,6 +414,9 @@ void TasksActivity::showResult(TaskResult result) {
       return;
     case TaskResult::CapReached:
       showMessage(StrId::STR_TASKS_LIMIT);
+      return;
+    case TaskResult::NoClock:
+      showMessage(StrId::STR_TASKS_SET_CLOCK_FIRST);
       return;
     case TaskResult::NewerSchema:
       showMessage(StrId::STR_TASKS_NEWER);
@@ -526,13 +544,20 @@ void TasksActivity::toggleDone(int taskIndex) {
   const bool done = !task.done;
   refreshClock();
   TaskResult result;
+  int64_t rolledDue = kNotRolled;
   {
     RenderLock lock(*this);
-    result = list.setDone(id, done, day.now);
+    // Ticking goes through the one tick (a recurring Task rolls forward); un-ticking a done Task reopens it.
+    result = done ? list.tick(id, day, &rolledDue) : list.setDone(id, false, day.now);
     rebuildRowsLocked();
   }
   finishEdit();
   showResult(result);
+  if (result == TaskResult::Ok && rolledDue != kNotRolled) {
+    char text[64];
+    snprintf(text, sizeof(text), tr(STR_TASKS_NEXT_DUE), taskDueText(rolledDue, day).c_str());
+    showMessageText(text);
+  }
   requestUpdate();
 }
 

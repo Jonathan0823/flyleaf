@@ -50,6 +50,8 @@ class FlyleafHomeUi final : public UiAppHost {
   void reloadTasksIfDayChanged();
   // Desk Home: ticks the Task in the given slot (one write); the caller redraws.
   DeskTasks::TickResult tickTask(int slot) { return deskTasks.tick(slot); }
+  // Desk Home: the message the last tick left for a popup (see DeskTasks::takeNotice), or empty.
+  std::string takeDeskNotice() { return deskTasks.takeNotice(); }
 
   // The control tapped this pass (on touch release), or Action::None. Routes through the published table.
   homemodel::Action tappedAction(const MappedInputManager& input);

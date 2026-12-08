@@ -741,6 +741,8 @@ STR_TASKS_LIMIT: "You have 500 open Tasks. Finish or delete some before adding m
 STR_TASKS_SAVE_FAILED: "Couldn't save the Tasks. Check the SD card."
 STR_TASKS_LOAD_FAILED: "Couldn't read the Tasks file on the SD card."
 STR_TASKS_NO_MEMORY: "Out of memory. Leave this screen and open it again."
+STR_TASKS_SET_CLOCK_FIRST: "Set the clock first"
+STR_TASKS_NEXT_DUE: "Next: %s"
 STR_TASKS_NEWER: "This Task was saved by newer firmware and can't be changed here."
 STR_HABITS_TITLE: "Habits"
 STR_HABITS_STREAK_ROW: "Streak %u"

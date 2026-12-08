@@ -38,14 +38,19 @@ class DeskTasks {
 
   int count() const { return shown; }
   const Row& row(const int slot) const { return rows[slot]; }
+  // The one-line message the last tick left ("Next: Fri 4 Dec" after a recurring Task rolled, "Set the clock first"
+  // without a clock), handed over once; empty when there is none. Called by the render task (it holds the lock).
+  std::string takeNotice();
 
  private:
   void refreshDay();
+  std::string noticeText(tasks::TaskList::Result result, int64_t rolledDue) const;
   void pick();  // under the render lock: the screen reads the rows
 
   tasks::TaskList list;
   tasks::DayContext day;
   std::array<Row, kMax> rows;
+  std::string notice;  // written under the render lock
   int shown = 0;
   bool drawnCurrent = false;  // false from pick() until the screen shows the rows
 };
