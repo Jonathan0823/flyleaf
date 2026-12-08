@@ -184,6 +184,87 @@ std::string repeatJson(const RepeatRule& rule) {
   return "{}";
 }
 
+RepeatMenu repeatMenu(const RepeatRule& current, int64_t anchor) {
+  RepeatMenu menu;
+  int year = 0, month = 0, dom = 1;
+  civilOfDay(anchor, year, month, dom);
+  menu.weeklyDay = weekdayOfDay(anchor);
+  menu.monthDay = dom;
+  switch (current.kind) {
+    case RepeatRule::Kind::None:
+      break;
+    case RepeatRule::Kind::Every:
+      menu.current = current.every == 1 ? RepeatPreset::Daily : RepeatPreset::EveryN;
+      break;
+    case RepeatRule::Kind::Weekdays: {
+      const uint8_t mask = current.weekdays & 0x7f;
+      if (mask != 0 && (mask & (mask - 1)) == 0) {  // exactly one day
+        menu.current = RepeatPreset::Weekly;
+        for (int d = 0; d < 7; ++d) {
+          if (mask & (1u << d)) menu.weeklyDay = d;
+        }
+      } else {
+        menu.current = mask == 0x1f ? RepeatPreset::Workdays : RepeatPreset::ChooseDays;
+      }
+      break;
+    }
+    case RepeatRule::Kind::MonthDay:
+      menu.current = RepeatPreset::Monthly;
+      menu.monthDay = current.monthDay;
+      break;
+  }
+  return menu;
+}
+
+RepeatRule presetRule(RepeatPreset preset, const RepeatMenu& menu, uint16_t value) {
+  RepeatRule r;
+  switch (preset) {
+    case RepeatPreset::None:
+      break;
+    case RepeatPreset::Daily:
+      value = 1;
+      [[fallthrough]];
+    case RepeatPreset::EveryN:
+      if (value < 1 || value > 365) break;
+      r.kind = RepeatRule::Kind::Every;
+      r.every = value;
+      break;
+    case RepeatPreset::Weekly:
+      value = static_cast<uint16_t>(1u << menu.weeklyDay);
+      [[fallthrough]];
+    case RepeatPreset::ChooseDays:
+      if ((value & 0x7f) == 0 || value > 0x7f) break;
+      r.kind = RepeatRule::Kind::Weekdays;
+      r.weekdays = static_cast<uint8_t>(value);
+      break;
+    case RepeatPreset::Workdays:
+      r.kind = RepeatRule::Kind::Weekdays;
+      r.weekdays = 0x1f;
+      break;
+    case RepeatPreset::Monthly:
+      if (menu.monthDay < 1 || menu.monthDay > 31) break;
+      r.kind = RepeatRule::Kind::MonthDay;
+      r.monthDay = static_cast<uint8_t>(menu.monthDay);
+      break;
+  }
+  return r;
+}
+
+bool sameRule(const RepeatRule& a, const RepeatRule& b) {
+  if (a.kind != b.kind) return false;
+  switch (a.kind) {
+    case RepeatRule::Kind::Every:
+      return a.every == b.every;
+    case RepeatRule::Kind::Weekdays:
+      return a.weekdays == b.weekdays;
+    case RepeatRule::Kind::MonthDay:
+      return a.monthDay == b.monthDay;
+    case RepeatRule::Kind::None:
+      break;
+  }
+  return true;
+}
+
 int64_t firstOnOrAfter(const RepeatRule& rule, int64_t day) {
   switch (rule.kind) {
     case RepeatRule::Kind::Weekdays: {

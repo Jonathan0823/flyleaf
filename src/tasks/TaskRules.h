@@ -79,6 +79,20 @@ std::string_view trimJsonSpace(std::string_view text);
 bool parseRepeat(std::string_view repJsonObject, RepeatRule& out);
 std::string repeatJson(const RepeatRule& rule);  // "{}" for an inactive rule
 
+// The device's Repeat menu (TasksActivity, hold a Task). Weekly and Monthly follow an anchor Day (the Task's due
+// date, or today) unless the Task already repeats weekly on one day or monthly, whose day is kept.
+enum class RepeatPreset : uint8_t { None, Daily, EveryN, Weekly, Workdays, ChooseDays, Monthly };
+struct RepeatMenu {
+  int weeklyDay = 0;                          // Mon = 0 ... Sun = 6
+  int monthDay = 1;                           // 1-31
+  RepeatPreset current = RepeatPreset::None;  // the row describing the Task's rule now
+};
+RepeatMenu repeatMenu(const RepeatRule& current, int64_t anchor);
+// The rule a menu row sets. EveryN takes `value` days (1-365), ChooseDays a weekday mask (bit 0 = Mon);
+// an out-of-range value gives an inactive rule.
+RepeatRule presetRule(RepeatPreset preset, const RepeatMenu& menu, uint16_t value = 0);
+bool sameRule(const RepeatRule& a, const RepeatRule& b);
+
 // The first occurrence on or after `day` (`day` itself for Every and for an inactive rule).
 int64_t firstOnOrAfter(const RepeatRule& rule, int64_t day);
 // The first occurrence strictly after the later of `currentDue` and `today`. Missed occurrences collapse into one;

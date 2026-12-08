@@ -297,3 +297,51 @@ TEST(TaskRep, AnEditThatDoesNotTouchDueOrRuleLeavesTheLineWithoutUndoMembers) {
   due.due = dayOfCivil(2026, 2, 1);
   EXPECT_EQ(withEdit(line, due, 1'790'000'100).find("\"pt\""), std::string::npos);  // nothing to drop
 }
+
+// --- The device's Repeat menu --------------------------------------------------------------
+
+TEST(RepeatMenu, WeeklyAndMonthlyFollowTheAnchorDay) {
+  const int64_t tue8 = D(2026, 12, 8);  // a Tuesday
+  const RepeatMenu menu = repeatMenu(RepeatRule{}, tue8);
+  EXPECT_EQ(menu.current, RepeatPreset::None);
+  EXPECT_EQ(menu.weeklyDay, 1);
+  EXPECT_EQ(menu.monthDay, 8);
+  EXPECT_TRUE(sameRule(presetRule(RepeatPreset::Weekly, menu), weekdays(1 << 1)));
+  EXPECT_TRUE(sameRule(presetRule(RepeatPreset::Monthly, menu), monthDay(8)));
+  EXPECT_TRUE(sameRule(presetRule(RepeatPreset::Daily, menu), every(1)));
+  EXPECT_TRUE(sameRule(presetRule(RepeatPreset::Workdays, menu), weekdays(0x1f)));
+  EXPECT_FALSE(presetRule(RepeatPreset::None, menu).active());
+}
+
+TEST(RepeatMenu, AnExistingRuleKeepsItsDayAndIsTheCurrentRow) {
+  const int64_t tue8 = D(2026, 12, 8);
+  EXPECT_EQ(repeatMenu(every(1), tue8).current, RepeatPreset::Daily);
+  EXPECT_EQ(repeatMenu(every(3), tue8).current, RepeatPreset::EveryN);
+  EXPECT_EQ(repeatMenu(weekdays(0x1f), tue8).current, RepeatPreset::Workdays);
+  EXPECT_EQ(repeatMenu(weekdays(kMon | kThu), tue8).current, RepeatPreset::ChooseDays);
+  const RepeatMenu thursdays = repeatMenu(weekdays(kThu), tue8);
+  EXPECT_EQ(thursdays.current, RepeatPreset::Weekly);
+  EXPECT_EQ(thursdays.weeklyDay, 3);
+  const RepeatMenu the31st = repeatMenu(monthDay(31), tue8);
+  EXPECT_EQ(the31st.current, RepeatPreset::Monthly);
+  EXPECT_EQ(the31st.monthDay, 31);
+}
+
+TEST(RepeatMenu, ValuesOutOfRangeGiveNoRule) {
+  const RepeatMenu menu = repeatMenu(RepeatRule{}, D(2026, 12, 8));
+  EXPECT_TRUE(sameRule(presetRule(RepeatPreset::EveryN, menu, 10), every(10)));
+  EXPECT_FALSE(presetRule(RepeatPreset::EveryN, menu, 0).active());
+  EXPECT_FALSE(presetRule(RepeatPreset::EveryN, menu, 366).active());
+  EXPECT_TRUE(sameRule(presetRule(RepeatPreset::ChooseDays, menu, kMon | kSun), weekdays(kMon | kSun)));
+  EXPECT_FALSE(presetRule(RepeatPreset::ChooseDays, menu, 0).active());
+  EXPECT_FALSE(presetRule(RepeatPreset::ChooseDays, menu, 0x80).active());
+}
+
+TEST(RepeatMenu, SameRuleComparesOnlyTheMembersOfItsKind) {
+  RepeatRule a = every(3);
+  a.weekdays = 5;  // ignored for Every
+  EXPECT_TRUE(sameRule(a, every(3)));
+  EXPECT_FALSE(sameRule(every(3), every(4)));
+  EXPECT_FALSE(sameRule(every(1), weekdays(0x7f)));
+  EXPECT_TRUE(sameRule(RepeatRule{}, RepeatRule{}));
+}
