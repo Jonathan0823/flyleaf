@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+
 #include "FakeRecordIo.h"
 #include "TaskList.h"
 
@@ -108,7 +110,7 @@ TEST(TaskList, NewerSchemaTasksAreShownButNeverOverwritten) {
   FakeRecordIo io;
   const std::string id = "0123456789ABCDEF";
   io.files["/.flyleaf/tasks.jsonl"] =
-      "{\"id\":\"" + id + "\",\"t\":\"task\",\"v\":2,\"c\":1790000000,\"u\":1790000000,\"title\":\"future\"}\n";
+      "{\"id\":\"" + id + "\",\"t\":\"task\",\"v\":3,\"c\":1790000000,\"u\":1790000000,\"title\":\"future\"}\n";
   const std::string before = io.files["/.flyleaf/tasks.jsonl"];
   TaskList list(io);
   ASSERT_TRUE(list.load());
@@ -164,4 +166,203 @@ TEST(TaskList, ASaveNeverLowersTheStoredUpdateTime) {
   EXPECT_EQ(list.find(id)->updated, kNow);
   ASSERT_EQ(list.setDone(id, true, 0), R::Ok);
   EXPECT_EQ(list.find(id)->updated, kNow);
+}
+
+// --- Recurring Tasks --------------------------------------------------------------------
+
+namespace {
+const DayContext kCtx = makeDayContext(kNow, 0);
+
+std::string addRecurring(TaskList& list, const RepeatRule& rule, bool hasDue, int64_t due, int64_t now = kNow) {
+  std::string id;
+  EXPECT_EQ(list.add("water plants", hasDue, due, false, now, 7, &id), R::Ok);
+  TaskEdit edit;
+  edit.rep = rule;
+  if (hasDue) {
+    edit.setDue = true;
+    edit.hasDue = true;
+    edit.due = due;
+  }
+  EXPECT_EQ(list.update(id, edit, now + 1, kCtx), R::Ok);
+  return id;
+}
+RepeatRule every3() { return RepeatRule{RepeatRule::Kind::Every, 3, 0, 0}; }
+}  // namespace
+
+TEST(TaskListRecurring, TickingANormalTaskMarksItDone) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  std::string id;
+  ASSERT_EQ(list.add("one", true, kCtx.today, false, kNow, 1, &id), R::Ok);
+  int64_t newDue = -1;
+  ASSERT_EQ(list.tick(id, kCtx, &newDue), R::Ok);
+  EXPECT_TRUE(list.find(id)->done);
+  EXPECT_EQ(list.find(id)->doneAt, kNow);
+}
+
+TEST(TaskListRecurring, TickingARecurringTaskRollsItsDueDateAndStaysOpen) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  const std::string id = addRecurring(list, every3(), true, kCtx.today);
+  ASSERT_EQ(list.setPinned(id, true, kNow + 2), R::Ok);
+  int64_t newDue = -1;
+  ASSERT_EQ(list.tick(id, kCtx, &newDue), R::Ok);
+  const Task* t = list.find(id);
+  ASSERT_TRUE(t);
+  EXPECT_FALSE(t->done);
+  EXPECT_EQ(t->due, kCtx.today + 3);
+  EXPECT_EQ(newDue, kCtx.today + 3);
+  EXPECT_FALSE(t->pinned);
+  EXPECT_EQ(t->doneAt, kNow);
+  EXPECT_TRUE(t->rep.active());
+  EXPECT_EQ(t->version, 2u);
+}
+
+TEST(TaskListRecurring, TickingAnOverdueTaskCollapsesTheMissedOccurrences) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  const std::string id = addRecurring(list, RepeatRule{RepeatRule::Kind::Every, 1, 0, 0}, true, kCtx.today - 10);
+  ASSERT_EQ(list.tick(id, kCtx), R::Ok);
+  EXPECT_EQ(list.find(id)->due, kCtx.today + 1);
+}
+
+TEST(TaskListRecurring, TickingEarlyMovesPastTheCurrentOccurrence) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  const std::string id = addRecurring(list, every3(), true, kCtx.today + 2);
+  ASSERT_EQ(list.tick(id, kCtx), R::Ok);
+  EXPECT_EQ(list.find(id)->due, kCtx.today + 5);
+}
+
+TEST(TaskListRecurring, NoClockRefusesTheTickAndChangesNothing) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  const std::string id = addRecurring(list, every3(), true, kCtx.today);
+  const std::string before = io.files["/.flyleaf/tasks.jsonl"];
+  EXPECT_EQ(list.tick(id, makeDayContext(0, 0)), R::NoClock);
+  EXPECT_EQ(io.files["/.flyleaf/tasks.jsonl"], before);
+  // A normal Task still ticks without a clock, as setDone does.
+  std::string plain;
+  ASSERT_EQ(list.add("plain", false, 0, false, 0, 9, &plain), R::Ok);
+  EXPECT_EQ(list.tick(plain, makeDayContext(0, 0)), R::Ok);
+  EXPECT_TRUE(list.find(plain)->done);
+}
+
+TEST(TaskListRecurring, ARestartReloadsTheSameTaskWithoutDuplicates) {
+  FakeRecordIo io;
+  std::string id;
+  int64_t due = 0;
+  {
+    TaskList list(io);
+    ASSERT_TRUE(list.load());
+    id = addRecurring(list, every3(), true, kCtx.today);
+    ASSERT_EQ(list.tick(id, kCtx), R::Ok);
+    due = list.find(id)->due;
+  }
+  TaskList again(io);
+  ASSERT_TRUE(again.load());
+  ASSERT_EQ(again.tasks().size(), 1u);
+  const Task* t = again.find(id);
+  ASSERT_TRUE(t);
+  EXPECT_EQ(t->due, due);
+  EXPECT_EQ(t->rep.every, 3);
+  EXPECT_FALSE(t->done);
+  EXPECT_EQ(again.openCount(), 1u);
+  const std::string& file = io.files["/.flyleaf/tasks.jsonl"];
+  EXPECT_EQ(std::count(file.begin(), file.end(), '\n'), 1);
+  EXPECT_NE(file.find("\"v\":2"), std::string::npos);
+}
+
+TEST(TaskListRecurring, ARuleOnATaskWithoutADueDateGivesItTheFirstOccurrenceFromToday) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  const std::string id = addRecurring(list, RepeatRule{RepeatRule::Kind::Weekdays, 0, 1u << 3, 0}, false, 0);
+  const Task* t = list.find(id);
+  ASSERT_TRUE(t->hasDue);
+  EXPECT_GE(t->due, kCtx.today);
+  EXPECT_LT(t->due, kCtx.today + 7);
+  EXPECT_EQ(weekdayOfDay(t->due), 3);
+}
+
+TEST(TaskListRecurring, ARuleWithoutAClockOnATaskWithoutADueDateIsRefused) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  std::string id;
+  ASSERT_EQ(list.add("x", false, 0, false, kNow, 1, &id), R::Ok);
+  const std::string before = io.files["/.flyleaf/tasks.jsonl"];
+  TaskEdit edit;
+  edit.rep = every3();
+  EXPECT_EQ(list.update(id, edit, kNow + 1, makeDayContext(0, 0)), R::NoClock);
+  EXPECT_EQ(io.files["/.flyleaf/tasks.jsonl"], before);
+}
+
+TEST(TaskListRecurring, ClearingTheRuleTurnsItBackIntoANormalTask) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  const std::string id = addRecurring(list, every3(), true, kCtx.today);
+  TaskEdit off;
+  off.rep = RepeatRule{};
+  ASSERT_EQ(list.update(id, off, kNow + 5, kCtx), R::Ok);
+  EXPECT_FALSE(list.find(id)->rep.active());
+  EXPECT_EQ(list.find(id)->version, 1u);
+  ASSERT_EQ(list.tick(id, kCtx), R::Ok);
+  EXPECT_TRUE(list.find(id)->done);
+}
+
+TEST(TaskListRecurring, DoneThroughUpdateRollsForwardLikeATick) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  const std::string id = addRecurring(list, every3(), true, kCtx.today);
+  TaskEdit edit;
+  edit.done = true;
+  ASSERT_EQ(list.update(id, edit, kNow + 9, kCtx), R::Ok);
+  EXPECT_FALSE(list.find(id)->done);
+  EXPECT_EQ(list.find(id)->due, kCtx.today + 3);
+  EXPECT_EQ(list.find(id)->doneAt, kNow + 9);
+  // Without a clock the roll is refused.
+  EXPECT_EQ(list.update(id, edit, kNow + 10, makeDayContext(0, 0)), R::NoClock);
+  EXPECT_EQ(list.find(id)->due, kCtx.today + 3);
+}
+
+TEST(TaskListRecurring, AMalformedRuleStaysAnOrdinaryTaskAndSurvivesUnrelatedEditsByteForByte) {
+  FakeRecordIo io;
+  const std::string id = "0123456789ABCDEF";
+  io.files["/.flyleaf/tasks.jsonl"] = "{\"id\":\"" + id +
+                                      "\",\"t\":\"task\",\"v\":2,\"c\":1790000000,\"u\":1790000000,\"title\":\"x\","
+                                      "\"due\":\"2026-12-08\",\"rep\":{\"every\":0}}\n";
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  EXPECT_FALSE(list.find(id)->rep.active());
+  ASSERT_EQ(list.setPinned(id, true, kNow), R::Ok);
+  EXPECT_NE(io.files["/.flyleaf/tasks.jsonl"].find(R"("rep":{"every":0})"), std::string::npos);
+  ASSERT_EQ(list.tick(id, kCtx), R::Ok);
+  EXPECT_TRUE(list.find(id)->done);
+}
+
+TEST(TaskListRecurring, AddedTasksAreV1UntilTheyGetARule) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  std::string id;
+  ASSERT_EQ(list.add("one", false, 0, false, kNow, 1, &id), R::Ok);
+  EXPECT_NE(io.files["/.flyleaf/tasks.jsonl"].find("\"v\":1"), std::string::npos);
+  EXPECT_EQ(io.files["/.flyleaf/tasks.jsonl"].find("\"v\":2"), std::string::npos);
+}
+
+TEST(TaskListRecurring, ARecurringTaskCountsTowardTheOpenCap) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  const std::string id = addRecurring(list, every3(), true, kCtx.today);
+  ASSERT_EQ(list.tick(id, kCtx), R::Ok);
+  EXPECT_EQ(list.openCount(), 1u);
 }

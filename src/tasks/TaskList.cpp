@@ -122,7 +122,19 @@ TaskList::Result TaskList::setDue(const std::string& id, bool hasDue, int64_t du
   return replaceLine(withDue(e->line, hasDue, due, std::max(now, e->header.updated)));
 }
 
-TaskList::Result TaskList::update(const std::string& id, const TaskEdit& edit, int64_t stamp) {
+TaskList::Result TaskList::tick(const std::string& id, const DayContext& ctx, int64_t* newDue) {
+  if (!isLoaded) return Result::IoError;
+  const Task* t = find(id);
+  if (!t) return Result::NotFound;
+  if (!t->rep.active()) return setDone(id, true, ctx.now);
+  TaskEdit edit;
+  edit.done = true;
+  const Result r = update(id, edit, ctx.now, ctx);
+  if (r == Result::Ok && newDue) *newDue = find(id)->due;
+  return r;
+}
+
+TaskList::Result TaskList::update(const std::string& id, const TaskEdit& edit, int64_t stamp, const DayContext& ctx) {
   if (!isLoaded) return Result::IoError;
   const Task* t = find(id);
   const auto* e = store.find(id);
@@ -133,6 +145,26 @@ TaskList::Result TaskList::update(const std::string& id, const TaskEdit& edit, i
   // A "done" that does not change keeps the completion time.
   TaskEdit applied = edit;
   if (applied.done && *applied.done == t->done) applied.done.reset();
+
+  // A recurring Task always has a due date and never ends up done.
+  const RepeatRule rule = applied.rep ? *applied.rep : t->rep;
+  if (rule.active()) {
+    const bool dueAfterEdit = applied.setDue ? applied.hasDue : t->hasDue;
+    const int64_t currentDue = applied.setDue ? applied.due : t->due;
+    const bool ticking = applied.done && *applied.done;
+    if (ticking || !dueAfterEdit) {
+      if (!ctx.valid) return Result::NoClock;
+      applied.setDue = true;
+      applied.hasDue = true;
+      applied.due = ticking ? nextDue(rule, dueAfterEdit ? currentDue : ctx.today, ctx.today)
+                            : firstOnOrAfter(rule, ctx.today);
+    }
+    if (ticking) {
+      applied.done.reset();
+      applied.pinned = false;
+      applied.roll = true;
+    }
+  }
   return replaceLine(withEdit(e->line, applied, stamp));
 }
 
