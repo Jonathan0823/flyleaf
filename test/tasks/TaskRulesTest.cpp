@@ -172,6 +172,21 @@ TEST(RecentDone, IsCappedAtTheMostRecent) {
   EXPECT_EQ(std::string(tasks[rows[0]].id), "t0");
 }
 
+TEST(RecentDone, TheCapNeverHidesARecurringTaskTickedToday) {
+  const int64_t now = 1'790'000'000;
+  TaskVec tasks;
+  Task rec = make("rec", 0, 0);
+  rec.rep = RepeatRule{RepeatRule::Kind::Every, 1, 0, 0};
+  rec.doneAt = now - 3000;  // ticked before all the plain Tasks below
+  rec.undoTick = rec.doneAt;
+  tasks.push_back(rec);
+  for (int i = 0; i < 80; ++i)
+    tasks.push_back(make(("t" + std::to_string(i)).c_str(), i + 1, -1, false, true, now - i));
+  const auto rows = recentDoneRows(tasks, makeDayContext(now, 0), 0);
+  ASSERT_EQ(rows.size(), kMaxDoneShown + 1);
+  EXPECT_EQ(std::string(tasks[rows.back()].id), "rec");
+}
+
 TEST(TaskRecord, BuildsParsesAndKeepsUnknownFieldsOnEdit) {
   int64_t due = 0;
   ASSERT_TRUE(parseDay("2026-12-07", due));

@@ -2,7 +2,15 @@
 
 #include <I18n.h>
 
+#include <cstdio>
+
 #include "tasks/DueDateFormat.h"
+
+std::string taskNextDueText(const int64_t dueDay, const tasks::DayContext& today) {
+  char text[64];
+  snprintf(text, sizeof(text), tr(STR_TASKS_NEXT_DUE), taskDueText(dueDay, today).c_str());
+  return text;
+}
 
 std::string taskDueText(const int64_t dueDay, const tasks::DayContext& today) {
   const tasks::DueLabels labels = {

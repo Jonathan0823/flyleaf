@@ -25,6 +25,7 @@
     <form class="t-add" id="t-form">
       <input type="text" id="t-title" placeholder="New Task" maxlength="200" aria-label="Task title" required />
       <input type="date" id="t-due" aria-label="Due date" />
+      <span id="t-rep-slot"></span>
       <label><input type="checkbox" id="t-pin" /> Pinned</label>
       <button type="submit" class="btn btn-primary">Add</button>
     </form>
@@ -63,6 +64,93 @@
     }
     function nowSecs() { return Math.floor(Date.now() / 1000); }
 
+    var DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    function ordinal(n) {
+      var s = ['th', 'st', 'nd', 'rd'], v = n % 100;
+      return n + (s[(v - 20) % 10] || s[v] || s[0]);
+    }
+    // "every 3 days", "Mon, Thu", "monthly on the 31st"; '' for no rule.
+    function repSummary(rep) {
+      if (!rep) return '';
+      if (rep.every) return rep.every === 1 ? 'every day' : 'every ' + rep.every + ' days';
+      if (rep.wd) return rep.wd.map(function (d) { return DAY_NAMES[d]; }).join(', ');
+      if (rep.md) return 'monthly on the ' + ordinal(rep.md);
+      return '';
+    }
+
+    // The Repeats selector: none / every N days / weekdays / monthly on a date.
+    // get() gives null (no rule), a rule object, or undefined while the choice is incomplete.
+    // onChange runs after each edit.
+    function repeatPicker(rep, disabled, onChange) {
+      var box = el('span', 't-rep');
+      var kind = el('select');
+      [['', 'Does not repeat'], ['every', 'Every N days'], ['wd', 'Weekdays'], ['md', 'Monthly on a date']].forEach(function (o) {
+        var opt = el('option', '', o[1]);
+        opt.value = o[0];
+        kind.appendChild(opt);
+      });
+      kind.setAttribute('aria-label', 'Repeats');
+      var n = el('input');
+      n.type = 'number'; n.min = 1; n.max = 365; n.value = 1; n.style.width = '70px';
+      n.setAttribute('aria-label', 'Every N days');
+      var md = el('input');
+      md.type = 'number'; md.min = 1; md.max = 31; md.value = 1; md.style.width = '70px';
+      md.setAttribute('aria-label', 'Day of the month');
+      var wdBox = el('span');
+      var wds = DAY_NAMES.map(function (name) {
+        var l = el('label');
+        var c = el('input');
+        c.type = 'checkbox';
+        l.appendChild(c);
+        l.appendChild(document.createTextNode(' ' + name + ' '));
+        wdBox.appendChild(l);
+        return c;
+      });
+      if (rep && rep.every) { kind.value = 'every'; n.value = rep.every; }
+      if (rep && rep.wd) { kind.value = 'wd'; rep.wd.forEach(function (d) { wds[d].checked = true; }); }
+      if (rep && rep.md) { kind.value = 'md'; md.value = rep.md; }
+      function show() {
+        n.style.display = kind.value === 'every' ? '' : 'none';
+        wdBox.style.display = kind.value === 'wd' ? '' : 'none';
+        md.style.display = kind.value === 'md' ? '' : 'none';
+        // A hidden input still takes part in form validation: disable the unused ones.
+        n.disabled = disabled || kind.value !== 'every';
+        md.disabled = disabled || kind.value !== 'md';
+      }
+      // The whole number in an input (valueAsNumber reads "1e2" as 100), or undefined.
+      function whole(input, max) {
+        var v = input.valueAsNumber;
+        return Number.isInteger(v) && v >= 1 && v <= max ? v : undefined;
+      }
+      function get() {
+        if (kind.value === 'every') {
+          var v = whole(n, 365);
+          return v === undefined ? undefined : { every: v };
+        }
+        if (kind.value === 'wd') {
+          var days = [];
+          wds.forEach(function (c, i) { if (c.checked) days.push(i); });
+          return days.length ? { wd: days } : undefined;
+        }
+        if (kind.value === 'md') {
+          var m = whole(md, 31);
+          return m === undefined ? undefined : { md: m };
+        }
+        return null;
+      }
+      function changed() { show(); if (onChange) onChange(get()); }
+      [kind, n, md].forEach(function (e) { e.disabled = disabled; e.onchange = changed; });
+      wds.forEach(function (c) { c.disabled = disabled; c.onchange = changed; });
+      show();
+      box.appendChild(kind);
+      box.appendChild(n);
+      box.appendChild(wdBox);
+      box.appendChild(md);
+      box.get = get;
+      box.clear = function () { kind.value = ''; show(); };
+      return box;
+    }
+
     // One call to the API. Resolves {status, data}; a 409 stale answer reloads the list.
     function call(method, query, body) {
       var opts = { method: method, headers: {} };
@@ -78,6 +166,8 @@
     }
     function problem(res) {
       if (res.status === 409 && res.data.error === 'stale') return 'Changed elsewhere meanwhile. Showing the latest.';
+      if (res.status === 409 && res.data.error === 'no_clock') return 'Set the device clock first, then repeat.';
+      if (res.status === 409 && res.data.error === 'due_out_of_range') return 'The next due date would pass 9999-12-31.';
       if (res.status === 409) return 'Too many open Tasks (500).';
       if (res.status === 403) return 'Written by newer firmware: read-only.';
       return res.data.message || 'Could not save (' + res.status + ').';
@@ -109,6 +199,8 @@
       tick.onchange = function () { save('PUT', q, { done: tick.checked, u: nowSecs() }); };
       r.appendChild(tick);
 
+      if (t.rep) r.appendChild(el('span', 't-meta', '↻'));
+
       var title = el('input', 't-title');
       title.type = 'text';
       title.value = t.title;
@@ -128,6 +220,12 @@
       due.setAttribute('aria-label', 'Due date');
       due.onchange = function () { save('PUT', q, { due: due.value || null, u: nowSecs() }); };
       r.appendChild(due);
+
+      r.appendChild(repeatPicker(t.rep, t.readOnly, function (rule) {
+        if (rule === undefined) { say('Finish the Repeats choice (a weekday, or a number in range).', true); return; }
+        save('PUT', q, { rep: rule, u: nowSecs() });
+      }));
+      if (t.rep) r.appendChild(el('span', 't-meta', repSummary(t.rep)));
 
       var pinLabel = el('label');
       var pin = el('input');
@@ -168,15 +266,20 @@
       }).catch(function () { say('Device not reachable.', true); });
     }
 
+    var addRep = repeatPicker(null, false);
+    document.getElementById('t-rep-slot').appendChild(addRep);
     var adding = false;
     document.getElementById('t-form').onsubmit = function (ev) {
       ev.preventDefault();
+      var rule = addRep.get();
+      if (rule === undefined) { say('Finish the Repeats choice (a weekday, or a number in range).', true); return; }
       var title = document.getElementById('t-title');
       var due = document.getElementById('t-due');
       var pin = document.getElementById('t-pin');
       if (adding) return;  // a create is still pending: don't send it twice
       var body = { title: title.value, pinned: pin.checked };
       if (due.value) body.due = due.value;
+      if (rule) body.rep = rule;
       adding = true;
       save('POST', '', body).then(function (ok) {
         adding = false;
@@ -184,6 +287,7 @@
         if (ok && title.value === body.title) { title.value = ''; }
         if (ok && due.value === (body.due || '')) { due.value = ''; }
         if (ok && pin.checked === body.pinned) { pin.checked = false; }
+        if (ok && rule && JSON.stringify(addRep.get()) === JSON.stringify(rule)) { addRep.clear(); }
       });
     };
     load();
