@@ -37,8 +37,8 @@ namespace {
 
 // The accelerometer axis along the portrait vertical, and its sign when the top edge points up, in the
 // SDK's board frame (gyro X is the portrait left/right tilt axis, so accel X runs top to bottom).
-// Pending hardware validation on a Sticky; readVertical() logs the raw gravity for it.
-constexpr float UPRIGHT_SIGN = 1.0f;
+// Accel X reads negative with the top edge up, per v0.3.0-rc1 on a Sticky.
+constexpr float UPRIGHT_SIGN = -1.0f;
 
 // A key pressed to wake the device is usually still down when it goes back to sleep.
 constexpr unsigned long KEY_RELEASE_WAIT_MS = 1000;
