@@ -114,12 +114,7 @@ bool readTitle(std::string_view body, bool required, std::optional<std::string>&
 bool readRep(std::string_view body, std::optional<RepeatRule>& rep, Response& out) {
   std::string_view raw;
   if (!records::fieldRaw(body, "rep", raw)) return true;
-  while (!raw.empty() && (raw.front() == ' ' || raw.front() == '\t' || raw.front() == '\n' || raw.front() == '\r')) {
-    raw.remove_prefix(1);
-  }
-  while (!raw.empty() && (raw.back() == ' ' || raw.back() == '\t' || raw.back() == '\n' || raw.back() == '\r')) {
-    raw.remove_suffix(1);
-  }
+  raw = trimJsonSpace(raw);
   if (raw == "null") {
     rep = RepeatRule{};
     return true;
@@ -182,20 +177,10 @@ Response create(TaskList& list, std::string_view body, int64_t now, uint32_t ran
       !readBool(body, "pinned", pinned, out) || !readRep(body, rep, out)) {
     return out;
   }
-  const bool recurring = rep && rep->active();
-  if (recurring && !hasDue && !ctx.valid) return failure(R::NoClock);  // the first due date needs today
   std::string id;
-  const R r = list.add(*title, hasDue, day, pinned.value_or(false), now, random, &id);
+  // One write, rule included: a rule that can't be saved leaves no Task and no tombstone.
+  const R r = list.add(*title, hasDue, day, pinned.value_or(false), now, random, &id, rep.value_or(RepeatRule{}), ctx);
   if (r != R::Ok) return failure(r);
-  if (recurring) {
-    TaskEdit edit;
-    edit.rep = rep;
-    const R ur = list.update(id, edit, now, ctx);
-    if (ur != R::Ok) {
-      list.remove(id, now);  // no half-made Task: a rule that can't be saved fails the whole create
-      return failure(ur);
-    }
-  }
   const Task* t = list.find(id);
   if (!t) return error(500, "io_error", "Saved, but could not read the Task back");
   return {201, taskJson(*t)};
@@ -220,6 +205,12 @@ Response update(TaskList& list, std::string_view idView, std::string_view body, 
   const Task* t = list.find(id);
   if (!t) return error(404, "not_found", "No such Task");
   if (t->version > kSchemaVersion) return failure(R::NewerSchema);
+  if (edit.rep && !edit.rep->active() && !t->rep.active()) {
+    edit.rep.reset();  // clearing a rule the Task doesn't have is no change
+    if (!edit.title && !edit.setDue && !edit.pinned && !edit.done) {
+      return error(400, "no_changes", "Nothing to change: send title, due, rep, pinned or done");
+    }
+  }
   if (clientUpdated > 0 && records::api::isStale(clientUpdated, t->updated)) {
     return error(409, "stale", "A newer save already exists", joinMembers(*t));
   }

@@ -108,6 +108,13 @@ bool dayChanged(const DayContext& drawn, const DayContext& current) {
   return drawn.valid && drawn.today != current.today;
 }
 
+std::string_view trimJsonSpace(std::string_view s) {
+  auto space = [](char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; };
+  while (!s.empty() && space(s.front())) s.remove_prefix(1);
+  while (!s.empty() && space(s.back())) s.remove_suffix(1);
+  return s;
+}
+
 bool parseRepeat(std::string_view text, RepeatRule& out) {
   std::vector<records::Member> members;
   if (!records::scanObject(text, members) || members.size() != 1) return false;
@@ -133,17 +140,12 @@ bool parseRepeat(std::string_view text, RepeatRule& out) {
     r.monthDay = static_cast<uint8_t>(n);
   } else if (m.key == "wd") {
     std::string_view v = m.value;
-    auto trim = [](std::string_view s) {
-      while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.remove_prefix(1);
-      while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) s.remove_suffix(1);
-      return s;
-    };
-    v = trim(v);
+    v = trimJsonSpace(v);
     if (v.size() < 3 || v.front() != '[' || v.back() != ']') return false;
     v = v.substr(1, v.size() - 2);
     while (true) {
       const size_t comma = v.find(',');
-      const std::string_view item = trim(v.substr(0, comma));
+      const std::string_view item = trimJsonSpace(v.substr(0, comma));
       if (!number(item, n) || n > 6) return false;
       r.weekdays |= static_cast<uint8_t>(1u << n);
       if (comma == std::string_view::npos) break;
@@ -259,17 +261,18 @@ std::string cleanTitle(std::string_view title) {
 }
 
 std::string newTaskLine(std::string_view id, int64_t now, std::string_view cleanedTitle, bool hasDue, int64_t due,
-                        bool pinned) {
+                        bool pinned, const RepeatRule& rep) {
   records::Header h;
   h.id = std::string(id);
   h.type = kType;
-  h.version = 1;  // a new Task is plain; setting a rule moves the line to v2
+  h.version = rep.active() ? 2 : 1;  // only a line carrying a rule is v2
   h.created = now;
   h.updated = now;
   records::LineWriter w = records::newRecordWriter(h);
   w.str("title", cleanedTitle);
   if (hasDue) w.str("due", formatDay(due));
   if (pinned) w.boolean("pin", true);
+  if (rep.active()) w.raw("rep", repeatJson(rep));
   return w.finish();
 }
 
@@ -299,7 +302,7 @@ std::string withEdit(std::string_view line, const TaskEdit& edit, int64_t stamp)
     fields.emplace_back("done", *edit.done ? "true" : "false");
     fields.emplace_back("dt", *edit.done ? text : "0");
   }
-  if (edit.roll) fields.emplace_back("dt", text);
+  if (edit.stampTickTime) fields.emplace_back("dt", text);
   if (edit.rep) {
     std::string_view existing;
     if (edit.rep->active()) {

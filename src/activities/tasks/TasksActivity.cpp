@@ -31,11 +31,7 @@ using tasks::Group;
 using TaskResult = tasks::TaskList::Result;
 
 namespace {
-constexpr int64_t kNotRolled = INT64_MIN;  // tick() leaves newDue alone unless a recurring Task rolled
 constexpr const char* kRepeatMarker = "~ ";
-}  // namespace
-
-namespace {
 constexpr size_t kMaxTitleChars = 120;
 // Right-hand zone of a Habit row: holds the chevron that opens the calendar; the tick switch sits left of it.
 constexpr int kChevronZone = 44;
@@ -135,8 +131,8 @@ void TasksActivity::rebuildRowsLocked() {
   const size_t capacity = all.size() + habitRows.size() + 8;
   // Heading text for the first row of each section; null elsewhere. Sized for every row up front.
   std::vector<const char*, records::PsramAllocator<const char*>> headings;
-  if (!reserveChecked(rows, capacity) || !reserveChecked(subtitles, capacity) || !reserveChecked(labels, capacity) || !reserveChecked(items, capacity) ||
-      !reserveChecked(headings, capacity)) {
+  if (!reserveChecked(rows, capacity) || !reserveChecked(subtitles, capacity) || !reserveChecked(labels, capacity) ||
+      !reserveChecked(items, capacity) || !reserveChecked(headings, capacity)) {
     LOG_ERR("TASKS", "Out of memory for %u rows", static_cast<unsigned>(capacity));
     rowsOutOfMemory = true;
     return;
@@ -544,7 +540,7 @@ void TasksActivity::toggleDone(int taskIndex) {
   const bool done = !task.done;
   refreshClock();
   TaskResult result;
-  int64_t rolledDue = kNotRolled;
+  std::optional<int64_t> rolledDue;
   {
     RenderLock lock(*this);
     // Ticking goes through the one tick (a recurring Task rolls forward); un-ticking a done Task reopens it.
@@ -553,10 +549,9 @@ void TasksActivity::toggleDone(int taskIndex) {
   }
   finishEdit();
   showResult(result);
-  if (result == TaskResult::Ok && rolledDue != kNotRolled) {
-    char text[64];
-    snprintf(text, sizeof(text), tr(STR_TASKS_NEXT_DUE), taskDueText(rolledDue, day).c_str());
-    showMessageText(text);
+  if (result == TaskResult::Ok && rolledDue) {
+    const std::string next = taskNextDueText(*rolledDue, day);
+    showMessageText(next.c_str());
   }
   requestUpdate();
 }

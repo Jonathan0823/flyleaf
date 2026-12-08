@@ -107,3 +107,6 @@ These keep their current formats: CrossPoint clippings and highlights (reused as
 - Reading and focus sessions use separate files. They may overlap in time (a Pomodoro running while reading); each file records its own session.
 - Records are not saved while the clock is unset.
 - Tasks, recurring tasks and habits are one item type with an optional repeat rule (`items.jsonl`), and completions go in `ticks.jsonl`. An item is ticked at most once per local day, so two sources ticking the same item (P10) don't double count.
+- 2026-12-08: a Task line that carries a repeat rule (`rep`) is written at `v`:2 as a rollback guard. This is an
+  exception to "adding fields doesn't raise `v`": firmware v0.2.0 would read the line as a plain Task, tick it done for good
+  and drop the rule. At `v`:2 it shows the Task but won't edit it. Plain Tasks, and the file as a whole, stay at `v`:1.

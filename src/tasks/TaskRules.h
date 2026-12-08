@@ -17,9 +17,9 @@
 // A Task is a Record of type "task", schema version 1:
 //   {"id","t":"task","v":1,"c","u"[,"del"],"title":"...","due":"YYYY-MM-DD","done":true,"dt":<epoch>,"pin":true}
 // A recurring Task is written "v":2 with "rep":{...} (see RepeatRule); v0.2 firmware shows it but won't edit it.
-// A malformed "rep" reads as a plain Task. "due", "done", "dt" and "pin" are optional (absent = no due date, open, 0, not pinned).
-// "due" is a local calendar day (the Day the owner means), not a UTC time. "dt" is the
-// UTC epoch second the Task was last ticked done (0 or absent when unknown).
+// A malformed "rep" reads as a plain Task. "due", "done", "dt" and "pin" are optional (absent = no due date, open, 0,
+// not pinned). "due" is a local calendar day (the Day the owner means), not a UTC time. "dt" is the UTC epoch second
+// the Task was last ticked done (0 or absent when unknown).
 namespace tasks {
 
 constexpr char kType[] = "task";
@@ -70,6 +70,9 @@ struct RepeatRule {
   bool active() const { return kind != Kind::None; }
 };
 
+// Leading and trailing JSON whitespace (space, tab, CR, LF) removed.
+std::string_view trimJsonSpace(std::string_view text);
+
 // False (and `out` untouched) for anything but exactly one well-formed, in-range rule object.
 bool parseRepeat(std::string_view repJsonObject, RepeatRule& out);
 std::string repeatJson(const RepeatRule& rule);  // "{}" for an inactive rule
@@ -107,8 +110,9 @@ using TaskVec = std::vector<Task, records::PsramAllocator<Task>>;
 // A new Task line. The title is trimmed and cut to kMaxTitleBytes; an empty result is
 // the caller's cue to refuse (see cleanTitle).
 std::string cleanTitle(std::string_view title);
+// An active `rep` writes the line at v2 (the rollback guard, see docs/adr/0001); the caller has set `due` for it.
 std::string newTaskLine(std::string_view id, int64_t now, std::string_view cleanedTitle, bool hasDue, int64_t due,
-                        bool pinned);
+                        bool pinned, const RepeatRule& rep = RepeatRule{});
 
 // Edits that keep every other member (including ones newer firmware added) byte for byte.
 // "u" never goes below `updatedFloor` (the stored one), so a clock set back cannot make a save look older.
@@ -127,7 +131,7 @@ struct TaskEdit {
   // Set a rule, or clear it with Kind::None (back to a plain Task, schema v1).
   std::optional<RepeatRule> rep;
   // Ticks a recurring Task: the caller also sets due / pin, this stamps "dt" without marking it done.
-  bool roll = false;
+  bool stampTickTime = false;
 };
 // `stamp` becomes "u" (and "dt" when ticking). Other members stay byte for byte.
 std::string withEdit(std::string_view line, const TaskEdit& edit, int64_t stamp);

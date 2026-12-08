@@ -69,13 +69,18 @@ const Task* TaskList::find(std::string_view id) const {
 }
 
 TaskList::Result TaskList::add(std::string_view title, bool hasDue, int64_t due, bool pinned, int64_t now,
-                               uint32_t random, std::string* newId) {
+                               uint32_t random, std::string* newId, const RepeatRule& rep, const DayContext& ctx) {
   if (!isLoaded) return Result::IoError;
   const std::string clean = cleanTitle(title);
   if (clean.empty()) return Result::BadTitle;
+  if (rep.active() && !hasDue) {
+    if (!ctx.valid) return Result::NoClock;
+    hasDue = true;
+    due = firstOnOrAfter(rep, ctx.today);
+  }
   if (!canOpenAnother(openCount())) return Result::CapReached;
   const std::string id = records::makeId(now > 0 ? now * 1000 : 0, random);
-  const std::string line = newTaskLine(id, now, clean, hasDue, due, pinned);
+  const std::string line = newTaskLine(id, now, clean, hasDue, due, pinned, rep);
   const Result r = fromStore(store.put(line));
   if (r != Result::Ok) return r;
   if (!rebuildCache()) return closeAfterOom();
@@ -122,7 +127,8 @@ TaskList::Result TaskList::setDue(const std::string& id, bool hasDue, int64_t du
   return replaceLine(withDue(e->line, hasDue, due, std::max(now, e->header.updated)));
 }
 
-TaskList::Result TaskList::tick(const std::string& id, const DayContext& ctx, int64_t* newDue) {
+TaskList::Result TaskList::tick(const std::string& id, const DayContext& ctx, std::optional<int64_t>* newDue) {
+  if (newDue) newDue->reset();
   if (!isLoaded) return Result::IoError;
   const Task* t = find(id);
   if (!t) return Result::NotFound;
@@ -141,13 +147,16 @@ TaskList::Result TaskList::update(const std::string& id, const TaskEdit& edit, i
   if (!t || !e) return Result::NotFound;
   if (e->header.version > kSchemaVersion) return Result::NewerSchema;
   if (edit.title && edit.title->empty()) return Result::BadTitle;
-  if (edit.done && !*edit.done && t->done && !canOpenAnother(openCount())) return Result::CapReached;
+  const RepeatRule rule = edit.rep ? *edit.rep : t->rep;
+  // A recurring Task is never done: a rule on a done Task reopens it, which counts like un-ticking.
+  const bool reopens = rule.active() && t->done;
+  if (((edit.done && !*edit.done) || reopens) && t->done && !canOpenAnother(openCount())) return Result::CapReached;
   // A "done" that does not change keeps the completion time.
   TaskEdit applied = edit;
   if (applied.done && *applied.done == t->done) applied.done.reset();
 
   // A recurring Task always has a due date and never ends up done.
-  const RepeatRule rule = applied.rep ? *applied.rep : t->rep;
+  if (reopens) applied.done = false;
   if (rule.active()) {
     const bool dueAfterEdit = applied.setDue ? applied.hasDue : t->hasDue;
     const int64_t currentDue = applied.setDue ? applied.due : t->due;
@@ -156,13 +165,13 @@ TaskList::Result TaskList::update(const std::string& id, const TaskEdit& edit, i
       if (!ctx.valid) return Result::NoClock;
       applied.setDue = true;
       applied.hasDue = true;
-      applied.due = ticking ? nextDue(rule, dueAfterEdit ? currentDue : ctx.today, ctx.today)
-                            : firstOnOrAfter(rule, ctx.today);
+      applied.due =
+          ticking ? nextDue(rule, dueAfterEdit ? currentDue : ctx.today, ctx.today) : firstOnOrAfter(rule, ctx.today);
     }
     if (ticking) {
       applied.done.reset();
       applied.pinned = false;
-      applied.roll = true;
+      applied.stampTickTime = true;
     }
   }
   return replaceLine(withEdit(e->line, applied, stamp));

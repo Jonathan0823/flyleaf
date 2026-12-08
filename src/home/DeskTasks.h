@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include "tasks/TaskList.h"
@@ -44,7 +45,7 @@ class DeskTasks {
 
  private:
   void refreshDay();
-  std::string noticeText(tasks::TaskList::Result result, int64_t rolledDue) const;
+  std::string noticeText(tasks::TaskList::Result result, const std::optional<int64_t>& rolledDue) const;
   void pick();  // under the render lock: the screen reads the rows
 
   tasks::TaskList list;
