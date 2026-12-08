@@ -108,6 +108,114 @@ bool dayChanged(const DayContext& drawn, const DayContext& current) {
   return drawn.valid && drawn.today != current.today;
 }
 
+bool parseRepeat(std::string_view text, RepeatRule& out) {
+  std::vector<records::Member> members;
+  if (!records::scanObject(text, members) || members.size() != 1) return false;
+  const records::Member& m = members[0];
+  RepeatRule r;
+  auto number = [](std::string_view v, int64_t& n) {
+    if (v.empty() || v.size() > 4) return false;
+    n = 0;
+    for (char c : v) {
+      if (c < '0' || c > '9') return false;
+      n = n * 10 + (c - '0');
+    }
+    return true;
+  };
+  int64_t n = 0;
+  if (m.key == "every") {
+    if (!number(m.value, n) || n < 1 || n > 365) return false;
+    r.kind = RepeatRule::Kind::Every;
+    r.every = static_cast<uint16_t>(n);
+  } else if (m.key == "md") {
+    if (!number(m.value, n) || n < 1 || n > 31) return false;
+    r.kind = RepeatRule::Kind::MonthDay;
+    r.monthDay = static_cast<uint8_t>(n);
+  } else if (m.key == "wd") {
+    std::string_view v = m.value;
+    auto trim = [](std::string_view s) {
+      while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.remove_prefix(1);
+      while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) s.remove_suffix(1);
+      return s;
+    };
+    v = trim(v);
+    if (v.size() < 3 || v.front() != '[' || v.back() != ']') return false;
+    v = v.substr(1, v.size() - 2);
+    while (true) {
+      const size_t comma = v.find(',');
+      const std::string_view item = trim(v.substr(0, comma));
+      if (!number(item, n) || n > 6) return false;
+      r.weekdays |= static_cast<uint8_t>(1u << n);
+      if (comma == std::string_view::npos) break;
+      v = v.substr(comma + 1);
+    }
+    r.kind = RepeatRule::Kind::Weekdays;
+  } else {
+    return false;
+  }
+  out = r;
+  return true;
+}
+
+std::string repeatJson(const RepeatRule& rule) {
+  switch (rule.kind) {
+    case RepeatRule::Kind::Every:
+      return "{\"every\":" + std::to_string(rule.every) + "}";
+    case RepeatRule::Kind::MonthDay:
+      return "{\"md\":" + std::to_string(rule.monthDay) + "}";
+    case RepeatRule::Kind::Weekdays: {
+      std::string out = "{\"wd\":[";
+      bool first = true;
+      for (int d = 0; d < 7; ++d) {
+        if (!(rule.weekdays & (1u << d))) continue;
+        if (!first) out += ',';
+        out += std::to_string(d);
+        first = false;
+      }
+      return out + "]}";
+    }
+    case RepeatRule::Kind::None:
+      break;
+  }
+  return "{}";
+}
+
+int64_t firstOnOrAfter(const RepeatRule& rule, int64_t day) {
+  switch (rule.kind) {
+    case RepeatRule::Kind::Weekdays: {
+      if (rule.weekdays == 0) return day;
+      int64_t d = day;
+      while (!(rule.weekdays & (1u << weekdayOfDay(d)))) ++d;
+      return d;
+    }
+    case RepeatRule::Kind::MonthDay: {
+      int y = 0, m = 0, dom = 0;
+      civilOfDay(day, y, m, dom);
+      for (int i = 0; i < 2; ++i) {
+        const int64_t target = dayOfCivil(y, m, std::min<int>(rule.monthDay, monthLength(y, m)));
+        if (target >= day) return target;
+        if (++m > 12) {
+          m = 1;
+          ++y;
+        }
+      }
+      return day;  // unreachable: the next month's date is always later
+    }
+    case RepeatRule::Kind::Every:
+    case RepeatRule::Kind::None:
+      break;
+  }
+  return day;
+}
+
+int64_t nextDue(const RepeatRule& rule, int64_t currentDue, int64_t today) {
+  const int64_t base = std::max(currentDue, today);
+  if (rule.kind == RepeatRule::Kind::Every && rule.every > 0) {
+    return currentDue + ((base - currentDue) / rule.every + 1) * rule.every;
+  }
+  return firstOnOrAfter(rule, base + 1);
+}
+
 bool parseTask(std::string_view line, Task& out, bool* outOfMemory) {
   if (outOfMemory) *outOfMemory = false;
   records::Header h;
@@ -129,6 +237,11 @@ bool parseTask(std::string_view line, Task& out, bool* outOfMemory) {
   records::fieldBool(line, "done", t.done);
   records::fieldInt(line, "dt", t.doneAt);
   records::fieldBool(line, "pin", t.pinned);
+  std::string_view rep;
+  if (h.version >= 2 && records::fieldRaw(line, "rep", rep)) {
+    RepeatRule rule;
+    if (parseRepeat(rep, rule)) t.rep = rule;  // malformed: an ordinary Task, line left alone
+  }
   if (!records::assignChecked(t.id, h.id) || !records::assignChecked(t.title, title)) {
     if (outOfMemory) *outOfMemory = true;
     return false;
@@ -150,7 +263,7 @@ std::string newTaskLine(std::string_view id, int64_t now, std::string_view clean
   records::Header h;
   h.id = std::string(id);
   h.type = kType;
-  h.version = kSchemaVersion;
+  h.version = 1;  // a new Task is plain; setting a rule moves the line to v2
   h.created = now;
   h.updated = now;
   records::LineWriter w = records::newRecordWriter(h);
@@ -185,6 +298,17 @@ std::string withEdit(std::string_view line, const TaskEdit& edit, int64_t stamp)
   if (edit.done) {
     fields.emplace_back("done", *edit.done ? "true" : "false");
     fields.emplace_back("dt", *edit.done ? text : "0");
+  }
+  if (edit.roll) fields.emplace_back("dt", text);
+  if (edit.rep) {
+    std::string_view existing;
+    if (edit.rep->active()) {
+      fields.emplace_back("rep", repeatJson(*edit.rep));
+      fields.emplace_back("v", "2");
+    } else if (records::fieldRaw(line, "rep", existing)) {
+      fields.emplace_back("rep", "null");
+      fields.emplace_back("v", "1");
+    }
   }
   return records::setFields(line, fields);
 }

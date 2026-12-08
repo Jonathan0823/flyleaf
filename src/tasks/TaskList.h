@@ -21,6 +21,7 @@ class TaskList {
     BadTitle,    // empty after trimming
     CapReached,  // 500 open Tasks: show a message, nothing changed
     NotFound,
+    NoClock,      // a recurring Task needs a valid clock to roll forward ("Set the clock first")
     NewerSchema,  // written by newer firmware: shown, never overwritten
     TooLarge,     // the file or a line is over its limit
     IoError,
@@ -50,7 +51,12 @@ class TaskList {
   Result remove(const std::string& id, int64_t now);
   // Applies several edits in one write (title, due, pinned, done). `stamp` is the new updated time.
   // Ticking a Task open again can hit the cap like setDone. Nothing changes unless the result is Ok.
-  Result update(const std::string& id, const TaskEdit& edit, int64_t stamp);
+  // `ctx` is needed for rules: a rule on a Task without a due date takes the first occurrence on or after today,
+  // and `done` on a recurring Task rolls it forward like tick(). Both return NoClock when ctx is not valid.
+  Result update(const std::string& id, const TaskEdit& edit, int64_t stamp, const DayContext& ctx = DayContext{});
+  // The one tick: a plain Task is marked done (as setDone), a recurring one gets its next due date, its pin cleared
+  // and "dt" set to ctx.now, and stays open. `newDue` receives the rolled Day. NoClock when recurring and !ctx.valid.
+  Result tick(const std::string& id, const DayContext& ctx, int64_t* newDue = nullptr);
 
  private:
   static Result fromStore(records::EditableStore::Result r);

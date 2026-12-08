@@ -16,13 +16,14 @@
 //
 // A Task is a Record of type "task", schema version 1:
 //   {"id","t":"task","v":1,"c","u"[,"del"],"title":"...","due":"YYYY-MM-DD","done":true,"dt":<epoch>,"pin":true}
-// "due", "done", "dt" and "pin" are optional (absent = no due date, open, 0, not pinned).
+// A recurring Task is written "v":2 with "rep":{...} (see RepeatRule); v0.2 firmware shows it but won't edit it.
+// A malformed "rep" reads as a plain Task. "due", "done", "dt" and "pin" are optional (absent = no due date, open, 0, not pinned).
 // "due" is a local calendar day (the Day the owner means), not a UTC time. "dt" is the
 // UTC epoch second the Task was last ticked done (0 or absent when unknown).
 namespace tasks {
 
 constexpr char kType[] = "task";
-constexpr uint32_t kSchemaVersion = 1;
+constexpr uint32_t kSchemaVersion = 2;  // 2 = the line carries a repeat rule; plain Tasks stay at 1
 constexpr size_t kMaxTitleBytes = 200;  // longer titles are cut on a UTF-8 boundary
 constexpr size_t kMaxOpenTasks = 500;   // #55: going over shows a message, never crashes
 constexpr int kDoneVisibleDays = 30;    // done Tasks older than this are hidden on the device
@@ -57,6 +58,28 @@ DayContext makeDayContext(int64_t utcNow, int32_t utcOffsetSeconds);
 // screen compares a fresh context against the one it drew from instead of running a timer.
 bool dayChanged(const DayContext& drawn, const DayContext& current);
 
+// --- Repeat rules ---------------------------------------------------------------------
+
+// A recurring Task rolls its due date forward when ticked (GLOSSARY.md: Repeat rule). JSON member "rep":
+//   {"every":N} (1-365 days) | {"wd":[0,3]} (Mon = 0 ... Sun = 6) | {"md":31} (1-31, short months use the last day)
+struct RepeatRule {
+  enum class Kind : uint8_t { None, Every, Weekdays, MonthDay } kind = Kind::None;
+  uint16_t every = 0;
+  uint8_t weekdays = 0;  // bit 0 = Monday
+  uint8_t monthDay = 0;
+  bool active() const { return kind != Kind::None; }
+};
+
+// False (and `out` untouched) for anything but exactly one well-formed, in-range rule object.
+bool parseRepeat(std::string_view repJsonObject, RepeatRule& out);
+std::string repeatJson(const RepeatRule& rule);  // "{}" for an inactive rule
+
+// The first occurrence on or after `day` (`day` itself for Every and for an inactive rule).
+int64_t firstOnOrAfter(const RepeatRule& rule, int64_t day);
+// The first occurrence strictly after the later of `currentDue` and `today`. Missed occurrences collapse into one;
+// Every counts from `currentDue`.
+int64_t nextDue(const RepeatRule& rule, int64_t currentDue, int64_t today);
+
 // --- The Task Record ------------------------------------------------------------------
 
 // id and title live in PSRAM like the Records they come from (a list holds up to 500 of them).
@@ -68,6 +91,7 @@ struct Task {
   bool done = false;
   int64_t doneAt = 0;  // UTC epoch seconds, 0 = unknown
   bool pinned = false;
+  RepeatRule rep;  // active = recurring: ticking rolls `due` forward instead of marking it done
   int64_t created = 0;
   int64_t updated = 0;
   uint32_t version = 1;
@@ -100,6 +124,10 @@ struct TaskEdit {
   bool setDue = false;  // true: replace the due date with hasDue / due
   bool hasDue = false;
   int64_t due = 0;  // a Day
+  // Set a rule, or clear it with Kind::None (back to a plain Task, schema v1).
+  std::optional<RepeatRule> rep;
+  // Ticks a recurring Task: the caller also sets due / pin, this stamps "dt" without marking it done.
+  bool roll = false;
 };
 // `stamp` becomes "u" (and "dt" when ticking). Other members stay byte for byte.
 std::string withEdit(std::string_view line, const TaskEdit& edit, int64_t stamp);

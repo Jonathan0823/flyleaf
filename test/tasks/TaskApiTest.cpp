@@ -189,7 +189,7 @@ TEST(TaskApi, NewerSchemaRecordsAreReturnedButNotEditable) {
   Fixture f;
   const std::string id = f.created(R"({"title":"mine"})");
   f.io.files[kPath] +=
-      R"({"id":"01KB2M9Q3X7A4F2H","t":"task","v":2,"c":1790000000,"u":1790000000,"title":"from the future"})"
+      R"({"id":"01KB2M9Q3X7A4F2H","t":"task","v":3,"c":1790000000,"u":1790000000,"title":"from the future"})"
       "\n";
   ASSERT_TRUE(f.list.load());
   std::string out;
