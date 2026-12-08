@@ -16,13 +16,14 @@
 //
 // A Task is a Record of type "task", schema version 1:
 //   {"id","t":"task","v":1,"c","u"[,"del"],"title":"...","due":"YYYY-MM-DD","done":true,"dt":<epoch>,"pin":true}
-// "due", "done", "dt" and "pin" are optional (absent = no due date, open, 0, not pinned).
+// A recurring Task is written "v":2 with "rep":{...} (see RepeatRule); v0.2 firmware shows it but won't edit it.
+// A malformed "rep" reads as a plain Task. "due", "done", "dt" and "pin" are optional (absent = no due date, open, 0, not pinned).
 // "due" is a local calendar day (the Day the owner means), not a UTC time. "dt" is the
 // UTC epoch second the Task was last ticked done (0 or absent when unknown).
 namespace tasks {
 
 constexpr char kType[] = "task";
-constexpr uint32_t kSchemaVersion = 1;
+constexpr uint32_t kSchemaVersion = 2;  // 2 = the line carries a repeat rule; plain Tasks stay at 1
 constexpr size_t kMaxTitleBytes = 200;  // longer titles are cut on a UTF-8 boundary
 constexpr size_t kMaxOpenTasks = 500;   // #55: going over shows a message, never crashes
 constexpr int kDoneVisibleDays = 30;    // done Tasks older than this are hidden on the device
@@ -90,6 +91,7 @@ struct Task {
   bool done = false;
   int64_t doneAt = 0;  // UTC epoch seconds, 0 = unknown
   bool pinned = false;
+  RepeatRule rep;  // active = recurring: ticking rolls `due` forward instead of marking it done
   int64_t created = 0;
   int64_t updated = 0;
   uint32_t version = 1;
@@ -122,6 +124,10 @@ struct TaskEdit {
   bool setDue = false;  // true: replace the due date with hasDue / due
   bool hasDue = false;
   int64_t due = 0;  // a Day
+  // Set a rule, or clear it with Kind::None (back to a plain Task, schema v1).
+  std::optional<RepeatRule> rep;
+  // Ticks a recurring Task: the caller also sets due / pin, this stamps "dt" without marking it done.
+  bool roll = false;
 };
 // `stamp` becomes "u" (and "dt" when ticking). Other members stay byte for byte.
 std::string withEdit(std::string_view line, const TaskEdit& edit, int64_t stamp);

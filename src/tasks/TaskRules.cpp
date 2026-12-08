@@ -237,6 +237,11 @@ bool parseTask(std::string_view line, Task& out, bool* outOfMemory) {
   records::fieldBool(line, "done", t.done);
   records::fieldInt(line, "dt", t.doneAt);
   records::fieldBool(line, "pin", t.pinned);
+  std::string_view rep;
+  if (h.version >= 2 && records::fieldRaw(line, "rep", rep)) {
+    RepeatRule rule;
+    if (parseRepeat(rep, rule)) t.rep = rule;  // malformed: an ordinary Task, line left alone
+  }
   if (!records::assignChecked(t.id, h.id) || !records::assignChecked(t.title, title)) {
     if (outOfMemory) *outOfMemory = true;
     return false;
@@ -258,7 +263,7 @@ std::string newTaskLine(std::string_view id, int64_t now, std::string_view clean
   records::Header h;
   h.id = std::string(id);
   h.type = kType;
-  h.version = kSchemaVersion;
+  h.version = 1;  // a new Task is plain; setting a rule moves the line to v2
   h.created = now;
   h.updated = now;
   records::LineWriter w = records::newRecordWriter(h);
@@ -293,6 +298,17 @@ std::string withEdit(std::string_view line, const TaskEdit& edit, int64_t stamp)
   if (edit.done) {
     fields.emplace_back("done", *edit.done ? "true" : "false");
     fields.emplace_back("dt", *edit.done ? text : "0");
+  }
+  if (edit.roll) fields.emplace_back("dt", text);
+  if (edit.rep) {
+    std::string_view existing;
+    if (edit.rep->active()) {
+      fields.emplace_back("rep", repeatJson(*edit.rep));
+      fields.emplace_back("v", "2");
+    } else if (records::fieldRaw(line, "rep", existing)) {
+      fields.emplace_back("rep", "null");
+      fields.emplace_back("v", "1");
+    }
   }
   return records::setFields(line, fields);
 }

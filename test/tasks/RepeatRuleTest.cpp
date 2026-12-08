@@ -150,3 +150,64 @@ TEST(NextDue, WeekdaySetsOnBothSidesOfAYearBoundary) {
   EXPECT_EQ(nextDue(weekdays(kThu), thu, thu), D(2027, 1, 7));
   EXPECT_EQ(nextDue(weekdays(kMon | kThu), thu, thu), D(2027, 1, 4));
 }
+
+// --- Task.rep ---------------------------------------------------------------------------
+
+namespace {
+std::string v2Line(const std::string& extra) {
+  return "{\"id\":\"0123456789ABCDEF\",\"t\":\"task\",\"v\":2,\"c\":1790000000,\"u\":1790000000,\"title\":\"x\"," +
+         extra + "}";
+}
+}  // namespace
+
+TEST(TaskRep, AV2LineWithARuleParsesAsRecurring) {
+  Task t;
+  ASSERT_TRUE(parseTask(v2Line(R"("due":"2026-12-08","rep":{"wd":[0,3]})"), t));
+  EXPECT_EQ(t.rep.kind, RepeatRule::Kind::Weekdays);
+  EXPECT_EQ(t.rep.weekdays, 0b1001);
+  EXPECT_EQ(t.version, 2u);
+}
+
+TEST(TaskRep, AMalformedRuleMakesAnOrdinaryTask) {
+  Task t;
+  for (const char* bad : {R"("rep":{"every":0})", R"("rep":{"wd":[9]})", R"("rep":"daily")", R"("rep":null)",
+                          R"("rep":{"every":3,"md":2})"}) {
+    ASSERT_TRUE(parseTask(v2Line(bad), t)) << bad;
+    EXPECT_FALSE(t.rep.active()) << bad;
+  }
+}
+
+TEST(TaskRep, AV1LineIgnoresARuleOldFirmwareCouldNotHonour) {
+  Task t;
+  const std::string line =
+      "{\"id\":\"0123456789ABCDEF\",\"t\":\"task\",\"v\":1,\"c\":1,\"u\":1,\"title\":\"x\",\"rep\":{\"every\":3}}";
+  ASSERT_TRUE(parseTask(line, t));
+  EXPECT_FALSE(t.rep.active());
+}
+
+TEST(TaskRep, NewTasksAreWrittenAsV1) {
+  Task t;
+  ASSERT_TRUE(parseTask(newTaskLine("0123456789ABCDEF", 1'790'000'000, "x", true, 20000, false), t));
+  EXPECT_EQ(t.version, 1u);
+}
+
+TEST(TaskRep, EditingARuleOnWritesV2AndOffWritesV1) {
+  const std::string plain = newTaskLine("0123456789ABCDEF", 1'790'000'000, "x", true, 20000, false);
+  TaskEdit on;
+  on.rep = RepeatRule{RepeatRule::Kind::Every, 3, 0, 0};
+  const std::string recurring = withEdit(plain, on, 1'790'000'100);
+  Task t;
+  ASSERT_TRUE(parseTask(recurring, t));
+  EXPECT_EQ(t.version, 2u);
+  EXPECT_EQ(t.rep.every, 3);
+  EXPECT_NE(recurring.find(R"("rep":{"every":3})"), std::string::npos);
+
+  TaskEdit off;
+  off.rep = RepeatRule{};
+  const std::string cleared = withEdit(recurring, off, 1'790'000'200);
+  ASSERT_TRUE(parseTask(cleared, t));
+  EXPECT_EQ(t.version, 1u);
+  EXPECT_FALSE(t.rep.active());
+  // Clearing a rule that was never there leaves the line without a rep member.
+  EXPECT_EQ(withEdit(plain, off, 1'790'000'200).find("rep"), std::string::npos);
+}
