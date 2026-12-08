@@ -183,7 +183,7 @@ void TasksActivity::rebuildRowsLocked() {
     rows.push_back({RowKind::Stats, -1});
     headings.push_back(nullptr);
   } else {
-    for (size_t index : tasks::allOpenRows(all)) addTaskRow(index, nullptr);
+    for (size_t index : tasks::allOpenRows(all, day)) addTaskRow(index, nullptr);
     bool firstDone = true;
     for (size_t index : tasks::recentDoneRows(all, day, tasks::kDoneVisibleDays)) {
       addTaskRow(index, firstDone ? tr(STR_TASKS_DONE) : nullptr);
@@ -240,7 +240,7 @@ void TasksActivity::rebuildRowsLocked() {
         }
         if (!subtitles[i].empty()) item.subtitle = subtitles[i].c_str();
         item.toggle = true;
-        item.toggleChecked = t.done;
+        item.toggleChecked = t.done || tasks::tickedToday(t, day);  // a recurring Task ticked today shows as done
         break;
       }
       case RowKind::Habit: {
@@ -519,6 +519,11 @@ void TasksActivity::createHabit(const std::string& habitName, habits::LinkChoice
     rebuildRowsLocked();  // the new Habit is last in file order: the other rows keep their indexes
   }
   finishEdit();
+  showHabitListResult(result);
+  requestUpdate();
+}
+
+void TasksActivity::showHabitListResult(habits::HabitList::Result result) {
   switch (result) {
     case habits::HabitList::Result::Ok:
     case habits::HabitList::Result::BadTitle:
@@ -539,6 +544,67 @@ void TasksActivity::createHabit(const std::string& habitName, habits::LinkChoice
       showMessage(StrId::STR_TASKS_NO_MEMORY);
       break;
   }
+}
+
+int TasksActivity::habitIndexOf(const std::string& id) const {
+  const auto& all = habitList.habits();
+  for (size_t i = 0; i < all.size(); ++i) {
+    if (std::string_view(all[i].id.data(), all[i].id.size()) == id) return static_cast<int>(i);
+  }
+  return -1;
+}
+
+void TasksActivity::showHabitMenu(int habitIndex) {
+  if (habitIndex < 0 || habitIndex >= static_cast<int>(habitList.habits().size())) return;
+  const habits::Habit& habit = habitList.habits()[habitIndex];
+  const std::string id(habit.id.data(), habit.id.size());
+  const std::string title(habit.title.data(), habit.title.size());
+  const std::string calendarLabel = tr(STR_HABITS_CALENDAR);
+  const std::string deleteLabel = tr(STR_DELETE);
+  const char* options[] = {calendarLabel.c_str(), deleteLabel.c_str()};
+  optionPopup.show(tr(STR_HABITS_TITLE), title.c_str(), options, 2, 0, [this, id, title](int choice) {
+    // The popup is replaced below, which destroys these captures: copy them first, use `self` after.
+    TasksActivity* self = this;
+    const std::string habitId = id;
+    const std::string habitTitle = title;
+    if (choice == 0) {
+      const int index = self->habitIndexOf(habitId);  // the rows may have changed while the menu was open
+      if (index >= 0) self->openHabit(index);
+      return;
+    }
+    self->confirmDeleteHabit(habitId, habitTitle);
+  });
+  requestUpdate();
+}
+
+void TasksActivity::confirmDeleteHabit(const std::string& id, const std::string& title) {
+  const std::string cancelLabel = tr(STR_CANCEL);
+  const std::string deleteLabel = tr(STR_DELETE);
+  const char* options[] = {cancelLabel.c_str(), deleteLabel.c_str()};
+  requestUpdate();
+  // Last: this replaces the menu's callback (and its captures) when called from it. The caption is the Habit.
+  optionPopup.showMessage(title.c_str(), tr(STR_HABITS_DELETE_CONFIRM), options, 2, 0, [this, id](int choice) {
+    TasksActivity* self = this;
+    const std::string habitId = id;
+    if (choice == 1) self->deleteHabit(habitId);
+  });
+}
+
+void TasksActivity::deleteHabit(const std::string& id) {
+  refreshClock();
+  habits::HabitList::Result result;
+  {
+    RenderLock lock(*this);
+    result = habitList.remove(id, day.now);
+    dropRowsLocked();  // the Habit list was rebuilt: the rows point into it
+  }
+  refreshHabitInfo();  // the Habits after it moved up one index
+  {
+    RenderLock lock(*this);
+    rebuildRowsLocked();
+  }
+  finishEdit();
+  showHabitListResult(result);
   requestUpdate();
 }
 
@@ -546,13 +612,19 @@ void TasksActivity::toggleDone(int taskIndex) {
   const tasks::Task& task = list.tasks()[taskIndex];
   const std::string id(task.id.data(), task.id.size());  // copied: the list is rebuilt below
   const bool done = !task.done;
+  const bool ticked = tasks::tickedToday(task, day);  // as drawn: dayRolledOver() ran before this tap
   refreshClock();
   TaskResult result;
   std::optional<int64_t> rolledDue;
   {
     RenderLock lock(*this);
-    // Ticking goes through the one tick (a recurring Task rolls forward); un-ticking a done Task reopens it.
-    result = done ? list.tick(id, day, &rolledDue) : list.setDone(id, false, day.now);
+    // Ticking goes through the one tick (a recurring Task rolls forward); un-ticking a done Task reopens it, and
+    // un-ticking a recurring Task ticked today puts its due date and pin back.
+    if (ticked) {
+      result = list.untick(id, day);
+    } else {
+      result = done ? list.tick(id, day, &rolledDue) : list.setDone(id, false, day.now);
+    }
     rebuildRowsLocked();
   }
   finishEdit();
@@ -638,7 +710,7 @@ void TasksActivity::onRowLongPress(int index) {
   app.clearTapFlash();
   if (dayRolledOver()) return;
   if (kind == RowKind::Habit) {
-    openHabit(rows[index].task);  // hold a Habit for its calendar; a tap ticks it
+    showHabitMenu(rows[index].task);  // Calendar / Delete; a tap ticks it, the chevron opens the calendar
     return;
   }
   showTaskMenu(rows[index].task);
@@ -651,11 +723,6 @@ bool TasksActivity::canSwipeDelete(int index) const {
 }
 
 void TasksActivity::swipeDelete(int index) { onRowLongPress(index); }
-
-// A Habit's swipe icon opens its calendar (the same as a long-press); a Task's deletes.
-bool TasksActivity::swipeRevealOpens(int index) const {
-  return index >= 0 && index < static_cast<int>(rows.size()) && rows[index].kind == RowKind::Habit;
-}
 #endif
 
 bool TasksActivity::handleCustomInput() {

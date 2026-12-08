@@ -20,9 +20,10 @@
 // Rows, top to bottom (see rebuildRows):
 //   Add a task | Overdue / Today / Pinned Tasks | Habits (Today view only) | Done today | All open Tasks
 //   | Reading stats
-// Tap a Task to tick it; long-press or swipe left (then tap the icon) for Pin / Delete. Tap a Habit to tick
-// today; tap the chevron at its right end, long-press it, or swipe it left and tap the icon, for its calendar
-// (HabitDetailActivity). The Habits section always shows, ending with "Add a habit" (name, how it is ticked, amount).
+// Tap a Task to tick it; long-press or swipe left (then tap the icon) for Pin / Delete. Tap a recurring Task
+// under Done to undo today's tick. Tap a Habit to tick today; tap the chevron at its right end for its calendar
+// (HabitDetailActivity); long-press it or swipe it left and tap the icon for Calendar / Delete (Delete asks first).
+// The Habits section always shows, ending with "Add a habit" (name, how it is ticked, amount).
 // The Day is re-checked on entry and before each tap, never on a timer (the screen must allow auto-sleep). Ticks are
 // written only on a tap.
 class TasksActivity final : public UiListActivity {
@@ -49,10 +50,9 @@ class TasksActivity final : public UiListActivity {
   void activateIndex(int index) override;
   void onRowLongPress(int index) override;
 #if FREEINK_CAP_TOUCH
-  // Swipe a Task row left, tap the revealed icon: the Pin / Delete menu (touch needs no long-press).
+  // Swipe a Task or Habit row left, tap the revealed icon: the same menu as a long-press (touch needs no long-press).
   bool canSwipeDelete(int index) const override;
   void swipeDelete(int index) override;
-  bool swipeRevealOpens(int index) const override;
 #endif
   bool handleCustomInput() override;
   void drawOverlay() override;
@@ -82,6 +82,11 @@ class TasksActivity final : public UiListActivity {
   void refreshHabitInfo();  // today's Tick and streak per Habit, from the cached month files (never under the lock)
   void toggleHabit(int habitIndex);
   void openHabit(int habitIndex);
+  void showHabitMenu(int habitIndex);
+  void confirmDeleteHabit(const std::string& id, const std::string& title);
+  void deleteHabit(const std::string& id);
+  int habitIndexOf(const std::string& id) const;  // -1 when it is gone
+  void showHabitListResult(habits::HabitList::Result result);
   void reloadHabits();
   void showHabitResult(habits::TickResult result);
   void askHabitName();
