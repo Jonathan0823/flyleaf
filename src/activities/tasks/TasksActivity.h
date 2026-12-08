@@ -20,7 +20,7 @@
 // Rows, top to bottom (see rebuildRows):
 //   Add a task | Overdue / Today / Pinned Tasks | Habits (Today view only) | Done today | All open Tasks
 //   | Reading stats
-// Tap a Task to tick it; long-press or swipe left (then tap the icon) for Pin / Delete. Tap a recurring Task
+// Tap a Task to tick it; long-press or swipe left (then tap the icon) for Pin / Repeat / Delete. Tap a recurring Task
 // under Done to undo today's tick. Tap a Habit to tick today; tap the chevron at its right end for its calendar
 // (HabitDetailActivity); long-press it or swipe it left and tap the icon for Calendar / Delete (Delete asks first).
 // The Habits section always shows, ending with "Add a habit" (name, how it is ticked, amount).
@@ -73,6 +73,11 @@ class TasksActivity final : public UiListActivity {
   void addTask(const std::string& title);
   void toggleDone(int taskIndex);
   void showTaskMenu(int taskIndex);
+  // Repeat (#63 follow-up): the rule presets, then for "Every N days" a number and for "Choose days" a checklist.
+  void showRepeatMenu(const std::string& id);
+  void askEveryN(const std::string& id, int initialDays);
+  void askWeekdays(const std::string& id, uint8_t initialMask);
+  void applyRepeat(const std::string& id, const tasks::RepeatRule& rule);
   void showMessage(StrId message);
   void showMessageText(const char* text);
   void showResult(tasks::TaskList::Result result);

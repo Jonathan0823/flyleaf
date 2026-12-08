@@ -15,6 +15,7 @@
 
 #include "HabitDetailActivity.h"
 #include "MappedInputManager.h"
+#include "WeekdayPickerActivity.h"
 #include "activities/ActivityManager.h"
 #include "activities/util/IntervalSelectionActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
@@ -642,21 +643,126 @@ void TasksActivity::showTaskMenu(int taskIndex) {
   const std::string title(task.title.data(), task.title.size());
   const bool pinned = task.pinned;
   const std::string pinLabel = pinned ? tr(STR_TASKS_UNPIN) : tr(STR_TASKS_PIN);
+  const std::string repeatLabel = tr(STR_TASKS_REPEAT);
   const std::string deleteLabel = tr(STR_DELETE);
-  const char* options[] = {pinLabel.c_str(), deleteLabel.c_str()};
-  optionPopup.show(tr(STR_HOME_TASKS), title.c_str(), options, 2, 0, [this, id, pinned](int choice) {
-    refreshClock();
+  const char* options[] = {pinLabel.c_str(), repeatLabel.c_str(), deleteLabel.c_str()};
+  optionPopup.show(tr(STR_HOME_TASKS), title.c_str(), options, 3, 0, [this, id, pinned](int choice) {
+    // A new popup below replaces this callback and its captures: copy them first, use `self` after.
+    TasksActivity* self = this;
+    const std::string taskId = id;
+    const bool wasPinned = pinned;
+    if (choice == 1) {
+      self->showRepeatMenu(taskId);
+      return;
+    }
+    self->refreshClock();
     TaskResult result;
     {
-      RenderLock lock(*this);
-      result = choice == 0 ? list.setPinned(id, !pinned, day.now) : list.remove(id, day.now);
-      rebuildRowsLocked();
+      RenderLock lock(*self);
+      result = choice == 0 ? self->list.setPinned(taskId, !wasPinned, self->day.now)
+                           : self->list.remove(taskId, self->day.now);
+      self->rebuildRowsLocked();
     }
-    finishEdit();
-    showResult(result);
-    requestUpdate();
+    self->finishEdit();
+    self->requestUpdate();
+    self->showResult(result);
   });
   requestUpdate();
+}
+
+void TasksActivity::showRepeatMenu(const std::string& id) {
+  const tasks::Task* task = list.find(id);
+  if (!task) return;
+  refreshClock();
+  // Weekly and Monthly follow the due date, or today. With neither, a rule could not be placed: ask for the clock.
+  if (!task->hasDue && !day.valid) {
+    showMessage(StrId::STR_TASKS_SET_CLOCK_FIRST);
+    return;
+  }
+  const tasks::RepeatMenu menu = tasks::repeatMenu(task->rep, task->hasDue ? task->due : day.today);
+  const std::string title(task->title.data(), task->title.size());
+  const uint16_t every = task->rep.kind == tasks::RepeatRule::Kind::Every ? task->rep.every : 2;
+  const uint8_t weekdays = task->rep.kind == tasks::RepeatRule::Kind::Weekdays ? task->rep.weekdays : 0;
+
+  static constexpr StrId kDayNames[] = {
+      StrId::STR_WEEKDAY_MONDAY, StrId::STR_WEEKDAY_TUESDAY,  StrId::STR_WEEKDAY_WEDNESDAY, StrId::STR_WEEKDAY_THURSDAY,
+      StrId::STR_WEEKDAY_FRIDAY, StrId::STR_WEEKDAY_SATURDAY, StrId::STR_WEEKDAY_SUNDAY};
+  char weekly[48];
+  snprintf(weekly, sizeof(weekly), tr(STR_TASKS_REPEAT_WEEKLY), I18N.get(kDayNames[menu.weeklyDay]));
+  char monthly[48];
+  snprintf(monthly, sizeof(monthly), tr(STR_TASKS_REPEAT_MONTHLY), static_cast<unsigned>(menu.monthDay));
+  // The rows, in RepeatPreset order.
+  const std::string none = tr(STR_TASKS_REPEAT_NONE);
+  const std::string daily = tr(STR_TASKS_REPEAT_DAILY);
+  const std::string everyN = tr(STR_TASKS_REPEAT_EVERY_N);
+  const std::string workdays = tr(STR_TASKS_REPEAT_WORKDAYS);
+  const std::string chooseDays = tr(STR_TASKS_REPEAT_CHOOSE_DAYS);
+  const char* options[] = {none.c_str(),     daily.c_str(),      everyN.c_str(), weekly,
+                           workdays.c_str(), chooseDays.c_str(), monthly};
+  const int current = static_cast<int>(menu.current);
+  requestUpdate();
+  // Last: when called from the Task menu, this replaces that callback and its captures.
+  optionPopup.show(tr(STR_TASKS_REPEATS), title.c_str(), options, 7, current,
+                   [this, id, menu, every, weekdays](int choice) {
+                     TasksActivity* self = this;
+                     const std::string taskId = id;
+                     const tasks::RepeatMenu picked = menu;
+                     const auto preset = static_cast<tasks::RepeatPreset>(choice);
+                     if (preset == tasks::RepeatPreset::EveryN) {
+                       self->askEveryN(taskId, every);
+                     } else if (preset == tasks::RepeatPreset::ChooseDays) {
+                       self->askWeekdays(taskId, weekdays);
+                     } else {
+                       self->applyRepeat(taskId, tasks::presetRule(preset, picked));
+                     }
+                   });
+}
+
+void TasksActivity::askEveryN(const std::string& id, int initialDays) {
+  auto picker = makeUniqueNoThrow<IntervalSelectionActivity>(renderer, mappedInput, "TaskRepeatEvery",
+                                                             StrId::STR_TASKS_REPEAT_EVERY_TITLE, initialDays, 1, 365,
+                                                             1, 7, StrId::STR_TASKS_DAYS_VALUE);
+  if (!picker) {
+    LOG_ERR("TASKS", "OOM: interval selector (%u bytes)", static_cast<unsigned>(sizeof(IntervalSelectionActivity)));
+    showMessage(StrId::STR_TASKS_NO_MEMORY);
+    return;
+  }
+  startActivityForResult(std::move(picker), [this, id](const ActivityResult& result) {
+    if (result.isCancelled) return;
+    const auto days = static_cast<uint16_t>(std::get<IntervalResult>(result.data).value);
+    applyRepeat(id, tasks::presetRule(tasks::RepeatPreset::EveryN, tasks::RepeatMenu{}, days));
+  });
+}
+
+void TasksActivity::askWeekdays(const std::string& id, uint8_t initialMask) {
+  auto picker = makeUniqueNoThrow<WeekdayPickerActivity>(renderer, mappedInput, initialMask);
+  if (!picker) {
+    LOG_ERR("TASKS", "OOM: weekday picker (%u bytes)", static_cast<unsigned>(sizeof(WeekdayPickerActivity)));
+    showMessage(StrId::STR_TASKS_NO_MEMORY);
+    return;
+  }
+  startActivityForResult(std::move(picker), [this, id](const ActivityResult& result) {
+    if (result.isCancelled) return;
+    const auto mask = static_cast<uint16_t>(std::get<IntervalResult>(result.data).value);
+    applyRepeat(id, tasks::presetRule(tasks::RepeatPreset::ChooseDays, tasks::RepeatMenu{}, mask));
+  });
+}
+
+void TasksActivity::applyRepeat(const std::string& id, const tasks::RepeatRule& rule) {
+  const tasks::Task* task = list.find(id);
+  if (!task || tasks::sameRule(task->rep, rule)) return;  // gone, or nothing to change
+  refreshClock();
+  tasks::TaskEdit edit;
+  edit.rep = rule;
+  TaskResult result;
+  {
+    RenderLock lock(*this);
+    result = list.update(id, edit, day.now, day);
+    rebuildRowsLocked();
+  }
+  finishEdit();
+  requestUpdate();
+  showResult(result);
 }
 
 void TasksActivity::activateIndex(int index) {
