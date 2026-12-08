@@ -39,6 +39,9 @@ class HalTiltSensor {
   mutable unsigned long _lastPollMs = 0;
 
   bool readGyro(float& gx, float& gy, float& gz) const;
+  bool writeImuReg(uint8_t reg, uint8_t value) const;
+  bool readImuReg(uint8_t reg, uint8_t& value) const;
+  bool updateImuReg(uint8_t reg, uint8_t set, uint8_t clear) const;
 
  public:
   // Call after BoardConfig has selected the active device.
@@ -50,8 +53,27 @@ class HalTiltSensor {
   // Puts tilt polling state to sleep
   bool deepSleep();
 
-  // True if an IMU is present on this device
+  // True if an IMU with a gyroscope is present (tilt page turn needs it)
   bool isAvailable() const { return _available; }
+
+  // True if any IMU answered, accelerometer-only parts included
+  bool hasAccelerometer() const { return _sdkImu.present(); }
+
+  // Averages a few accelerometer samples (g, board frame), waking the IMU briefly if it is in standby.
+  bool readGravity(float& ax, float& ay, float& az);
+
+  // The GPIO the IMU's orientation interrupt reaches, or -1 when it is not wired to the ESP32.
+  int8_t orientationWakePin() const;
+
+  // Leaves the accelerometer sampling in low power with an orientation-change interrupt on
+  // orientationWakePin(), active low and latched, for deep-sleep wake. False when unsupported.
+  bool armOrientationWake();
+
+  // Reads the orientation source register, releasing a latched interrupt.
+  void clearOrientationLatch() const;
+
+  // Clears the orientation interrupt and its latch, and restores the normal sampling mode.
+  void disarmOrientationWake();
 
   // True while update() reads the gyro: an IMU with a gyroscope, tilt page turn on, and the reader open.
   bool isPolling(const uint8_t mode, const bool inReader) const {

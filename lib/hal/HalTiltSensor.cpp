@@ -1,8 +1,54 @@
 #include "HalTiltSensor.h"
 
+#include <BoardConfig.h>
+#include <I2cBusLock.h>
 #include <Logging.h>
+#include <Wire.h>
 
 HalTiltSensor halTiltSensor;  // Singleton instance
+
+namespace {
+// LSM6DS3TR-C registers for the 4D orientation interrupt (datasheet; ST AN5130).
+constexpr uint8_t LSM_CTRL1_XL = 0x10;
+constexpr uint8_t LSM_CTRL2_G = 0x11;
+constexpr uint8_t LSM_CTRL3_C = 0x12;
+constexpr uint8_t LSM_CTRL6_C = 0x15;
+constexpr uint8_t LSM_CTRL8_XL = 0x17;
+constexpr uint8_t LSM_D6D_SRC = 0x1D;  // reading it clears a latched orientation interrupt
+constexpr uint8_t LSM_TAP_CFG = 0x58;
+constexpr uint8_t LSM_TAP_THS_6D = 0x59;
+constexpr uint8_t LSM_MD1_CFG = 0x5E;
+
+constexpr uint8_t CTRL1_XL_26HZ_2G = 0x20;
+constexpr uint8_t CTRL2_G_OFF = 0x00;
+constexpr uint8_t CTRL3_C_INT_ACTIVE_LOW_OPEN_DRAIN = 0x30;  // H_LACTIVE | PP_OD
+constexpr uint8_t CTRL6_C_XL_LOW_POWER = 0x10;               // XL_HM_MODE: low power at 26 Hz
+constexpr uint8_t CTRL8_XL_LPF2_ON_6D = 0x01;
+constexpr uint8_t TAP_CFG_INTERRUPTS_LATCHED = 0x81;  // INTERRUPTS_ENABLE | LIR
+constexpr uint8_t TAP_THS_6D_4D_60DEG = 0xC0;         // D4D_EN (ignore face up/down), SIXD_THS = 60 degrees
+constexpr uint8_t MD1_CFG_INT1_6D = 0x04;
+
+// Sticky: INT1 is the 6D_INTn net to GPIO7, which the fuel gauge's BFG_INT shares; R61 is not fitted, so
+// the line needs an open-drain driver and the ESP32's pull-up.
+constexpr int8_t STICKY_IMU_INT_PIN = 7;
+
+// Enough 26 Hz samples for the first position report to latch, so arming can clear it.
+constexpr unsigned long ORIENTATION_SETTLE_MS = 150;
+// LSM6DS3 accelerometer turn-on plus a few 104 Hz samples.
+constexpr unsigned long GRAVITY_SETTLE_MS = 40;
+constexpr int GRAVITY_SAMPLES = 4;
+
+// Set while a sleep's orientation wake is armed, so boots without one skip the I2C disarm.
+RTC_DATA_ATTR bool orientationWakeArmed = false;
+
+TwoWire& sensorWire() {
+#if SOC_I2C_NUM > 1
+  return BoardConfig::ACTIVE.sensors.i2cBus == 1 ? Wire1 : Wire;
+#else
+  return Wire;
+#endif
+}
+}  // namespace
 
 bool HalTiltSensor::readGyro(float& gx, float& gy, float& gz) const {
   Imu::Sample sample;
@@ -18,6 +64,8 @@ void HalTiltSensor::begin() {
     LOG_ERR("GYR", "SDK IMU not found");
     return;
   }
+  // A sleep that armed the orientation wake left the interrupt on; tilt polling does not use it.
+  disarmOrientationWake();
   // begin() leaves the sensors sampling; stand them by until tilt page turn
   // actually wakes them, so a disabled IMU doesn't drain the battery.
   if (!_sdkImu.sleep()) {
@@ -32,6 +80,111 @@ void HalTiltSensor::begin() {
   _initMs = millis();
   _lastPollMs = millis();
   LOG_INF("GYR", "SDK IMU initialized");
+}
+
+bool HalTiltSensor::writeImuReg(const uint8_t reg, const uint8_t value) const {
+  const freeink::I2cBusLock busLock;
+  auto& wire = sensorWire();
+  wire.beginTransmission(BoardConfig::ACTIVE.sensors.imuAddr);
+  wire.write(reg);
+  wire.write(value);
+  return wire.endTransmission() == 0;
+}
+
+bool HalTiltSensor::readImuReg(const uint8_t reg, uint8_t& value) const {
+  const freeink::I2cBusLock busLock;
+  auto& wire = sensorWire();
+  const uint8_t addr = BoardConfig::ACTIVE.sensors.imuAddr;
+  wire.beginTransmission(addr);
+  wire.write(reg);
+  if (wire.endTransmission(false) != 0) return false;
+  if (wire.requestFrom(addr, static_cast<uint8_t>(1), static_cast<uint8_t>(true)) < 1) return false;
+  value = wire.read();
+  return true;
+}
+
+bool HalTiltSensor::updateImuReg(const uint8_t reg, const uint8_t set, const uint8_t clear) const {
+  uint8_t value = 0;
+  if (!readImuReg(reg, value)) return false;
+  return writeImuReg(reg, static_cast<uint8_t>((value & ~clear) | set));
+}
+
+bool HalTiltSensor::readGravity(float& ax, float& ay, float& az) {
+  if (!_sdkImu.present()) return false;
+  const bool wasAwake = _isAwake;
+  if (!wasAwake) {
+    if (!_sdkImu.wake()) {
+      LOG_ERR("GYR", "IMU wake for gravity failed");
+      return false;
+    }
+    delay(GRAVITY_SETTLE_MS);
+  }
+  float sx = 0, sy = 0, sz = 0;
+  int count = 0;
+  for (int attempt = 0; attempt < GRAVITY_SAMPLES * 3 && count < GRAVITY_SAMPLES; ++attempt) {
+    Imu::Sample sample;
+    if (_sdkImu.read(sample)) {
+      sx += sample.ax;
+      sy += sample.ay;
+      sz += sample.az;
+      ++count;
+    }
+    delay(10);
+  }
+  if (!wasAwake && !_sdkImu.sleep()) LOG_ERR("GYR", "IMU standby after gravity read failed");
+  if (count == 0) {
+    LOG_ERR("GYR", "No accelerometer samples");
+    return false;
+  }
+  ax = sx / count;
+  ay = sy / count;
+  az = sz / count;
+  return true;
+}
+
+int8_t HalTiltSensor::orientationWakePin() const {
+  // TODO: move the IMU interrupt pin into the SDK board profile.
+  if (BoardConfig::isSticky() && BoardConfig::ACTIVE.sensors.imuType == BoardConfig::ImuType::Lsm6ds3) {
+    return STICKY_IMU_INT_PIN;
+  }
+  return -1;
+}
+
+bool HalTiltSensor::armOrientationWake() {
+  if (!_sdkImu.present() || orientationWakePin() < 0) return false;
+  const bool ok = writeImuReg(LSM_CTRL2_G, CTRL2_G_OFF) && writeImuReg(LSM_CTRL1_XL, CTRL1_XL_26HZ_2G) &&
+                  updateImuReg(LSM_CTRL6_C, CTRL6_C_XL_LOW_POWER, 0) &&
+                  updateImuReg(LSM_CTRL8_XL, CTRL8_XL_LPF2_ON_6D, 0) &&
+                  writeImuReg(LSM_TAP_THS_6D, TAP_THS_6D_4D_60DEG) &&
+                  updateImuReg(LSM_CTRL3_C, CTRL3_C_INT_ACTIVE_LOW_OPEN_DRAIN, 0) &&
+                  writeImuReg(LSM_TAP_CFG, TAP_CFG_INTERRUPTS_LATCHED) && writeImuReg(LSM_MD1_CFG, MD1_CFG_INT1_6D);
+  if (!ok) {
+    LOG_ERR("GYR", "Orientation interrupt setup failed");
+    disarmOrientationWake();
+    _sdkImu.sleep();
+    return false;
+  }
+  orientationWakeArmed = true;
+  delay(ORIENTATION_SETTLE_MS);
+  clearOrientationLatch();
+  _isAwake = false;  // sampling for the interrupt only; update() must wake() it again before tilt polling
+  return true;
+}
+
+void HalTiltSensor::clearOrientationLatch() const {
+  uint8_t src = 0;
+  if (!readImuReg(LSM_D6D_SRC, src)) LOG_ERR("GYR", "Orientation latch read failed");
+}
+
+void HalTiltSensor::disarmOrientationWake() {
+  if (!orientationWakeArmed || !_sdkImu.present() || orientationWakePin() < 0) return;
+  orientationWakeArmed = false;
+  uint8_t src = 0;
+  const bool ok = writeImuReg(LSM_MD1_CFG, 0) && writeImuReg(LSM_TAP_CFG, 0) &&
+                  updateImuReg(LSM_CTRL3_C, 0, CTRL3_C_INT_ACTIVE_LOW_OPEN_DRAIN) &&
+                  updateImuReg(LSM_CTRL6_C, 0, CTRL6_C_XL_LOW_POWER) &&
+                  updateImuReg(LSM_CTRL8_XL, 0, CTRL8_XL_LPF2_ON_6D) && readImuReg(LSM_D6D_SRC, src);
+  if (!ok) LOG_ERR("GYR", "Orientation interrupt clear failed");
 }
 
 bool HalTiltSensor::wake() {
