@@ -7,6 +7,8 @@ class HalDisplay {
  public:
   using Controller = BoardConfig::DisplayController;
   Controller getController() const;
+  // The driver the display picked at begin(), e.g. "SSD2677" on newer Stickys; nullptr before begin().
+  const char* getControllerName() const;
 
   using GrayscaleMode = freeink::GrayscaleMode;
   using GrayscaleCapabilities = freeink::GrayscaleCapabilities;
