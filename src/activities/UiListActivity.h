@@ -54,6 +54,8 @@ class UiListActivity : public Activity, protected UiAppHost {
   virtual void swipeDelete(int index) {}
   // True when the icon revealed by the swipe opens the row (a detail screen) instead of deleting it.
   virtual bool swipeRevealOpens(int index) const { return false; }
+  // True when the revealed icon opens a menu of actions (shown as "more") instead of deleting the row.
+  virtual bool swipeRevealMenu(int index) const { return false; }
   void configureSwipeDelete(UiScreen& screen, freeink::ui::ListProps& props);
   void closeSwipeDelete();
 #endif

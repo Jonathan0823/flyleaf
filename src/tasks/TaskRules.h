@@ -188,8 +188,8 @@ std::vector<TodayRow> todayRows(std::span<const Task> tasks, const DayContext& c
 std::vector<size_t> allOpenRows(std::span<const Task> tasks, const DayContext& ctx = DayContext{});
 
 // Done Tasks ticked within `withinDays` Days before today (0 = today only), plus recurring Tasks ticked today
-// (tickedToday), newest first, at most kMaxDoneShown. Tasks with an unknown tick time, or any Task without a
-// valid clock, are left out.
+// (tickedToday), newest first. At most kMaxDoneShown done Tasks; recurring Tasks ticked today are never cut. Tasks with
+// an unknown tick time, or any Task without a valid clock, are left out.
 std::vector<size_t> recentDoneRows(std::span<const Task> tasks, const DayContext& ctx, int withinDays);
 
 size_t openCount(std::span<const Task> tasks);

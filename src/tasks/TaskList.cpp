@@ -180,12 +180,14 @@ TaskList::Result TaskList::update(const std::string& id, const TaskEdit& edit, i
       if (!dayIsStorable(applied.due)) return Result::DueOutOfRange;  // past 9999-12-31: nothing changes
     }
     if (ticking) {
+      // What the Task looks like just before this tick rolls it, for untick(). The untick keeps the rule, so it
+      // gets a due date even when this request is the one adding the rule to a Task without one.
+      applied.undoHasDue = true;
+      applied.undoDue = dueAfterEdit ? currentDue : firstOnOrAfter(rule, ctx.today);
+      applied.undoPinned = applied.pinned ? *applied.pinned : t->pinned;
       applied.done.reset();
       applied.pinned = false;
       applied.stampTickTime = true;
-      applied.undoHasDue = t->hasDue;  // what the Task looked like before this tick, for untick()
-      applied.undoDue = t->due;
-      applied.undoPinned = t->pinned;
     }
   }
   return replaceLine(withEdit(e->line, applied, stamp, e->header.updated));

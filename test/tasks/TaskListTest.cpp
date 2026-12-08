@@ -485,6 +485,25 @@ TEST(TaskListRecurring, UntickPutsTheDueDateAndPinBackAndClearsTheTickTime) {
   EXPECT_EQ(list.untick(id, kCtx), R::NotFound);  // nothing left to undo
 }
 
+TEST(TaskListRecurring, UntickingATickThatAddedTheRuleKeepsADueDate) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  std::string id;
+  ASSERT_EQ(list.add("plain", false, 0, false, kNow, 1, &id), R::Ok);
+  TaskEdit edit;
+  edit.rep = every3();
+  edit.done = true;
+  ASSERT_EQ(list.update(id, edit, kNow + 1, kCtx), R::Ok);
+  ASSERT_TRUE(tickedToday(*list.find(id), kCtx));
+  ASSERT_EQ(list.untick(id, kCtx), R::Ok);
+  const Task* t = list.find(id);
+  ASSERT_TRUE(t);
+  EXPECT_TRUE(t->rep.active());
+  EXPECT_TRUE(t->hasDue);  // a recurring Task always has one: due today, as if the rule had been set alone
+  EXPECT_EQ(t->due, kCtx.today);
+}
+
 TEST(TaskListRecurring, UntickSurvivesARestart) {
   FakeRecordIo io;
   std::string id;

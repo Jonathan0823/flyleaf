@@ -53,6 +53,7 @@ class TasksActivity final : public UiListActivity {
   // Swipe a Task or Habit row left, tap the revealed icon: the same menu as a long-press (touch needs no long-press).
   bool canSwipeDelete(int index) const override;
   void swipeDelete(int index) override;
+  bool swipeRevealMenu(int index) const override { return canSwipeDelete(index); }  // Pin / Repeat / Delete, etc.
 #endif
   bool handleCustomInput() override;
   void drawOverlay() override;

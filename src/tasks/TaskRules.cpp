@@ -488,7 +488,10 @@ std::vector<size_t> recentDoneRows(std::span<const Task> tasks, const DayContext
     if (tasks[a].doneAt != tasks[b].doneAt) return tasks[a].doneAt > tasks[b].doneAt;
     return tasks[a].id < tasks[b].id;
   });
-  if (rows.size() > kMaxDoneShown) rows.resize(kMaxDoneShown);
+  // The cap is for done history only: a recurring Task ticked today shows nowhere else, so it always stays
+  // reachable for its untick.
+  size_t doneKept = 0;
+  std::erase_if(rows, [&](size_t i) { return !tickedToday(tasks[i], ctx) && ++doneKept > kMaxDoneShown; });
   return rows;
 }
 
