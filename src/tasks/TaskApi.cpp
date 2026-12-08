@@ -18,6 +18,8 @@ Response failure(R r) {
       return error(400, "bad_title", "Title is empty");
     case R::CapReached:
       return error(409, "cap_reached", "Too many open Tasks");
+    case R::NoClock:
+      return error(409, "no_clock", "Set the device clock first");
     case R::NotFound:
       return error(404, "not_found", "No such Task");
     case R::NewerSchema:
@@ -108,6 +110,29 @@ bool readTitle(std::string_view body, bool required, std::optional<std::string>&
   return true;
 }
 
+// "rep": null clears (an inactive rule), an object sets. False = bad input (response filled).
+bool readRep(std::string_view body, std::optional<RepeatRule>& rep, Response& out) {
+  std::string_view raw;
+  if (!records::fieldRaw(body, "rep", raw)) return true;
+  while (!raw.empty() && (raw.front() == ' ' || raw.front() == '\t' || raw.front() == '\n' || raw.front() == '\r')) {
+    raw.remove_prefix(1);
+  }
+  while (!raw.empty() && (raw.back() == ' ' || raw.back() == '\t' || raw.back() == '\n' || raw.back() == '\r')) {
+    raw.remove_suffix(1);
+  }
+  if (raw == "null") {
+    rep = RepeatRule{};
+    return true;
+  }
+  RepeatRule rule;
+  if (raw.empty() || raw.front() != '{' || !parseRepeat(raw, rule)) {
+    out = error(400, "bad_rep", "rep must be null or one of {\"every\":1-365}, {\"wd\":[0-6,...]}, {\"md\":1-31}");
+    return false;
+  }
+  rep = rule;
+  return true;
+}
+
 }  // namespace
 
 std::string taskJson(const Task& t) {
@@ -117,6 +142,11 @@ std::string taskJson(const Task& t) {
     w.str("due", formatDay(t.due));
   } else {
     w.raw("due", "null");
+  }
+  if (t.rep.active()) {
+    w.raw("rep", repeatJson(t.rep));
+  } else {
+    w.raw("rep", "null");
   }
   w.boolean("done", t.done)
       .num("doneAt", t.doneAt)
@@ -139,7 +169,7 @@ void listJson(const TaskList& list, const std::function<void(std::string_view)>&
   sink("]}");
 }
 
-Response create(TaskList& list, std::string_view body, int64_t now, uint32_t random) {
+Response create(TaskList& list, std::string_view body, int64_t now, uint32_t random, const DayContext& ctx) {
   Response out;
   if (!records::api::checkBody(body, out) || notReady(list, out)) return out;
   std::optional<std::string> title;
@@ -147,19 +177,31 @@ Response create(TaskList& list, std::string_view body, int64_t now, uint32_t ran
   bool duePresent = false;
   int64_t day = 0;
   std::optional<bool> pinned;
+  std::optional<RepeatRule> rep;
   if (!readTitle(body, true, title, out) || !readDue(body, duePresent, hasDue, day, out) ||
-      !readBool(body, "pinned", pinned, out)) {
+      !readBool(body, "pinned", pinned, out) || !readRep(body, rep, out)) {
     return out;
   }
+  const bool recurring = rep && rep->active();
+  if (recurring && !hasDue && !ctx.valid) return failure(R::NoClock);  // the first due date needs today
   std::string id;
   const R r = list.add(*title, hasDue, day, pinned.value_or(false), now, random, &id);
   if (r != R::Ok) return failure(r);
+  if (recurring) {
+    TaskEdit edit;
+    edit.rep = rep;
+    const R ur = list.update(id, edit, now, ctx);
+    if (ur != R::Ok) {
+      list.remove(id, now);  // no half-made Task: a rule that can't be saved fails the whole create
+      return failure(ur);
+    }
+  }
   const Task* t = list.find(id);
   if (!t) return error(500, "io_error", "Saved, but could not read the Task back");
   return {201, taskJson(*t)};
 }
 
-Response update(TaskList& list, std::string_view idView, std::string_view body, int64_t now) {
+Response update(TaskList& list, std::string_view idView, std::string_view body, int64_t now, const DayContext& ctx) {
   Response out;
   if (!records::api::checkBody(body, out) || notReady(list, out)) return out;
   const std::string id(idView);  // the list rebuilds its cache on a change: don't hold references
@@ -168,12 +210,12 @@ Response update(TaskList& list, std::string_view idView, std::string_view body, 
   bool duePresent = false;
   if (!readTitle(body, false, edit.title, out) || !readDue(body, duePresent, edit.hasDue, edit.due, out) ||
       !readBool(body, "pinned", edit.pinned, out) || !readBool(body, "done", edit.done, out) ||
-      !readClientUpdated(body, clientUpdated, out)) {
+      !readRep(body, edit.rep, out) || !readClientUpdated(body, clientUpdated, out)) {
     return out;
   }
   edit.setDue = duePresent;
-  if (!edit.title && !edit.setDue && !edit.pinned && !edit.done) {
-    return error(400, "no_changes", "Nothing to change: send title, due, pinned or done");
+  if (!edit.title && !edit.setDue && !edit.pinned && !edit.done && !edit.rep) {
+    return error(400, "no_changes", "Nothing to change: send title, due, rep, pinned or done");
   }
   const Task* t = list.find(id);
   if (!t) return error(404, "not_found", "No such Task");
@@ -182,7 +224,7 @@ Response update(TaskList& list, std::string_view idView, std::string_view body, 
     return error(409, "stale", "A newer save already exists", joinMembers(*t));
   }
   const int64_t stamp = records::api::stampFor(clientUpdated, now, t->updated);
-  const R r = list.update(id, edit, stamp);
+  const R r = list.update(id, edit, stamp, ctx);
   if (r != R::Ok) return failure(r);
   const Task* saved = list.find(id);
   if (!saved) return error(500, "io_error", "Saved, but could not read the Task back");
