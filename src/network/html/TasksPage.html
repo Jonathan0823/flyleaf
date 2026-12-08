@@ -113,11 +113,19 @@
         n.style.display = kind.value === 'every' ? '' : 'none';
         wdBox.style.display = kind.value === 'wd' ? '' : 'none';
         md.style.display = kind.value === 'md' ? '' : 'none';
+        // A hidden input still takes part in form validation: disable the unused ones.
+        n.disabled = disabled || kind.value !== 'every';
+        md.disabled = disabled || kind.value !== 'md';
+      }
+      // The whole number in an input (valueAsNumber reads "1e2" as 100), or undefined.
+      function whole(input, max) {
+        var v = input.valueAsNumber;
+        return Number.isInteger(v) && v >= 1 && v <= max ? v : undefined;
       }
       function get() {
         if (kind.value === 'every') {
-          var v = parseInt(n.value, 10);
-          return v >= 1 && v <= 365 ? { every: v } : undefined;
+          var v = whole(n, 365);
+          return v === undefined ? undefined : { every: v };
         }
         if (kind.value === 'wd') {
           var days = [];
@@ -125,8 +133,8 @@
           return days.length ? { wd: days } : undefined;
         }
         if (kind.value === 'md') {
-          var m = parseInt(md.value, 10);
-          return m >= 1 && m <= 31 ? { md: m } : undefined;
+          var m = whole(md, 31);
+          return m === undefined ? undefined : { md: m };
         }
         return null;
       }
@@ -159,6 +167,7 @@
     function problem(res) {
       if (res.status === 409 && res.data.error === 'stale') return 'Changed elsewhere meanwhile. Showing the latest.';
       if (res.status === 409 && res.data.error === 'no_clock') return 'Set the device clock first, then repeat.';
+      if (res.status === 409 && res.data.error === 'due_out_of_range') return 'The next due date would pass 9999-12-31.';
       if (res.status === 409) return 'Too many open Tasks (500).';
       if (res.status === 403) return 'Written by newer firmware: read-only.';
       return res.data.message || 'Could not save (' + res.status + ').';
@@ -278,7 +287,7 @@
         if (ok && title.value === body.title) { title.value = ''; }
         if (ok && due.value === (body.due || '')) { due.value = ''; }
         if (ok && pin.checked === body.pinned) { pin.checked = false; }
-        if (ok && rule) { addRep.clear(); }
+        if (ok && rule && JSON.stringify(addRep.get()) === JSON.stringify(rule)) { addRep.clear(); }
       });
     };
     load();
