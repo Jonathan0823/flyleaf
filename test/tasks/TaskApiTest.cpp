@@ -234,3 +234,76 @@ TEST(TaskApi, UnreadableFileIs500) {
   EXPECT_EQ(api::create(list, R"({"title":"x"})", kNow, 1).status, 500);
   EXPECT_EQ(api::remove(list, "X", 0, kNow).status, 500);
 }
+
+namespace {
+tasks::DayContext ctxAt(int64_t day) { return makeDayContext(day * 86400 + 3600, 0); }
+}  // namespace
+
+TEST(TaskApiRepeat, CreateWithRuleReturnsRepAndFirstDue) {
+  Fixture f;
+  const auto ctx = ctxAt(20600);
+  const auto r = api::create(f.list, R"({"title":"a","rep":{"every":3}})", kNow, 1, ctx);
+  ASSERT_EQ(r.status, 201) << r.body;
+  EXPECT_TRUE(has(r.body, "\"rep\":{\"every\":3}")) << r.body;
+  EXPECT_TRUE(has(r.body, "\"due\":\"" + formatDay(20600) + "\"")) << r.body;
+}
+
+TEST(TaskApiRepeat, PlainTaskHasNullRep) {
+  Fixture f;
+  const auto r = api::create(f.list, R"({"title":"a"})", kNow, 1);
+  EXPECT_TRUE(has(r.body, "\"rep\":null")) << r.body;
+}
+
+TEST(TaskApiRepeat, RuleWithoutDueAndWithoutClockIsRefused) {
+  Fixture f;
+  const auto r = api::create(f.list, R"({"title":"a","rep":{"wd":[0,3]}})", kNow, 1);
+  EXPECT_EQ(r.status, 409) << r.body;
+  EXPECT_TRUE(has(r.body, "no_clock"));
+  EXPECT_EQ(f.list.tasks().size(), 0u);
+}
+
+TEST(TaskApiRepeat, MalformedRepIs400AndChangesNothing) {
+  Fixture f;
+  const std::string id = f.created(R"({"title":"a"})");
+  const std::string before = f.io.files[kPath];
+  const char* bad[] = {R"({"rep":5})",           R"({"rep":"every"})",           R"({"rep":{}})",
+                       R"({"rep":{"every":0}})", R"({"rep":{"every":400}})",     R"({"rep":{"wd":[7]}})",
+                       R"({"rep":{"md":32}})",   R"({"rep":{"every":1,"md":3}})"};
+  for (const char* body : bad) {
+    EXPECT_EQ(api::update(f.list, id, body, kNow + 1, ctxAt(20600)).status, 400) << body;
+    EXPECT_EQ(
+        api::create(f.list, std::string(R"({"title":"x","due":"2026-01-01","rep":)") + (body + 7), kNow, 2).status,
+        400);
+  }
+  EXPECT_EQ(f.io.files[kPath], before);
+}
+
+TEST(TaskApiRepeat, UpdateSetsAndNullClearsTheRule) {
+  Fixture f;
+  const std::string id = f.created(R"({"title":"a","due":"2026-03-01"})");
+  auto r = api::update(f.list, id, R"({"rep":{"md":31}})", kNow + 1, ctxAt(20600));
+  ASSERT_EQ(r.status, 200) << r.body;
+  EXPECT_TRUE(has(r.body, "\"rep\":{\"md\":31}"));
+  r = api::update(f.list, id, R"({"rep":null})", kNow + 2, ctxAt(20600));
+  ASSERT_EQ(r.status, 200) << r.body;
+  EXPECT_TRUE(has(r.body, "\"rep\":null"));
+}
+
+TEST(TaskApiRepeat, DoneTrueOnARecurringTaskRollsForward) {
+  Fixture f;
+  const std::string id = f.created(R"({"title":"a","due":"2026-03-01","rep":{"every":2}})");
+  int64_t due = 0;
+  ASSERT_TRUE(parseDay("2026-03-01", due));
+  const auto r = api::update(f.list, id, R"({"done":true})", kNow + 1, ctxAt(due));
+  ASSERT_EQ(r.status, 200) << r.body;
+  EXPECT_TRUE(has(r.body, "\"done\":false")) << r.body;
+  EXPECT_TRUE(has(r.body, "\"due\":\"" + formatDay(due + 2) + "\"")) << r.body;
+}
+
+TEST(TaskApiRepeat, DoneTrueOnARecurringTaskWithoutClockIs409) {
+  Fixture f;
+  const std::string id = f.created(R"({"title":"a","due":"2026-03-01","rep":{"every":2}})");
+  const auto r = api::update(f.list, id, R"({"done":true})", kNow + 1);
+  EXPECT_EQ(r.status, 409) << r.body;
+  EXPECT_TRUE(has(r.body, "no_clock"));
+}

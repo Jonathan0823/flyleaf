@@ -70,6 +70,7 @@
 #include "util/BookCacheUtils.h"
 #include "util/DictionaryRegistry.h"
 #include "util/FirmwareIdentity.h"
+#include "util/LocalUtcOffset.h"
 #include "util/PluginHttp.h"
 #include "util/PluginLocations.h"
 #include "util/TaskWatchdog.h"
@@ -1678,10 +1679,10 @@ struct TasksApiOps {
     tasks::api::listJson(list, sink);
   }
   static records::api::Response create(List& list, std::string_view body, int64_t now, uint32_t random) {
-    return tasks::api::create(list, body, now, random);
+    return tasks::api::create(list, body, now, random, tasks::makeDayContext(now, localUtcOffsetSeconds(now)));
   }
   static records::api::Response update(List& list, std::string_view id, std::string_view body, int64_t now) {
-    return tasks::api::update(list, id, body, now);
+    return tasks::api::update(list, id, body, now, tasks::makeDayContext(now, localUtcOffsetSeconds(now)));
   }
   static records::api::Response remove(List& list, std::string_view id, int64_t clientUpdated, int64_t now) {
     return tasks::api::remove(list, id, clientUpdated, now);
