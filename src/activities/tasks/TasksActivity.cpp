@@ -230,7 +230,8 @@ void TasksActivity::rebuildRowsLocked() {
         if (t.rep.active()) {
           // The UI font has no U+21BB, so the marker is plain ASCII. On out-of-memory the title shows as it is.
           const size_t size = kRepeatMarker.size() + t.title.size();
-          if (records::psram::canAllocate(size + 1)) {
+          // reserve() from an empty string allocates max(size, 30) + 1 bytes (libstdc++ doubles the SSO capacity).
+          if (records::psram::canAllocate((size > 30 ? size : 30) + 1)) {
             records::PsramString& label = labels[i];
             label.reserve(size);
             label.append(kRepeatMarker.data(), kRepeatMarker.size()).append(t.title.data(), t.title.size());
