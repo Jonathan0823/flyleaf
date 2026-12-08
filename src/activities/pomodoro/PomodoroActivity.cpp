@@ -26,6 +26,8 @@
 #include "records/JsonLine.h"
 #include "records/SdRecordIo.h"
 #include "tasks/TaskList.h"
+#include "util/LocalUtcOffset.h"
+#include "util/TaskDueText.h"
 
 namespace fui = freeink::ui;
 
@@ -248,12 +250,28 @@ void PomodoroActivity::askMarkTaskDone(const std::string& taskId, const std::str
   const char* options[2] = {tr(STR_YES), tr(STR_NO)};
   // The caller's strings live in the Outcome callback that show() replaces: keep own copies until it returns.
   const std::string titleCopy = title;
-  optionPopup.show(tr(STR_FOCUS_MARK_TASK), titleCopy.c_str(), options, 2, 0, [taskId](int choice) {
+  optionPopup.show(tr(STR_FOCUS_MARK_TASK), titleCopy.c_str(), options, 2, 0, [this, taskId](int choice) {
     if (choice != 0) return;
+    const int64_t now = FocusService::now();
+    const tasks::DayContext day = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
     tasks::TaskList list(records::SdRecordIo::instance());
-    if (!list.load() || list.setDone(taskId, true, FocusService::now()) != tasks::TaskList::Result::Ok) {
+    int64_t rolledDue = INT64_MIN;  // tick() sets it only when a recurring Task rolled forward
+    const bool loaded = list.load();
+    const auto result = loaded ? list.tick(taskId, day, &rolledDue) : tasks::TaskList::Result::IoError;
+    char text[64] = {};
+    if (result == tasks::TaskList::Result::NoClock) {
+      snprintf(text, sizeof(text), "%s", tr(STR_TASKS_SET_CLOCK_FIRST));
+    } else if (result != tasks::TaskList::Result::Ok) {
       LOG_ERR("POM", "Could not mark the Task done");
+    } else if (rolledDue != INT64_MIN) {
+      snprintf(text, sizeof(text), tr(STR_TASKS_NEXT_DUE), taskDueText(rolledDue, day).c_str());
     }
+    if (text[0] == '\0') return;
+    // Last: showing a popup replaces this callback and its captures.
+    const std::string ok = tr(STR_OK_BUTTON);
+    const char* okOption[] = {ok.c_str()};
+    optionPopup.showMessage("", text, okOption, 1, 0, [](int) {});
+    requestUpdate();
   });
 }
 
