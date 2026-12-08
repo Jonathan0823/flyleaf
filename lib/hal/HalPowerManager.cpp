@@ -82,6 +82,23 @@ bool lineActive(const WakeLine& line) { return digitalRead(line.pin) == (line.ac
 
 bool HalPowerManager::navButtonsCanWake() const { return navWakeArmable(); }
 
+uint64_t HalPowerManager::navDeepSleepWakeMask() const {
+#if SOC_PM_SUPPORT_EXT1_WAKEUP && !defined(CONFIG_IDF_TARGET_ESP32)
+  const auto& in = BoardConfig::ACTIVE.input;
+  if (in.power < 0 || in.powerActiveHigh) return 0;
+  uint64_t mask = 0;
+  for (const int8_t pin : {in.up, in.down}) {
+    if (pin >= 0 && pin != in.power && esp_sleep_is_valid_wakeup_gpio(static_cast<gpio_num_t>(pin))) {
+      mask |= 1ULL << pin;
+    }
+  }
+  return mask;
+#else
+  // Classic ESP32 ext1 has no any-low mode, and RISC-V parts wake through a different source.
+  return 0;
+#endif
+}
+
 bool HalPowerManager::inputWakeIdle(const HalGPIO& gpio) const {
   const WakeLines wake = collectWakeLines(gpio);
   if (!wake.allInputs) return false;
@@ -182,7 +199,7 @@ void HalPowerManager::setPowerSaving(bool enabled) {
   xSemaphoreGive(modeMutex);
 }
 
-void HalPowerManager::startDeepSleep(HalGPIO& gpio, const bool wakeOnHeldButton) const {
+void HalPowerManager::startDeepSleep(HalGPIO& gpio, const bool wakeOnHeldButton, const uint64_t extraWakePins) const {
 #if FREEINK_DEVICE_EEGO_A4 || FREEINK_DEVICE_PICCO
   // The frontlight driver and touch share I2C; turn the light off before touch
   // releases the bus. On Picco this also puts the TMA525C to sleep.
@@ -257,6 +274,14 @@ void HalPowerManager::startDeepSleep(HalGPIO& gpio, const bool wakeOnHeldButton)
 
   if (wakeOnHeldButton) {
     freeink::PowerManager::armPowerButtonWakeup();
+    freeink::PowerManager::deepSleep();
+  }
+  const int8_t powerPin = BoardConfig::ACTIVE.input.power;
+  if (extraWakePins != 0 && powerPin >= 0 && !BoardConfig::ACTIVE.input.powerActiveHigh) {
+    freeink::PowerManager::waitForPowerButtonRelease();
+    // One call arms every line: a second ext1 arm would replace the power button's.
+    pinMode(powerPin, INPUT_PULLUP);
+    freeink::PowerManager::armWakeOnPins((1ULL << powerPin) | extraWakePins, /*wakeLow=*/true);
     freeink::PowerManager::deepSleep();
   }
   // Waits for the power button to be physically released (so holding it doesn't

@@ -45,7 +45,9 @@ class HalPowerManager {
   // wakeOnHeldButton: arm the wake without waiting for the power button's
   // release, so a press that is still down wakes the device straight back up
   // through the normal power-button wake path.
-  void startDeepSleep(HalGPIO& gpio, bool wakeOnHeldButton = false) const;
+  // extraWakePins: active-low lines that also wake deep sleep (Up/Down keys, an IMU
+  // interrupt), armed with the power button; boards with an active-low power button only.
+  void startDeepSleep(HalGPIO& gpio, bool wakeOnHeldButton = false, uint64_t extraWakePins = 0) const;
 
 #if FREEINK_DEVICE_PICCO
   // While USB powers the device, light-sleep instead of deep sleep (deep sleep
@@ -62,6 +64,8 @@ class HalPowerManager {
   SleepEnd lightSleep(const HalGPIO& gpio, uint32_t ms, bool (*blocked)() = nullptr) const;
   // True when up and down can wake light sleep (Sticky); elsewhere only the power button can.
   bool navButtonsCanWake() const;
+  // Up/down pins that can wake deep sleep alongside an active-low power button (ext1 any-low); 0 elsewhere.
+  uint64_t navDeepSleepWakeMask() const;
   // True when touch and every button can wake light sleep on their own and none is active right now.
   bool inputWakeIdle(const HalGPIO& gpio) const;
 

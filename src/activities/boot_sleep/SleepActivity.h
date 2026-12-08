@@ -13,9 +13,11 @@ bool drawScreenReadySleepBmp(GfxRenderer& renderer, const char* path);
 
 class SleepActivity final : public Activity {
  public:
-  explicit SleepActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, bool fromTimeout = false)
+  explicit SleepActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, bool fromTimeout = false,
+                         bool orientationRedraw = false)
       : Activity("Sleep", renderer, mappedInput),
         fromTimeout(fromTimeout),
+        orientationRedraw(orientationRedraw),
         frameOrientation(renderer.getOrientation()) {}
   void onEnter() override;
 
@@ -33,6 +35,8 @@ class SleepActivity final : public Activity {
   void renderBlankSleepScreen() const;
 
   bool fromTimeout = false;
+  // A boot only to redraw the sleep screen after the device turned over: no popup, same custom image.
+  bool orientationRedraw = false;
   // The orientation of the frame still on the panel. Captured at construction, before the previous activity's
   // teardown restores the UI orientation (a reader exit, say), so overlays on the retained frame match it.
   GfxRenderer::Orientation frameOrientation;

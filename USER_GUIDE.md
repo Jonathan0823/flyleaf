@@ -232,6 +232,20 @@ Settings are grouped into **System**, **Display**, **Reader**, **Controls**, **L
   - "Contrast" - The image will be displayed as a black & white image without grayscale conversion
   - "Inverted" - The image will be inverted as in white & black and will be displayed without grayscale conversion
 
+- **Sleep Screen Orientation**: which way up the sleep screen is drawn, for a device worn on a lanyard. Quick Resume keeps the page as it was.
+  
+  - "Normal" (default)
+  - "Upside Down"
+  - "Follow Reader" - Upside down when the reading orientation is Inverted, otherwise normal
+
+- **Sleep Screen Auto-Rotate** (devices with a motion sensor, such as the Sticky): turns the sleep screen over while the device sleeps.
+  
+  - "Off" (default) - Always use **Sleep Screen Orientation**
+  - "On Button Press" - The sleep screen starts in **Sleep Screen Orientation**. Each press of Up or Down while asleep turns it over, without waking up
+  - "Automatic" - The sleep screen faces the right way when the device goes to sleep, and is redrawn when the device is turned over. Up and Down stay asleep
+  
+  In Automatic, when the device lies flat or the reading is unclear as it goes to sleep, **Sleep Screen Orientation** decides; an unclear reading after a turn keeps the screen as it is. Redraws apply to the Dark, Light, Custom, Cover, Cover + Custom and None screens; Transparent screens face the right way at sleep but are not redrawn, since the page under them is gone after a wake.
+
 - **Quick Resume on Timeout**: Whether to enable the "Quick Resume" sleep screen when the device goes to sleep due to inactivity (Display > Time to Sleep). This is useful for quickly resuming reading without waiting for the device to fully wake up and load the book. This overwrites the Sleep Screen Cover Mode when enabled.
 
 - **Status Bar**: Configure the status bar displayed while reading:

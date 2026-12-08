@@ -21,6 +21,7 @@
 #include "activities/settings/SettingsActivity.h"
 #include "components/UITheme.h"
 #include "devicemode/DeviceModeService.h"
+#include "power/SleepOrientation.h"
 #include "util/DictionaryRegistry.h"
 #include "util/SlideSwitch.h"
 
@@ -332,6 +333,12 @@ inline std::vector<SettingInfo> getSettingsList(const SdCardFontRegistry* regist
     v.erase(
         std::remove_if(v.begin(), v.end(), [](const SettingInfo& s) { return s.nameId == StrId::STR_TILT_PAGE_TURN; }),
         v.end());
+  }
+  // Sleep auto-rotate needs an IMU and keys that wake deep sleep. UI-only, like tilt page turn.
+  if (!sleeporientation::autoRotateSupported()) {
+    v.erase(std::remove_if(v.begin(), v.end(),
+                           [](const SettingInfo& s) { return s.nameId == StrId::STR_SLEEP_AUTO_ROTATE; }),
+            v.end());
   }
   // Clock settings need the RTC, as on the device (ClockSettingsActivity).
   if (!halClock.isAvailable()) {
