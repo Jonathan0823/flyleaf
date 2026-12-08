@@ -74,6 +74,7 @@ class TasksActivity final : public UiListActivity {
   void toggleDone(int taskIndex);
   void showTaskMenu(int taskIndex);
   void showMessage(StrId message);
+  void showMessageText(const char* text);
   void showResult(tasks::TaskList::Result result);
   void switchView(View next);
 
@@ -107,6 +108,8 @@ class TasksActivity final : public UiListActivity {
   // In PSRAM (up to ~500 Tasks); sized with a probe first because a failed allocation would abort.
   std::vector<Row, records::PsramAllocator<Row>> rows;
   std::vector<records::PsramString, records::PsramAllocator<records::PsramString>> subtitles;
+  // Row labels that differ from the Task title (a recurring Task shows a marker first); empty otherwise.
+  std::vector<records::PsramString, records::PsramAllocator<records::PsramString>> labels;
   std::vector<freeink::ui::ListItem, records::PsramAllocator<freeink::ui::ListItem>> items;
   char openAllValue[16] = {};
 };
