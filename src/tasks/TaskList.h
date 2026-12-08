@@ -62,6 +62,9 @@ class TaskList {
   // and "dt" set to ctx.now, and stays open. `newDue` is set to the rolled Day when a recurring Task rolled, and is
   // otherwise empty. NoClock when recurring and !ctx.valid.
   Result tick(const std::string& id, const DayContext& ctx, std::optional<int64_t>* newDue = nullptr);
+  // Undoes today's tick of a recurring Task (tasks::tickedToday): its due date and pin go back to what they were
+  // before the tick. NotFound when there is no such tick to undo (another Day, or the Task was edited since).
+  Result untick(const std::string& id, const DayContext& ctx);
 
  private:
   static Result fromStore(records::EditableStore::Result r);

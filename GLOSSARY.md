@@ -22,7 +22,7 @@ _Avoid_: agenda, daily list
 A Task the owner has put on Today by hand, whatever its due date.
 
 **Repeat rule**:
-A schedule on a Task (every N days, chosen weekdays, or a date each month) that makes it a recurring Task: ticking it moves its due date to the next occurrence instead of marking it done. Unlike a Habit, a recurring Task goes overdue when missed and keeps no streak.
+A schedule on a Task (every N days, chosen weekdays, or a date each month) that makes it a recurring Task: ticking it moves its due date to the next occurrence instead of marking it done. The latest tick can be undone the same Day, which puts the due date and pin back. Unlike a Habit, a recurring Task goes overdue when missed and keeps no streak.
 _Avoid_: recurrence, schedule (for the rule)
 
 ## Habits

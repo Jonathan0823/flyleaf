@@ -241,6 +241,11 @@ bool parseTask(std::string_view line, Task& out, bool* outOfMemory) {
   records::fieldBool(line, "done", t.done);
   records::fieldInt(line, "dt", t.doneAt);
   records::fieldBool(line, "pin", t.pinned);
+  if (records::fieldInt(line, "pt", t.undoTick) && t.undoTick > 0) {
+    std::string undoDue;
+    if (records::fieldString(line, "pd", undoDue)) t.undoHasDue = parseDay(undoDue, t.undoDue);
+    records::fieldBool(line, "pp", t.undoPinned);
+  }
   std::string_view rep;
   if (h.version >= 2 && records::fieldRaw(line, "rep", rep)) {
     RepeatRule rule;
@@ -291,6 +296,10 @@ std::string withPinned(std::string_view line, bool pinned, int64_t now) {
 std::string withDue(std::string_view line, bool hasDue, int64_t due, int64_t now) {
   // No way to drop a member, so "no due date" is an empty string (parseTask reads it as none).
   const std::string value = hasDue ? "\"" + formatDay(due) + "\"" : "\"\"";
+  std::string_view raw;
+  if (records::fieldRaw(line, "pt", raw)) {  // a tick saved before this date change can no longer be undone
+    return records::setFields(line, {{"u", std::to_string(now)}, {"due", value}, {"pt", "0"}});
+  }
   return records::setFields(line, {{"u", std::to_string(now)}, {"due", value}});
 }
 
@@ -304,7 +313,15 @@ std::string withEdit(std::string_view line, const TaskEdit& edit, int64_t stamp,
     fields.emplace_back("done", *edit.done ? "true" : "false");
     fields.emplace_back("dt", *edit.done ? text : "0");
   }
-  if (edit.stampTickTime) fields.emplace_back("dt", text);
+  std::string_view raw;
+  if (edit.stampTickTime) {
+    fields.emplace_back("dt", text);
+    fields.emplace_back("pt", text);
+    fields.emplace_back("pd", edit.undoHasDue ? "\"" + formatDay(edit.undoDue) + "\"" : "\"\"");
+    fields.emplace_back("pp", edit.undoPinned ? "true" : "false");
+  } else if ((edit.setDue || edit.rep) && records::fieldRaw(line, "pt", raw)) {
+    fields.emplace_back("pt", "0");  // the saved state no longer matches: the tick can't be undone
+  }
   if (edit.rep) {
     std::string_view existing;
     if (edit.rep->active()) {
@@ -318,11 +335,24 @@ std::string withEdit(std::string_view line, const TaskEdit& edit, int64_t stamp,
   return records::setFields(line, fields);
 }
 
+std::string withUntick(std::string_view line, const Task& t, int64_t stamp) {
+  return records::setFields(line, {{"u", std::to_string(stamp)},
+                                   {"due", t.undoHasDue ? "\"" + formatDay(t.undoDue) + "\"" : "\"\""},
+                                   {"pin", t.undoPinned ? "true" : "false"},
+                                   {"dt", "0"},
+                                   {"pt", "0"}});
+}
+
+bool tickedToday(const Task& t, const DayContext& ctx) {
+  return ctx.valid && t.rep.active() && !t.done && t.doneAt > 0 && t.undoTick == t.doneAt &&
+         dayOf(t.doneAt, ctx.utcOffset) == ctx.today;
+}
+
 std::vector<TodayRow> todayRows(std::span<const Task> tasks, const DayContext& ctx) {
   std::vector<TodayRow> rows;
   for (size_t i = 0; i < tasks.size(); ++i) {
     const Task& t = tasks[i];
-    if (!isOpen(t)) continue;
+    if (!isOpen(t) || tickedToday(t, ctx)) continue;
     if (ctx.valid && t.hasDue && t.due < ctx.today) {
       rows.push_back({i, Group::Overdue});
     } else if (ctx.valid && t.hasDue && t.due == ctx.today) {
@@ -342,10 +372,12 @@ std::vector<TodayRow> todayRows(std::span<const Task> tasks, const DayContext& c
   return rows;
 }
 
-std::vector<size_t> allOpenRows(std::span<const Task> tasks) {
+std::vector<size_t> allOpenRows(std::span<const Task> tasks, const DayContext& ctx) {
   std::vector<size_t> rows(tasks.size());
   std::iota(rows.begin(), rows.end(), size_t{0});
-  rows.erase(std::remove_if(rows.begin(), rows.end(), [&](size_t i) { return !isOpen(tasks[i]); }), rows.end());
+  rows.erase(std::remove_if(rows.begin(), rows.end(),
+                            [&](size_t i) { return !isOpen(tasks[i]) || tickedToday(tasks[i], ctx); }),
+             rows.end());
   std::stable_sort(rows.begin(), rows.end(), [&](size_t a, size_t b) {
     const Task& x = tasks[a];
     const Task& y = tasks[b];
@@ -363,6 +395,10 @@ std::vector<size_t> recentDoneRows(std::span<const Task> tasks, const DayContext
   const int64_t oldest = ctx.today - std::max(withinDays, 0);
   for (size_t i = 0; i < tasks.size(); ++i) {
     const Task& t = tasks[i];
+    if (tickedToday(t, ctx)) {
+      rows.push_back(i);
+      continue;
+    }
     if (!t.done || t.doneAt <= 0) continue;
     const int64_t doneDay = dayOf(t.doneAt, ctx.utcOffset);
     if (doneDay >= oldest && doneDay <= ctx.today) rows.push_back(i);  // not from a future Day (clock set back)

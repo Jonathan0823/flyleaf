@@ -97,6 +97,12 @@ struct Task {
   int64_t doneAt = 0;  // UTC epoch seconds, 0 = unknown
   bool pinned = false;
   RepeatRule rep;  // active = recurring: ticking rolls `due` forward instead of marking it done
+  // The state before the latest tick of a recurring Task, so the tick can be undone that Day ("pt", "pd", "pp").
+  // Valid only while undoTick equals doneAt: an edit to the due date or rule, or an untick, sets "pt" to 0.
+  int64_t undoTick = 0;
+  bool undoHasDue = false;
+  int64_t undoDue = 0;
+  bool undoPinned = false;
   int64_t created = 0;
   int64_t updated = 0;
   uint32_t version = 1;
@@ -132,12 +138,21 @@ struct TaskEdit {
   int64_t due = 0;  // a Day
   // Set a rule, or clear it with Kind::None (back to a plain Task, schema v1).
   std::optional<RepeatRule> rep;
-  // Ticks a recurring Task: the caller also sets due / pin, this stamps "dt" without marking it done.
+  // Ticks a recurring Task: the caller also sets due / pin, this stamps "dt" without marking it done and saves
+  // the due date and pin from before the tick (undo* below) so the tick can be undone today.
   bool stampTickTime = false;
+  bool undoHasDue = false;
+  int64_t undoDue = 0;
+  bool undoPinned = false;
 };
 // `stamp` becomes "dt" when ticking and "u", which never drops below `updatedFloor` (a clock set back).
 // Other members stay byte for byte.
 std::string withEdit(std::string_view line, const TaskEdit& edit, int64_t stamp, int64_t updatedFloor = 0);
+// Undoes the latest tick of a recurring Task: the due date and pin from before it, no tick time. `stamp` is "u".
+std::string withUntick(std::string_view line, const Task& t, int64_t stamp);
+
+// A recurring Task ticked today whose tick can still be undone. It shows under Done, not as open.
+bool tickedToday(const Task& t, const DayContext& ctx);
 
 // --- Today and the lists --------------------------------------------------------------
 
@@ -150,14 +165,17 @@ struct TodayRow {
 
 // Today: open Tasks due today or earlier, plus Pinned ones. Order: overdue (oldest due first),
 // due today, then Pinned (a Pinned Task that is also due today or overdue sits in that group).
-// Ties go to the older Task. Done Tasks never appear. Without a valid clock: Pinned only.
+// Ties go to the older Task. Done Tasks, and recurring ones ticked today, never appear. Without a valid clock:
+// Pinned only.
 std::vector<TodayRow> todayRows(std::span<const Task> tasks, const DayContext& ctx);
 
-// All open Tasks: those with a due date first (soonest first), then the rest, oldest first.
-std::vector<size_t> allOpenRows(std::span<const Task> tasks);
+// All open Tasks: those with a due date first (soonest first), then the rest, oldest first. With a valid `ctx`,
+// recurring Tasks ticked today are left out (they show under Done).
+std::vector<size_t> allOpenRows(std::span<const Task> tasks, const DayContext& ctx = DayContext{});
 
-// Done Tasks ticked within `withinDays` Days before today (0 = today only), newest first, at most
-// kMaxDoneShown. Tasks with an unknown tick time, or any Task without a valid clock, are left out.
+// Done Tasks ticked within `withinDays` Days before today (0 = today only), plus recurring Tasks ticked today
+// (tickedToday), newest first, at most kMaxDoneShown. Tasks with an unknown tick time, or any Task without a
+// valid clock, are left out.
 std::vector<size_t> recentDoneRows(std::span<const Task> tasks, const DayContext& ctx, int withinDays);
 
 size_t openCount(std::span<const Task> tasks);

@@ -253,3 +253,47 @@ TEST(TaskRep, WithEditKeepsUAtTheFloorButStampsTheTickTime) {
   EXPECT_EQ(t.updated, 1'790'000'000);
   EXPECT_EQ(t.doneAt, 1'789'999'900);
 }
+
+TEST(TaskRep, ATickSavesTheStateBeforeItAndAnUntickRestoresIt) {
+  const std::string line = v2Line(R"("due":"2026-01-01","pin":true,"rep":{"every":1})");
+  TaskEdit tick;
+  tick.stampTickTime = true;
+  tick.setDue = true;
+  tick.hasDue = true;
+  tick.due = dayOfCivil(2026, 1, 2);
+  tick.pinned = false;
+  tick.undoHasDue = true;
+  tick.undoDue = dayOfCivil(2026, 1, 1);
+  tick.undoPinned = true;
+  const std::string ticked = withEdit(line, tick, 1'790'000'100);
+  Task t;
+  ASSERT_TRUE(parseTask(ticked, t)) << ticked;
+  EXPECT_EQ(t.undoTick, 1'790'000'100);
+  EXPECT_EQ(t.doneAt, 1'790'000'100);
+  EXPECT_TRUE(t.undoHasDue);
+  EXPECT_EQ(t.undoDue, dayOfCivil(2026, 1, 1));
+  EXPECT_TRUE(t.undoPinned);
+  EXPECT_FALSE(t.pinned);
+
+  const std::string back = withUntick(ticked, t, 1'790'000'200);
+  Task u;
+  ASSERT_TRUE(parseTask(back, u)) << back;
+  EXPECT_EQ(u.due, dayOfCivil(2026, 1, 1));
+  EXPECT_TRUE(u.pinned);
+  EXPECT_EQ(u.doneAt, 0);
+  EXPECT_EQ(u.undoTick, 0);
+  EXPECT_EQ(u.updated, 1'790'000'200);
+}
+
+TEST(TaskRep, AnEditThatDoesNotTouchDueOrRuleLeavesTheLineWithoutUndoMembers) {
+  const std::string line = v2Line(R"("due":"2026-01-01","rep":{"every":1})");
+  TaskEdit title;
+  title.title = "y";
+  const std::string out = withEdit(line, title, 1'790'000'100);
+  EXPECT_EQ(out.find("\"pt\""), std::string::npos) << out;
+  TaskEdit due;
+  due.setDue = true;
+  due.hasDue = true;
+  due.due = dayOfCivil(2026, 2, 1);
+  EXPECT_EQ(withEdit(line, due, 1'790'000'100).find("\"pt\""), std::string::npos);  // nothing to drop
+}

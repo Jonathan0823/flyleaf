@@ -110,3 +110,6 @@ These keep their current formats: CrossPoint clippings and highlights (reused as
 - 2026-12-08: a Task line that carries a repeat rule (`rep`) is written at `v`:2 as a rollback guard. This is an
   exception to "adding fields doesn't raise `v`": firmware v0.2.0 would read the line as a plain Task, tick it done for good
   and drop the rule. At `v`:2 it shows the Task but won't edit it. Plain Tasks, and the file as a whole, stay at `v`:1.
+- 2026-12-08: ticking a recurring Task also writes `pt` (the tick time it belongs to), `pd` (the due date before the
+  tick, `""` for none) and `pp` (the pin before it), so the tick can be undone that Day. They count only while `pt`
+  equals `dt`; an untick, or an edit to `due` or `rep`, sets `pt` to 0. Added fields, so `v` stays 2.

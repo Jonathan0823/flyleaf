@@ -462,3 +462,111 @@ TEST(TaskListRecurring, ATickPastTheLastStorableDayIsRefusedAndChangesNothing) {
   EXPECT_EQ(io.files["/.flyleaf/tasks.jsonl"], before);
   EXPECT_EQ(list.find(id)->due, last);
 }
+
+// --- Undoing a recurring tick --------------------------------------------------------------
+
+TEST(TaskListRecurring, UntickPutsTheDueDateAndPinBackAndClearsTheTickTime) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  const std::string id = addRecurring(list, every3(), true, kCtx.today - 2);  // overdue
+  ASSERT_EQ(list.setPinned(id, true, kNow + 2), R::Ok);
+  ASSERT_EQ(list.tick(id, kCtx), R::Ok);
+  ASSERT_TRUE(tickedToday(*list.find(id), kCtx));
+  ASSERT_EQ(list.untick(id, kCtx), R::Ok);
+  const Task* t = list.find(id);
+  ASSERT_TRUE(t);
+  EXPECT_EQ(t->due, kCtx.today - 2);  // overdue again
+  EXPECT_TRUE(t->pinned);
+  EXPECT_EQ(t->doneAt, 0);
+  EXPECT_FALSE(t->done);
+  EXPECT_TRUE(t->rep.active());
+  EXPECT_FALSE(tickedToday(*t, kCtx));
+  EXPECT_EQ(list.untick(id, kCtx), R::NotFound);  // nothing left to undo
+}
+
+TEST(TaskListRecurring, UntickSurvivesARestart) {
+  FakeRecordIo io;
+  std::string id;
+  {
+    TaskList list(io);
+    ASSERT_TRUE(list.load());
+    id = addRecurring(list, every3(), true, kCtx.today);
+    ASSERT_EQ(list.tick(id, kCtx), R::Ok);
+  }
+  TaskList again(io);
+  ASSERT_TRUE(again.load());
+  ASSERT_TRUE(tickedToday(*again.find(id), kCtx));
+  ASSERT_EQ(again.untick(id, kCtx), R::Ok);
+  EXPECT_EQ(again.find(id)->due, kCtx.today);
+}
+
+TEST(TaskListRecurring, OnlyTheLatestTickIsUndone) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  const std::string id = addRecurring(list, every3(), true, kCtx.today);
+  ASSERT_EQ(list.tick(id, kCtx), R::Ok);  // today -> today + 3
+  const DayContext later = makeDayContext(kNow + 60, 0);
+  ASSERT_EQ(list.tick(id, later), R::Ok);  // today + 3 -> today + 6
+  ASSERT_EQ(list.untick(id, later), R::Ok);
+  EXPECT_EQ(list.find(id)->due, kCtx.today + 3);
+}
+
+TEST(TaskListRecurring, AnUntickOnAnotherDayIsRefused) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  const std::string id = addRecurring(list, every3(), true, kCtx.today);
+  ASSERT_EQ(list.tick(id, kCtx), R::Ok);
+  const DayContext tomorrow = makeDayContext(kNow + 86400, 0);
+  EXPECT_FALSE(tickedToday(*list.find(id), tomorrow));
+  const std::string before = io.files["/.flyleaf/tasks.jsonl"];
+  EXPECT_EQ(list.untick(id, tomorrow), R::NotFound);
+  EXPECT_EQ(io.files["/.flyleaf/tasks.jsonl"], before);
+}
+
+TEST(TaskListRecurring, ChangingTheDueDateOrRuleAfterATickDropsTheUndo) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  const std::string a = addRecurring(list, every3(), true, kCtx.today);
+  ASSERT_EQ(list.tick(a, kCtx), R::Ok);
+  TaskEdit due;
+  due.setDue = true;
+  due.hasDue = true;
+  due.due = kCtx.today + 10;
+  ASSERT_EQ(list.update(a, due, kNow + 5, kCtx), R::Ok);
+  EXPECT_FALSE(tickedToday(*list.find(a), kCtx));
+  EXPECT_EQ(list.untick(a, kCtx), R::NotFound);
+
+  const std::string b = addRecurring(list, every3(), true, kCtx.today);
+  ASSERT_EQ(list.tick(b, kCtx), R::Ok);
+  ASSERT_EQ(list.setDue(b, true, kCtx.today + 9, kNow + 5), R::Ok);
+  EXPECT_FALSE(tickedToday(*list.find(b), kCtx));
+
+  const std::string c = addRecurring(list, every3(), true, kCtx.today);
+  ASSERT_EQ(list.tick(c, kCtx), R::Ok);
+  TaskEdit rule;
+  rule.rep = RepeatRule{RepeatRule::Kind::Every, 7, 0, 0};
+  ASSERT_EQ(list.update(c, rule, kNow + 5, kCtx), R::Ok);
+  EXPECT_FALSE(tickedToday(*list.find(c), kCtx));
+}
+
+TEST(TaskListRecurring, ATaskTickedTodayShowsUnderDoneNotAsOpen) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  const std::string id = addRecurring(list, every3(), true, kCtx.today);
+  ASSERT_EQ(list.setPinned(id, true, kNow + 2), R::Ok);
+  ASSERT_EQ(list.tick(id, kCtx), R::Ok);
+  ASSERT_EQ(list.setPinned(id, true, kNow + 3), R::Ok);  // pinned again after the tick: still only under Done
+  const auto& all = list.tasks();
+  EXPECT_TRUE(todayRows(all, kCtx).empty());
+  EXPECT_TRUE(allOpenRows(all, kCtx).empty());
+  EXPECT_EQ(allOpenRows(all).size(), 1u);  // without a Day (the Focus picker) it is still open
+  EXPECT_EQ(recentDoneRows(all, kCtx, 0).size(), 1u);
+  EXPECT_EQ(recentDoneRows(all, kCtx, kDoneVisibleDays).size(), 1u);
+  EXPECT_TRUE(recentDoneRows(all, makeDayContext(kNow + 86400, 0), kDoneVisibleDays).empty());
+  EXPECT_EQ(list.openCount(), 1u);  // still counts toward the open cap
+}

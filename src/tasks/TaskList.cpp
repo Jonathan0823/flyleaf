@@ -140,6 +140,16 @@ TaskList::Result TaskList::tick(const std::string& id, const DayContext& ctx, st
   return r;
 }
 
+TaskList::Result TaskList::untick(const std::string& id, const DayContext& ctx) {
+  if (!isLoaded) return Result::IoError;
+  const Task* t = find(id);
+  const auto* e = store.find(id);
+  if (!t || !e) return Result::NotFound;
+  if (e->header.version > kSchemaVersion) return Result::NewerSchema;
+  if (!tickedToday(*t, ctx)) return Result::NotFound;  // another Day, or the due date or rule changed since
+  return replaceLine(withUntick(e->line, *t, std::max(ctx.now, e->header.updated)));
+}
+
 TaskList::Result TaskList::update(const std::string& id, const TaskEdit& edit, int64_t stamp, const DayContext& ctx) {
   if (!isLoaded) return Result::IoError;
   const Task* t = find(id);
@@ -173,6 +183,9 @@ TaskList::Result TaskList::update(const std::string& id, const TaskEdit& edit, i
       applied.done.reset();
       applied.pinned = false;
       applied.stampTickTime = true;
+      applied.undoHasDue = t->hasDue;  // what the Task looked like before this tick, for untick()
+      applied.undoDue = t->due;
+      applied.undoPinned = t->pinned;
     }
   }
   return replaceLine(withEdit(e->line, applied, stamp, e->header.updated));
