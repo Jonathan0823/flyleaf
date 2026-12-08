@@ -37,11 +37,30 @@ constexpr Facing decideFacing(const float verticalG, const Facing current) {
   return current;
 }
 
-// The facing a new sleep screen draws in: the user's default, unless an auto mode has a clear reading.
+// The facing a new sleep screen draws in: the user's default, unless Automatic has a clear reading.
+// On Button Press leaves the facing to the user, so it starts from the default.
 constexpr Facing facingForSleep(const AutoRotate mode, const Facing preferred, const bool haveReading,
                                 const float verticalG) {
-  if (mode == AutoRotate::Off || !haveReading) return preferred;
+  if (mode != AutoRotate::Automatic || !haveReading) return preferred;
   return decideFacing(verticalG, preferred);
+}
+
+constexpr Facing flipped(const Facing facing) {
+  return facing == Facing::Upright ? Facing::UpsideDown : Facing::Upright;
+}
+
+// The facing after a check wake. On Button Press: every press turns the screen over, whatever the IMU says.
+// Automatic: the IMU decides, and an unclear or missing reading keeps the current facing.
+constexpr Facing facingAfterCheck(const AutoRotate mode, const Facing current, const bool haveReading,
+                                  const float verticalG) {
+  switch (mode) {
+    case AutoRotate::OnButton:
+      return flipped(current);
+    case AutoRotate::Automatic:
+      return haveReading ? decideFacing(verticalG, current) : current;
+    default:
+      return current;
+  }
 }
 
 constexpr AutoRotate autoRotateFromSetting(const uint8_t value) {

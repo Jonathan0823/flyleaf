@@ -90,6 +90,39 @@ uint64_t releasedPins(const uint64_t mask) {
   return released;
 }
 
+// The Up/Down keys that are up; a key still down would wake the chip straight back up, so one held past the
+// wait stays unarmed this sleep.
+uint64_t keyWakeMask() {
+  const uint64_t keys = powerManager.navDeepSleepWakeMask();
+  for (int pin = 0; pin < 64; ++pin) {
+    if ((keys >> pin) & 1) pinMode(pin, INPUT_PULLUP);
+  }
+  const unsigned long start = millis();
+  while (releasedPins(keys) != keys && millis() - start < KEY_RELEASE_WAIT_MS) delay(10);
+  const uint64_t mask = releasedPins(keys);
+  if (mask != keys) LOG_ERR("SLO", "Up/Down held; leaving it unarmed for this sleep");
+  return mask;
+}
+
+// Arms the IMU's orientation interrupt; its wake line, or 0 when it cannot wake this sleep.
+uint64_t imuWakeMask() {
+  const int8_t imuPin = halTiltSensor.orientationWakePin();
+  if (imuPin < 0 || !halTiltSensor.armOrientationWake()) return 0;
+  pinMode(imuPin, INPUT_PULLUP);
+  delay(1);
+  if (digitalRead(imuPin) == LOW) {
+    // A turn since arming latches the IMU's own interrupt; clear it before blaming the line.
+    halTiltSensor.clearOrientationLatch();
+    delay(1);
+  }
+  if (digitalRead(imuPin) == HIGH) return 1ULL << imuPin;
+  // The fuel gauge shares the line; a low level here would wake the chip in a loop.
+  LOG_ERR("SLO", "IMU wake line held low");
+  halTiltSensor.disarmOrientationWake();
+  halTiltSensor.deepSleep();
+  return 0;
+}
+
 }  // namespace
 
 // A check wake sleeps again without starting the display, so the panel must lose power in deep sleep.
@@ -104,7 +137,7 @@ void prepareForSleep(const bool quickResume) {
   const AutoRotate mode =
       autoRotateSupported() ? autoRotateFromSetting(SETTINGS.sleepScreenAutoRotate) : AutoRotate::Off;
   float verticalG = 0;
-  const bool haveReading = mode != AutoRotate::Off && !quickResume && readVertical(verticalG);
+  const bool haveReading = mode == AutoRotate::Automatic && !quickResume && readVertical(verticalG);
   state.facing = static_cast<uint8_t>(facingForSleep(mode, preferred, haveReading, verticalG));
   state.autoRotate = static_cast<uint8_t>(canRedraw(quickResume) ? mode : AutoRotate::Off);
   state.image[0] = '\0';
@@ -133,14 +166,15 @@ bool isCheckWake() {
 }
 
 bool facingChangedAfterWake() {
+  const auto mode = static_cast<AutoRotate>(state.autoRotate);
   float verticalG = 0;
-  if (!readVertical(verticalG)) return false;
+  const bool haveReading = mode == AutoRotate::Automatic && readVertical(verticalG);
   const auto current = static_cast<Facing>(state.facing);
-  const Facing next = decideFacing(verticalG, current);
+  const Facing next = facingAfterCheck(mode, current, haveReading, verticalG);
   if (next == current) return false;
   redrawFacing = next;
   redrawPending = true;
-  LOG_INF("SLO", "Turned %s; redrawing the sleep screen", next == Facing::UpsideDown ? "upside down" : "upright");
+  LOG_INF("SLO", "Now %s; redrawing the sleep screen", next == Facing::UpsideDown ? "upside down" : "upright");
   return true;
 }
 
@@ -153,38 +187,13 @@ void redrawDone() {
 uint64_t wakePinsForSleep() {
   const auto mode = static_cast<AutoRotate>(state.autoRotate);
   if (mode == AutoRotate::Off) return 0;
-
-  const uint64_t keys = powerManager.navDeepSleepWakeMask();
-  for (int pin = 0; pin < 64; ++pin) {
-    if ((keys >> pin) & 1) pinMode(pin, INPUT_PULLUP);
-  }
-  // A key still down would wake the chip straight back up; one held past the wait stays unarmed this sleep.
-  const unsigned long start = millis();
-  while (releasedPins(keys) != keys && millis() - start < KEY_RELEASE_WAIT_MS) delay(10);
-  uint64_t mask = releasedPins(keys);
-  if (mask != keys) LOG_ERR("SLO", "Up/Down held; leaving it unarmed for this sleep");
-
   if (mode == AutoRotate::Automatic) {
-    const int8_t imuPin = halTiltSensor.orientationWakePin();
-    if (imuPin >= 0 && halTiltSensor.armOrientationWake()) {
-      pinMode(imuPin, INPUT_PULLUP);
-      delay(1);
-      if (digitalRead(imuPin) == LOW) {
-        // A turn since arming latches the IMU's own interrupt; clear it before blaming the line.
-        halTiltSensor.clearOrientationLatch();
-        delay(1);
-      }
-      if (digitalRead(imuPin) == HIGH) {
-        mask |= 1ULL << imuPin;
-      } else {
-        // The fuel gauge shares the line; a low level here would wake the chip in a loop.
-        LOG_ERR("SLO", "IMU wake line held low; turning checks use the keys only");
-        halTiltSensor.disarmOrientationWake();
-        halTiltSensor.deepSleep();
-      }
-    }
+    // The IMU alone wakes an Automatic sleep; Up/Down stand in only when it cannot.
+    const uint64_t imu = imuWakeMask();
+    if (imu != 0) return imu;
+    LOG_ERR("SLO", "IMU wake unavailable; Up/Down check the orientation this sleep");
   }
-  return mask;
+  return keyWakeMask();
 }
 
 void rememberImage(const std::string& path) {

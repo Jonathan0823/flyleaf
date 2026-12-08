@@ -238,13 +238,13 @@ Settings are grouped into **System**, **Display**, **Reader**, **Controls**, **L
   - "Upside Down"
   - "Follow Reader" - Upside down when the reading orientation is Inverted, otherwise normal
 
-- **Sleep Screen Auto-Rotate** (devices with a motion sensor, such as the Sticky): turns the sleep screen to match how the device hangs.
+- **Sleep Screen Auto-Rotate** (devices with a motion sensor, such as the Sticky): turns the sleep screen over while the device sleeps.
   
   - "Off" (default) - Always use **Sleep Screen Orientation**
-  - "On Button Press" - The sleep screen faces the right way when the device goes to sleep. Pressing Up or Down while asleep re-checks and redraws it if the device was turned over, without waking up
-  - "Automatic" - As "On Button Press", and the device also re-checks on its own when it is turned over
+  - "On Button Press" - The sleep screen starts in **Sleep Screen Orientation**. Each press of Up or Down while asleep turns it over, without waking up
+  - "Automatic" - The sleep screen faces the right way when the device goes to sleep, and is redrawn when the device is turned over. Up and Down stay asleep
   
-  When the device lies flat or the reading is unclear, **Sleep Screen Orientation** decides. Redraws apply to the Dark, Light, Custom, Cover, Cover + Custom and None screens; Transparent screens face the right way at sleep but are not redrawn, since the page under them is gone after a wake.
+  In Automatic, when the device lies flat or the reading is unclear, **Sleep Screen Orientation** decides. Redraws apply to the Dark, Light, Custom, Cover, Cover + Custom and None screens; Transparent screens face the right way at sleep but are not redrawn, since the page under them is gone after a wake.
 
 - **Quick Resume on Timeout**: Whether to enable the "Quick Resume" sleep screen when the device goes to sleep due to inactivity (Display > Time to Sleep). This is useful for quickly resuming reading without waiting for the device to fully wake up and load the book. This overwrites the Sleep Screen Cover Mode when enabled.
 

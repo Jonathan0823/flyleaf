@@ -5,6 +5,7 @@
 using sleeporientation::AutoRotate;
 using sleeporientation::decideFacing;
 using sleeporientation::Facing;
+using sleeporientation::facingAfterCheck;
 using sleeporientation::facingForSleep;
 
 TEST(SleepOrientationPolicy, ClearReadingsPickTheFacing) {
@@ -26,17 +27,34 @@ TEST(SleepOrientationPolicy, OffAlwaysUsesTheDefault) {
   EXPECT_EQ(facingForSleep(AutoRotate::Off, Facing::Upright, true, -1.0f), Facing::Upright);
 }
 
-TEST(SleepOrientationPolicy, AutoModesFollowAClearReading) {
-  for (const auto mode : {AutoRotate::OnButton, AutoRotate::Automatic}) {
-    EXPECT_EQ(facingForSleep(mode, Facing::Upright, true, -0.9f), Facing::UpsideDown);
-    EXPECT_EQ(facingForSleep(mode, Facing::UpsideDown, true, 0.9f), Facing::Upright);
-  }
+TEST(SleepOrientationPolicy, AutomaticFollowsAClearReadingAtSleep) {
+  EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::Upright, true, -0.9f), Facing::UpsideDown);
+  EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::UpsideDown, true, 0.9f), Facing::Upright);
 }
 
-TEST(SleepOrientationPolicy, AutoModesFallBackToTheDefault) {
+TEST(SleepOrientationPolicy, AutomaticFallsBackToTheDefaultAtSleep) {
   // Flat on a desk, or no IMU reading.
   EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::UpsideDown, true, 0.1f), Facing::UpsideDown);
-  EXPECT_EQ(facingForSleep(AutoRotate::OnButton, Facing::UpsideDown, false, 1.0f), Facing::UpsideDown);
+  EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::UpsideDown, false, 1.0f), Facing::UpsideDown);
+}
+
+TEST(SleepOrientationPolicy, OnButtonStartsFromTheDefaultWhateverTheReading) {
+  EXPECT_EQ(facingForSleep(AutoRotate::OnButton, Facing::Upright, true, -0.9f), Facing::Upright);
+  EXPECT_EQ(facingForSleep(AutoRotate::OnButton, Facing::UpsideDown, true, 0.9f), Facing::UpsideDown);
+}
+
+TEST(SleepOrientationPolicy, OnButtonPressTurnsTheScreenOver) {
+  EXPECT_EQ(facingAfterCheck(AutoRotate::OnButton, Facing::Upright, false, 0.0f), Facing::UpsideDown);
+  EXPECT_EQ(facingAfterCheck(AutoRotate::OnButton, Facing::UpsideDown, false, 0.0f), Facing::Upright);
+  // The IMU is not consulted.
+  EXPECT_EQ(facingAfterCheck(AutoRotate::OnButton, Facing::Upright, true, 0.9f), Facing::UpsideDown);
+}
+
+TEST(SleepOrientationPolicy, AutomaticCheckFollowsTheImu) {
+  EXPECT_EQ(facingAfterCheck(AutoRotate::Automatic, Facing::Upright, true, -0.9f), Facing::UpsideDown);
+  EXPECT_EQ(facingAfterCheck(AutoRotate::Automatic, Facing::Upright, true, 0.9f), Facing::Upright);
+  EXPECT_EQ(facingAfterCheck(AutoRotate::Automatic, Facing::UpsideDown, true, 0.1f), Facing::UpsideDown);
+  EXPECT_EQ(facingAfterCheck(AutoRotate::Automatic, Facing::UpsideDown, false, 0.9f), Facing::UpsideDown);
 }
 
 TEST(SleepOrientationPolicy, UnknownSettingValuesMeanOff) {
