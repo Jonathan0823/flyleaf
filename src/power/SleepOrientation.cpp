@@ -20,6 +20,7 @@ const char* rememberedImage() { return ""; }
 
 #include <Arduino.h>
 #include <BoardConfig.h>
+#include <HalPowerManager.h>
 #include <HalTiltSensor.h>
 #include <Logging.h>
 #include <esp_sleep.h>
@@ -46,23 +47,6 @@ struct State {
   char image[IMAGE_PATH_LEN];
 };
 RTC_DATA_ATTR State state;
-
-uint64_t keyWakeMask() {
-#if SOC_PM_SUPPORT_EXT1_WAKEUP && !defined(CONFIG_IDF_TARGET_ESP32)
-  const auto& in = BoardConfig::ACTIVE.input;
-  if (in.power < 0 || in.powerActiveHigh) return 0;
-  uint64_t mask = 0;
-  for (const int8_t pin : {in.up, in.down}) {
-    if (pin >= 0 && pin != in.power && esp_sleep_is_valid_wakeup_gpio(static_cast<gpio_num_t>(pin))) {
-      mask |= 1ULL << pin;
-    }
-  }
-  return mask;
-#else
-  // Classic ESP32 ext1 has no any-low mode, and RISC-V parts wake through a different source.
-  return 0;
-#endif
-}
 
 // Fresh-drawn sleep screens can be redrawn on a later boot. Transparent and Quick Resume draw over the
 // frame left on the panel, which a wake loses.
@@ -100,7 +84,8 @@ uint64_t releasedPins(const uint64_t mask) {
 
 // A check wake sleeps again without starting the display, so the panel must lose power in deep sleep.
 bool autoRotateSupported() {
-  return halTiltSensor.hasAccelerometer() && BoardConfig::ACTIVE.display.powerEnable >= 0 && keyWakeMask() != 0;
+  return halTiltSensor.hasAccelerometer() && BoardConfig::ACTIVE.display.powerEnable >= 0 &&
+         powerManager.navDeepSleepWakeMask() != 0;
 }
 
 void prepareForSleep(const bool quickResume) {
@@ -148,7 +133,7 @@ uint64_t wakePinsForSleep() {
   const auto mode = static_cast<AutoRotate>(state.autoRotate);
   if (mode == AutoRotate::Off) return 0;
 
-  const uint64_t keys = keyWakeMask();
+  const uint64_t keys = powerManager.navDeepSleepWakeMask();
   for (int pin = 0; pin < 64; ++pin) {
     if ((keys >> pin) & 1) pinMode(pin, INPUT_PULLUP);
   }

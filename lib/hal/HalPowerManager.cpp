@@ -82,6 +82,23 @@ bool lineActive(const WakeLine& line) { return digitalRead(line.pin) == (line.ac
 
 bool HalPowerManager::navButtonsCanWake() const { return navWakeArmable(); }
 
+uint64_t HalPowerManager::navDeepSleepWakeMask() const {
+#if SOC_PM_SUPPORT_EXT1_WAKEUP && !defined(CONFIG_IDF_TARGET_ESP32)
+  const auto& in = BoardConfig::ACTIVE.input;
+  if (in.power < 0 || in.powerActiveHigh) return 0;
+  uint64_t mask = 0;
+  for (const int8_t pin : {in.up, in.down}) {
+    if (pin >= 0 && pin != in.power && esp_sleep_is_valid_wakeup_gpio(static_cast<gpio_num_t>(pin))) {
+      mask |= 1ULL << pin;
+    }
+  }
+  return mask;
+#else
+  // Classic ESP32 ext1 has no any-low mode, and RISC-V parts wake through a different source.
+  return 0;
+#endif
+}
+
 bool HalPowerManager::inputWakeIdle(const HalGPIO& gpio) const {
   const WakeLines wake = collectWakeLines(gpio);
   if (!wake.allInputs) return false;
