@@ -255,23 +255,23 @@ void PomodoroActivity::askMarkTaskDone(const std::string& taskId, const std::str
     const int64_t now = FocusService::now();
     const tasks::DayContext day = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
     tasks::TaskList list(records::SdRecordIo::instance());
-    int64_t rolledDue = INT64_MIN;  // tick() sets it only when a recurring Task rolled forward
+    std::optional<int64_t> rolledDue;  // set only when a recurring Task rolled forward
     const bool loaded = list.load();
     const auto result = loaded ? list.tick(taskId, day, &rolledDue) : tasks::TaskList::Result::IoError;
-    char text[64] = {};
+    std::string text;
     if (result == tasks::TaskList::Result::NoClock) {
-      snprintf(text, sizeof(text), "%s", tr(STR_TASKS_SET_CLOCK_FIRST));
+      text = tr(STR_TASKS_SET_CLOCK_FIRST);
     } else if (result != tasks::TaskList::Result::Ok) {
       LOG_ERR("POM", "Could not mark the Task done");
-    } else if (rolledDue != INT64_MIN) {
-      snprintf(text, sizeof(text), tr(STR_TASKS_NEXT_DUE), taskDueText(rolledDue, day).c_str());
+    } else if (rolledDue) {
+      text = taskNextDueText(*rolledDue, day);
     }
-    if (text[0] == '\0') return;
-    // Last: showing a popup replaces this callback and its captures.
+    if (text.empty()) return;
     const std::string ok = tr(STR_OK_BUTTON);
     const char* okOption[] = {ok.c_str()};
-    optionPopup.showMessage("", text, okOption, 1, 0, [](int) {});
+    // showMessage replaces this callback and destroys its captures (`this`): it must be the last thing used from them.
     requestUpdate();
+    optionPopup.showMessage("", text.c_str(), okOption, 1, 0, [](int) {});
   });
 }
 

@@ -23,12 +23,10 @@ size_t titleBytes(const records::PsramString& title) {
 }
 }  // namespace
 
-std::string DeskTasks::noticeText(const tasks::TaskList::Result result, const int64_t rolledDue) const {
+std::string DeskTasks::noticeText(const tasks::TaskList::Result result, const std::optional<int64_t>& rolledDue) const {
   if (result == tasks::TaskList::Result::NoClock) return tr(STR_TASKS_SET_CLOCK_FIRST);
-  if (result != tasks::TaskList::Result::Ok || rolledDue == INT64_MIN) return "";
-  char text[64];
-  snprintf(text, sizeof(text), tr(STR_TASKS_NEXT_DUE), taskDueText(rolledDue, day).c_str());
-  return text;
+  if (result != tasks::TaskList::Result::Ok || !rolledDue) return "";
+  return taskNextDueText(*rolledDue, day);
 }
 
 std::string DeskTasks::takeNotice() {
@@ -62,7 +60,7 @@ DeskTasks::TickResult DeskTasks::tick(const int slot) {
   }
   const std::string id = rows[slot].id;  // copied: the rows are picked again below
   refreshDay();
-  int64_t rolledDue = INT64_MIN;  // tick() sets it only when a recurring Task rolled forward
+  std::optional<int64_t> rolledDue;  // set only when a recurring Task rolled forward
   const auto result = list.tick(id, day, &rolledDue);
   const bool ok = result == tasks::TaskList::Result::Ok;
   const std::string text = noticeText(result, rolledDue);
