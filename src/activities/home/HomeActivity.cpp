@@ -770,7 +770,12 @@ void HomeActivity::renderFlyleaf() {
     renderer.drawText(SMALL_FONT_ID, (renderer.getScreenWidth() - hintWidth) / 2,
                       renderer.getScreenHeight() - renderer.getLineHeight(SMALL_FONT_ID) - 12, tr(STR_SET_CLOCK_HINT));
   }
-  if (deskTickFailed.exchange(false)) GUI.drawPopup(renderer, tr(STR_TASKS_SAVE_FAILED));  // shown once
+  if (deskTickFailed.exchange(false)) {
+    GUI.drawPopup(renderer, tr(STR_TASKS_SAVE_FAILED));  // shown once
+  } else {
+    const std::string notice = flyleafUi->takeDeskNotice();
+    if (!notice.empty()) GUI.drawPopup(renderer, notice.c_str());  // "Next: ..." or "Set the clock first", once
+  }
   // FAST_REFRESH is also the minute tick: no flashing full refresh for a clock change.
   renderer.displayBuffer(cleanInitialRefresh && !firstRenderDone ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
   firstRenderDone = true;
