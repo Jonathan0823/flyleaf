@@ -11,6 +11,7 @@
 #include <cctype>
 #include <cstdio>
 #include <ctime>
+#include <string_view>
 
 #include "HabitDetailActivity.h"
 #include "MappedInputManager.h"
@@ -31,7 +32,7 @@ using tasks::Group;
 using TaskResult = tasks::TaskList::Result;
 
 namespace {
-constexpr const char* kRepeatMarker = "~ ";
+constexpr std::string_view kRepeatMarker = "~ ";
 constexpr size_t kMaxTitleChars = 120;
 // Right-hand zone of a Habit row: holds the chevron that opens the calendar; the tick switch sits left of it.
 constexpr int kChevronZone = 44;
@@ -228,8 +229,13 @@ void TasksActivity::rebuildRowsLocked() {
         item.label = t.title.c_str();
         if (t.rep.active()) {
           // The UI font has no U+21BB, so the marker is plain ASCII. On out-of-memory the title shows as it is.
-          const std::string marked = std::string(kRepeatMarker) + std::string(t.title.data(), t.title.size());
-          if (records::assignChecked(labels[i], marked)) item.label = labels[i].c_str();
+          records::PsramString& label = labels[i];
+          const size_t size = kRepeatMarker.size() + t.title.size();
+          if (records::psram::canAllocate(size + 1)) {
+            label.reserve(size);
+            label.append(kRepeatMarker.data(), kRepeatMarker.size()).append(t.title.data(), t.title.size());
+            item.label = label.c_str();
+          }
         }
         if (!subtitles[i].empty()) item.subtitle = subtitles[i].c_str();
         item.toggle = true;
@@ -418,6 +424,7 @@ void TasksActivity::showResult(TaskResult result) {
       showMessage(StrId::STR_TASKS_NEWER);
       return;
     case TaskResult::TooLarge:
+    case TaskResult::DueOutOfRange:
     case TaskResult::IoError:
       showMessage(StrId::STR_TASKS_SAVE_FAILED);
       return;
