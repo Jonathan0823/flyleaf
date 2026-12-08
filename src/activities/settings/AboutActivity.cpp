@@ -105,7 +105,11 @@ void AboutActivity::onEnter() {
   snprintf(buf, sizeof(buf), "%u MB", static_cast<unsigned>(ESP.getFlashChipSize() / (1024u * 1024u)));
   rowValues_[ITEM_FLASH] = buf;
   // The driver in use: it tells apart controllers one profile covers (Sticky SSD1677 / SSD2677).
+#ifdef SIMULATOR  // the simulator's HalDisplay has no getControllerName
+  const char* driver = nullptr;
+#else
   const char* driver = display.getControllerName();
+#endif
   rowValues_[ITEM_DISPLAY] = driver ? driver : displayControllerName(BoardConfig::ACTIVE.displayController);
   snprintf(buf, sizeof(buf), "%ux%u", static_cast<unsigned>(BoardConfig::ACTIVE.displayWidth),
            static_cast<unsigned>(BoardConfig::ACTIVE.displayHeight));
