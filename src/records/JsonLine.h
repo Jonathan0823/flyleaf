@@ -40,6 +40,8 @@ struct Member {
 // True when `line` is exactly one complete JSON object; fills its top-level
 // members. A torn (cut-off) line returns false.
 bool scanObject(std::string_view line, std::vector<Member>& members);
+// True when a Member's raw (still escaped) name decodes to `key` (the escaped form of "u" is "u").
+bool keyIs(std::string_view rawKey, std::string_view key);
 inline bool isCompleteObject(std::string_view line) {
   std::vector<Member> m;
   return scanObject(line, m);

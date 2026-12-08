@@ -222,3 +222,34 @@ TEST(RepeatRule, AnyJsonWhitespaceIsAcceptedInsideTheObjectAndTheArray) {
   ASSERT_TRUE(parseRepeat("\n{\"every\":\t3\r}\n", r));
   EXPECT_EQ(r.every, 3);
 }
+
+TEST(RepeatRule, EscapedMemberNamesMatchByTheirDecodedText) {
+  RepeatRule r;
+  ASSERT_TRUE(parseRepeat(R"({"\u0065very":3})", r));
+  EXPECT_EQ(r.kind, RepeatRule::Kind::Every);
+  EXPECT_EQ(r.every, 3);
+  ASSERT_TRUE(parseRepeat(R"({"\u006dd":31})", r));
+  EXPECT_EQ(r.kind, RepeatRule::Kind::MonthDay);
+  EXPECT_FALSE(parseRepeat(R"({"\u0065ver":3})", r));
+}
+
+TEST(RepeatRule, OnlyDaysThatReadBackAreStorable) {
+  EXPECT_TRUE(dayIsStorable(D(9999, 12, 31)));
+  EXPECT_FALSE(dayIsStorable(D(9999, 12, 31) + 1));
+  EXPECT_TRUE(dayIsStorable(D(0, 1, 1)));
+  EXPECT_FALSE(dayIsStorable(D(0, 1, 1) - 1));
+  int64_t back = 0;
+  EXPECT_TRUE(parseDay(formatDay(D(9999, 12, 31)), back));
+  EXPECT_FALSE(parseDay(formatDay(D(9999, 12, 31) + 1), back));
+}
+
+TEST(TaskRep, WithEditKeepsUAtTheFloorButStampsTheTickTime) {
+  const std::string line = v2Line(R"("due":"2026-01-01","rep":{"every":1})");  // "u" is 1790000000
+  TaskEdit tick;
+  tick.stampTickTime = true;
+  const std::string out = withEdit(line, tick, 1'789'999'900, 1'790'000'000);
+  Task t;
+  ASSERT_TRUE(parseTask(out, t)) << out;
+  EXPECT_EQ(t.updated, 1'790'000'000);
+  EXPECT_EQ(t.doneAt, 1'789'999'900);
+}

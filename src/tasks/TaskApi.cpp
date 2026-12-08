@@ -28,6 +28,8 @@ Response failure(R r) {
       return error(413, "too_large", "Task is too large");
     case R::OutOfMemory:
       return error(503, "out_of_memory", "Out of memory; try again");
+    case R::DueOutOfRange:
+      return error(409, "due_out_of_range", "The next due date would pass 9999-12-31");
     case R::Ok:
     case R::IoError:
       break;

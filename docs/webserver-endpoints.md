@@ -357,6 +357,7 @@ Errors are `{"error":"<code>","message":"..."}`.
 | 404 | `not_found` | No such Task |
 | 409 | `no_clock` | The device clock is not set and the request needs today: a rule without a due date, or ticking a recurring Task |
 | 409 | `cap_reached` | Too many open Tasks (500) |
+| 409 | `due_out_of_range` | Ticking a recurring Task would move its due date past 9999-12-31; nothing changed |
 | 409 | `stale` | A newer save already exists; the body carries the current Task |
 
 Plain Tasks can still be ticked without a clock.

@@ -38,6 +38,8 @@ int64_t dayOf(int64_t utcEpoch, int32_t utcOffsetSeconds);
 // "YYYY-MM-DD" <-> Day. parseDay rejects impossible dates (month 13, Feb 30).
 bool parseDay(std::string_view text, int64_t& day);
 std::string formatDay(int64_t day);
+// True when formatDay(day) reads back through parseDay (years 0000-9999).
+bool dayIsStorable(int64_t day);
 
 // Calendar helpers on Days (the Habit calendar and Tick files use them). Months are 1..12.
 void civilOfDay(int64_t day, int& year, int& month, int& dayOfMonth);
@@ -133,8 +135,9 @@ struct TaskEdit {
   // Ticks a recurring Task: the caller also sets due / pin, this stamps "dt" without marking it done.
   bool stampTickTime = false;
 };
-// `stamp` becomes "u" (and "dt" when ticking). Other members stay byte for byte.
-std::string withEdit(std::string_view line, const TaskEdit& edit, int64_t stamp);
+// `stamp` becomes "dt" when ticking and "u", which never drops below `updatedFloor` (a clock set back).
+// Other members stay byte for byte.
+std::string withEdit(std::string_view line, const TaskEdit& edit, int64_t stamp, int64_t updatedFloor = 0);
 
 // --- Today and the lists --------------------------------------------------------------
 

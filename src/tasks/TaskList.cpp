@@ -167,6 +167,7 @@ TaskList::Result TaskList::update(const std::string& id, const TaskEdit& edit, i
       applied.hasDue = true;
       applied.due =
           ticking ? nextDue(rule, dueAfterEdit ? currentDue : ctx.today, ctx.today) : firstOnOrAfter(rule, ctx.today);
+      if (!dayIsStorable(applied.due)) return Result::DueOutOfRange;  // past 9999-12-31: nothing changes
     }
     if (ticking) {
       applied.done.reset();
@@ -174,7 +175,7 @@ TaskList::Result TaskList::update(const std::string& id, const TaskEdit& edit, i
       applied.stampTickTime = true;
     }
   }
-  return replaceLine(withEdit(e->line, applied, stamp));
+  return replaceLine(withEdit(e->line, applied, stamp, e->header.updated));
 }
 
 TaskList::Result TaskList::remove(const std::string& id, int64_t now) {

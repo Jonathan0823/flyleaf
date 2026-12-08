@@ -436,3 +436,29 @@ TEST(TaskListRecurring, OnlyTheRecurringLineIsV2ThePlainOnesStayV1) {
   for (size_t p = file.find("\"v\":2"); p != std::string::npos; p = file.find("\"v\":2", p + 1)) ++v2;
   EXPECT_EQ(v2, 1u);
 }
+
+TEST(TaskListRecurring, ATickWithTheClockSetBackNeverLowersTheUpdateTime) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  const std::string id = addRecurring(list, every3(), true, kCtx.today);
+  const int64_t stored = list.find(id)->updated;
+  const DayContext earlier = makeDayContext(kNow - 100, 0);
+  ASSERT_EQ(list.tick(id, earlier), R::Ok);
+  const Task* t = list.find(id);
+  ASSERT_TRUE(t);
+  EXPECT_EQ(t->updated, stored);
+  EXPECT_EQ(t->doneAt, kNow - 100);  // the tick time itself is not moved
+}
+
+TEST(TaskListRecurring, ATickPastTheLastStorableDayIsRefusedAndChangesNothing) {
+  FakeRecordIo io;
+  TaskList list(io);
+  ASSERT_TRUE(list.load());
+  const int64_t last = dayOfCivil(9999, 12, 31);
+  const std::string id = addRecurring(list, every3(), true, last);
+  const std::string before = io.files["/.flyleaf/tasks.jsonl"];
+  EXPECT_EQ(list.tick(id, kCtx), R::DueOutOfRange);
+  EXPECT_EQ(io.files["/.flyleaf/tasks.jsonl"], before);
+  EXPECT_EQ(list.find(id)->due, last);
+}

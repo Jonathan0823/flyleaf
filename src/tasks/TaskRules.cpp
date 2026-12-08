@@ -85,6 +85,8 @@ bool parseDay(std::string_view text, int64_t& day) {
   return true;
 }
 
+bool dayIsStorable(int64_t day) { return day >= dayOfCivil(0, 1, 1) && day <= dayOfCivil(9999, 12, 31); }
+
 std::string formatDay(int64_t day) {
   int64_t y = 0;
   int m = 0, d = 0;
@@ -130,15 +132,15 @@ bool parseRepeat(std::string_view text, RepeatRule& out) {
     return true;
   };
   int64_t n = 0;
-  if (m.key == "every") {
+  if (records::keyIs(m.key, "every")) {
     if (!number(m.value, n) || n < 1 || n > 365) return false;
     r.kind = RepeatRule::Kind::Every;
     r.every = static_cast<uint16_t>(n);
-  } else if (m.key == "md") {
+  } else if (records::keyIs(m.key, "md")) {
     if (!number(m.value, n) || n < 1 || n > 31) return false;
     r.kind = RepeatRule::Kind::MonthDay;
     r.monthDay = static_cast<uint8_t>(n);
-  } else if (m.key == "wd") {
+  } else if (records::keyIs(m.key, "wd")) {
     std::string_view v = m.value;
     v = trimJsonSpace(v);
     if (v.size() < 3 || v.front() != '[' || v.back() != ']') return false;
@@ -292,9 +294,9 @@ std::string withDue(std::string_view line, bool hasDue, int64_t due, int64_t now
   return records::setFields(line, {{"u", std::to_string(now)}, {"due", value}});
 }
 
-std::string withEdit(std::string_view line, const TaskEdit& edit, int64_t stamp) {
+std::string withEdit(std::string_view line, const TaskEdit& edit, int64_t stamp, int64_t updatedFloor) {
   const std::string text = std::to_string(stamp);
-  std::vector<std::pair<std::string, std::string>> fields{{"u", text}};
+  std::vector<std::pair<std::string, std::string>> fields{{"u", std::to_string(std::max(stamp, updatedFloor))}};
   if (edit.title) fields.emplace_back("title", records::quoteString(*edit.title));
   if (edit.setDue) fields.emplace_back("due", edit.hasDue ? "\"" + formatDay(edit.due) + "\"" : "\"\"");
   if (edit.pinned) fields.emplace_back("pin", *edit.pinned ? "true" : "false");

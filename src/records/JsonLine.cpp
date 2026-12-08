@@ -280,14 +280,11 @@ bool scanObject(std::string_view line, std::vector<Member>& members) {
   return i == line.size();
 }
 
-namespace {
-// A member name matches by its decoded text (the escaped form of "u" is "u").
 bool keyIs(std::string_view rawKey, std::string_view key) {
   if (rawKey.find('\\') == std::string_view::npos) return rawKey == key;
   std::string decoded;
   return unescape(rawKey, decoded) && decoded == key;
 }
-}  // namespace
 
 bool fieldRaw(std::string_view line, std::string_view key, std::string_view& raw) {
   std::vector<Member> members;

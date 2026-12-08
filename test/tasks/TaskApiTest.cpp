@@ -335,3 +335,20 @@ TEST(TaskApiRepeat, RepAcceptsAnyJsonWhitespace) {
   ASSERT_EQ(r.status, 201) << r.body;
   EXPECT_TRUE(has(r.body, "\"rep\":{\"wd\":[0,3]}")) << r.body;
 }
+
+TEST(TaskApiRepeat, EscapedRuleNamesAreAccepted) {
+  Fixture f;
+  const auto r = api::create(f.list, R"({"title":"a","rep":{"\u0065very":3}})", kNow, 1, ctxAt(20600));
+  ASSERT_EQ(r.status, 201) << r.body;
+  EXPECT_TRUE(has(r.body, "\"rep\":{\"every\":3}")) << r.body;
+}
+
+TEST(TaskApiRepeat, TickingPastTheLastStorableDayIs409) {
+  Fixture f;
+  const std::string id = f.created(R"({"title":"a","due":"9999-12-31","rep":{"every":1}})");
+  const std::string before = f.io.files[kPath];
+  const auto r = api::update(f.list, id, R"({"done":true})", kNow + 1, ctxAt(20600));
+  EXPECT_EQ(r.status, 409) << r.body;
+  EXPECT_TRUE(has(r.body, "due_out_of_range")) << r.body;
+  EXPECT_EQ(f.io.files[kPath], before);
+}

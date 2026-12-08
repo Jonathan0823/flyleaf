@@ -26,7 +26,8 @@ class TaskList {
     NewerSchema,  // written by newer firmware: shown, never overwritten
     TooLarge,     // the file or a line is over its limit
     IoError,
-    OutOfMemory,  // PSRAM ran out: the list is closed, reopen the screen
+    OutOfMemory,    // PSRAM ran out: the list is closed, reopen the screen
+    DueOutOfRange,  // the rolled due date would pass 9999-12-31: nothing changed
   };
 
   explicit TaskList(records::RecordIo& io, const char* path = kTasksPath);
