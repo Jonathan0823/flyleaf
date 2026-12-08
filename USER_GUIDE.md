@@ -244,7 +244,7 @@ Settings are grouped into **System**, **Display**, **Reader**, **Controls**, **L
   - "On Button Press" - The sleep screen starts in **Sleep Screen Orientation**. Each press of Up or Down while asleep turns it over, without waking up
   - "Automatic" - The sleep screen faces the right way when the device goes to sleep, and is redrawn when the device is turned over. Up and Down stay asleep
   
-  In Automatic, when the device lies flat or the reading is unclear, **Sleep Screen Orientation** decides. Redraws apply to the Dark, Light, Custom, Cover, Cover + Custom and None screens; Transparent screens face the right way at sleep but are not redrawn, since the page under them is gone after a wake.
+  In Automatic, when the device lies flat or the reading is unclear as it goes to sleep, **Sleep Screen Orientation** decides; an unclear reading after a turn keeps the screen as it is. Redraws apply to the Dark, Light, Custom, Cover, Cover + Custom and None screens; Transparent screens face the right way at sleep but are not redrawn, since the page under them is gone after a wake.
 
 - **Quick Resume on Timeout**: Whether to enable the "Quick Resume" sleep screen when the device goes to sleep due to inactivity (Display > Time to Sleep). This is useful for quickly resuming reading without waiting for the device to fully wake up and load the book. This overwrites the Sleep Screen Cover Mode when enabled.
 
