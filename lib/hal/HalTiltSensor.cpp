@@ -152,6 +152,7 @@ int8_t HalTiltSensor::orientationWakePin() const {
 
 bool HalTiltSensor::armOrientationWake() {
   if (!_sdkImu.present() || orientationWakePin() < 0) return false;
+  orientationWakeArmed = true;  // before the first write, so a partial setup is still undone
   const bool ok = writeImuReg(LSM_CTRL2_G, CTRL2_G_OFF) && writeImuReg(LSM_CTRL1_XL, CTRL1_XL_26HZ_2G) &&
                   updateImuReg(LSM_CTRL6_C, CTRL6_C_XL_LOW_POWER, 0) &&
                   updateImuReg(LSM_CTRL8_XL, CTRL8_XL_LPF2_ON_6D, 0) &&
@@ -164,7 +165,6 @@ bool HalTiltSensor::armOrientationWake() {
     _sdkImu.sleep();
     return false;
   }
-  orientationWakeArmed = true;
   delay(ORIENTATION_SETTLE_MS);
   clearOrientationLatch();
   _isAwake = false;  // sampling for the interrupt only; update() must wake() it again before tilt polling
@@ -178,13 +178,16 @@ void HalTiltSensor::clearOrientationLatch() const {
 
 void HalTiltSensor::disarmOrientationWake() {
   if (!orientationWakeArmed || !_sdkImu.present() || orientationWakePin() < 0) return;
-  orientationWakeArmed = false;
   uint8_t src = 0;
   const bool ok = writeImuReg(LSM_MD1_CFG, 0) && writeImuReg(LSM_TAP_CFG, 0) &&
                   updateImuReg(LSM_CTRL3_C, 0, CTRL3_C_INT_ACTIVE_LOW_OPEN_DRAIN) &&
                   updateImuReg(LSM_CTRL6_C, 0, CTRL6_C_XL_LOW_POWER) &&
                   updateImuReg(LSM_CTRL8_XL, 0, CTRL8_XL_LPF2_ON_6D) && readImuReg(LSM_D6D_SRC, src);
-  if (!ok) LOG_ERR("GYR", "Orientation interrupt clear failed");
+  if (ok) {
+    orientationWakeArmed = false;
+  } else {
+    LOG_ERR("GYR", "Orientation interrupt clear failed; retrying next time");
+  }
 }
 
 bool HalTiltSensor::wake() {
