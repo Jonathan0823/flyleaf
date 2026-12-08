@@ -19,6 +19,7 @@ the IP address shown on the device screen.
 | `GET` | `/files` | File manager page |
 | `GET` | `/settings` | Web settings page |
 | `GET` | `/fonts` | SD-card font manager page |
+| `GET` | `/tasks` | Tasks page (list, add, edit, tick, repeat rules) |
 | `GET` | `/plugins` | Plugins page (web settings of SD-card plugins) |
 | `GET` | `/js/jszip.min.js` | JavaScript asset used by the file manager |
 | `GET` | `/js/epub-optimizer.js` | File manager EPUB optimizer, loaded with JSZip only when needed |
@@ -282,6 +283,83 @@ Successful response:
 ```text
 Applied 2 setting(s)
 ```
+
+## Tasks API
+
+One route, `/api/tasks`, with the method choosing the action. The Tasks file is read from the SD card on every request.
+The Task id goes in the query (`?id=`), and so does the optional save time for `DELETE` (`?u=`).
+
+Task JSON:
+
+```json
+{
+  "id": "01KB2M9Q3X7A4F2H",
+  "title": "Water plants",
+  "due": "2026-12-24",
+  "rep": {"every": 3},
+  "done": false,
+  "doneAt": 0,
+  "pinned": false,
+  "created": 1790000000,
+  "updated": 1790000000,
+  "version": 2,
+  "readOnly": false
+}
+```
+
+`due` is a local `YYYY-MM-DD` day or `null`. `rep` is `null` for a plain Task, otherwise exactly one of:
+
+| Rule | Meaning |
+|------|---------|
+| `{"every":N}` | Every N days (1-365), counted from the due date |
+| `{"wd":[0,3]}` | On these weekdays, Monday = 0 to Sunday = 6 |
+| `{"md":31}` | On this day of the month (1-31); short months use their last day |
+
+Whitespace is allowed anywhere inside the rule. A recurring Task always has a due date and is never done: ticking it
+moves `due` to the next occurrence.
+
+### `GET /api/tasks`
+
+Returns `{"tasks":[...]}`, streamed.
+
+### `POST /api/tasks`
+
+Creates a Task from `{"title"(required),"due"?,"rep"?,"pinned"?}`. Answers `201` with the Task. A rule without a
+`due` takes the first occurrence on or after today.
+
+```bash
+curl -X POST -H "Content-Type: application/json" \
+  -d '{"title":"Water plants","rep":{"every":3}}' \
+  http://crosspoint.local/api/tasks
+```
+
+### `PUT /api/tasks?id=<id>`
+
+Changes any of `title`, `due` (`null` clears), `rep` (`null` clears the rule), `pinned` and `done`, plus `u` (the
+save's updated time in UTC epoch seconds; last write wins). `"done":true` on a recurring Task rolls its due date
+forward instead. Setting a rule on a done Task reopens it. `{"rep":null}` on a Task without a rule changes nothing.
+Answers `200` with the Task.
+
+### `DELETE /api/tasks?id=<id>[&u=<time>]`
+
+Answers `200 {"deleted":true,"id":"..."}`.
+
+### Errors
+
+Errors are `{"error":"<code>","message":"..."}`.
+
+| Status | `error` | When |
+|--------|---------|------|
+| 400 | `bad_title`, `bad_due`, `bad_u`, `bad_pinned`, `bad_done` | A field has the wrong type or value |
+| 400 | `bad_rep` | `rep` is not `null` or one of the three rules above, or a number is out of range |
+| 400 | `no_changes` | A `PUT` that changes nothing |
+| 403 | `newer_schema` | The Task was written by newer firmware: read-only |
+| 404 | `not_found` | No such Task |
+| 409 | `no_clock` | The device clock is not set and the request needs today: a rule without a due date, or ticking a recurring Task |
+| 409 | `cap_reached` | Too many open Tasks (500) |
+| 409 | `stale` | A newer save already exists; the body carries the current Task |
+
+Plain Tasks can still be ticked without a clock.
 
 ## Font Management API
 
