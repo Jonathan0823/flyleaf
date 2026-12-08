@@ -53,10 +53,10 @@ TEST(RepeatRule, ParsesEachKindAndSerializesItBack) {
 
 TEST(RepeatRule, RejectsMalformedAndOutOfRangeRules) {
   RepeatRule r;
-  for (const char* bad : {R"({"every":0})", R"({"every":366})", R"({"every":-1})", R"({"every":"3"})",
-                          R"({"every":1.5})", R"({"wd":[]})", R"({"wd":[7]})", R"({"wd":[-1]})", R"({"wd":3})",
-                          R"({"wd":[0,])", R"({"md":0})", R"({"md":32})", R"({})", R"({"every":3,"md":4})",
-                          R"({"yearly":1})", R"([3])", "null", "", R"({"every":3)"}) {
+  for (const char* bad :
+       {R"({"every":0})", R"({"every":366})", R"({"every":-1})", R"({"every":"3"})", R"({"every":1.5})", R"({"wd":[]})",
+        R"({"wd":[7]})", R"({"wd":[-1]})", R"({"wd":3})", R"({"wd":[0,])", R"({"md":0})", R"({"md":32})", R"({})",
+        R"({"every":3,"md":4})", R"({"yearly":1})", R"([3])", "null", "", R"({"every":3)"}) {
     EXPECT_FALSE(parseRepeat(bad, r)) << bad;
   }
   EXPECT_TRUE(parseRepeat(R"({"every":365})", r));
@@ -210,4 +210,15 @@ TEST(TaskRep, EditingARuleOnWritesV2AndOffWritesV1) {
   EXPECT_FALSE(t.rep.active());
   // Clearing a rule that was never there leaves the line without a rep member.
   EXPECT_EQ(withEdit(plain, off, 1'790'000'200).find("rep"), std::string::npos);
+}
+
+TEST(RepeatRule, AnyJsonWhitespaceIsAcceptedInsideTheObjectAndTheArray) {
+  RepeatRule r;
+  ASSERT_TRUE(parseRepeat("{\r\n\t\"wd\" :\n[ 0 ,\r\n\t3\n]\r\n}", r));
+  EXPECT_EQ(r.kind, RepeatRule::Kind::Weekdays);
+  EXPECT_EQ(r.weekdays, 1u | (1u << 3));
+  ASSERT_TRUE(parseRepeat("{\"wd\":\n[\r6\t]}", r));
+  EXPECT_EQ(r.weekdays, 1u << 6);
+  ASSERT_TRUE(parseRepeat("\n{\"every\":\t3\r}\n", r));
+  EXPECT_EQ(r.every, 3);
 }

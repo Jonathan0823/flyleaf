@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -43,7 +44,9 @@ class TaskList {
   // wrong when the clock was never set: Tasks can still be edited then. The new id goes to
   // `newId` when given.
   Result add(std::string_view title, bool hasDue, int64_t due, bool pinned, int64_t now, uint32_t random,
-             std::string* newId = nullptr);
+             std::string* newId = nullptr, const RepeatRule& rep = RepeatRule{}, const DayContext& ctx = DayContext{});
+  // A rule is written in the same single write; without a due date it takes the first occurrence on or after
+  // ctx.today (NoClock when ctx is not valid).
   // Ticking or un-ticking. Un-ticking counts as opening a Task, so it can hit the cap too.
   Result setDone(const std::string& id, bool done, int64_t now);
   Result setPinned(const std::string& id, bool pinned, int64_t now);
@@ -55,8 +58,9 @@ class TaskList {
   // and `done` on a recurring Task rolls it forward like tick(). Both return NoClock when ctx is not valid.
   Result update(const std::string& id, const TaskEdit& edit, int64_t stamp, const DayContext& ctx = DayContext{});
   // The one tick: a plain Task is marked done (as setDone), a recurring one gets its next due date, its pin cleared
-  // and "dt" set to ctx.now, and stays open. `newDue` receives the rolled Day. NoClock when recurring and !ctx.valid.
-  Result tick(const std::string& id, const DayContext& ctx, int64_t* newDue = nullptr);
+  // and "dt" set to ctx.now, and stays open. `newDue` is set to the rolled Day when a recurring Task rolled, and is
+  // otherwise empty. NoClock when recurring and !ctx.valid.
+  Result tick(const std::string& id, const DayContext& ctx, std::optional<int64_t>* newDue = nullptr);
 
  private:
   static Result fromStore(records::EditableStore::Result r);
