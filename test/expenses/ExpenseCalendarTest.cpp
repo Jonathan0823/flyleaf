@@ -102,10 +102,17 @@ TEST(StepDay, MovesOneDayAndCrossesIntoOtherMonths) {
   EXPECT_EQ(stepDay(tasks::dayOfCivil(2026, 11, 30), 1, today), tasks::dayOfCivil(2026, 12, 1));
 }
 
-TEST(StepDay, NeverLeavesTheCurrentMonthForward) {
+TEST(StepDay, StopsAtTodayGoingForward) {
   const int64_t today = tasks::dayOfCivil(2026, 12, 9);
-  EXPECT_EQ(stepDay(tasks::dayOfCivil(2026, 12, 30), 1, today), tasks::dayOfCivil(2026, 12, 31));
-  EXPECT_EQ(stepDay(tasks::dayOfCivil(2026, 12, 31), 1, today), tasks::dayOfCivil(2026, 12, 31));
+  EXPECT_EQ(stepDay(tasks::dayOfCivil(2026, 12, 8), 1, today), today);
+  EXPECT_EQ(stepDay(today, 1, today), today);
+  EXPECT_EQ(stepDay(tasks::dayOfCivil(2026, 12, 20), 1, today), tasks::dayOfCivil(2026, 12, 20));  // already past it
+}
+
+TEST(StepDay, StillStepsBackFromTodayAndAcrossMonths) {
+  const int64_t today = tasks::dayOfCivil(2026, 12, 1);
+  EXPECT_EQ(stepDay(today, -1, today), tasks::dayOfCivil(2026, 11, 30));
+  EXPECT_EQ(stepDay(tasks::dayOfCivil(2026, 11, 30), 1, today), today);
 }
 
 TEST(StepDay, StopsBeforeTheEpochYear) {

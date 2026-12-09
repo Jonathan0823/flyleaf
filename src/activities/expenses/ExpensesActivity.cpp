@@ -295,7 +295,7 @@ void ExpensesActivity::handleTap(const int x, const int y) {
   }
   int64_t tapped = 0;
   if (cal.tap(x, y, tapped)) {
-    goToDay(tapped);
+    if (tapped <= day.today) goToDay(tapped);  // a future Day cannot be selected
     return;
   }
   const int count = dayCount();

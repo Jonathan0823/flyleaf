@@ -40,8 +40,8 @@ int shadeLevel(int64_t spend, int64_t biggest);
 // The amount in a calendar cell: "999", "49k" (thousands, cut), "1.2jt" (millions, one decimal). Empty for 0.
 std::string shortAmount(int64_t amount);
 
-// The Day one step from `selected` (delta -1 or +1), crossing months. Stays put at the first Day of 1970 and at the
-// last Day of the month of `today` (no later month is shown).
+// The Day one step from `selected` (delta -1 or +1), crossing months. Stays put at the first Day of 1970 and at
+// `today` (a future Day cannot be selected).
 int64_t stepDay(int64_t selected, int delta, int64_t today);
 
 // The Day selected after switching to a month: `today` in the current month, else its 1st.

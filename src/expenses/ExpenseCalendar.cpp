@@ -54,11 +54,8 @@ std::string shortAmount(const int64_t amount) {
 }
 
 int64_t stepDay(const int64_t selected, const int delta, const int64_t today) {
-  int year = 0, month = 0, dom = 0;
-  tasks::civilOfDay(today, year, month, dom);
-  const int64_t last = tasks::dayOfCivil(year, month, tasks::monthLength(year, month));
   const int64_t next = selected + delta;
-  if (next > last || next < tasks::dayOfCivil(1970, 1, 1)) return selected;
+  if (next > today || next < tasks::dayOfCivil(1970, 1, 1)) return selected;
   return next;
 }
 
