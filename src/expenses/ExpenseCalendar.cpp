@@ -11,6 +11,7 @@ void MonthSpend::build(std::span<const Expense> items, const int64_t firstDay, c
   days_.fill(0);
   length_ = std::clamp(length, 0, static_cast<int>(days_.size()));
   biggest_ = 0;
+  biggestDay_ = 0;
   total_ = 0;
   for (const Expense& e : items) {
     const int64_t offset = e.day - firstDay;
@@ -18,7 +19,12 @@ void MonthSpend::build(std::span<const Expense> items, const int64_t firstDay, c
     days_[static_cast<size_t>(offset)] += e.amount;
     total_ += e.amount;
   }
-  for (int i = 0; i < length_; ++i) biggest_ = std::max(biggest_, days_[static_cast<size_t>(i)]);
+  for (int i = 0; i < length_; ++i) {
+    if (days_[static_cast<size_t>(i)] > biggest_) {
+      biggest_ = days_[static_cast<size_t>(i)];
+      biggestDay_ = i + 1;
+    }
+  }
 }
 
 int64_t MonthSpend::on(const int dayOfMonth) const {

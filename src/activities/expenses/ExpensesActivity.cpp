@@ -12,6 +12,7 @@
 
 #include "ExpenseDayChoice.h"
 #include "ExpenseEntryActivity.h"
+#include "ExpenseSummaryActivity.h"
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
@@ -269,6 +270,16 @@ void ExpensesActivity::onAdd() {
   openEntry();
 }
 
+void ExpensesActivity::openSummary() {
+  auto summary = makeUniqueNoThrow<ExpenseSummaryActivity>(renderer, mappedInput, viewYear, viewMonth);
+  if (!summary) {
+    LOG_ERR("EXPE", "OOM: summary screen");
+    showMessage(StrId::STR_EXPENSES_NO_MEMORY);
+    return;
+  }
+  startActivityForResult(std::move(summary), [](const ActivityResult&) {});
+}
+
 void ExpensesActivity::handleTap(const int x, const int y) {
   if (!day.valid || viewYear == 0) return;
   const Layout l = layout();
@@ -279,6 +290,10 @@ void ExpensesActivity::handleTap(const int x, const int y) {
   }
   if (y >= l.totalsY && y < l.totalsY + l.totalsH) {
     if (x >= l.addX && x < l.addX + l.addW) onAdd();
+    return;
+  }
+  if (y >= l.legendY - 4 && y < l.legendY + l.legendH + 4 && x >= l.left + l.width / 2) {
+    openSummary();  // the "Summary >" link at the right of the legend row
     return;
   }
   int64_t tapped = 0;
@@ -605,7 +620,7 @@ void ExpensesActivity::render(RenderLock&&) {
       x += 26;
     }
     renderer.drawText(SMALL_FONT_ID, x + 4, l.legendY, tr(STR_EXPENSES_LEGEND_MORE), true, EpdFontFamily::REGULAR);
-    const char* summary = tr(STR_EXPENSES_SUMMARY);  // inert until the Summary screen exists
+    const char* summary = tr(STR_EXPENSES_SUMMARY);
     const int sw = renderer.getTextWidth(UI_10_FONT_ID, summary, EpdFontFamily::BOLD);
     renderer.drawText(UI_10_FONT_ID, l.left + l.width - sw, l.legendY - 2, summary, true, EpdFontFamily::BOLD);
   }

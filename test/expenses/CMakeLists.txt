@@ -6,6 +6,7 @@ add_executable(ExpensesTest
   ExpenseApiTest.cpp
   CategoryApiTest.cpp
   ExpenseCalendarTest.cpp
+  ExpenseSummaryTest.cpp
   ${REPO_ROOT}/src/expenses/ExpenseRules.cpp
   ${REPO_ROOT}/src/expenses/ExpenseLog.cpp
   ${REPO_ROOT}/src/expenses/CategoryList.cpp
@@ -13,6 +14,7 @@ add_executable(ExpensesTest
   ${REPO_ROOT}/src/expenses/ExpenseApi.cpp
   ${REPO_ROOT}/src/expenses/CategoryApi.cpp
   ${REPO_ROOT}/src/expenses/ExpenseCalendar.cpp
+  ${REPO_ROOT}/src/expenses/ExpenseSummary.cpp
   ${REPO_ROOT}/src/records/RecordApi.cpp
   ${REPO_ROOT}/src/tasks/TaskRules.cpp
   ${REPO_ROOT}/src/records/JsonLine.cpp
