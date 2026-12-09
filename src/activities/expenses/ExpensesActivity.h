@@ -4,9 +4,9 @@
 #include <string>
 #include <vector>
 
+#include "ExpenseEntryActivity.h"
 #include "activities/UiListActivity.h"
 #include "components/OptionPopup.h"
-#include "ExpenseEntryActivity.h"
 #include "expenses/ExpenseLog.h"
 #include "records/PsramAllocator.h"
 #include "tasks/TaskRules.h"

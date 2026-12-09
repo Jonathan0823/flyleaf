@@ -7,12 +7,12 @@
 #include <algorithm>
 #include <string>
 
-#include "MappedInputManager.h"
-#include "activities/ActivityManager.h"
-#include "components/UITheme.h"
 #include "ExpenseDayChoice.h"
 #include "ExpenseEntryActivity.h"
+#include "MappedInputManager.h"
+#include "activities/ActivityManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
+#include "components/UITheme.h"
 #include "focus/FocusService.h"
 #include "habits/HabitLinker.h"
 #include "records/SdRecordIo.h"
@@ -33,7 +33,8 @@ bool reserveChecked(V& v, size_t count) {
 }  // namespace
 
 ExpensesActivity::ExpensesActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
-    : UiListActivity("Expenses", renderer, mappedInput, /*wantsTouchLongPress=*/true), log(records::SdRecordIo::instance()) {}
+    : UiListActivity("Expenses", renderer, mappedInput, /*wantsTouchLongPress=*/true),
+      log(records::SdRecordIo::instance()) {}
 
 void ExpensesActivity::onEnter() {
   UiListActivity::onEnter();
@@ -106,7 +107,7 @@ void ExpensesActivity::rebuildRowsLocked() {
     rows.push_back({RowKind::Add, -1});
     rows.push_back({RowKind::Earlier, -1});
     if (!viewingNow) rows.push_back({RowKind::Later, -1});
-    rows.push_back({RowKind::Total, 0});  // the month shown
+    rows.push_back({RowKind::Total, 0});                  // the month shown
     if (viewingNow) rows.push_back({RowKind::Total, 1});  // today
     monthTotalText = expenses::formatRupiah(month.total());
     todayTotalText = expenses::formatRupiah(month.totalOn(day.today));
@@ -150,8 +151,8 @@ void ExpensesActivity::rebuildRowsLocked() {
         break;
       case RowKind::Total:
         item.label = rows[i].expense == 1 ? tr(STR_TASKS_TODAY)
-                     : viewingNow      ? tr(STR_EXPENSES_THIS_MONTH)
-                                       : monthName.c_str();
+                     : viewingNow         ? tr(STR_EXPENSES_THIS_MONTH)
+                                          : monthName.c_str();
         item.value = rows[i].expense == 0 ? monthTotalText.c_str() : todayTotalText.c_str();
         item.enabled = false;
         break;
@@ -285,8 +286,8 @@ void ExpensesActivity::showExpenseMenu(const expenses::Expense& expense) {
     showMessage(StrId::STR_TASKS_SET_CLOCK_FIRST);
     return;
   }
-  const std::string title = expenses::formatRupiah(expense.amount) + "  " +
-                            std::string(expense.category.data(), expense.category.size());
+  const std::string title =
+      expenses::formatRupiah(expense.amount) + "  " + std::string(expense.category.data(), expense.category.size());
   const std::string amount = tr(STR_EXPENSES_AMOUNT);
   const std::string category = tr(STR_EXPENSES_CATEGORY);
   const std::string note = tr(STR_EXPENSES_NOTE);
@@ -336,9 +337,9 @@ void ExpensesActivity::startEntryEdit(const expenses::Expense& expense, ExpenseE
 }
 
 void ExpensesActivity::askNote(const expenses::Expense& expense) {
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(
-      renderer, mappedInput, tr(STR_EXPENSES_NOTE), std::string(expense.note.data(), expense.note.size()),
-      expenses::kMaxNoteBytes, InputType::Text);
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_EXPENSES_NOTE),
+                                                           std::string(expense.note.data(), expense.note.size()),
+                                                           expenses::kMaxNoteBytes, InputType::Text);
   if (!keyboard) {
     LOG_ERR("EXPE", "OOM: keyboard");
     showMessage(StrId::STR_EXPENSES_NO_MEMORY);

@@ -89,7 +89,8 @@ bool readLink(std::string_view body, LinkRequest& req, Response& out) {
   std::string text;
   const Get g = records::api::getString(body, "link", text);
   req.linkSent = g != Get::Missing;
-  if (g == Get::WrongType || (g == Get::Ok && text != "read" && text != "focus" && text != "expense" && !text.empty())) {
+  if (g == Get::WrongType ||
+      (g == Get::Ok && text != "read" && text != "focus" && text != "expense" && !text.empty())) {
     out = error(400, "bad_link", "link must be \"read\", \"focus\", \"expense\" or null");
     return false;
   }
@@ -116,7 +117,9 @@ std::string habitJson(const Habit& h) {
   if (h.link == Link::None) {
     w.raw("link", "null").raw("amount", "null");
   } else {
-    w.str("link", h.link == Link::Reading ? "read" : h.link == Link::Focus ? "focus" : "expense")
+    w.str("link", h.link == Link::Reading ? "read"
+                  : h.link == Link::Focus ? "focus"
+                                          : "expense")
         .num("amount", h.amount);
   }
   w.num("best", h.best)

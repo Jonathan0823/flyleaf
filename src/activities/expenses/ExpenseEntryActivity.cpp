@@ -14,8 +14,8 @@
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "focus/FocusService.h"
-#include "habits/HabitLinker.h"
 #include "fontIds.h"
+#include "habits/HabitLinker.h"
 #include "records/SdRecordIo.h"
 #include "tasks/TaskRules.h"
 #include "util/LocalUtcOffset.h"
@@ -33,7 +33,7 @@ uint32_t randomBits() { return esp_random() & 0x3FFFFFFFu; }
 }  // namespace
 
 ExpenseEntryActivity::ExpenseEntryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, Mode mode,
-                                         const expenses::Expense* editing)
+                                           const expenses::Expense* editing)
     : Activity("ExpenseEntry", renderer, mappedInput),
       UiAppHost(renderer),
       mode(mode),
@@ -337,7 +337,8 @@ void ExpenseEntryActivity::drawReadout() {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
   const std::string text = entry.display();
-  const int y = safe.y + metrics.topPadding + metrics.headerHeight + (kReadoutHeight - renderer.getLineHeight(NOTOSANS_18_FONT_ID)) / 2;
+  const int y = safe.y + metrics.topPadding + metrics.headerHeight +
+                (kReadoutHeight - renderer.getLineHeight(NOTOSANS_18_FONT_ID)) / 2;
   renderer.drawCenteredText(NOTOSANS_18_FONT_ID, y, text.c_str(), true, EpdFontFamily::BOLD);
 }
 

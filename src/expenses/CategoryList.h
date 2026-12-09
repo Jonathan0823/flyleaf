@@ -26,9 +26,9 @@ class CategoryList {
 
   enum class Result {
     Ok,
-    BadName,      // empty, over 24 bytes or with control characters
-    Duplicate,    // another Category has that name (ignoring ASCII case)
-    Cap,          // 12 Categories, Other included
+    BadName,    // empty, over 24 bytes or with control characters
+    Duplicate,  // another Category has that name (ignoring ASCII case)
+    Cap,        // 12 Categories, Other included
     NotFound,
     OtherLocked,  // Other can't be renamed or deleted
     BadOrder,     // not every Category except Other, once each
@@ -57,6 +57,7 @@ class CategoryList {
   Result remove(int64_t now, std::string_view id);
   // `order`: the ids of every Category except Other, in the new order. One save.
   Result reorder(int64_t now, const std::vector<std::string>& order);
+
  private:
   bool seed(int64_t now, uint32_t random);
   bool fill();

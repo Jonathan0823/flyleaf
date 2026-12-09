@@ -11,7 +11,7 @@ using namespace expenses;
 namespace api = expenses::api;
 
 namespace {
-constexpr int64_t kNow = 1'790'000'000;  // 2026-09-21 14:13 UTC
+constexpr int64_t kNow = 1'790'000'000;                                                // 2026-09-21 14:13 UTC
 tasks::DayContext ctxAt(int64_t now) { return tasks::makeDayContext(now, 7 * 3600); }  // UTC+7
 const tasks::DayContext kCtx = ctxAt(kNow);
 
@@ -155,7 +155,8 @@ TEST(ExpenseApi, ParseMonthTakesYyyyMm) {
 TEST(ExpenseApi, UpdateChangesEveryField) {
   Fixture f;
   const std::string id = f.created(R"({"amount":1000,"cat":"Food","note":"a"})");
-  const auto r = api::update(f.log, 2026, 9, id, R"({"amount":2000,"cat":"Bills","note":"b","day":"2026-09-20"})", kCtx);
+  const auto r =
+      api::update(f.log, 2026, 9, id, R"({"amount":2000,"cat":"Bills","note":"b","day":"2026-09-20"})", kCtx);
   ASSERT_EQ(r.status, 200) << r.body;
   const MonthExpenses m = f.month(2026, 9);
   ASSERT_EQ(m.items.size(), 1u);
@@ -202,9 +203,10 @@ TEST(ExpenseApi, UpdateMovesToAnotherMonthKeepingTheId) {
 TEST(ExpenseApi, BadUpdatesGet400AndChangeNothing) {
   Fixture f;
   const std::string id = f.created(R"({"amount":1000,"cat":"Food"})");
-  const char* bodies[] = {R"({"amount":0})",          R"({"amount":1000000000})", R"({"cat":""})",
-                          R"({"cat":"abcdefghijklmnopqrstuvwxy"})", R"({"note":false})",
-                          R"({"day":"2027-01-01"})",  R"({"day":"2020-01-01"})",  R"({"day":"nope"})"};
+  const char* bodies[] = {R"({"amount":0})",         R"({"amount":1000000000})",
+                          R"({"cat":""})",           R"({"cat":"abcdefghijklmnopqrstuvwxy"})",
+                          R"({"note":false})",       R"({"day":"2027-01-01"})",
+                          R"({"day":"2020-01-01"})", R"({"day":"nope"})"};
   for (const char* b : bodies) EXPECT_EQ(api::update(f.log, 2026, 9, id, b, kCtx).status, 400) << b;
   const auto none = api::update(f.log, 2026, 9, id, R"({})", kCtx);
   EXPECT_EQ(none.status, 400);

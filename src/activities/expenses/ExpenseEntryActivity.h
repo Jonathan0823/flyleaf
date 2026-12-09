@@ -2,6 +2,9 @@
 
 #include <FreeInkUI.h>
 
+#include <optional>
+#include <string>
+
 #include "CrossPointSettings.h"
 #include "activities/Activity.h"
 #include "components/OptionPopup.h"
@@ -9,8 +12,6 @@
 #include "expenses/AmountEntry.h"
 #include "expenses/CategoryList.h"
 #include "expenses/ExpenseLog.h"
-#include <optional>
-#include <string>
 
 // Adding an Expense in about three taps: amount on a number pad (with 000), Next, then a Category on the 3x4 grid,
 // which saves it for now. In Add mode "More" sets a note and a Day first. EditAmount / EditCategory reuse the pad /

@@ -82,9 +82,7 @@ size_t EditableStore::liveCount() const {
       std::count_if(items.begin(), items.end(), [](const Entry& e) { return !e.header.isDeleted(); }));
 }
 
-EditableStore::Result EditableStore::put(const std::string& line) {
-  return putRange(&line, 1);
-}
+EditableStore::Result EditableStore::put(const std::string& line) { return putRange(&line, 1); }
 
 EditableStore::Result EditableStore::putAll(const std::vector<std::string>& lines) {
   return putRange(lines.data(), lines.size());

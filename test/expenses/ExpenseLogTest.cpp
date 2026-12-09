@@ -11,7 +11,7 @@ using R = ExpenseLog::Result;
 using Edit = ExpenseLog::Edit;
 
 namespace {
-constexpr int64_t kNow = 1'790'000'000;  // 2026-09-21 14:13 UTC
+constexpr int64_t kNow = 1'790'000'000;                                                // 2026-09-21 14:13 UTC
 tasks::DayContext ctxAt(int64_t now) { return tasks::makeDayContext(now, 7 * 3600); }  // UTC+7
 }  // namespace
 

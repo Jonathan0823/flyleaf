@@ -28,7 +28,18 @@ struct MonthExpenses {
 
 class ExpenseLog {
  public:
-  enum class Result { Ok, NoClock, BadAmount, BadCategory, BadDay, NewerSchema, TooLarge, IoError, OutOfMemory, NotFound };
+  enum class Result {
+    Ok,
+    NoClock,
+    BadAmount,
+    BadCategory,
+    BadDay,
+    NewerSchema,
+    TooLarge,
+    IoError,
+    OutOfMemory,
+    NotFound
+  };
 
   // What an edit changes; a member left empty stays as it was. `day` may be in another month (a move).
   struct Edit {

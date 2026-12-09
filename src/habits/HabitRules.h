@@ -17,8 +17,8 @@
 //   {"id","t":"habit","v":1,"c","u"[,"del"],"title":"...","link":"read"|"focus"|"expense","n":<amount>,"best":<days>}
 // "link" and "n" are present only on a Linked Habit: "read" = Reading Sessions reach n minutes in a Day,
 // "focus" = n Focus Sessions completed in a Day, "expense" = the first Expense saved on a Day (n is always 1;
-// firmware before 0.4 reads the unknown link as a plain Habit). "best" is the best streak so far (kept up to date when a
-// Tick is saved or removed, so a long streak never needs a scan of the whole history).
+// firmware before 0.4 reads the unknown link as a plain Habit). "best" is the best streak so far (kept up to date when
+// a Tick is saved or removed, so a long streak never needs a scan of the whole history).
 namespace habits {
 
 constexpr char kType[] = "habit";

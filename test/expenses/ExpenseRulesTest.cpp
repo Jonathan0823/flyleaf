@@ -55,7 +55,7 @@ TEST(ExpenseText, CategoryIsCutAt24BytesOnACharacterBoundary) {
   // 11 two-byte characters = 22 bytes, then one more fits at 24, a three-byte one would cross it.
   std::string name;
   for (int i = 0; i < 11; ++i) name += "\xC3\xA9";  // e acute
-  name += "\xE2\x82\xAC";                       // euro sign: bytes 23..25
+  name += "\xE2\x82\xAC";                           // euro sign: bytes 23..25
   const std::string cut = cleanCategory(name);
   EXPECT_EQ(cut.size(), 22u);
   EXPECT_EQ(cleanCategory(std::string(30, 'a')).size(), 24u);

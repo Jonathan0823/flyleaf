@@ -696,9 +696,11 @@ void FlyleafHomeUi::drawDesk(UiScreen& screen, const Box& area, const Action sel
   }
 
   // The Expenses link: small text above the column; no tile (#64).
-  textFitted(renderer, UI_10_FONT_ID, l.expenses.x, l.expenses.y + l.expenses.h - 12, tr(STR_HOME_EXPENSES), l.expenses.w);
+  textFitted(renderer, UI_10_FONT_ID, l.expenses.x, l.expenses.y + l.expenses.h - 12, tr(STR_HOME_EXPENSES),
+             l.expenses.w);
   if (selectedAction == Action::Expenses) {
-    renderer.drawRoundedRect(l.expenses.x - 4, l.expenses.y + 4, std::min(l.expenses.w, 110), l.expenses.h - 8, 2, 6, true);
+    renderer.drawRoundedRect(l.expenses.x - 4, l.expenses.y + 4, std::min(l.expenses.w, 110), l.expenses.h - 8, 2, 6,
+                             true);
   }
 
   // The command is an outlined button the width of the column (a clear touch target); selected, it fills black.

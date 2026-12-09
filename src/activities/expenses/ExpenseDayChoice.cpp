@@ -28,7 +28,8 @@ void showExpenseMessage(OptionPopup& popup, StrId message) {
   popup.showMessage("", I18N.get(message), options, 1, 0, [](int) {});
 }
 
-// The farthest back checkDay allows: today back to the same calendar date one year earlier (29 Feb falls back to 28 Feb).
+// The farthest back checkDay allows: today back to the same calendar date one year earlier (29 Feb falls back to 28
+// Feb).
 static int maxDaysBack() {
   const int64_t today = habits::localDayContext().today;
   int year, month, dom;
