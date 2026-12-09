@@ -34,20 +34,34 @@ class ExpensesActivity final : public Activity {
 
  private:
   struct Layout {
-    int left = 0;  // content left edge
+    bool sideBySide = false;  // Desk (480 high): the calendar left, the totals, buttons and Day list right
+    int left = 0;             // content left edge
     int width = 0;
-    int navY = 0;  // month row
+    int navLeft = 0;  // month row
+    int navWidth = 0;
+    int navY = 0;
     int navH = 0;
     int arrowW = 0;
-    int totalsY = 0;  // Month / Today totals and the Add button
+    int totalsX = 0;  // Month / Today totals
+    int totalsW = 0;
+    int totalsY = 0;
     int totalsH = 0;
     int todayX = 0;
-    int addX = 0;
+    int addX = 0;  // the Add button
+    int addY = 0;
     int addW = 0;
+    int addH = 0;
+    int summaryX = 0;  // the Summary link (a button when side by side)
+    int summaryY = 0;
+    int summaryW = 0;
+    int summaryH = 0;
     int weekdayY = 0;
     int weekdayH = 0;
-    int legendY = 0;  // less / more legend and the Summary link
+    int legendX = 0;  // less / more legend
+    int legendY = 0;
     int legendH = 0;
+    int listX = 0;  // the Day list column
+    int listW = 0;
     int ruleY = 0;  // line above the Day list
     int headingY = 0;
     int headingH = 0;
@@ -75,10 +89,10 @@ class ExpensesActivity final : public Activity {
   const expenses::Expense* nthOfDay(int n) const;
   int visibleRows(const Layout& l, int count) const;
   int firstVisible(const Layout& l, int count) const;
-  void moveRow(int delta);
+  void moveRow(int delta);  // button focus: Add, Summary, then the Day's Expenses
   void openRow(int n);
-  // Index (in the Day's list) of the Expense row drawn at `y`, or -1.
-  int rowAt(const Layout& l, int y) const;
+  // Index (in the Day's list) of the Expense row drawn at (x, y), or -1.
+  int rowAt(const Layout& l, int x, int y) const;
   int revealWidth(const Layout& l) const;  // the "..." button a left swipe shows at the end of a row
   void closeReveal();
 #if FREEINK_CAP_TOUCH
@@ -108,6 +122,7 @@ class ExpensesActivity final : public Activity {
   int viewMonth = 0;
   int64_t selectedDay = 0;
   int rowSel = -1;       // highlighted Expense of the Day (button navigation), -1 = none
+  int focusAction = 0;   // highlighted button instead of a row: 0 none, 1 Add, 2 Summary
   int firstRow = 0;      // first Expense of the Day shown
   int revealedRow = -1;  // Expense of the Day whose swipe button is showing, -1 = none (changed under the render lock)
   OptionPopup optionPopup;
