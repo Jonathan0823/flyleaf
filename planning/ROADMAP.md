@@ -79,7 +79,7 @@ Goal: build and validate unmodified upstream firmware on actual reTerminal Stick
 
 Exit gate: reproducible build, verified device recovery, usable offline reader, recorded baseline and partition headroom, and a clear route to adding an independent activity. Hardware-dependent checks stay pending until physically tested. Owner confirms the gate before custom work.
 
-## Phase 1 — First custom feature and device experience (v0.1)
+## Phase 1 — First custom feature and device experience
 
 Scope is deliberately small: Pomodoro, fixed artwork, a manual mode switch and a simple desk screen.
 
@@ -89,13 +89,13 @@ Then add fixed artwork (D01, reuse the existing lock screen where suitable), a m
 
 Exit gate: independently usable e-reader with a working Pomodoro, fixed artwork, manual desk/handheld switch that does not interrupt books, and reliable sleep/wake. Compare against baseline. Tag v0.1.
 
-## Phase 2 — Offline tools and reading enhancements (v0.2)
+## Phase 2 — Offline tools and reading enhancements
 
 First define the on-SD record format (D09) with stable IDs and a schema version, recorded as an ADR; every new record type uses it. Then add/verify highlights, annotations, dictionary, reading statistics, personal to-do, recurring tasks, habits and manual expenses. Add focus sessions tied to an intent (P08), automatic habit ticks from reading/focus (P10) and buzzer nudges (P11). The desk screen task slot now shows today's tasks. Add only small navigation changes. Translation that requires a network/provider remains a later extra. Pomodoro continues to work without connectivity.
 
 Exit gate: local functions are useful with phone, PC, Wi-Fi and AI absent; records survive normal restarts and carry stable IDs; reader regressions pass. Tag v0.2.
 
-## Phase 3 — Automatic expenses (v0.3)
+## Phase 3 — Automatic expenses
 
 Goal: expenses get recorded without the owner logging them on the phone. Not a DompetKu replacement.
 
@@ -109,25 +109,25 @@ Budgets, reconciliation and DompetKu integration are out of scope here. Investig
 
 Exit gate: transactions from supported apps reach the Sticky inbox after disconnection, phone restart or dismissed notifications, with no duplicates on repeated sync; parsing passes test fixtures; manual expenses still work offline; reader unaffected. Document unsupported formats and delays. Tag v0.3.
 
-## Phase 4 — Brain dump, AI organization and PC companion (v0.4)
+## Phase 4 — Brain dump, AI organization and PC companion
 
 Headline: capture anything quickly, sort it later. On Sticky, free text and voice capture (P01) saves text plus audio to the inbox offline; transcription is added later (PC tool or configured provider). Distraction parking during focus (P06) and send-highlight-to-brain-dump (R09) feed the same inbox. A minimal PC-hosted service and web dashboard (C02) take captured items and propose a sorting into tasks, ideas, expenses and reminders (P12), rules first and an optional configured AI provider (C06); the owner confirms each suggestion before it is filed. The shutdown ritual gains an inbox review step. Add configurable desktop widgets (D04). Use existing file transfer/OPDS when suitable; avoid redundant protocols.
 
 Exit gate: captures are never lost before confirmation; suggestions are never applied without owner confirmation; records synchronize after disconnection/restart without silent loss or duplication; everything except sorting works with AI disabled. Tag v0.4.
 
-## Phase 5 — Connected everyday integration (v0.5)
+## Phase 5 — Connected everyday integration
 
 Extend the Android companion: calendar sync (C03), filtered phone notifications (C04) with small indicators only, budgets (F04) and reconciliation (F05) of manual and automatic expenses, distinguishing refunds, transfers, top-ups and failures.
 
 Exit gate: no full-screen reading interruption; correct transaction handling against test fixtures; CSV reconciliation; stale data clearly marked offline. Tag v0.5.
 
-## Phase 6 — Personal refinement (v1.0)
+## Phase 6 — Personal refinement
 
 Add knowledge rediscovery, daily/weekly review, optional habit suggestions with approval, and automatic landscape desktop mode (D03) if IMU testing supports it. Refine widgets, battery behavior and UX using actual usage. No separate journaling app unless the owner requests it. Avoid productivity scores and engagement mechanics.
 
 Exit gate: reviews use genuine recorded data, suggestions are optional, reading remains uninterrupted, power/UX changes are measured. Keep, simplify or disable features based on real usefulness. Tag v1.0.
 
-## Phase 7 — Optional AI and knowledge extras (post-1.0)
+## Phase 7 — Optional AI and knowledge extras
 
 Only if still wanted after v1.0: explain selected text (R05), connected translation (R04), finite sourced personal newspaper (R08), receive-only agent result/status (C05) and read-only Jira items (C08). Deliver longer agent reports as offline reading material where practical. Never assume a ChatGPT subscription includes external API usage. Protect secrets; use minimum necessary content and explicit configuration. Prefer rules for deterministic tasks.
 
