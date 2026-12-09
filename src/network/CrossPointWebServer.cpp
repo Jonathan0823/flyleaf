@@ -1677,6 +1677,10 @@ void CrossPointWebServer::sendApiResponse(int status, const std::string& body) c
   server->send(status, "application/json", body.c_str());
 }
 
+namespace {
+constexpr uint32_t kRandomMask = 0x3FFFFFFFu;  // the 30 random bits records::makeId takes
+}  // namespace
+
 // What handleRecordApi needs from one editable Record type: its list, the name for log lines and the four
 // calls of its pure <Type>Api module (host-tested).
 struct TasksApiOps {
@@ -1783,7 +1787,7 @@ void CrossPointWebServer::handleRecordApi() const {
   const String body = server->arg("plain");
   const std::string_view text(body.c_str(), body.length());
   if (method == HTTP_POST) {
-    const auto r = Ops::create(list, text, now, esp_random() & 0x3FFFFFFFu);
+    const auto r = Ops::create(list, text, now, esp_random() & kRandomMask);
     sendApiResponse(r.status, r.body);
     return;
   }
@@ -1832,7 +1836,10 @@ void CrossPointWebServer::handleExpensesApi() const {
   }
   const int64_t now = FocusService::now();
   const tasks::DayContext ctx = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
-  const auto reply = [this](const records::api::Response& r) { sendApiResponse(r.status, r.body); };
+  const auto reply = [this](const records::api::Response& r) {
+    if (r.status >= 400) LOG_ERR("WEB", "Expenses API: %d", r.status);
+    sendApiResponse(r.status, r.body);
+  };
 
   int year = 0, month = 0;
   if (server->hasArg("month")) {
@@ -1852,7 +1859,12 @@ void CrossPointWebServer::handleExpensesApi() const {
   expenses::ExpenseLog log(records::SdRecordIo::instance());
   if (method == HTTP_GET) {
     // Off the stack: a month can hold hundreds of rows.
-    auto page = std::make_unique<expenses::MonthExpenses>();
+    auto page = makeUniqueNoThrow<expenses::MonthExpenses>();
+    if (!page) {
+      LOG_ERR("WEB", "OOM: %u byte Expenses month", (unsigned)sizeof(expenses::MonthExpenses));
+      reply(records::api::error(500, "out_of_memory", "Out of memory; try again"));
+      return;
+    }
     if (!log.load(year, month, *page)) {
       LOG_ERR("WEB", "Expenses API: could not read the month");
       reply(records::api::error(500, "io_error", "Could not read the Expenses file"));
@@ -1900,7 +1912,7 @@ void CrossPointWebServer::handleExpensesApi() const {
   const String body = server->arg("plain");
   const std::string_view text(body.c_str(), body.length());
   if (method == HTTP_POST) {
-    const records::api::Response created = expenses::api::create(log, text, ctx, esp_random() & 0x3FFFFFFFu);
+    const records::api::Response created = expenses::api::create(log, text, ctx, esp_random() & kRandomMask);
     reply(created);
     if (created.status == 201) tickExpenseHabits(created.body);
     return;
@@ -1909,10 +1921,11 @@ void CrossPointWebServer::handleExpensesApi() const {
     reply(records::api::error(400, "missing_id", "PUT needs ?id= and ?month="));
     return;
   }
-  const records::api::Response updated = expenses::api::update(log, year, month, id, text, ctx);
+  bool dayChanged = false;
+  const records::api::Response updated = expenses::api::update(log, year, month, id, text, ctx, &dayChanged);
   reply(updated);
   // Only a Day change can put an Expense on a new Day; other edits stay where they were.
-  if (updated.status == 200 && text.find("\"day\"") != std::string_view::npos) tickExpenseHabits(updated.body);
+  if (updated.status == 200 && dayChanged) tickExpenseHabits(updated.body);
 }
 
 // /api/expense-categories: GET the list, POST add, PUT ?id= rename, PUT (no id) reorder, DELETE ?id=. Logic in
@@ -1928,13 +1941,16 @@ void CrossPointWebServer::handleExpenseCategoriesApi() const {
     return;
   }
   const int64_t now = FocusService::now();
-  const auto reply = [this](const records::api::Response& r) { sendApiResponse(r.status, r.body); };
+  const auto reply = [this](const records::api::Response& r) {
+    if (r.status >= 400) LOG_ERR("WEB", "Expense categories API: %d", r.status);
+    sendApiResponse(r.status, r.body);
+  };
   if (!records::clockIsSane(now)) {
     reply(records::api::noClockError());
     return;
   }
   expenses::CategoryList list(records::SdRecordIo::instance());
-  if (!list.load(now, esp_random() & 0x3FFFFFFFu)) {
+  if (!list.load(now, esp_random() & kRandomMask)) {
     LOG_ERR("WEB", "Expense categories API: could not read the list");
     reply(records::api::error(500, "io_error", "Could not read the Categories file"));
     return;
@@ -1960,7 +1976,7 @@ void CrossPointWebServer::handleExpenseCategoriesApi() const {
   const String body = server->arg("plain");
   const std::string_view text(body.c_str(), body.length());
   if (method == HTTP_POST) {
-    reply(expenses::api::addCategory(list, text, now, esp_random() & 0x3FFFFFFFu));
+    reply(expenses::api::addCategory(list, text, now, esp_random() & kRandomMask));
   } else if (id.empty()) {
     reply(expenses::api::reorderCategories(list, text, now));
   } else {
