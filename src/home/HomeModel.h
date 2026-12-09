@@ -27,12 +27,13 @@ enum class Action : uint8_t {
   Connect,
   Settings,
   ToggleMode,
+  Expenses,   // the Expenses tile: open the Expenses screen
   Tasks,      // the Today tile, or a desk Today row's title or label: open the Today screen
   TickTask1,  // the desk Today row's checkbox: tick that Task
   TickTask2,
 };
 
-enum class Tile : uint8_t { Library, Files, Connect, Settings, DeskMode, HandheldMode, Tasks };
+enum class Tile : uint8_t { Library, Files, Connect, Settings, DeskMode, HandheldMode, Tasks, Expenses };
 
 enum class PomodoroKind : uint8_t { Ready, Working, WorkPaused, Break, BreakPaused, WorkEnded, BreakEnded };
 enum class PomodoroCommand : uint8_t { Start, Pause, Resume, StartBreak, StartWork };
@@ -139,8 +140,8 @@ struct TileView {
 
 class HomeModel {
  public:
-  // Library, Files, Connect, the mode toggle, Today and Settings. The grid is 3x2.
-  static constexpr int kMaxTiles = 6;
+  // Library, Files, Connect, the mode toggle, Today, Expenses and Settings. The grid is 3x3.
+  static constexpr int kMaxTiles = 9;
   // The desk Home's Today block shows at most this many Tasks.
   static constexpr int kDeskTasks = 2;
   // Book card, Pomodoro bar, Pomodoro button, then the tiles.
@@ -173,7 +174,7 @@ class HomeModel {
 // Which command the Pomodoro button runs for a session in this state.
 PomodoroCommand pomodoroCommandFor(FocusSession::Phase phase, FocusSession::Status status);
 
-// Handheld launcher (design B): Library, Files, Connect, the mode toggle, Today, Settings.
+// Handheld launcher (design B): Library, Files, Connect, the mode toggle, Today, Expenses, Settings.
 HomeModel buildHandheld(const Inputs& in);
 
 // Desk Home (design M2, issue #52): a big clock and one info column, no tiles. Button order: the Pomodoro

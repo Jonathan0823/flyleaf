@@ -711,6 +711,9 @@ void HomeActivity::performFlyleafAction(const homemodel::Action action) {
     case Action::Tasks:
       onTasksOpen();
       break;
+    case Action::Expenses:
+      onExpensesOpen();
+      break;
     case Action::TickTask1:
     case Action::TickTask2:
       // A tap on rows the screen has not shown yet is ignored; a failed write says so on the redraw.
@@ -813,6 +816,8 @@ void HomeActivity::onFileTransferOpen() { activityManager.goToFileTransfer(); }
 void HomeActivity::onPomodoroOpen() { activityManager.goToPomodoro(); }
 
 void HomeActivity::onTasksOpen() { activityManager.goToTasks(); }
+
+void HomeActivity::onExpensesOpen() { activityManager.goToExpenses(); }
 
 void HomeActivity::onModeToggle() {
   DEVICE_MODE.toggle();

@@ -88,6 +88,8 @@ const char* tileLabel(const Tile tile, const bool desk) {
       return desk ? tr(STR_HANDHELD_MODE) : tr(STR_MODE_HANDHELD);
     case Tile::Tasks:
       return tr(STR_TASKS_TODAY);
+    case Tile::Expenses:
+      return tr(STR_HOME_EXPENSES);
   }
   return "";
 }
@@ -108,6 +110,8 @@ flyleafhome::Icon tileIcon(const Tile tile) {
       return flyleafhome::Icon::Handheld;
     case Tile::Tasks:
       return flyleafhome::Icon::Tasks;
+    case Tile::Expenses:
+      return flyleafhome::Icon::Expenses;
   }
   return flyleafhome::Icon::Library;
 }

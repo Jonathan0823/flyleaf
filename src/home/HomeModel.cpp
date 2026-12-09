@@ -78,6 +78,8 @@ Action actionForTile(Tile tile) {
       return Action::ToggleMode;
     case Tile::Tasks:
       return Action::Tasks;
+    case Tile::Expenses:
+      return Action::Expenses;
   }
   return Action::None;
 }
@@ -158,12 +160,13 @@ uint32_t HomeModel::contentKey() const {
 
 HomeModel buildHandheld(const Inputs& in) {
   HomeModel model = buildCommon(in);
-  // The grid: Library, Files, Connect / mode toggle, Today, Settings. Plugins and OPDS live in the Library screen.
+  // The grid: Library, Files, Connect / mode toggle, Today, Expenses, Settings. Plugins and OPDS live in the Library screen.
   addTile(model, Tile::Library);
   addTile(model, Tile::Files);
   addTile(model, Tile::Connect);
   addTile(model, modeToggleTile(in));
   addTile(model, Tile::Tasks);
+  addTile(model, Tile::Expenses);
   addTile(model, Tile::Settings);
   buildFocus(model);
   return model;
