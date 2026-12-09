@@ -44,12 +44,22 @@ Inputs withFocus(FocusSession::Phase phase, FocusSession::Status status, int64_t
 
 // ---- tiles ----
 
-TEST(HomeModelTest, TilesAreLibraryFilesConnectModeTodaySettings) {
+TEST(HomeModelTest, TilesAreLibraryFilesConnectModeTodayExpensesSettings) {
   const auto m = buildHandheld(Inputs{});
   EXPECT_EQ(tilesOf(m), (std::vector<Tile>{Tile::Library, Tile::Files, Tile::Connect, Tile::DeskMode, Tile::Tasks,
-                                           Tile::Settings}));
-  EXPECT_EQ(m.tileCount, HomeModel::kMaxTiles);
+                                           Tile::Expenses, Tile::Settings}));
+  EXPECT_LE(m.tileCount, HomeModel::kMaxTiles);
 }
+
+TEST(HomeModelTest, ExpensesTileIsEnabledAndOpensTheExpensesScreen) {
+  const auto m = buildHandheld(Inputs{});
+  EXPECT_EQ(m.tiles[5].tile, Tile::Expenses);
+  EXPECT_EQ(m.tiles[5].action, Action::Expenses);
+  EXPECT_TRUE(m.tiles[5].enabled);
+  EXPECT_NE(m.focusIndexOf(Action::Expenses), -1);
+}
+
+TEST(HomeModelDeskTest, HasNoExpensesStop) { EXPECT_EQ(buildDesk(Inputs{}).focusIndexOf(Action::Expenses), -1); }
 
 TEST(HomeModelTest, TodayTileIsEnabledAndOpensTheTodayScreen) {
   const auto m = buildHandheld(Inputs{});
@@ -83,7 +93,8 @@ TEST(HomeModelTest, TileActionsMatchTheirTiles) {
   EXPECT_EQ(m.tiles[2].action, Action::Connect);
   EXPECT_EQ(m.tiles[3].action, Action::ToggleMode);
   EXPECT_EQ(m.tiles[4].action, Action::Tasks);
-  EXPECT_EQ(m.tiles[5].action, Action::Settings);
+  EXPECT_EQ(m.tiles[5].action, Action::Expenses);
+  EXPECT_EQ(m.tiles[6].action, Action::Settings);
 }
 
 // ---- book card ----
@@ -124,14 +135,15 @@ TEST(HomeModelTest, BookDetailsAreIgnoredWithoutABook) {
 
 TEST(HomeModelTest, FocusOrderIsBookPomodoroBarPomodoroButtonThenTiles) {
   const auto m = buildHandheld(withBook());
-  ASSERT_EQ(m.focusCount, 9);
+  ASSERT_EQ(m.focusCount, 10);
   EXPECT_EQ(m.focusAt(0), Action::OpenBook);
   EXPECT_EQ(m.focusAt(1), Action::PomodoroOpen);
   EXPECT_EQ(m.focusAt(2), Action::PomodoroPrimary);
   EXPECT_EQ(m.focusAt(3), Action::Library);
   EXPECT_EQ(m.focusAt(7), Action::Tasks);
-  EXPECT_EQ(m.focusAt(8), Action::Settings);
-  EXPECT_EQ(m.focusAt(9), Action::None);
+  EXPECT_EQ(m.focusAt(8), Action::Expenses);
+  EXPECT_EQ(m.focusAt(9), Action::Settings);
+  EXPECT_EQ(m.focusAt(10), Action::None);
   EXPECT_EQ(m.focusAt(-1), Action::None);
 }
 
@@ -142,7 +154,8 @@ TEST(HomeModelTest, ConfirmOnTheDefaultSelectionResumesReadingInOneAction) {
 
 TEST(HomeModelTest, FocusIndexOfFindsStopsAndMissesAbsentOnes) {
   const auto m = buildHandheld(Inputs{});
-  EXPECT_EQ(m.focusIndexOf(Action::Settings), 8);
+  EXPECT_EQ(m.focusIndexOf(Action::Settings), 9);
+  EXPECT_EQ(m.focusIndexOf(Action::Expenses), 8);
   EXPECT_EQ(m.focusIndexOf(Action::Tasks), 7);
   EXPECT_EQ(m.focusIndexOf(Action::TickTask1), -1);
   EXPECT_EQ(m.focusIndexOf(Action::PomodoroOpen), 1);

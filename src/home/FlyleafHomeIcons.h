@@ -17,6 +17,7 @@ enum class Icon {
   Plus,
   Plugins,
   Tasks,
+  Expenses,
   Handheld,
   Play,
   Pause,

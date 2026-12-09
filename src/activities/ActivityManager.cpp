@@ -22,6 +22,7 @@
 #include "components/StatusBandTapExclusion.h"
 #include "home/CrashActivity.h"
 #include "home/FileBrowserActivity.h"
+#include "expenses/ExpensesActivity.h"
 #include "home/HomeActivity.h"
 #include "library/LibraryListActivity.h"
 #include "network/CrossPointWebServerActivity.h"
@@ -294,6 +295,15 @@ void ActivityManager::goToTasks() {
   auto activity = makeUniqueNoThrow<TasksActivity>(renderer, mappedInput);
   if (!activity) {
     LOG_ERR("ACT", "OOM: Tasks activity");
+    return;
+  }
+  replaceActivity(std::move(activity));
+}
+
+void ActivityManager::goToExpenses() {
+  auto activity = makeUniqueNoThrow<ExpensesActivity>(renderer, mappedInput);
+  if (!activity) {
+    LOG_ERR("ACT", "OOM: Expenses activity");
     return;
   }
   replaceActivity(std::move(activity));

@@ -32,12 +32,12 @@ TEST(HomeLayoutTest, MatchesTheApprovedMockupAt480x800) {
   EXPECT_EQ(l.pomodoroButton.w, 100);
   EXPECT_EQ(l.pomodoroButton.h, 42);
   const int xs[3] = {24, 172, 320};
-  const int ys[2] = {398, 560};
-  for (int i = 0; i < 6; ++i) {
+  const int ys[3] = {398, 530, 662};
+  for (int i = 0; i < 9; ++i) {
     EXPECT_EQ(l.tiles[i].x, xs[i % 3]) << i;
     EXPECT_EQ(l.tiles[i].y, ys[i / 3]) << i;
     EXPECT_EQ(l.tiles[i].w, 136) << i;
-    EXPECT_EQ(l.tiles[i].h, 150) << i;
+    EXPECT_EQ(l.tiles[i].h, 120) << i;
   }
 }
 

@@ -19,7 +19,7 @@ HandheldLayout computeHandheldLayout(const Box area) {
   layout.pomodoroButton = Box{left + cardW - C::kButtonWidth - C::kButtonInset, layout.pomodoroBar.y + C::kButtonInset,
                               C::kButtonWidth, C::kButtonHeight};
 
-  // Tiles are 136x150 at 480 wide. The two rows get whatever height is left below the Pomodoro bar:
+  // Tiles are 136x150 at 480 wide. The three rows get whatever height is left below the Pomodoro bar:
   // up to kTileMaxHeight, shrinking on a short area rather than running past its bottom.
   const int tileTop = L::kPomodoroTop + C::kPomodoroContentHeight + L::kSectionGap;
   const int tileW = (cardW - (L::kTileColumns - 1) * L::kTileGap) / L::kTileColumns;

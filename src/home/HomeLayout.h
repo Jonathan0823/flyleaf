@@ -43,7 +43,7 @@ struct HandheldLayout {
   static constexpr int kPomodoroTop = 310;
   static constexpr int kSectionGap = 14;  // Pomodoro bar to the tile rows
   static constexpr int kTileColumns = 3;
-  static constexpr int kTileRows = 2;
+  static constexpr int kTileRows = 3;
   static constexpr int kTileMaxHeight = 150;
   static constexpr int kTileMinHeight = 72;  // below this the label no longer fits; shrinking continues anyway
   static constexpr int kBottomMargin = 16;
