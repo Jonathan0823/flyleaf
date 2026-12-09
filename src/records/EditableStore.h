@@ -77,6 +77,7 @@ class EditableStore {
   };
   // Applies one line in memory only (no save). Leaves everything as it was unless Ok.
   Result applyOne(const std::string& line, Undo& undo);
+  Result putRange(const std::string* lines, size_t count);
   Result persist();
   RecordIo::ReadResult recoverTemp(PsramString& data);
   bool failOutOfMemory();  // clears the store, flags oom, returns false

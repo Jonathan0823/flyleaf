@@ -309,3 +309,20 @@ TEST(ExpenseLogEdit, AMonthStaysGroupedByDayAfterADayEdit) {
   EXPECT_EQ(m.items[0].amount, 1000);
   EXPECT_EQ(m.items[1].amount, 2000);
 }
+
+TEST(ExpenseLogEdit, AMoveIsRefusedWhenTheOldMonthCannotTakeItsTombstone) {
+  FakeRecordIo io;
+  ExpenseLog log(io);
+  const tasks::DayContext first = ctxAt(tasks::dayOfCivil(2026, 9, 1) * 86400 + 5 * 3600);
+  ASSERT_EQ(log.add(first, 8000, "Food", "x", 1), R::Ok);
+  MonthExpenses m;
+  ASSERT_TRUE(log.load(2026, 9, m));
+  ASSERT_EQ(m.items.size(), 1u);
+  std::string& sep = io.files[kSep];
+  const std::string junk(999, 'j');
+  while (sep.size() + junk.size() + 1 < records::MonthlyLog::kMaxFileBytes - 100) sep += junk + "\n";
+  Edit change;
+  change.day = first.today - 1;  // 31 Aug
+  EXPECT_EQ(log.edit(first, m.items[0], change), R::TooLarge);
+  EXPECT_EQ(io.files.count(kAug), 0u);  // nothing was written to the new month
+}

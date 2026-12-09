@@ -144,6 +144,15 @@ bool CategoryList::fill() {
   return true;
 }
 
+// Room for the lists a save will refill, taken before the save so the save cannot be followed by a failure.
+bool CategoryList::prepare() {
+  const size_t rows = kMaxCategories + 1;
+  if (!records::psram::canAllocate(2 * rows * sizeof(records::PsramString))) return false;
+  list.reserve(rows);
+  idList.reserve(rows);
+  return true;
+}
+
 bool CategoryList::nameTaken(std::string_view name, std::string_view exceptId) const {
   if (sameName(name, kOtherCategory)) return true;
   std::vector<Row> rows;
@@ -176,9 +185,12 @@ CategoryList::Result CategoryList::add(int64_t now, uint32_t random, std::string
   h.created = now;
   h.updated = now;
   const int64_t key = rows.empty() ? 1 : rows.back().key + 1;
+  if (!prepare()) return Result::OutOfMemory;
   const Result r = fromStore(store.put(records::newRecordWriter(h).str("name", clean).num("o", key).finish()));
   if (r != Result::Ok) return r;
-  return fill() ? Result::Ok : Result::OutOfMemory;
+  // Saved: a refill that runs out of memory leaves the lists empty until the next load(), but the change stands.
+  fill();
+  return Result::Ok;
 }
 
 CategoryList::Result CategoryList::rename(int64_t now, std::string_view id, std::string_view name) {
@@ -186,16 +198,19 @@ CategoryList::Result CategoryList::rename(int64_t now, std::string_view id, std:
   const records::EditableStore::Entry* e = store.find(std::string(id));
   if (e == nullptr || e->header.isDeleted() || e->header.type != kCategoryType) return Result::NotFound;
   std::string current;
-  if (records::fieldString(e->line, "name", current) && current == kOtherCategory) return Result::OtherLocked;
+  if (records::fieldString(e->line, "name", current) && sameName(current, kOtherCategory)) return Result::OtherLocked;
   const std::string clean = cleanName(name);
   if (clean.empty()) return Result::BadName;
   if (nameTaken(clean, id)) return Result::Duplicate;
   const std::string line =
       records::setFields(e->line, {{"u", std::to_string(now)}, {"name", records::quoteString(clean)}});
   if (line.empty() || line.size() > records::kMaxLineBytes) return Result::TooLarge;
+  if (!prepare()) return Result::OutOfMemory;
   const Result r = fromStore(store.put(line));
   if (r != Result::Ok) return r;
-  return fill() ? Result::Ok : Result::OutOfMemory;
+  // Saved: a refill that runs out of memory leaves the lists empty until the next load(), but the change stands.
+  fill();
+  return Result::Ok;
 }
 
 CategoryList::Result CategoryList::remove(int64_t now, std::string_view id) {
@@ -203,10 +218,13 @@ CategoryList::Result CategoryList::remove(int64_t now, std::string_view id) {
   const records::EditableStore::Entry* e = store.find(std::string(id));
   if (e == nullptr || e->header.isDeleted() || e->header.type != kCategoryType) return Result::NotFound;
   std::string current;
-  if (records::fieldString(e->line, "name", current) && current == kOtherCategory) return Result::OtherLocked;
+  if (records::fieldString(e->line, "name", current) && sameName(current, kOtherCategory)) return Result::OtherLocked;
+  if (!prepare()) return Result::OutOfMemory;
   const Result r = fromStore(store.markDeleted(std::string(id), now));
   if (r != Result::Ok) return r;
-  return fill() ? Result::Ok : Result::OutOfMemory;
+  // Saved: a refill that runs out of memory leaves the lists empty until the next load(), but the change stands.
+  fill();
+  return Result::Ok;
 }
 
 CategoryList::Result CategoryList::reorder(int64_t now, const std::vector<std::string>& order) {
@@ -228,9 +246,12 @@ CategoryList::Result CategoryList::reorder(int64_t now, const std::vector<std::s
     if (line.empty() || line.size() > records::kMaxLineBytes) return Result::TooLarge;
     lines.push_back(line);
   }
+  if (!prepare()) return Result::OutOfMemory;
   const Result r = fromStore(store.putAll(lines));
   if (r != Result::Ok) return r;
-  return fill() ? Result::Ok : Result::OutOfMemory;
+  // Saved: a refill that runs out of memory leaves the lists empty until the next load(), but the change stands.
+  fill();
+  return Result::Ok;
 }
 
 }  // namespace expenses
