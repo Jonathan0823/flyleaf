@@ -22,9 +22,14 @@ ExpenseLog::Result ExpenseLog::add(const tasks::DayContext& ctx, int64_t amount,
   const std::string line = newExpenseLine(id, ctx.now, amount, cat, cleanNote(note), ctx.now, when);
   int year = 0, month = 0, dom = 0;
   tasks::civilOfDay(when, year, month, dom);
-  switch (log.append(year, month, line)) {
+  const Result r = convert(log.append(year, month, line));
+  if (r == Result::Ok && newId) *newId = id;
+  return r;
+}
+
+ExpenseLog::Result ExpenseLog::convert(records::MonthlyLog::Result r) {
+  switch (r) {
     case records::MonthlyLog::Result::Ok:
-      if (newId) *newId = id;
       return Result::Ok;
     case records::MonthlyLog::Result::NewerSchema:
       return Result::NewerSchema;
@@ -37,6 +42,86 @@ ExpenseLog::Result ExpenseLog::add(const tasks::DayContext& ctx, int64_t amount,
       break;
   }
   return Result::IoError;
+}
+
+// The newest line of `current`'s id in the month of its Day, when it is live.
+bool ExpenseLog::latestLine(const Expense& current, std::string& line, Result& error) const {
+  int year = 0, month = 0, dom = 0;
+  tasks::civilOfDay(current.day, year, month, dom);
+  records::LineList lines;
+  if (!log.readMonth(year, month, lines)) {
+    error = log.lastReadRanOutOfMemory() ? Result::OutOfMemory : Result::IoError;
+    return false;
+  }
+  const records::LineList latest = records::MonthlyLog::latestPerId(lines, true);
+  if (log.lastReadRanOutOfMemory()) {
+    error = Result::OutOfMemory;
+    return false;
+  }
+  error = Result::NotFound;
+  for (const records::PsramString& candidate : latest) {
+    records::Header h;
+    const std::string_view text(candidate.data(), candidate.size());
+    if (!records::parseHeader(text, h) || h.id != current.id) continue;
+    if (h.isDeleted()) return false;
+    line.assign(text);
+    return true;
+  }
+  return false;
+}
+
+ExpenseLog::Result ExpenseLog::tombstone(const tasks::DayContext& ctx, const std::string& line, int year, int month) {
+  int64_t rev = 1;
+  records::fieldInt(line, "rev", rev);
+  const std::string deleted = records::withDeleted(line, ctx.now);
+  if (deleted.empty()) return Result::IoError;
+  const std::string marked = records::setFields(deleted, {{"rev", std::to_string(rev + 1)}});
+  if (marked.empty()) return Result::IoError;
+  return convert(log.append(year, month, marked));
+}
+
+ExpenseLog::Result ExpenseLog::edit(const tasks::DayContext& ctx, const Expense& current, const Edit& change) {
+  if (!ctx.valid || !records::clockIsSane(ctx.now)) return Result::NoClock;
+  if (change.amount && !amountValid(*change.amount)) return Result::BadAmount;
+  std::string category;
+  if (change.category) {
+    category = cleanCategory(*change.category);
+    if (category.empty()) return Result::BadCategory;
+  }
+  if (change.day && (checkDay(*change.day, ctx.today) != DayCheck::Ok || !tasks::dayIsStorable(*change.day))) {
+    return Result::BadDay;
+  }
+  std::string old;
+  Result error = Result::IoError;
+  if (!latestLine(current, old, error)) return error;
+
+  int64_t rev = 1;
+  records::fieldInt(old, "rev", rev);
+  Fields fields = {{"u", std::to_string(ctx.now)}, {"rev", std::to_string(rev + 1)}};
+  if (change.amount) fields.emplace_back("amount", std::to_string(*change.amount));
+  if (change.category) fields.emplace_back("cat", records::quoteString(category));
+  if (change.note) fields.emplace_back("note", records::quoteString(cleanNote(*change.note)));
+  if (change.day) fields.emplace_back("day", records::quoteString(tasks::formatDay(*change.day)));
+  const std::string line = records::setFields(old, fields);
+  if (line.empty() || line.size() > records::kMaxLineBytes) return Result::TooLarge;
+
+  int oldYear = 0, oldMonth = 0, newYear = 0, newMonth = 0, dom = 0;
+  tasks::civilOfDay(current.day, oldYear, oldMonth, dom);
+  tasks::civilOfDay(change.day.value_or(current.day), newYear, newMonth, dom);
+  const Result written = convert(log.append(newYear, newMonth, line));
+  if (written != Result::Ok || (newYear == oldYear && newMonth == oldMonth)) return written;
+  // A move: the new month has it first, so a cut between the two writes leaves a duplicate, never a loss.
+  return tombstone(ctx, old, oldYear, oldMonth);
+}
+
+ExpenseLog::Result ExpenseLog::remove(const tasks::DayContext& ctx, const Expense& current) {
+  if (!ctx.valid || !records::clockIsSane(ctx.now)) return Result::NoClock;
+  std::string old;
+  Result error = Result::IoError;
+  if (!latestLine(current, old, error)) return error;
+  int year = 0, month = 0, dom = 0;
+  tasks::civilOfDay(current.day, year, month, dom);
+  return tombstone(ctx, old, year, month);
 }
 
 bool ExpenseLog::load(int year, int month, MonthExpenses& out) const {
@@ -68,6 +153,7 @@ bool ExpenseLog::load(int year, int month, MonthExpenses& out) const {
     out.items.push_back(std::move(e));
   }
   std::stable_sort(out.items.begin(), out.items.end(), [](const Expense& a, const Expense& b) {
+    if (a.day != b.day) return a.day > b.day;  // grouped by Day, newest Day first
     if (a.at != b.at) return a.at > b.at;
     return std::string_view(a.id) > std::string_view(b.id);
   });

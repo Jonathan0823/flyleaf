@@ -16,7 +16,7 @@ TEST(ExpenseLine, BuildsTheDocumentedLineAndReadsItBack) {
   const std::string line = newExpenseLine(kId, kNow, 25000, "Food", "lunch", kNow, day);
   EXPECT_EQ(line,
             "{\"id\":\"0123456789ABCDEF\",\"t\":\"expense\",\"v\":1,\"c\":1790000000,\"u\":1790000000,"
-            "\"amount\":25000,\"cur\":\"IDR\",\"cat\":\"Food\",\"note\":\"lunch\",\"at\":1790000000,"
+            "\"rev\":1,\"amount\":25000,\"cur\":\"IDR\",\"cat\":\"Food\",\"note\":\"lunch\",\"at\":1790000000,"
             "\"day\":\"2026-09-21\"}");
   Expense e;
   ASSERT_TRUE(parseExpense(line, e));

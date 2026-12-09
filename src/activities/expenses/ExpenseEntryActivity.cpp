@@ -3,12 +3,15 @@
 #include <GfxRenderer.h>
 #include <I18n.h>
 #include <Logging.h>
+#include <Memory.h>
 #include <esp_random.h>
 
 #include <algorithm>
 #include <string>
 
+#include "ExpenseDayChoice.h"
 #include "MappedInputManager.h"
+#include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
@@ -28,22 +31,30 @@ constexpr int kPadValues[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 100, 0, 101};
 uint32_t randomBits() { return esp_random() & 0x3FFFFFFFu; }
 }  // namespace
 
-ExpenseEntryActivity::ExpenseEntryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
+ExpenseEntryActivity::ExpenseEntryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, Mode mode,
+                                         const expenses::Expense* editing)
     : Activity("ExpenseEntry", renderer, mappedInput),
       UiAppHost(renderer),
+      mode(mode),
       categories(records::SdRecordIo::instance()),
-      log(records::SdRecordIo::instance()) {}
+      log(records::SdRecordIo::instance()) {
+  if (editing) this->editing = *editing;
+}
 
 void ExpenseEntryActivity::onEnter() {
   Activity::onEnter();
-  step = Step::Amount;
+  step = mode == Mode::EditCategory ? Step::Category : Step::Amount;
   entry = expenses::AmountEntry{};
+  if (mode != Mode::Add) {
+    for (const char c : std::to_string(editing.amount)) entry.digit(c - '0');  // start from the saved amount
+  }
   highlight = 0;
   categoriesLoaded = categories.load(FocusService::now(), randomBits());
   resetUi();
   app.on(ACTION_KEY, &ExpenseEntryActivity::onKeyEvent, this);
   app.on(ACTION_NEXT, &ExpenseEntryActivity::onNextEvent, this);
   app.on(ACTION_CATEGORY, &ExpenseEntryActivity::onCategoryEvent, this);
+  app.on(ACTION_MORE, &ExpenseEntryActivity::onMoreEvent, this);
   app.setScreen(&ExpenseEntryActivity::screenTrampoline, this);
   if (!categoriesLoaded) {
     LOG_ERR("EXPE", "Could not read the Categories file");
@@ -74,8 +85,15 @@ void ExpenseEntryActivity::onCategoryEvent(const fui::ActionEvent& event, void* 
   self->pickCategory(event.value);
 }
 
+void ExpenseEntryActivity::onMoreEvent(const fui::ActionEvent&, void* user) {
+  auto* self = static_cast<ExpenseEntryActivity*>(user);
+  self->app.clearTapFlash();
+  self->openMore();
+}
+
 int ExpenseEntryActivity::stepCount() const {
-  return step == Step::Amount ? kPadKeys + 1 : static_cast<int>(categories.names().size());
+  if (step == Step::Amount) return kPadKeys + 1;
+  return static_cast<int>(categories.names().size()) + (showsMore() ? 1 : 0);
 }
 
 void ExpenseEntryActivity::moveHighlight(int delta) {
@@ -95,6 +113,10 @@ void ExpenseEntryActivity::activateHighlight() {
     } else if (highlight >= 0 && highlight < kPadKeys) {
       pressKey(kPadValues[highlight]);
     }
+    return;
+  }
+  if (showsMore() && highlight == moreIndex()) {
+    openMore();
     return;
   }
   pickCategory(highlight);
@@ -117,6 +139,13 @@ void ExpenseEntryActivity::pressKey(int value) {
 
 void ExpenseEntryActivity::goNext() {
   if (step != Step::Amount || !entry.canContinue()) return;
+  if (mode == Mode::EditAmount) {
+    const int64_t now = FocusService::now();
+    expenses::ExpenseLog::Edit change;
+    change.amount = entry.value();
+    finishWith(log.edit(tasks::makeDayContext(now, localUtcOffsetSeconds(now)), editing, change));
+    return;
+  }
   if (categories.names().empty()) {
     showMessage(StrId::STR_EXPENSES_LOAD_FAILED);
     return;
@@ -131,7 +160,7 @@ void ExpenseEntryActivity::goNext() {
 }
 
 void ExpenseEntryActivity::goBack() {
-  if (step == Step::Category) {
+  if (step == Step::Category && mode != Mode::EditCategory) {
     {
       RenderLock lock(*this);
       closeRouting();
@@ -152,9 +181,20 @@ void ExpenseEntryActivity::pickCategory(int index) {
   if (step != Step::Category || index < 0 || index >= static_cast<int>(names.size())) return;
   const int64_t now = FocusService::now();
   const tasks::DayContext ctx = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+  const std::string_view category(names[index].data(), names[index].size());
+  if (mode == Mode::EditCategory) {
+    expenses::ExpenseLog::Edit change;
+    change.category = std::string(category);
+    finishWith(log.edit(ctx, editing, change));
+    return;
+  }
+  std::optional<int64_t> day;
+  if (pendingDay) day = ctx.valid ? std::optional<int64_t>(ctx.today - *pendingDay) : std::nullopt;
+  finishWith(log.add(ctx, entry.value(), category, pendingNote, randomBits(), day));
+}
+
+void ExpenseEntryActivity::finishWith(expenses::ExpenseLog::Result result) {
   using Result = expenses::ExpenseLog::Result;
-  const Result result = log.add(ctx, entry.value(), std::string_view(names[index].data(), names[index].size()), "",
-                                randomBits());
   switch (result) {
     case Result::Ok:
       setResult(IntervalResult{1});
@@ -166,15 +206,46 @@ void ExpenseEntryActivity::pickCategory(int index) {
     case Result::OutOfMemory:
       showMessage(StrId::STR_EXPENSES_NO_MEMORY);
       return;
+    case Result::BadDay:
+      showMessage(StrId::STR_EXPENSES_BAD_DAY);
+      return;
     case Result::BadAmount:
     case Result::BadCategory:
-    case Result::BadDay:
+    case Result::NotFound:
     case Result::NewerSchema:
     case Result::TooLarge:
     case Result::IoError:
       showMessage(StrId::STR_EXPENSES_SAVE_FAILED);
       return;
   }
+}
+
+// "More": the note (keyboard, 80 bytes) and the Day, both kept until a Category tap saves.
+void ExpenseEntryActivity::openMore() {
+  const std::string note = tr(STR_EXPENSES_NOTE);
+  const std::string day = tr(STR_EXPENSES_DAY);
+  const char* options[] = {note.c_str(), day.c_str()};
+  optionPopup.show(tr(STR_EXPENSES_MORE), options, 2, 0, [this](int choice) {
+    if (choice == 0) {
+      askNote();
+      return;
+    }
+    askExpenseDay(*this, renderer, mappedInput, optionPopup, [this](uint32_t daysBack) { pendingDay = daysBack; });
+  });
+  requestUpdate();
+}
+
+void ExpenseEntryActivity::askNote() {
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_EXPENSES_NOTE), pendingNote,
+                                                           expenses::kMaxNoteBytes, InputType::Text);
+  if (!keyboard) {
+    LOG_ERR("EXPE", "OOM: keyboard");
+    showMessage(StrId::STR_EXPENSES_NO_MEMORY);
+    return;
+  }
+  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
+    if (!result.isCancelled) pendingNote = std::get<KeyboardResult>(result.data).text;
+  });
 }
 
 void ExpenseEntryActivity::showMessage(StrId message) {
@@ -239,6 +310,11 @@ void ExpenseEntryActivity::buildScreen(UiScreen& screen) {
   } else {
     const auto& names = categories.names();
     count = static_cast<int>(std::min(names.size(), expenses::kMaxCategories));
+    if (mode == Mode::Add) {
+      fui::State moreState = fui::StateNormal;
+      if (highlight == moreIndex()) moreState |= fui::StateSelected;
+      screen.button(tr(STR_EXPENSES_MORE), ACTION_MORE, 0, moreState, fui::LayoutAnchor::Bottom);
+    }
     rows = (count + kGridColumns - 1) / kGridColumns;
     for (int i = 0; i < count; ++i) {
       gridItems[i] = fui::TileGridItem{};

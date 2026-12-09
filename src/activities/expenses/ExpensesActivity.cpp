@@ -10,7 +10,9 @@
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
 #include "components/UITheme.h"
+#include "ExpenseDayChoice.h"
 #include "ExpenseEntryActivity.h"
+#include "activities/util/KeyboardEntryActivity.h"
 #include "focus/FocusService.h"
 #include "records/SdRecordIo.h"
 #include "util/LocalUtcOffset.h"
@@ -57,7 +59,12 @@ void ExpensesActivity::reload() {
   if (day.valid) {
     int year = 0, monthNumber = 0, dom = 0;
     tasks::civilOfDay(day.today, year, monthNumber, dom);
-    loadFailed = !log.load(year, monthNumber, fresh);  // outside the render lock: it reads the card
+    if (viewYear == 0) {
+      viewYear = year;
+      viewMonth = monthNumber;
+    }
+    viewingNow = viewYear == year && viewMonth == monthNumber;
+    loadFailed = !log.load(viewYear, viewMonth, fresh);  // outside the render lock: it reads the card
   }
   RenderLock lock(*this);
   month = std::move(fresh);
@@ -95,10 +102,15 @@ void ExpensesActivity::rebuildRowsLocked() {
     rows.push_back({RowKind::Message, -1});
   } else {
     rows.push_back({RowKind::Add, -1});
-    rows.push_back({RowKind::Total, 0});  // this month
-    rows.push_back({RowKind::Total, 1});  // today
+    rows.push_back({RowKind::Earlier, -1});
+    if (!viewingNow) rows.push_back({RowKind::Later, -1});
+    rows.push_back({RowKind::Total, 0});  // the month shown
+    if (viewingNow) rows.push_back({RowKind::Total, 1});  // today
     monthTotalText = expenses::formatRupiah(month.total());
     todayTotalText = expenses::formatRupiah(month.totalOn(day.today));
+    char name[16];
+    snprintf(name, sizeof(name), "%04d-%02d", viewYear, viewMonth);
+    monthName = name;
     if (month.items.empty()) rows.push_back({RowKind::Message, -1});
     for (size_t i = 0; i < shown; ++i) rows.push_back({RowKind::Expense, static_cast<int16_t>(i)});
   }
@@ -135,9 +147,17 @@ void ExpensesActivity::rebuildRowsLocked() {
         item.label = tr(STR_EXPENSES_ADD);
         break;
       case RowKind::Total:
-        item.label = rows[i].expense == 0 ? tr(STR_EXPENSES_THIS_MONTH) : tr(STR_TASKS_TODAY);
+        item.label = rows[i].expense == 1 ? tr(STR_TASKS_TODAY)
+                     : viewingNow      ? tr(STR_EXPENSES_THIS_MONTH)
+                                       : monthName.c_str();
         item.value = rows[i].expense == 0 ? monthTotalText.c_str() : todayTotalText.c_str();
         item.enabled = false;
+        break;
+      case RowKind::Earlier:
+        item.label = tr(STR_EXPENSES_EARLIER);
+        break;
+      case RowKind::Later:
+        item.label = tr(STR_EXPENSES_LATER);
         break;
       case RowKind::Message:
         item.label = day.valid ? tr(STR_EXPENSES_NONE) : tr(STR_TASKS_SET_CLOCK_FIRST);
@@ -180,6 +200,10 @@ void ExpensesActivity::activateIndex(int index) {
   if (index < 0 || index >= static_cast<int>(rows.size())) return;
   nav.selected = index;
   app.clearTapFlash();
+  if (rows[index].kind == RowKind::Earlier || rows[index].kind == RowKind::Later) {
+    moveMonth(rows[index].kind == RowKind::Earlier ? -1 : 1);
+    return;
+  }
   if (rows[index].kind != RowKind::Add) return;
   // The Day is checked again before the tap, never on a timer (the screen must allow auto-sleep).
   const tasks::DayContext drawn = day;
@@ -194,6 +218,157 @@ void ExpensesActivity::activateIndex(int index) {
     return;
   }
   openEntry();
+}
+
+void ExpensesActivity::moveMonth(int delta) {
+  // Nothing was saved before the clock was sane (2026), and nothing is later than this month.
+  int month0 = viewYear * 12 + (viewMonth - 1) + delta;
+  int year = month0 / 12;
+  const int monthNumber = month0 % 12 + 1;
+  int nowYear = 0, nowMonth = 0, dom = 0;
+  tasks::civilOfDay(day.today, nowYear, nowMonth, dom);
+  if (year < 2026 || year * 12 + monthNumber > nowYear * 12 + nowMonth) return;
+  viewYear = year;
+  viewMonth = monthNumber;
+  nav.selected = 0;
+  reload();
+  requestUpdate();
+}
+
+void ExpensesActivity::showResult(expenses::ExpenseLog::Result result) {
+  using Result = expenses::ExpenseLog::Result;
+  switch (result) {
+    case Result::Ok:
+      return;
+    case Result::NoClock:
+      showMessage(StrId::STR_TASKS_SET_CLOCK_FIRST);
+      return;
+    case Result::BadDay:
+      showMessage(StrId::STR_EXPENSES_BAD_DAY);
+      return;
+    case Result::OutOfMemory:
+      showMessage(StrId::STR_EXPENSES_NO_MEMORY);
+      return;
+    case Result::BadAmount:
+    case Result::BadCategory:
+    case Result::NewerSchema:
+    case Result::TooLarge:
+    case Result::IoError:
+    case Result::NotFound:
+      showMessage(StrId::STR_EXPENSES_SAVE_FAILED);
+      return;
+  }
+}
+
+void ExpensesActivity::onRowLongPress(int index) {
+  if (index < 0 || index >= static_cast<int>(rows.size()) || rows[index].kind != RowKind::Expense) return;
+  app.clearTapFlash();
+  const expenses::Expense expense = month.items[rows[index].expense];  // a copy: the menu outlives a reload
+  showExpenseMenu(expense);
+}
+
+#if FREEINK_CAP_TOUCH
+bool ExpensesActivity::canSwipeDelete(int index) const {
+  return index >= 0 && index < static_cast<int>(rows.size()) && rows[index].kind == RowKind::Expense;
+}
+#endif
+
+void ExpensesActivity::showExpenseMenu(const expenses::Expense& expense) {
+  refreshClock();
+  if (!day.valid) {
+    showMessage(StrId::STR_TASKS_SET_CLOCK_FIRST);
+    return;
+  }
+  const std::string title = expenses::formatRupiah(expense.amount) + "  " +
+                            std::string(expense.category.data(), expense.category.size());
+  const std::string amount = tr(STR_EXPENSES_AMOUNT);
+  const std::string category = tr(STR_EXPENSES_CATEGORY);
+  const std::string note = tr(STR_EXPENSES_NOTE);
+  const std::string dayLabel = tr(STR_EXPENSES_DAY);
+  const std::string del = tr(STR_DELETE);
+  const char* options[] = {amount.c_str(), category.c_str(), note.c_str(), dayLabel.c_str(), del.c_str()};
+  optionPopup.show(tr(STR_HOME_EXPENSES), title.c_str(), options, 5, 0, [this, expense](int choice) {
+    // A popup shown below replaces this callback and its captures; `expense` is used before any such call.
+    switch (choice) {
+      case 0:
+        startEntryEdit(expense, ExpenseEntryActivity::Mode::EditAmount);
+        return;
+      case 1:
+        startEntryEdit(expense, ExpenseEntryActivity::Mode::EditCategory);
+        return;
+      case 2:
+        askNote(expense);
+        return;
+      case 3: {
+        const expenses::Expense copy = expense;
+        askExpenseDay(*this, renderer, mappedInput, optionPopup, [this, copy](uint32_t daysBack) {
+          refreshClock();
+          expenses::ExpenseLog::Edit change;
+          change.day = day.today - static_cast<int64_t>(daysBack);
+          editWith(copy, change);
+        });
+        return;
+      }
+      default:
+        askDelete(expense);
+        return;
+    }
+  });
+  requestUpdate();
+}
+
+void ExpensesActivity::startEntryEdit(const expenses::Expense& expense, ExpenseEntryActivity::Mode mode) {
+  auto entry = makeUniqueNoThrow<ExpenseEntryActivity>(renderer, mappedInput, mode, &expense);
+  if (!entry) {
+    LOG_ERR("EXPE", "OOM: entry screen");
+    showMessage(StrId::STR_EXPENSES_NO_MEMORY);
+    return;
+  }
+  startActivityForResult(std::move(entry), [this](const ActivityResult& result) {
+    if (!result.isCancelled) reload();
+  });
+}
+
+void ExpensesActivity::askNote(const expenses::Expense& expense) {
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(
+      renderer, mappedInput, tr(STR_EXPENSES_NOTE), std::string(expense.note.data(), expense.note.size()),
+      expenses::kMaxNoteBytes, InputType::Text);
+  if (!keyboard) {
+    LOG_ERR("EXPE", "OOM: keyboard");
+    showMessage(StrId::STR_EXPENSES_NO_MEMORY);
+    return;
+  }
+  const expenses::Expense copy = expense;
+  startActivityForResult(std::move(keyboard), [this, copy](const ActivityResult& result) {
+    if (result.isCancelled) return;
+    expenses::ExpenseLog::Edit change;
+    change.note = std::get<KeyboardResult>(result.data).text;
+    editWith(copy, change);
+  });
+}
+
+void ExpensesActivity::askDelete(const expenses::Expense& expense) {
+  const std::string del = tr(STR_DELETE);
+  const std::string cancel = tr(STR_CANCEL);
+  const char* options[] = {del.c_str(), cancel.c_str()};
+  const expenses::Expense copy = expense;
+  optionPopup.showMessage("", tr(STR_EXPENSES_DELETE_ASK), options, 2, 1, [this, copy](int choice) {
+    if (choice != 0) return;
+    refreshClock();
+    const auto result = log.remove(day, copy);
+    reload();
+    requestUpdate();
+    showResult(result);
+  });
+  requestUpdate();
+}
+
+void ExpensesActivity::editWith(const expenses::Expense& expense, const expenses::ExpenseLog::Edit& change) {
+  refreshClock();
+  const auto result = log.edit(day, expense, change);
+  reload();  // a moved Expense leaves this month at once
+  requestUpdate();
+  showResult(result);
 }
 
 bool ExpensesActivity::handleCustomInput() {

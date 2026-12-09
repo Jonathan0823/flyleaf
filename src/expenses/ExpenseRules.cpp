@@ -51,7 +51,7 @@ std::string newExpenseLine(std::string_view id, int64_t now, int64_t amount, std
   h.created = now;
   h.updated = now;
   records::LineWriter w = records::newRecordWriter(h);
-  w.num("amount", amount).str("cur", "IDR").str("cat", category);
+  w.num("rev", 1).num("amount", amount).str("cur", "IDR").str("cat", category);
   if (!note.empty()) w.str("note", note);
   w.num("at", at).str("day", tasks::formatDay(day));
   return w.finish();
@@ -77,6 +77,8 @@ bool parseExpense(std::string_view line, Expense& out, bool* outOfMemory) {
   e.at = at;
   e.created = h.created;
   e.version = h.version;
+  int64_t rev = 1;
+  if (records::fieldInt(line, "rev", rev) && rev >= 1 && rev < 0x7FFFFFFF) e.rev = static_cast<uint32_t>(rev);
   out = std::move(e);
   return true;
 }
