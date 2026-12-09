@@ -16,6 +16,7 @@
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
+#include "components/MonthNavRow.h"
 #include "components/UITheme.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
@@ -26,28 +27,8 @@
 
 namespace {
 
-// The `index`-th item (0-based) of a comma separated translation, copied into `out`.
-void listItem(const char* csv, int index, char* out, size_t outSize) {
-  out[0] = '\0';
-  const char* p = csv;
-  for (int i = 0; i < index && p != nullptr; ++i) {
-    p = strchr(p, ',');
-    if (p != nullptr) ++p;
-  }
-  if (p == nullptr) return;
-  const char* end = strchr(p, ',');
-  size_t n = end != nullptr ? static_cast<size_t>(end - p) : strlen(p);
-  if (n >= outSize) n = outSize - 1;
-  memcpy(out, p, n);
-  out[n] = '\0';
-}
-
-void drawCentered(const GfxRenderer& renderer, int fontId, int x, int y, int w, int h, const char* text, bool black,
-                  EpdFontFamily::Style style) {
-  const int tw = renderer.getTextWidth(fontId, text, style);
-  const int th = renderer.getLineHeight(fontId);
-  renderer.drawText(fontId, x + (w - tw) / 2, y + (h - th) / 2, text, black, style);
-}
+using monthnav::drawCentered;
+using monthnav::listItem;
 
 // A shading level (expenses::shadeLevel) as a fill: 1 light dither, 2 darker dither, 3 solid black.
 void fillShade(const GfxRenderer& renderer, int x, int y, int w, int h, int level) {
@@ -341,9 +322,9 @@ void ExpensesActivity::openSummary() {
 void ExpensesActivity::handleTap(const int x, const int y) {
   if (!day.valid || viewYear == 0) return;
   const Layout l = layout();
-  if (y >= l.navY && y < l.navY + l.navH) {
-    if (x >= l.left && x < l.left + l.arrowW) moveMonth(-1);
-    if (x >= l.left + l.width - l.arrowW && x < l.left + l.width) moveMonth(1);
+  int delta = 0;
+  if (monthnav::hit({l.left, l.width, l.navY, l.navH, l.arrowW}, x, y, delta)) {
+    if (delta != 0) moveMonth(delta);
     return;
   }
   if (y >= l.totalsY && y < l.totalsY + l.totalsH) {
@@ -600,21 +581,8 @@ void ExpensesActivity::render(RenderLock&&) {
   const bool viewingNow = viewYear == nowYear && viewMonth == nowMonth;
 
   // Month row: "<"  December 2026  ">"
-  {
-    char monthName[24];
-    listItem(tr(STR_HABITS_MONTHS), viewMonth - 1, monthName, sizeof(monthName));
-    char title[48];
-    snprintf(title, sizeof(title), "%s %d", monthName, viewYear);
-    renderer.drawRoundedRect(l.left, l.navY, l.arrowW, l.navH, 2, 8, true);
-    drawCentered(renderer, UI_10_FONT_ID, l.left, l.navY, l.arrowW, l.navH, "<", true, EpdFontFamily::BOLD);
-    if (!viewingNow) {
-      renderer.drawRoundedRect(l.left + l.width - l.arrowW, l.navY, l.arrowW, l.navH, 2, 8, true);
-      drawCentered(renderer, UI_10_FONT_ID, l.left + l.width - l.arrowW, l.navY, l.arrowW, l.navH, ">", true,
-                   EpdFontFamily::BOLD);
-    }
-    drawCentered(renderer, UI_10_FONT_ID, l.left + l.arrowW, l.navY, l.width - 2 * l.arrowW, l.navH, title, true,
-                 EpdFontFamily::BOLD);
-  }
+  monthnav::draw(renderer, {l.left, l.width, l.navY, l.navH, l.arrowW}, viewYear, viewMonth, !viewingNow,
+                 /*rounded=*/true);
 
   // Totals row: Month, Today (only while this month is shown) and the Add button.
   {

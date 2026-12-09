@@ -11,38 +11,15 @@
 
 #include "MappedInputManager.h"
 #include "calendar/MonthCalendar.h"
+#include "components/MonthNavRow.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "habits/HabitClock.h"
 #include "habits/HabitStreak.h"
 #include "records/SdRecordIo.h"
 
-namespace {
-
-// The `index`-th item (0-based) of a comma separated translation, copied into `out`.
-void listItem(const char* csv, int index, char* out, size_t outSize) {
-  out[0] = '\0';
-  const char* p = csv;
-  for (int i = 0; i < index && p != nullptr; ++i) {
-    p = strchr(p, ',');
-    if (p != nullptr) ++p;
-  }
-  if (p == nullptr) return;
-  const char* end = strchr(p, ',');
-  size_t n = end != nullptr ? static_cast<size_t>(end - p) : strlen(p);
-  if (n >= outSize) n = outSize - 1;
-  memcpy(out, p, n);
-  out[n] = '\0';
-}
-
-void drawCentered(const GfxRenderer& renderer, int fontId, int x, int y, int w, int h, const char* text, bool black,
-                  EpdFontFamily::Style style) {
-  const int tw = renderer.getTextWidth(fontId, text, style);
-  const int th = renderer.getLineHeight(fontId);
-  renderer.drawText(fontId, x + (w - tw) / 2, y + (h - th) / 2, text, black, style);
-}
-
-}  // namespace
+using monthnav::drawCentered;
+using monthnav::listItem;
 
 HabitDetailActivity::HabitDetailActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string habitId)
     : Activity("HabitDetail", renderer, mappedInput),
@@ -218,9 +195,9 @@ void HabitDetailActivity::tapDay(const int64_t dayToChange) {
 void HabitDetailActivity::handleTap(const int x, const int y) {
   if (!today.valid || cal.year() == 0) return;
   const Layout l = layout();
-  if (y >= l.navY && y < l.navY + l.navH) {
-    if (x >= l.left && x < l.left + l.arrowW) changeMonth(-1);
-    if (x >= l.left + l.width - l.arrowW && x < l.left + l.width) changeMonth(1);
+  int delta = 0;
+  if (monthnav::hit({l.left, l.width, l.navY, l.navH, l.arrowW}, x, y, delta)) {
+    if (delta != 0) changeMonth(delta);
     return;
   }
   int64_t day = 0;
@@ -284,17 +261,8 @@ void HabitDetailActivity::render(RenderLock&&) {
 
     if (today.valid && cal.year() != 0) {
       // Month row: "<"  December 2026  ">"
-      char monthName[24];
-      listItem(tr(STR_HABITS_MONTHS), cal.month() - 1, monthName, sizeof(monthName));
-      char title[48];
-      snprintf(title, sizeof(title), "%s %d", monthName, cal.year());
-      renderer.drawRect(l.left, l.navY, l.arrowW, l.navH, true);
-      renderer.drawRect(l.left + l.width - l.arrowW, l.navY, l.arrowW, l.navH, true);
-      drawCentered(renderer, UI_10_FONT_ID, l.left, l.navY, l.arrowW, l.navH, "<", true, EpdFontFamily::BOLD);
-      drawCentered(renderer, UI_10_FONT_ID, l.left + l.width - l.arrowW, l.navY, l.arrowW, l.navH, ">", true,
-                   EpdFontFamily::BOLD);
-      drawCentered(renderer, UI_10_FONT_ID, l.left + l.arrowW, l.navY, l.width - 2 * l.arrowW, l.navH, title, true,
-                   EpdFontFamily::BOLD);
+      monthnav::draw(renderer, {l.left, l.width, l.navY, l.navH, l.arrowW}, cal.year(), cal.month(), true,
+                     /*rounded=*/false);
 
       for (int c = 0; c < 7; ++c) {
         char wd[8];

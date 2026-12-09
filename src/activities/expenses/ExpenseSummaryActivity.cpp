@@ -6,12 +6,12 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <cstring>
 #include <string>
 
 #include "ExpenseDayChoice.h"
 #include "MappedInputManager.h"
 #include "calendar/MonthCalendar.h"
+#include "components/MonthNavRow.h"
 #include "components/UITheme.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
@@ -23,29 +23,6 @@ namespace {
 
 // Room kept free at the bottom for the Each Day chart (#102).
 constexpr int kEachDayRoom = 190;
-
-// The `index`-th item (0-based) of a comma separated translation, copied into `out`.
-void listItem(const char* csv, int index, char* out, size_t outSize) {
-  out[0] = '\0';
-  const char* p = csv;
-  for (int i = 0; i < index && p != nullptr; ++i) {
-    p = strchr(p, ',');
-    if (p != nullptr) ++p;
-  }
-  if (p == nullptr) return;
-  const char* end = strchr(p, ',');
-  size_t n = end != nullptr ? static_cast<size_t>(end - p) : strlen(p);
-  if (n >= outSize) n = outSize - 1;
-  memcpy(out, p, n);
-  out[n] = '\0';
-}
-
-void drawCentered(const GfxRenderer& renderer, int fontId, int x, int y, int w, int h, const char* text,
-                  EpdFontFamily::Style style) {
-  const int tw = renderer.getTextWidth(fontId, text, style);
-  const int th = renderer.getLineHeight(fontId);
-  renderer.drawText(fontId, x + (w - tw) / 2, y + (h - th) / 2, text, true, style);
-}
 
 }  // namespace
 
@@ -158,9 +135,8 @@ ExpenseSummaryActivity::Layout ExpenseSummaryActivity::layout() const {
 
 void ExpenseSummaryActivity::handleTap(const int x, const int y) {
   const Layout l = layout();
-  if (y < l.navY || y >= l.navY + l.navH) return;
-  if (x >= l.left && x < l.left + l.arrowW) moveMonth(-1);
-  if (x >= l.left + l.width - l.arrowW && x < l.left + l.width) moveMonth(1);
+  int delta = 0;
+  if (monthnav::hit({l.left, l.width, l.navY, l.navH, l.arrowW}, x, y, delta) && delta != 0) moveMonth(delta);
 }
 
 void ExpenseSummaryActivity::loop() {
@@ -209,7 +185,7 @@ void ExpenseSummaryActivity::drawCards(const Layout& l) const {
     int priorMonth = month;
     calendar::shiftMonth(priorYear, priorMonth, -1);
     char priorName[24];
-    listItem(tr(STR_HABITS_MONTHS), priorMonth - 1, priorName, sizeof(priorName));
+    monthnav::listItem(tr(STR_HABITS_MONTHS), priorMonth - 1, priorName, sizeof(priorName));
     snprintf(text, sizeof(text), tr(STR_EXPENSES_PERCENT_OF), percent, priorName);
     comparison = text;
   }
@@ -321,23 +297,8 @@ void ExpenseSummaryActivity::render(RenderLock&&) {
   int nowYear = 0, nowMonth = 0, nowDom = 0;
   tasks::civilOfDay(day.today, nowYear, nowMonth, nowDom);
   const bool viewingNow = year == nowYear && month == nowMonth;
-  char monthName[24];
-  listItem(tr(STR_HABITS_MONTHS), month - 1, monthName, sizeof(monthName));
-
   // Month row: "<"  December 2026  ">" (no later month than this one)
-  {
-    char title[48];
-    snprintf(title, sizeof(title), "%s %d", monthName, year);
-    renderer.drawRoundedRect(l.left, l.navY, l.arrowW, l.navH, 2, 8, true);
-    drawCentered(renderer, UI_10_FONT_ID, l.left, l.navY, l.arrowW, l.navH, "<", EpdFontFamily::BOLD);
-    if (!viewingNow) {
-      renderer.drawRoundedRect(l.left + l.width - l.arrowW, l.navY, l.arrowW, l.navH, 2, 8, true);
-      drawCentered(renderer, UI_10_FONT_ID, l.left + l.width - l.arrowW, l.navY, l.arrowW, l.navH, ">",
-                   EpdFontFamily::BOLD);
-    }
-    drawCentered(renderer, UI_10_FONT_ID, l.left + l.arrowW, l.navY, l.width - 2 * l.arrowW, l.navH, title,
-                 EpdFontFamily::BOLD);
-  }
+  monthnav::draw(renderer, {l.left, l.width, l.navY, l.navH, l.arrowW}, year, month, !viewingNow, /*rounded=*/true);
 
   if (expenseCount == 0) {
     if (!loadFailed) {
