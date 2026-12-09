@@ -410,10 +410,12 @@ void ExpensesActivity::showMessage(StrId message) {
 void ExpensesActivity::openEntry() {
   // A new Expense starts on the selected Day (the entry screen's own Day choice can still change it).
   // It is passed as a Day, not as days before Today, so the entry screen keeps it across midnight.
-  std::optional<int64_t> startDay;
-  if (day.valid && selectedDay <= day.today && expenses::checkDay(selectedDay, day.today) == expenses::DayCheck::Ok) {
-    startDay = selectedDay;
+  // A Day outside the add window is refused here: the entry screen would otherwise save on Today instead.
+  if (!day.valid || selectedDay > day.today || expenses::checkDay(selectedDay, day.today) != expenses::DayCheck::Ok) {
+    showMessage(StrId::STR_EXPENSES_BAD_DAY);
+    return;
   }
+  const std::optional<int64_t> startDay = selectedDay;
   auto entry = makeUniqueNoThrow<ExpenseEntryActivity>(renderer, mappedInput, ExpenseEntryActivity::Mode::Add, nullptr,
                                                        startDay);
   if (!entry) {
