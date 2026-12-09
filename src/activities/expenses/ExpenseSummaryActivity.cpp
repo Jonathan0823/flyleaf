@@ -85,7 +85,13 @@ void ExpenseSummaryActivity::reload() {
     int priorMonth = month;
     calendar::shiftMonth(priorYear, priorMonth, -1);
     // Without last month's file there is no percentage, which is also what a month without Expenses shows.
-    if (priorYear >= 1970 && log.load(priorYear, priorMonth, earlier)) earlierTotal = earlier.total();
+    if (priorYear >= 1970) {
+      if (log.load(priorYear, priorMonth, earlier)) {
+        earlierTotal = earlier.total();
+      } else {
+        LOG_ERR("EXPE", "Could not read last month's expenses");
+      }
+    }
   }
   {
     RenderLock lock(*this);
@@ -337,6 +343,10 @@ void ExpenseSummaryActivity::render(RenderLock&&) {
     if (!loadFailed) {
       renderer.drawText(UI_10_FONT_ID, l.left, l.cardsY + 4, tr(STR_EXPENSES_NONE_THIS_MONTH), true,
                         EpdFontFamily::REGULAR);
+    } else {
+      const std::string fitted =
+          renderer.truncatedText(UI_10_FONT_ID, tr(STR_EXPENSES_LOAD_FAILED), l.width, EpdFontFamily::REGULAR);
+      renderer.drawText(UI_10_FONT_ID, l.left, l.cardsY + 4, fitted.c_str(), true, EpdFontFamily::REGULAR);
     }
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     renderer.displayBuffer();
