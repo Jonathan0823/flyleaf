@@ -124,9 +124,13 @@ jobs:
           path: dist
           merge-multiple: true
 
+      # A release is authored by whoever owns the token. RELEASE_TOKEN is the maintainer's
+      # personal access token, so releases show them instead of github-actions[bot].
+      # Without the secret it falls back to the workflow token (bot author).
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
           files: dist/*
           body_path: ${{ steps.notes.outputs.path }}
           prerelease: ${{ contains(github.ref_name, '-') }}
