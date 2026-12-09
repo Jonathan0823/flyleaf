@@ -62,6 +62,7 @@ class ExpensesActivity final : public Activity {
   void showMessage(StrId message);
   void openEntry();
   void onAdd();
+  void openSummary();  // the Summary of the month shown
   void moveMonth(int delta);
   void goToDay(int64_t day);  // reloads when the Day is in another month
   void handleTap(int x, int y);

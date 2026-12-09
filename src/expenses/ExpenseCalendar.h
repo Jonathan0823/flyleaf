@@ -21,12 +21,15 @@ class MonthSpend {
 
   int64_t on(int dayOfMonth) const;  // 0 for a Day outside 1..length
   int64_t biggest() const { return biggest_; }
+  // Day of the month with the most spend (the earlier on a tie); 0 = none.
+  int biggestDay() const { return biggestDay_; }
   int64_t total() const { return total_; }
 
  private:
   std::array<int64_t, 31> days_{};
   int length_ = 0;
   int64_t biggest_ = 0;
+  int biggestDay_ = 0;
   int64_t total_ = 0;
 };
 
