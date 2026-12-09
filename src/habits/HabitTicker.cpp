@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstring>
+#include <memory>
+#include <new>
 
 #include "records/RecordId.h"
 
@@ -25,7 +27,8 @@ TickResult fromEdit(EditCheck c) {
 }
 
 // The ids of the Habits of one link kind, copied (ticking may rebuild the list) into fixed storage: at most
-// kMaxHabits ids of kIdLength, so nothing is allocated. A Habit whose id has another length is skipped.
+// kMaxHabits ids of kIdLength. A Habit whose id has another length is skipped. Too big for the stack (the hardware
+// rule keeps locals under 256 bytes): make() puts it on the heap, null when that fails.
 struct IdSnapshot {
   char ids[kMaxHabits][records::kIdLength + 1] = {};
   size_t count = 0;
@@ -38,6 +41,12 @@ struct IdSnapshot {
       ids[count][records::kIdLength] = '\0';
       ++count;
     }
+  }
+
+  static std::unique_ptr<IdSnapshot> make(const HabitList& list, Link kind) {
+    std::unique_ptr<IdSnapshot> snapshot(new (std::nothrow) IdSnapshot());
+    if (snapshot) snapshot->collect(list, kind);
+    return snapshot;
   }
 };
 }  // namespace
@@ -81,9 +90,9 @@ size_t applyLinkedHabits(HabitList& list, TickBook& book, Link kind, int64_t ses
   const int64_t day = sessionDay(sessionStart, ctx.utcOffset);
 
   // Only the Habits of this kind; their ids are copied because ticking may rebuild the list.
-  IdSnapshot ids;
-  ids.collect(list, kind);
-  if (ids.count == 0) return 0;
+  // Out of memory: nothing is ticked (no Tick was changed yet).
+  const std::unique_ptr<IdSnapshot> ids = IdSnapshot::make(list, kind);
+  if (!ids || ids->count == 0) return 0;
 
   uint32_t minutes = 0;
   uint32_t sessions = 0;
@@ -94,8 +103,8 @@ size_t applyLinkedHabits(HabitList& list, TickBook& book, Link kind, int64_t ses
   book.resetFailure();
   const int64_t newest = book.newestDay(ctx.today);
   size_t ticked = 0;
-  for (size_t n = 0; n < ids.count; ++n) {
-    const std::string id(ids.ids[n], records::kIdLength);
+  for (size_t n = 0; n < ids->count; ++n) {
+    const std::string id(ids->ids[n], records::kIdLength);
     const Habit* h = list.find(id);
     if (h == nullptr) continue;
     book.resetFailure();
@@ -113,15 +122,14 @@ size_t applyLinkedHabits(HabitList& list, TickBook& book, Link kind, int64_t ses
 size_t applyExpenseLinkedHabits(HabitList& list, TickBook& book, int64_t day, const tasks::DayContext& ctx,
                                 uint32_t random) {
   if (!ctx.valid) return 0;
-  IdSnapshot ids;  // copied: ticking may rebuild the list
-  ids.collect(list, Link::Expense);
-  if (ids.count == 0) return 0;
+  const std::unique_ptr<IdSnapshot> ids = IdSnapshot::make(list, Link::Expense);  // copied: ticking may rebuild the list
+  if (!ids || ids->count == 0) return 0;  // out of memory: nothing is ticked
 
   book.resetFailure();
   const int64_t newest = book.newestDay(ctx.today);
   size_t ticked = 0;
-  for (size_t n = 0; n < ids.count; ++n) {
-    const std::string id(ids.ids[n], records::kIdLength);
+  for (size_t n = 0; n < ids->count; ++n) {
+    const std::string id(ids->ids[n], records::kIdLength);
     const Habit* h = list.find(id);
     if (h == nullptr) continue;
     book.resetFailure();
