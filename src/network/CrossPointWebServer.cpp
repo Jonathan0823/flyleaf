@@ -1864,11 +1864,11 @@ void CrossPointWebServer::handleExpensesApi() const {
     expenses::api::listJson(
         *page,
         [](void* context, std::string_view piece) {
-          static_cast<CrossPointWebServer*>(context)->server->sendContent(piece.data(), piece.size());
+          static_cast<WebServer*>(context)->sendContent(piece.data(), piece.size());
           yield();
           resetTaskWatchdogIfSubscribed();
         },
-        this);
+        server.get());
     server->sendContent("");
     return;
   }
