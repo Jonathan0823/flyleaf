@@ -33,7 +33,7 @@ uint32_t randomBits() { return esp_random() & 0x3FFFFFFFu; }
 }  // namespace
 
 ExpenseEntryActivity::ExpenseEntryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, Mode mode,
-                                           const expenses::Expense* editing)
+                                           const expenses::Expense* editing, std::optional<uint32_t> initialDaysBack)
     : Activity("ExpenseEntry", renderer, mappedInput),
       UiAppHost(renderer),
       mode(mode),
@@ -41,6 +41,7 @@ ExpenseEntryActivity::ExpenseEntryActivity(GfxRenderer& renderer, MappedInputMan
       log(records::SdRecordIo::instance()) {
   // Only the plain members: the edits read the id, the Day and the amount, and the text could fail to allocate.
   if (editing) this->editing = expenses::withoutText(*editing);
+  if (initialDaysBack) pendingDay = static_cast<int64_t>(*initialDaysBack);
 }
 
 void ExpenseEntryActivity::onEnter() {
