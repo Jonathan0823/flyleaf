@@ -186,6 +186,8 @@ HomeModel buildDesk(const Inputs& in) {
   }
   model.deskTaskCount = shown;
   model.focus[model.focusCount++] = shown > 0 ? Action::Tasks : model.book.action;
+  // Expenses has no desk tile (#64): a text link reached by button and touch, just before the Home icon.
+  model.focus[model.focusCount++] = Action::Expenses;
   model.focus[model.focusCount++] = Action::ToggleMode;
   return model;
 }

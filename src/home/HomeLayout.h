@@ -82,6 +82,8 @@ struct DeskLayout {
   static constexpr int kTodayLabelHeight = 26;
   static constexpr int kTaskRowHeight = 48;     // touch boxes are at least 40 px tall
   static constexpr int kTaskCheckWidth = 56;    // the checkbox's touch box, at the row's left
+  static constexpr int kExpensesHeight = 40;    // the Expenses link above the column (a touch box, no tile)
+  static constexpr int kExpensesGap = 8;        // link bottom to the column's top
   static constexpr int kClockLift = 10;         // clock baseline above the column's bottom
   static constexpr int kClockDigitHeight = 74;  // CLOCK_50_FONT_ID's digits
   static constexpr int kDateGap = 26;           // clock top to the date's baseline
@@ -97,6 +99,7 @@ struct DeskLayout {
   std::array<Box, HomeModel::kDeskTasks> taskRow;    // a Task's whole row
   std::array<Box, HomeModel::kDeskTasks> taskCheck;  // inside the row: ticks the Task
   std::array<Box, HomeModel::kDeskTasks> taskTitle;  // inside the row: opens the Today screen
+  Box expenses;                                      // text link above the column: opens the Expenses screen
   Box hint;                                          // runs the Pomodoro command
   int left = 0;                                      // x of the weekday, date and clock
   int clockBaseline = 0;
