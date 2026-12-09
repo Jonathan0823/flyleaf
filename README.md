@@ -42,7 +42,7 @@ Toolchain setup is in [getting started](docs/contributing/getting-started.md).
 
 ## Credits
 
-Flyleaf is based on [CrossPoint Reader 2.0.0](https://github.com/crosspoint-reader/crosspoint-reader/tree/2.0.0) (`42d58daaabcf469a2e5e1ba871714fb9dcf51d29`). Thanks to the CrossPoint contributors. Flyleaf is independent and is not affiliated with or endorsed by CrossPoint.
+Flyleaf is based on [CrossPoint Reader 2.0.0](https://github.com/crosspoint-reader/crosspoint-reader/tree/2.0.0). Thanks to the CrossPoint contributors. Flyleaf is independent and is not affiliated with or endorsed by CrossPoint.
 
 ## License
 
