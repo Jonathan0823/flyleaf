@@ -20,6 +20,6 @@ One or two sentences: what this release is about.
 - Limitations, compatibility, anything to check before updating.
 
 ### Install
-Flash `flyleaf-X.Y.Z-sticky.bin` by Wi-Fi update, SD card (Settings → SD Card Firmware Update) or USB.
+Flash `flyleaf-X.Y.Z-sticky.bin` by Wi-Fi update, SD card (Settings → System → SD Card Firmware Update) or USB. Wi-Fi installs the newest release only, so choose an older version by SD card or USB.
 
 **Full changelog:** https://github.com/Jonathan0823/flyleaf/compare/vPREVIOUS...vX.Y.Z
