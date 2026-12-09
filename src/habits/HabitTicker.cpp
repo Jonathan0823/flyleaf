@@ -57,7 +57,7 @@ TickResult setTick(HabitList& list, TickBook& book, const std::string& habitId, 
 
 size_t applyLinkedHabits(HabitList& list, TickBook& book, Link kind, int64_t sessionStart, const tasks::DayContext& ctx,
                          const DayTotals& totals, uint32_t random) {
-  if (!ctx.valid || kind == Link::None) return 0;
+  if (!ctx.valid || kind == Link::None || kind == Link::Expense) return 0;  // Expenses: applyExpenseLinkedHabits
   const int64_t day = sessionDay(sessionStart, ctx.utcOffset);
 
   // Only the Habits of this kind; their ids are copied because ticking may rebuild the list.
@@ -83,6 +83,34 @@ size_t applyLinkedHabits(HabitList& list, TickBook& book, Link kind, int64_t ses
     const TickState state = book.state(id, day);
     if (book.readFailed()) continue;  // an unread state could hide an undone Tick: never auto-tick on it
     if (!shouldAutoTick(*h, minutes, sessions, state)) continue;
+    if (setTick(list, book, id, day, true, true, ctx, newest, random + static_cast<uint32_t>(ticked)) ==
+        TickResult::Ok) {
+      ++ticked;
+    }
+  }
+  return ticked;
+}
+
+size_t applyExpenseLinkedHabits(HabitList& list, TickBook& book, int64_t day, const tasks::DayContext& ctx,
+                                uint32_t random) {
+  if (!ctx.valid) return 0;
+  std::vector<std::string> ids;  // copied: ticking may rebuild the list
+  for (const Habit& h : list.habits()) {
+    if (h.link == Link::Expense) ids.emplace_back(h.id.data(), h.id.size());
+  }
+  if (ids.empty()) return 0;
+
+  book.resetFailure();
+  const int64_t newest = book.newestDay(ctx.today);
+  size_t ticked = 0;
+  for (const std::string& id : ids) {
+    const Habit* h = list.find(id);
+    if (h == nullptr) continue;
+    book.resetFailure();
+    const TickState state = book.state(id, day);
+    if (book.readFailed()) continue;  // an unread state could hide an undone Tick: never auto-tick on it
+    // The Expense that was just saved is the one the Day needs.
+    if (!shouldAutoTick(*h, 0, 0, state, kExpenseLinkAmount)) continue;
     if (setTick(list, book, id, day, true, true, ctx, newest, random + static_cast<uint32_t>(ticked)) ==
         TickResult::Ok) {
       ++ticked;

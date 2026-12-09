@@ -478,12 +478,15 @@ void TasksActivity::askHabitLink(const std::string& habitName) {
   const std::string manual = tr(STR_HABITS_KIND_MANUAL);
   const std::string reading = tr(STR_HABITS_KIND_READING);
   const std::string focus = tr(STR_HABITS_KIND_FOCUS);
-  const char* options[] = {manual.c_str(), reading.c_str(), focus.c_str()};
-  optionPopup.show(tr(STR_HABITS_KIND_TITLE), habitName.c_str(), options, 3, 0, [this, habitName](int choice) {
+  const std::string expense = tr(STR_HABITS_KIND_EXPENSE);
+  const char* options[] = {manual.c_str(), reading.c_str(), focus.c_str(), expense.c_str()};
+  optionPopup.show(tr(STR_HABITS_KIND_TITLE), habitName.c_str(), options, 4, 0, [this, habitName](int choice) {
     if (choice == 1) {
       askHabitAmount(habitName, habits::LinkChoice::Reading);
     } else if (choice == 2) {
       askHabitAmount(habitName, habits::LinkChoice::Focus);
+    } else if (choice == 3) {
+      createHabit(habitName, habits::LinkChoice::Expense, habits::kExpenseLinkAmount);  // the threshold is fixed
     } else {
       createHabit(habitName, habits::LinkChoice::Manual, 0);
     }
