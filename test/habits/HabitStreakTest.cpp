@@ -98,28 +98,3 @@ TEST(Streak, RemovingTheOnlyTickGivesZero) {
   d.set.clear();
   EXPECT_EQ(bestAfterRemoval(1, before, d.fn(), kToday - 3, kToday), 0u);
 }
-
-TEST(Calendar, GridOfDecember2026) {
-  const MonthGrid g = monthGrid(2026, 12);
-  EXPECT_EQ(g.length, 31);
-  EXPECT_EQ(g.firstColumn, 1);  // 1 December 2026 is a Tuesday
-  EXPECT_EQ(g.rows(), 5);
-}
-
-TEST(Calendar, FebruaryOfALeapYearOnAMonday) {
-  const MonthGrid g = monthGrid(2016, 2);  // 1 Feb 2016 was a Monday
-  EXPECT_EQ(g.length, 29);
-  EXPECT_EQ(g.firstColumn, 0);
-  EXPECT_EQ(g.rows(), 5);
-  EXPECT_EQ(monthGrid(2021, 2).rows(), 4);  // 1 Feb 2021 was a Monday: 28 Days fit four weeks
-}
-
-TEST(Calendar, ShiftMonthWrapsTheYear) {
-  int y = 2026, m = 1;
-  shiftMonth(y, m, -1);
-  EXPECT_EQ(y, 2025);
-  EXPECT_EQ(m, 12);
-  shiftMonth(y, m, 2);
-  EXPECT_EQ(y, 2026);
-  EXPECT_EQ(m, 2);
-}

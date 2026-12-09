@@ -31,17 +31,4 @@ uint32_t bestAfterTick(uint32_t storedBest, const TickedFn& ticked, int64_t day,
 uint32_t bestAfterRemoval(uint32_t storedBest, uint32_t runBefore, const TickedFn& ticked, int64_t start,
                           int64_t today);
 
-// One month of the calendar.
-struct MonthGrid {
-  int year = 0;
-  int month = 0;         // 1..12
-  int length = 0;        // Days in the month
-  int firstColumn = 0;   // weekday of the 1st, Monday = 0
-  int64_t firstDay = 0;  // the Day of the 1st
-  int rows() const { return (firstColumn + length + 6) / 7; }
-};
-MonthGrid monthGrid(int year, int month);
-// The month `delta` months away (may be negative), wrapping the year.
-void shiftMonth(int& year, int& month, int delta);
-
 }  // namespace habits
