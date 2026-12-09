@@ -409,12 +409,13 @@ void ExpensesActivity::showMessage(StrId message) {
 
 void ExpensesActivity::openEntry() {
   // A new Expense starts on the selected Day (the entry screen's own Day choice can still change it).
-  std::optional<uint32_t> daysBack;
+  // It is passed as a Day, not as days before Today, so the entry screen keeps it across midnight.
+  std::optional<int64_t> startDay;
   if (day.valid && selectedDay <= day.today && expenses::checkDay(selectedDay, day.today) == expenses::DayCheck::Ok) {
-    daysBack = static_cast<uint32_t>(day.today - selectedDay);
+    startDay = selectedDay;
   }
   auto entry = makeUniqueNoThrow<ExpenseEntryActivity>(renderer, mappedInput, ExpenseEntryActivity::Mode::Add, nullptr,
-                                                       daysBack);
+                                                       startDay);
   if (!entry) {
     LOG_ERR("EXPE", "OOM: entry screen");
     showMessage(StrId::STR_EXPENSES_NO_MEMORY);

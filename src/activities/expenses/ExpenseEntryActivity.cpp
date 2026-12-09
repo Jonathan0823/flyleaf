@@ -33,7 +33,7 @@ uint32_t randomBits() { return esp_random() & 0x3FFFFFFFu; }
 }  // namespace
 
 ExpenseEntryActivity::ExpenseEntryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, Mode mode,
-                                           const expenses::Expense* editing, std::optional<uint32_t> initialDaysBack)
+                                           const expenses::Expense* editing, std::optional<int64_t> initialDay)
     : Activity("ExpenseEntry", renderer, mappedInput),
       UiAppHost(renderer),
       mode(mode),
@@ -41,7 +41,7 @@ ExpenseEntryActivity::ExpenseEntryActivity(GfxRenderer& renderer, MappedInputMan
       log(records::SdRecordIo::instance()) {
   // Only the plain members: the edits read the id, the Day and the amount, and the text could fail to allocate.
   if (editing) this->editing = expenses::withoutText(*editing);
-  if (initialDaysBack) pendingDay = static_cast<int64_t>(*initialDaysBack);
+  if (initialDay) pendingDay = *initialDay;
 }
 
 void ExpenseEntryActivity::onEnter() {
@@ -191,8 +191,7 @@ void ExpenseEntryActivity::pickCategory(int index) {
     finishWith(log.edit(ctx, editing, change));
     return;
   }
-  std::optional<int64_t> day;
-  if (pendingDay) day = ctx.valid ? std::optional<int64_t>(ctx.today - *pendingDay) : std::nullopt;
+  const std::optional<int64_t> day = pendingDay;  // an absolute Day: log.add checks it against Today and refuses it
   const auto result = log.add(ctx, entry.value(), category, pendingNote, randomBits(), day);
   // The first Expense of a Day ticks the Habits linked to Expenses.
   if (result == expenses::ExpenseLog::Result::Ok) habitlinker::onExpenseSaved(day.value_or(ctx.today));
@@ -236,7 +235,12 @@ void ExpenseEntryActivity::openMore() {
       askNote();
       return;
     }
-    askExpenseDay(*this, renderer, mappedInput, optionPopup, [this](uint32_t daysBack) { pendingDay = daysBack; });
+    askExpenseDay(*this, renderer, mappedInput, optionPopup, [this](uint32_t daysBack) {
+      // Kept as a Day, not as an offset, so a save after midnight does not slide it.
+      const int64_t now = FocusService::now();
+      const tasks::DayContext ctx = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+      if (ctx.valid) pendingDay = ctx.today - static_cast<int64_t>(daysBack);
+    });
   });
   requestUpdate();
 }

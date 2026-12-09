@@ -15,14 +15,14 @@
 
 // Adding an Expense in about three taps: amount on a number pad (with 000), Next, then a Category on the 3x4 grid,
 // which saves it for now. In Add mode "More" sets a note and a Day first. EditAmount / EditCategory reuse the pad /
-// grid for an existing Expense. `initialDaysBack` (Add mode) starts the Day that many Days before Today, as if chosen
-// under "More". Back from the grid returns to the pad; Back from the pad closes. Allows auto-sleep.
+// grid for an existing Expense. `initialDay` (Add mode) starts on that absolute Day (see tasks::dayOfCivil), as if
+// chosen under "More"; it is kept as a Day, so a save after midnight still lands on it or is refused as out of range.
+// Back from the grid returns to the pad; Back from the pad closes. Allows auto-sleep.
 class ExpenseEntryActivity final : public Activity, private UiAppHost {
  public:
   enum class Mode : uint8_t { Add, EditAmount, EditCategory };
   ExpenseEntryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, Mode mode = Mode::Add,
-                       const expenses::Expense* editing = nullptr,
-                       std::optional<uint32_t> initialDaysBack = std::nullopt);
+                       const expenses::Expense* editing = nullptr, std::optional<int64_t> initialDay = std::nullopt);
 
   bool allowsLongIdleSleep() const override { return true; }
   void closeTouchRouting() override { closeRouting(); }
