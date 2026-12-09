@@ -47,11 +47,11 @@ struct HandheldLayout {
   static constexpr int kTileMaxHeight = 150;
   static constexpr int kTileMinHeight = 72;  // below this the label no longer fits; shrinking continues anyway
   static constexpr int kBottomMargin = 16;
-  // The mode icon at the header's top right, beside the clock and above the battery: tile-icon sized (75%).
-  static constexpr int kModeIconSize = 36;
-  static constexpr int kModeIconTop = 50;
-  static constexpr int kModeIconRight = 26;  // from the area's right edge, like the battery percent
-  static constexpr int kModeTouchSlop = 8;
+  // The mode icon in the header's top right corner, above the clock line: as small as the desk Home's icon (50%).
+  static constexpr int kModeIconSize = 24;  // the 48 px design box at 50%, as DeskLayout::kHomeIconSize
+  static constexpr int kModeIconTop = 20;
+  static constexpr int kModeIconRight = 24;  // from the area's right edge, the cards' margin
+  static constexpr int kModeTouchSlop = 10;  // a 44 px touch box around the small icon
 
   Box area;       // the content area everything is laid out in
   Box modeIcon;   // where the mode icon is drawn

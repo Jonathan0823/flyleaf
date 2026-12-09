@@ -39,11 +39,11 @@ TEST(HomeLayoutTest, MatchesTheApprovedMockupAt480x800) {
     EXPECT_EQ(l.tiles[i].w, 136) << i;
     EXPECT_EQ(l.tiles[i].h, 150) << i;
   }
-  // The mode icon: top right of the header, beside the clock and above the battery.
-  EXPECT_EQ(l.modeIcon.x, 418);
-  EXPECT_EQ(l.modeIcon.y, 50);
-  EXPECT_EQ(l.modeIcon.w, 36);
-  EXPECT_EQ(l.modeIcon.h, 36);
+  // The mode icon: the header's top right corner, the desk Home icon's size.
+  EXPECT_EQ(l.modeIcon.x, 432);
+  EXPECT_EQ(l.modeIcon.y, 20);
+  EXPECT_EQ(l.modeIcon.w, 24);
+  EXPECT_EQ(l.modeIcon.h, 24);
 }
 
 TEST(HomeLayoutTest, ModeIconTouchBoxIsTapSizedAndClearOfTheDivider) {

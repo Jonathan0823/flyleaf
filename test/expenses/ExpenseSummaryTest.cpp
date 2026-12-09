@@ -1,0 +1,228 @@
+#include <gtest/gtest.h>
+
+#include <string>
+#include <type_traits>
+#include <vector>
+
+#include "ExpenseCalendar.h"
+#include "ExpenseSummary.h"
+#include "tasks/TaskRules.h"
+
+using namespace expenses;
+
+namespace {
+Expense spent(int year, int month, int dom, int64_t amount, const char* category = "Food") {
+  Expense e;
+  e.day = tasks::dayOfCivil(year, month, dom);
+  e.amount = amount;
+  e.category = category;
+  return e;
+}
+
+// Lets a test run with no PSRAM left; restored on exit.
+struct NoPsram {
+  NoPsram() { records::psram::hostAllocBudget() = 0; }
+  ~NoPsram() { records::psram::hostAllocBudget() = -1; }
+};
+}  // namespace
+
+TEST(CategoryTotals, SumsEachCategoryAndSortsByAmount) {
+  const std::vector<Expense> items = {spent(2026, 12, 1, 10000, "Coffee"), spent(2026, 12, 2, 50000, "Food"),
+                                      spent(2026, 12, 3, 25000, "Coffee"), spent(2026, 12, 4, 60000, "Groceries")};
+  CategoryTotals totals;
+  ASSERT_TRUE(categoryTotals(items, tasks::dayOfCivil(2026, 12, 1), 31, totals));
+  ASSERT_EQ(totals.size(), 3u);
+  EXPECT_STREQ(totals[0].name, "Groceries");
+  EXPECT_EQ(totals[0].amount, 60000);
+  EXPECT_STREQ(totals[1].name, "Food");
+  EXPECT_EQ(totals[1].amount, 50000);
+  EXPECT_STREQ(totals[2].name, "Coffee");
+  EXPECT_EQ(totals[2].amount, 35000);
+}
+
+TEST(CategoryTotals, EqualAmountsAreOrderedByName) {
+  const std::vector<Expense> items = {spent(2026, 12, 1, 100, "Fun"), spent(2026, 12, 1, 100, "Coffee")};
+  CategoryTotals totals;
+  ASSERT_TRUE(categoryTotals(items, tasks::dayOfCivil(2026, 12, 1), 31, totals));
+  ASSERT_EQ(totals.size(), 2u);
+  EXPECT_STREQ(totals[0].name, "Coffee");
+  EXPECT_STREQ(totals[1].name, "Fun");
+}
+
+TEST(CategoryTotals, IgnoresExpensesOutsideTheMonth) {
+  const std::vector<Expense> items = {spent(2026, 11, 30, 999, "Food"), spent(2027, 1, 1, 999, "Food"),
+                                      spent(2026, 12, 5, 100, "Fun")};
+  CategoryTotals totals;
+  ASSERT_TRUE(categoryTotals(items, tasks::dayOfCivil(2026, 12, 1), 31, totals));
+  ASSERT_EQ(totals.size(), 1u);
+  EXPECT_STREQ(totals[0].name, "Fun");
+}
+
+TEST(CategoryTotals, AnEmptyMonthHasNone) {
+  CategoryTotals totals;
+  ASSERT_TRUE(categoryTotals({}, tasks::dayOfCivil(2026, 12, 1), 31, totals));
+  EXPECT_TRUE(totals.empty());
+}
+
+TEST(CategoryTotals, BuildingAgainReplacesTheOldTotals) {
+  const std::vector<Expense> items = {spent(2026, 12, 1, 100, "Fun")};
+  CategoryTotals totals;
+  ASSERT_TRUE(categoryTotals(items, tasks::dayOfCivil(2026, 12, 1), 31, totals));
+  ASSERT_TRUE(categoryTotals({}, tasks::dayOfCivil(2026, 12, 1), 31, totals));
+  EXPECT_TRUE(totals.empty());
+}
+
+TEST(CategoryTotals, ManyCategoriesAllCount) {
+  std::vector<Expense> items;
+  for (int i = 0; i < 20; ++i) {
+    const std::string name = "Cat" + std::to_string(i);
+    items.push_back(spent(2026, 12, 1, 100 + i, name.c_str()));
+  }
+  CategoryTotals totals;
+  ASSERT_TRUE(categoryTotals(items, tasks::dayOfCivil(2026, 12, 1), 31, totals));
+  ASSERT_EQ(totals.size(), 20u);
+  EXPECT_EQ(totals[0].amount, 119);
+  EXPECT_EQ(totals[19].amount, 100);
+}
+
+TEST(CategoryTotals, FailsCleanlyWhenPsramIsGone) {
+  const std::vector<Expense> items = {spent(2026, 12, 1, 100, "Fun")};
+  CategoryTotals totals;
+  {
+    NoPsram none;
+    EXPECT_FALSE(categoryTotals(items, tasks::dayOfCivil(2026, 12, 1), 31, totals));
+  }
+  EXPECT_TRUE(totals.empty());
+}
+
+TEST(CategoryTotals, AnEmptyMonthNeedsNoMemory) {
+  CategoryTotals totals;
+  NoPsram none;
+  EXPECT_TRUE(categoryTotals({}, tasks::dayOfCivil(2026, 12, 1), 31, totals));
+}
+
+TEST(DaysElapsed, UpToTodayInTheCurrentMonth) {
+  const int64_t today = tasks::dayOfCivil(2026, 12, 9);
+  EXPECT_EQ(daysElapsed(2026, 12, today), 9);
+}
+
+TEST(DaysElapsed, TheWholeOfAnEarlierMonth) {
+  const int64_t today = tasks::dayOfCivil(2026, 12, 9);
+  EXPECT_EQ(daysElapsed(2026, 11, today), 30);
+  EXPECT_EQ(daysElapsed(2026, 2, today), 28);
+  EXPECT_EQ(daysElapsed(2025, 12, today), 31);
+}
+
+TEST(DaysElapsed, NoneInALaterMonth) { EXPECT_EQ(daysElapsed(2027, 1, tasks::dayOfCivil(2026, 12, 9)), 0); }
+
+TEST(PerDay, AveragesOverTheDaysElapsedAndRoundsDown) {
+  EXPECT_EQ(perDay(900000, 9), 100000);
+  EXPECT_EQ(perDay(1000, 3), 333);
+  EXPECT_EQ(perDay(5000, 0), 0);
+  EXPECT_EQ(perDay(0, 9), 0);
+}
+
+TEST(PercentOfLast, ComparesWithLastMonthRounded) {
+  EXPECT_EQ(percentOfLast(2140000, 2140000), 100);
+  EXPECT_EQ(percentOfLast(1000, 3000), 33);
+  EXPECT_EQ(percentOfLast(2000, 3000), 67);
+  EXPECT_EQ(percentOfLast(6000, 3000), 200);
+  EXPECT_EQ(percentOfLast(0, 3000), 0);
+}
+
+TEST(PercentOfLast, LeftOutWhenLastMonthHasNoExpenses) {
+  EXPECT_EQ(percentOfLast(1000, 0), -1);
+  EXPECT_EQ(percentOfLast(0, 0), -1);
+}
+
+TEST(CategoryPages, RowsLeaveALineForTheMoreMarkerOnlyWhenPaging) {
+  EXPECT_EQ(categoryPageRows(5, 6), 5);
+  EXPECT_EQ(categoryPageRows(6, 6), 6);
+  EXPECT_EQ(categoryPageRows(7, 6), 5);
+  EXPECT_EQ(categoryPageRows(7, 1), 1);
+  EXPECT_EQ(categoryPageRows(7, 0), 1);
+  EXPECT_EQ(categoryPageRows(0, 6), 1);
+}
+
+TEST(CategoryPages, PagesWrapAtBothEnds) {
+  EXPECT_EQ(categoryPageStart(0, 12, 5, 1), 5);
+  EXPECT_EQ(categoryPageStart(5, 12, 5, 1), 10);
+  EXPECT_EQ(categoryPageStart(10, 12, 5, 1), 0);
+  EXPECT_EQ(categoryPageStart(0, 12, 5, -1), 10);
+  EXPECT_EQ(categoryPageStart(5, 12, 5, -1), 0);
+  EXPECT_EQ(categoryPageStart(0, 4, 5, 1), 0);  // one page: nothing to move
+  EXPECT_EQ(categoryPageStart(0, 0, 5, 1), 0);
+}
+
+TEST(PercentOfLast, HugeRatioStaysWide) {
+  const int64_t percent = percentOfLast(30000000, 1);
+  static_assert(std::is_same_v<decltype(percentOfLast(1, 1)), int64_t>);
+  EXPECT_EQ(percent, 3000000000LL);
+}
+
+TEST(PercentOfLast, LargestAmountsDoNotOverflow) { EXPECT_EQ(percentOfLast(kMaxAmount * 31, kMaxAmount * 31), 100); }
+
+TEST(SharePercent, RoundsAndHandlesAnEmptyTotal) {
+  EXPECT_EQ(sharePercent(1, 3), 33);
+  EXPECT_EQ(sharePercent(2, 3), 67);
+  EXPECT_EQ(sharePercent(5, 5), 100);
+  EXPECT_EQ(sharePercent(5, 0), 0);
+}
+
+TEST(BiggestDay, IsTheDayOfTheMonthWithTheMostSpend) {
+  const std::vector<Expense> items = {spent(2026, 12, 3, 100), spent(2026, 12, 8, 70), spent(2026, 12, 8, 80)};
+  MonthSpend spend;
+  spend.build(items, tasks::dayOfCivil(2026, 12, 1), 31);
+  EXPECT_EQ(spend.biggestDay(), 8);
+  EXPECT_EQ(spend.biggest(), 150);
+}
+
+TEST(BiggestDay, TheEarlierDayWinsATieAndAnEmptyMonthHasNone) {
+  const std::vector<Expense> items = {spent(2026, 12, 20, 100), spent(2026, 12, 4, 100)};
+  MonthSpend spend;
+  spend.build(items, tasks::dayOfCivil(2026, 12, 1), 31);
+  EXPECT_EQ(spend.biggestDay(), 4);
+  spend.build({}, tasks::dayOfCivil(2026, 12, 1), 31);
+  EXPECT_EQ(spend.biggestDay(), 0);
+}
+
+TEST(CountIn, CountsTheMonthsExpensesOnly) {
+  const std::vector<Expense> items = {spent(2026, 11, 30, 1), spent(2026, 12, 1, 1), spent(2026, 12, 31, 1),
+                                      spent(2027, 1, 1, 1)};
+  EXPECT_EQ(countIn(items, tasks::dayOfCivil(2026, 12, 1), 31), 2);
+  EXPECT_EQ(countIn({}, tasks::dayOfCivil(2026, 12, 1), 31), 0);
+}
+
+TEST(DayBarHeight, ScalesEachDayToTheBiggestDay) {
+  EXPECT_EQ(dayBarHeight(100, 100, 120), 120);
+  EXPECT_EQ(dayBarHeight(50, 100, 120), 60);
+  EXPECT_EQ(dayBarHeight(1, 3, 120), 40);
+}
+
+TEST(DayBarHeight, NoSpendOrNoScaleDrawsNothing) {
+  EXPECT_EQ(dayBarHeight(0, 100, 120), 0);
+  EXPECT_EQ(dayBarHeight(0, 0, 120), 0);   // an empty month
+  EXPECT_EQ(dayBarHeight(50, 0, 120), 0);  // no divide by zero
+  EXPECT_EQ(dayBarHeight(50, -5, 120), 0);
+  EXPECT_EQ(dayBarHeight(50, 100, 0), 0);
+}
+
+TEST(DayBarHeight, NeverTallerThanTheChart) { EXPECT_EQ(dayBarHeight(200, 100, 120), 120); }
+
+TEST(DayBarHeight, LargestAmountsDoNotOverflow) {
+  EXPECT_EQ(dayBarHeight(kMaxAmount * 31, kMaxAmount * 31, 120), 120);
+  EXPECT_EQ(dayBarHeight(kMaxAmount, kMaxAmount * 31, 120), 3);
+}
+
+TEST(DayColumnStart, SpansTheWidthForEveryMonthLength) {
+  for (const int days : {28, 30, 31}) {
+    EXPECT_EQ(dayColumnStart(0, days, 300), 0);
+    EXPECT_EQ(dayColumnStart(days, days, 300), 300);
+    for (int i = 0; i < days; ++i) EXPECT_GT(dayColumnStart(i + 1, days, 300), dayColumnStart(i, days, 300));
+  }
+}
+
+TEST(DayColumnStart, NoDivideByZeroOnAnEmptyChart) {
+  EXPECT_EQ(dayColumnStart(0, 0, 300), 0);
+  EXPECT_EQ(dayColumnStart(3, 31, 0), 0);
+}

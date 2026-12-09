@@ -2,8 +2,6 @@
 
 #include <algorithm>
 
-#include "tasks/TaskRules.h"
-
 namespace habits {
 
 uint32_t currentStreak(const TickedFn& ticked, int64_t today) {
@@ -43,22 +41,6 @@ uint32_t bestAfterRemoval(uint32_t storedBest, uint32_t runBefore, const TickedF
                           int64_t today) {
   if (runBefore < storedBest) return storedBest;  // the best run is somewhere else and untouched
   return scanBest(ticked, start, today);
-}
-
-MonthGrid monthGrid(int year, int month) {
-  MonthGrid g;
-  g.year = year;
-  g.month = month;
-  g.length = tasks::monthLength(year, month);
-  g.firstDay = tasks::dayOfCivil(year, month, 1);
-  g.firstColumn = tasks::weekdayOfDay(g.firstDay);
-  return g;
-}
-
-void shiftMonth(int& year, int& month, int delta) {
-  int index = year * 12 + (month - 1) + delta;
-  year = index / 12;
-  month = index % 12 + 1;
 }
 
 }  // namespace habits

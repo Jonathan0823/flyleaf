@@ -10,38 +10,16 @@
 #include <cstring>
 
 #include "MappedInputManager.h"
+#include "calendar/MonthCalendar.h"
+#include "components/MonthNavRow.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "habits/HabitClock.h"
 #include "habits/HabitStreak.h"
 #include "records/SdRecordIo.h"
 
-namespace {
-
-// The `index`-th item (0-based) of a comma separated translation, copied into `out`.
-void listItem(const char* csv, int index, char* out, size_t outSize) {
-  out[0] = '\0';
-  const char* p = csv;
-  for (int i = 0; i < index && p != nullptr; ++i) {
-    p = strchr(p, ',');
-    if (p != nullptr) ++p;
-  }
-  if (p == nullptr) return;
-  const char* end = strchr(p, ',');
-  size_t n = end != nullptr ? static_cast<size_t>(end - p) : strlen(p);
-  if (n >= outSize) n = outSize - 1;
-  memcpy(out, p, n);
-  out[n] = '\0';
-}
-
-void drawCentered(const GfxRenderer& renderer, int fontId, int x, int y, int w, int h, const char* text, bool black,
-                  EpdFontFamily::Style style) {
-  const int tw = renderer.getTextWidth(fontId, text, style);
-  const int th = renderer.getLineHeight(fontId);
-  renderer.drawText(fontId, x + (w - tw) / 2, y + (h - th) / 2, text, black, style);
-}
-
-}  // namespace
+using monthnav::drawCentered;
+using monthnav::listItem;
 
 HabitDetailActivity::HabitDetailActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string habitId)
     : Activity("HabitDetail", renderer, mappedInput),
@@ -64,8 +42,11 @@ void HabitDetailActivity::onEnter() {
   }
   refreshToday();
   if (today.valid) {
+    int y = 0;
+    int m = 0;
     int d = 0;
-    tasks::civilOfDay(today.today, viewYear, viewMonth, d);
+    tasks::civilOfDay(today.today, y, m, d);
+    cal.setMonth(y, m);
     book.ticked(habitId, today.today);  // reads the shown month's file now, not on the render task
   } else {
     status = tr(STR_HABITS_ASK_DATE);
@@ -107,8 +88,8 @@ bool HabitDetailActivity::dayRolledOver() {
   }
   // A new Day (or the clock was just set): look for the newest Tick and the streaks again. The files are
   // read into the spare book before the lock is taken; the shown month goes in last so it stays cached.
-  int newYear = viewYear;
-  int newMonth = viewMonth;
+  int newYear = cal.year();
+  int newMonth = cal.month();
   if (fresh.valid && newYear == 0) {
     int d = 0;
     tasks::civilOfDay(fresh.today, newYear, newMonth, d);
@@ -122,8 +103,7 @@ bool HabitDetailActivity::dayRolledOver() {
     today = fresh;
     newestTick = newest;
     status = today.valid ? nullptr : tr(STR_HABITS_ASK_DATE);
-    viewYear = newYear;
-    viewMonth = newMonth;
+    if (newYear != 0) cal.setMonth(newYear, newMonth);
     streak = s.current;
     best = s.best;
     book.swap(staging);
@@ -132,7 +112,7 @@ bool HabitDetailActivity::dayRolledOver() {
   return true;
 }
 
-HabitDetailActivity::Layout HabitDetailActivity::layout() const {
+HabitDetailActivity::Layout HabitDetailActivity::layout() {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const int pageWidth = renderer.getScreenWidth();
   const int pageHeight = renderer.getScreenHeight();
@@ -149,26 +129,23 @@ HabitDetailActivity::Layout HabitDetailActivity::layout() const {
   l.arrowW = std::max(l.navH, 72);
   l.weekdayY = l.navY + l.navH;
   const int weekdayH = lineHeight + 8;
-  l.gridY = l.weekdayY + weekdayH;
+  const int gridY = l.weekdayY + weekdayH;
   const int bottom = pageHeight - metrics.buttonHintsHeight - lineHeight - metrics.verticalSpacing * 2;
-  l.cellW = l.width / 7;
-  l.cellH = std::max(24, std::min(l.cellW, (bottom - l.gridY) / 6));
-  l.gridX = l.left + (l.width - l.cellW * 7) / 2;
+  cal.layout(l.left, l.width, gridY, bottom - gridY, 24);
   return l;
 }
 
 void HabitDetailActivity::changeMonth(int delta) {
-  if (!today.valid || viewYear == 0) return;
-  int year = viewYear;
-  int month = viewMonth;
-  habits::shiftMonth(year, month, delta);
+  if (!today.valid || cal.year() == 0) return;
+  int year = cal.year();
+  int month = cal.month();
+  calendar::shiftMonth(year, month, delta);
   // Read that month's file into the spare book first, then swap it in under the lock.
   staging.clear();
   staging.ticked(habitId, tasks::dayOfCivil(year, month, 1));
   {
     RenderLock lock(*this);
-    viewYear = year;
-    viewMonth = month;
+    cal.setMonth(year, month);
     status = nullptr;
     book.swap(staging);
   }
@@ -216,20 +193,30 @@ void HabitDetailActivity::tapDay(const int64_t dayToChange) {
 }
 
 void HabitDetailActivity::handleTap(const int x, const int y) {
-  if (!today.valid || viewYear == 0) return;
-  const Layout l = layout();
-  if (y >= l.navY && y < l.navY + l.navH) {
-    if (x >= l.left && x < l.left + l.arrowW) changeMonth(-1);
-    if (x >= l.left + l.width - l.arrowW && x < l.left + l.width) changeMonth(1);
+  if (!today.valid || cal.year() == 0) return;
+  // layout() writes the shared calendar geometry, so the snapshot and the hit test share one lock. It is released
+  // before changeMonth() / tapDay(), which take their own.
+  int delta = 0;
+  bool onNav = false;
+  int64_t day = 0;
+  bool onDay = false;
+  {
+    RenderLock lock(*this);
+    const Layout l = layout();
+    onNav = monthnav::hit({l.left, l.width, l.navY, l.navH, l.arrowW}, x, y, delta);
+    if (!onNav) {
+      const int dom = cal.dayAt(x, y);
+      if (dom != 0) {
+        day = cal.dayOf(dom);
+        onDay = true;
+      }
+    }
+  }
+  if (onNav) {
+    if (delta != 0) changeMonth(delta);
     return;
   }
-  if (y < l.gridY || x < l.gridX || x >= l.gridX + l.cellW * 7) return;
-  const int row = (y - l.gridY) / l.cellH;
-  const int col = (x - l.gridX) / l.cellW;
-  const habits::MonthGrid grid = habits::monthGrid(viewYear, viewMonth);
-  const int dayOfMonth = row * 7 + col - grid.firstColumn + 1;
-  if (row >= 6 || dayOfMonth < 1 || dayOfMonth > grid.length) return;
-  tapDay(grid.firstDay + dayOfMonth - 1);
+  if (onDay) tapDay(day);
 }
 
 void HabitDetailActivity::loop() {
@@ -287,41 +274,27 @@ void HabitDetailActivity::render(RenderLock&&) {
       drawLine(tr(STR_HABITS_LINKED_EXPENSE), EpdFontFamily::REGULAR);
     }
 
-    if (today.valid && viewYear != 0) {
+    if (today.valid && cal.year() != 0) {
       // Month row: "<"  December 2026  ">"
-      char monthName[24];
-      listItem(tr(STR_HABITS_MONTHS), viewMonth - 1, monthName, sizeof(monthName));
-      char title[48];
-      snprintf(title, sizeof(title), "%s %d", monthName, viewYear);
-      renderer.drawRect(l.left, l.navY, l.arrowW, l.navH, true);
-      renderer.drawRect(l.left + l.width - l.arrowW, l.navY, l.arrowW, l.navH, true);
-      drawCentered(renderer, UI_10_FONT_ID, l.left, l.navY, l.arrowW, l.navH, "<", true, EpdFontFamily::BOLD);
-      drawCentered(renderer, UI_10_FONT_ID, l.left + l.width - l.arrowW, l.navY, l.arrowW, l.navH, ">", true,
-                   EpdFontFamily::BOLD);
-      drawCentered(renderer, UI_10_FONT_ID, l.left + l.arrowW, l.navY, l.width - 2 * l.arrowW, l.navH, title, true,
-                   EpdFontFamily::BOLD);
+      monthnav::draw(renderer, {l.left, l.width, l.navY, l.navH, l.arrowW}, cal.year(), cal.month(), true,
+                     /*rounded=*/false);
 
       for (int c = 0; c < 7; ++c) {
         char wd[8];
         listItem(tr(STR_HABITS_WEEKDAYS), c, wd, sizeof(wd));
-        drawCentered(renderer, UI_10_FONT_ID, l.gridX + c * l.cellW, l.weekdayY, l.cellW, lineHeight + 8, wd, true,
-                     EpdFontFamily::REGULAR);
+        drawCentered(renderer, UI_10_FONT_ID, cal.gridX() + c * cal.cellW(), l.weekdayY, cal.cellW(), lineHeight + 8,
+                     wd, true, EpdFontFamily::REGULAR);
       }
 
-      const habits::MonthGrid grid = habits::monthGrid(viewYear, viewMonth);
-      for (int dom = 1; dom <= grid.length; ++dom) {
-        const int slot = grid.firstColumn + dom - 1;
-        const int cx = l.gridX + (slot % 7) * l.cellW;
-        const int cy = l.gridY + (slot / 7) * l.cellH;
-        const int64_t d = grid.firstDay + dom - 1;
+      cal.forEachCell([&](const int dom, const int64_t d, const calendar::CellRect& r) {
         const bool ticked = book.ticked(habitId, d);
-        if (ticked) renderer.fillRect(cx + 4, cy + 4, l.cellW - 8, l.cellH - 8, true);
-        if (d == today.today) renderer.drawRect(cx + 1, cy + 1, l.cellW - 2, l.cellH - 2, 2, true);
+        if (ticked) renderer.fillRect(r.x + 4, r.y + 4, r.w - 8, r.h - 8, true);
+        if (d == today.today) renderer.drawRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 2, true);
         char number[8];
         snprintf(number, sizeof(number), "%d", dom);
-        drawCentered(renderer, UI_10_FONT_ID, cx, cy, l.cellW, l.cellH, number, !ticked,
+        drawCentered(renderer, UI_10_FONT_ID, r.x, r.y, r.w, r.h, number, !ticked,
                      d == today.today ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR);
-      }
+      });
     }
   }
 

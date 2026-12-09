@@ -4,6 +4,7 @@
 #include <string>
 
 #include "activities/Activity.h"
+#include "calendar/MonthCalendar.h"
 #include "habits/HabitList.h"
 #include "habits/HabitTicker.h"
 #include "habits/TickLog.h"
@@ -12,14 +13,13 @@
 // One Habit's calendar (#61), opened by holding a Habit on the Today screen: the current and best streak and
 // a one-month calendar. Ticked Days are filled, today has an outline. Tap a past Day (back to the Day the
 // Habit was created) to add or remove its Tick; future Days can't be edited. Previous / next month by the
-// on-screen arrows (or the Left / Right buttons).
+// on-screen arrows (or the Left / Right buttons). The grid and its hit-testing are the shared
+// calendar::MonthCalendar (#99); this screen only draws each Day cell and ticks the tapped Day.
 //
 // Battery: nothing runs on a timer. The calendar reads only the shown month's Tick file (cached, so a month is
 // read once); the streak is read when the screen opens and after an edit, not when paging months. The Day is
 // re-checked on entry and before each tap: when it changed the screen redraws and ignores that tap. A tap
 // redraws once (a partial refresh) and writes one Tick line.
-// TODO: the calendar hit-testing is hand-rolled; docs/contributing/touch-and-ui.md asks for UiAppHost / FreeInk
-// builders. Convert once the grid has a FreeInk widget.
 class HabitDetailActivity final : public Activity {
  public:
   // No timers or background work while idle: long idle light sleep is safe.
@@ -38,13 +38,9 @@ class HabitDetailActivity final : public Activity {
     int navH = 0;
     int arrowW = 0;  // width of each arrow button
     int weekdayY = 0;
-    int gridX = 0;
-    int gridY = 0;
-    int cellW = 0;
-    int cellH = 0;
   };
 
-  Layout layout() const;
+  Layout layout();  // also places the shared calendar grid
   bool dayRolledOver();
   void refreshToday();  // the clock, the Day, the newest Tick
   struct Streaks {
@@ -66,8 +62,7 @@ class HabitDetailActivity final : public Activity {
   habits::TickBook staging;  // files are read into this one outside the lock, then swapped with `book`
   tasks::DayContext today;
   int64_t newestTick = habits::kNoDay;
-  int viewYear = 0;
-  int viewMonth = 0;
+  calendar::MonthCalendar cal;  // the shown month (year() == 0 until the clock is known)
   uint32_t streak = 0;
   uint32_t best = 0;
   bool loaded = false;
