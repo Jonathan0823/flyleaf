@@ -121,8 +121,8 @@ ExpenseLog::Result ExpenseLog::resumeMove() {
   records::Header marked;
   std::string tombstone;
   const bool whole = headEnd != std::string_view::npos && text.size() > headEnd + 1 && text.back() == '\n' &&
-                     sscanf(std::string(text.substr(0, headEnd)).c_str(), "move %4d-%2d %4d-%2d", &fromYear,
-                            &fromMonth, &toYear, &toMonth) == 4;
+                     sscanf(std::string(text.substr(0, headEnd)).c_str(), "move %4d-%2d %4d-%2d", &fromYear, &fromMonth,
+                            &toYear, &toMonth) == 4;
   if (whole) tombstone.assign(text.substr(headEnd + 1, text.size() - headEnd - 2));
   if (!whole || !records::parseHeader(tombstone, marked) || !marked.isDeleted()) {
     io.remove(journalPath.c_str());

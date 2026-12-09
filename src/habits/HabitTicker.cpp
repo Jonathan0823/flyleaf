@@ -122,8 +122,9 @@ size_t applyLinkedHabits(HabitList& list, TickBook& book, Link kind, int64_t ses
 size_t applyExpenseLinkedHabits(HabitList& list, TickBook& book, int64_t day, const tasks::DayContext& ctx,
                                 uint32_t random) {
   if (!ctx.valid) return 0;
-  const std::unique_ptr<IdSnapshot> ids = IdSnapshot::make(list, Link::Expense);  // copied: ticking may rebuild the list
-  if (!ids || ids->count == 0) return 0;  // out of memory: nothing is ticked
+  // Copied: ticking may rebuild the list. Out of memory: nothing is ticked.
+  const std::unique_ptr<IdSnapshot> ids = IdSnapshot::make(list, Link::Expense);
+  if (!ids || ids->count == 0) return 0;
 
   book.resetFailure();
   const int64_t newest = book.newestDay(ctx.today);
