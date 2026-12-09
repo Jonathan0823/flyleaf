@@ -218,6 +218,85 @@ TEST(EditableStore, PutReplacesTheSameId) {
   EXPECT_EQ(title, "two");
 }
 
+TEST(EditableStore, PutAllSavesTheBatchInOneWrite) {
+  FakeRecordIo io;
+  EditableStore s(io, kPath, 1);
+  ASSERT_TRUE(s.load());
+  ASSERT_EQ(s.put(makeLine(kIdA, "one")), EditableStore::Result::Ok);
+  const size_t renames = io.renameCalls;
+  EXPECT_EQ(s.putAll({makeLine(kIdA, "uno", kT0 + 1), makeLine(kIdB, "two"), makeLine(kIdC, "three")}),
+            EditableStore::Result::Ok);
+  EXPECT_EQ(io.renameCalls, renames + 1);
+  EditableStore b(io, kPath, 1);
+  ASSERT_TRUE(b.load());
+  ASSERT_EQ(b.entries().size(), 3u);
+  std::string title;
+  ASSERT_TRUE(fieldString(b.find(kIdA)->line, "title", title));
+  EXPECT_EQ(title, "uno");
+  EXPECT_NE(b.find(kIdC), nullptr);
+}
+
+TEST(EditableStore, PutAllOfNothingIsOkAndWritesNothing) {
+  FakeRecordIo io;
+  EditableStore s(io, kPath, 1);
+  ASSERT_TRUE(s.load());
+  EXPECT_EQ(s.putAll({}), EditableStore::Result::Ok);
+  EXPECT_EQ(io.files.count(kPath), 0u);
+}
+
+TEST(EditableStore, AFailedBatchSaveChangesNothing) {
+  FakeRecordIo io;
+  EditableStore s(io, kPath, 1);
+  ASSERT_TRUE(s.load());
+  ASSERT_EQ(s.put(makeLine(kIdA, "keep me")), EditableStore::Result::Ok);
+  const std::string before = io.files[kPath];
+
+  io.partialWriteBytes = 20;
+  EXPECT_EQ(s.putAll({makeLine(kIdA, "edited", kT0 + 1), makeLine(kIdB, "new")}), EditableStore::Result::IoError);
+  io.partialWriteBytes = -1;
+  io.failRename = true;
+  EXPECT_EQ(s.putAll({makeLine(kIdA, "edited", kT0 + 1), makeLine(kIdB, "new")}), EditableStore::Result::IoError);
+  io.failRename = false;
+
+  EXPECT_EQ(io.files[kPath], before);
+  ASSERT_EQ(s.entries().size(), 1u);
+  std::string title;
+  fieldString(s.find(kIdA)->line, "title", title);
+  EXPECT_EQ(title, "keep me");
+  EditableStore reloaded(io, kPath, 1);
+  ASSERT_TRUE(reloaded.load());
+  EXPECT_EQ(reloaded.entries().size(), 1u);
+}
+
+TEST(EditableStore, ABatchPastTheCapChangesNothing) {
+  FakeRecordIo io;
+  EditableStore s(io, kPath, 1, 2);
+  ASSERT_TRUE(s.load());
+  ASSERT_EQ(s.put(makeLine(kIdA, "one")), EditableStore::Result::Ok);
+  const std::string before = io.files[kPath];
+  EXPECT_EQ(s.putAll({makeLine(kIdA, "uno", kT0 + 1), makeLine(kIdB, "two"), makeLine(kIdC, "three")}),
+            EditableStore::Result::CapReached);
+  EXPECT_EQ(io.files[kPath], before);
+  ASSERT_EQ(s.entries().size(), 1u);
+  std::string title;
+  fieldString(s.find(kIdA)->line, "title", title);
+  EXPECT_EQ(title, "one");
+  // Exactly at the cap is fine.
+  EXPECT_EQ(s.putAll({makeLine(kIdA, "uno", kT0 + 1), makeLine(kIdB, "two")}), EditableStore::Result::Ok);
+}
+
+TEST(EditableStore, ABatchNeverReplacesARecordFromNewerFirmware) {
+  FakeRecordIo io;
+  io.files[kPath] = makeLine(kIdA, "future", kT0, 2) + "\n";
+  EditableStore s(io, kPath, 1);
+  ASSERT_TRUE(s.load());
+  const std::string before = io.files[kPath];
+  EXPECT_EQ(s.putAll({makeLine(kIdB, "new"), makeLine(kIdA, "mine", kT0 + 1)}), EditableStore::Result::NewerSchema);
+  EXPECT_EQ(io.files[kPath], before);
+  EXPECT_EQ(s.find(kIdB), nullptr);
+  EXPECT_EQ(s.entries().size(), 1u);
+}
+
 TEST(EditableStore, MissingFileIsEmpty) {
   FakeRecordIo io;
   EditableStore s(io, kPath, 1);
