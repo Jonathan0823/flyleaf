@@ -1871,6 +1871,8 @@ void CrossPointWebServer::handleExpensesApi() const {
       return;
     }
     server->sendHeader("Cache-Control", "no-store");
+    // The device's own Day, so the Expenses page limits dates and Today to it, not to the browser's clock.
+    if (ctx.valid) server->sendHeader("X-Device-Day", tasks::formatDay(ctx.today).c_str());
     server->setContentLength(CONTENT_LENGTH_UNKNOWN);
     server->send(200, "application/json", "");
     expenses::api::listJson(
