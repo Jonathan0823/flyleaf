@@ -59,10 +59,11 @@ TEST(HomeModelTest, ExpensesTileIsEnabledAndOpensTheExpensesScreen) {
   EXPECT_NE(m.focusIndexOf(Action::Expenses), -1);
 }
 
-TEST(HomeModelDeskTest, HasNoExpensesTileOrStop) {
+TEST(HomeModelDeskTest, HasNoExpensesTileButExpensesIsAButtonStopBeforeTheHomeIcon) {
   const auto m = buildDesk(Inputs{});
   EXPECT_EQ(m.tileCount, 0);
-  EXPECT_EQ(m.focusIndexOf(Action::Expenses), -1);
+  EXPECT_EQ(m.focusIndexOf(Action::Expenses), m.focusCount - 2);
+  EXPECT_EQ(m.focusAt(m.focusCount - 1), Action::ToggleMode);
 }
 
 TEST(HomeModelTest, TodayTileIsEnabledAndOpensTheTodayScreen) {
@@ -424,7 +425,7 @@ Inputs withTasks(int count) {
 TEST(HomeModelDeskTest, NoTasksKeepsTheBookAndItsFocusStop) {
   const auto m = buildDesk(withTasks(0));
   EXPECT_EQ(m.deskTaskCount, 0);
-  ASSERT_EQ(m.focusCount, 3);
+  ASSERT_EQ(m.focusCount, 4);
   EXPECT_EQ(m.focusAt(1), Action::OpenBook);
 }
 
@@ -435,11 +436,12 @@ TEST(HomeModelDeskTest, OneTaskReplacesTheBookWithItsCheckboxAndTheTodayBlock) {
   EXPECT_EQ(m.deskTasks[0].due, "Fri 4 Dec");
   EXPECT_TRUE(m.deskTasks[0].overdue);
   EXPECT_EQ(m.deskTasks[0].tick, Action::TickTask1);
-  ASSERT_EQ(m.focusCount, 4);
+  ASSERT_EQ(m.focusCount, 5);
   EXPECT_EQ(m.focusAt(0), Action::PomodoroPrimary);
   EXPECT_EQ(m.focusAt(1), Action::TickTask1);
   EXPECT_EQ(m.focusAt(2), Action::Tasks);
-  EXPECT_EQ(m.focusAt(3), Action::ToggleMode);
+  EXPECT_EQ(m.focusAt(3), Action::Expenses);
+  EXPECT_EQ(m.focusAt(4), Action::ToggleMode);
   EXPECT_EQ(m.focusIndexOf(Action::OpenBook), -1);
 }
 
@@ -450,7 +452,7 @@ TEST(HomeModelDeskTest, TwoTasksIsTheMostTheBlockShows) {
   ASSERT_EQ(m.deskTaskCount, 2);
   EXPECT_EQ(m.deskTasks[1].title, "Write chapter summary");
   EXPECT_EQ(m.deskTasks[1].tick, Action::TickTask2);
-  ASSERT_EQ(m.focusCount, 5);
+  ASSERT_EQ(m.focusCount, 6);
   EXPECT_EQ(m.focusAt(1), Action::TickTask1);
   EXPECT_EQ(m.focusAt(2), Action::TickTask2);
   EXPECT_EQ(m.focusAt(3), Action::Tasks);
@@ -473,12 +475,13 @@ TEST(HomeModelDeskTest, ContentKeyChangesWhenTheTaskCountDoes) {
   EXPECT_NE(buildDesk(withTasks(1)).contentKey(), buildDesk(withTasks(2)).contentKey());
 }
 
-TEST(HomeModelDeskTest, FocusOrderIsPomodoroCommandThenBookThenHomeIcon) {
+TEST(HomeModelDeskTest, FocusOrderIsPomodoroCommandThenBookThenExpensesThenHomeIcon) {
   const auto m = buildDesk(Inputs{});
-  ASSERT_EQ(m.focusCount, 3);
+  ASSERT_EQ(m.focusCount, 4);
   EXPECT_EQ(m.focusAt(0), Action::PomodoroPrimary);
   EXPECT_EQ(m.focusAt(1), Action::ChooseBook);
-  EXPECT_EQ(m.focusAt(2), Action::ToggleMode);
+  EXPECT_EQ(m.focusAt(2), Action::Expenses);
+  EXPECT_EQ(m.focusAt(3), Action::ToggleMode);
   EXPECT_EQ(m.focusIndexOf(Action::PomodoroOpen), -1);  // touch only: the Pomodoro block
   EXPECT_EQ(m.focusIndexOf(Action::None), -1);
 }

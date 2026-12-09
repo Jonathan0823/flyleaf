@@ -118,6 +118,14 @@ TEST(DeskLayoutTest, MatchesTheM2MockupAt800x480) {
   EXPECT_EQ(l.clockBaseline, 442);
 }
 
+TEST(DeskLayoutTest, ExpensesLinkSitsAboveTheColumnAndBelowTheStatusLine) {
+  const auto l = desk();
+  EXPECT_EQ(l.expenses.x, l.pomodoro.x);
+  EXPECT_LE(l.expenses.y + l.expenses.h, l.rule.y);
+  EXPECT_GE(l.expenses.h, 40);
+  EXPECT_GT(l.expenses.y, l.homeTouch.y + l.homeTouch.h);
+}
+
 TEST(DeskLayoutTest, ColumnStacksPomodoroThenItsButtonThenReadingInsideTheRule) {
   const auto l = desk();
   EXPECT_LE(l.pomodoro.y + l.pomodoro.h, l.hint.y);

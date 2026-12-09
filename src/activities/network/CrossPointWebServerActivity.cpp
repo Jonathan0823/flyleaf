@@ -615,6 +615,12 @@ void CrossPointWebServerActivity::renderServerRunning() const {
     renderWifiIndicator(metrics.topPadding + metrics.headerHeight);
   }
 
+  // Other pages the web server serves, in the activity's own bounded buffers.
+  const char* const pagesHost = isApMode ? AP_HOSTNAME : connectedIP.c_str();
+  const char* const pagesSuffix = isApMode ? ".local" : "";
+  snprintf(tasksUrl, sizeof(tasksUrl), "http://%s%s/tasks", pagesHost, pagesSuffix);
+  snprintf(expensesUrl, sizeof(expensesUrl), "http://%s%s/expenses", pagesHost, pagesSuffix);
+
   int startY = metrics.topPadding + metrics.headerHeight + metrics.tabBarHeight + metrics.verticalSpacing * 2;
   int height10 = renderer.getLineHeight(UI_10_FONT_ID);
   if (devicemodeui::isLandscape(renderer)) {
@@ -633,12 +639,6 @@ void CrossPointWebServerActivity::renderServerRunning() const {
     }
     view.primaryUrl = primaryUrl;
     view.secondaryUrl = secondaryUrl;
-    char tasksUrl[96];
-    char expensesUrl[96];
-    const char* const pagesHost = isApMode ? AP_HOSTNAME : connectedIP.c_str();
-    const char* const pagesSuffix = isApMode ? ".local" : "";
-    snprintf(tasksUrl, sizeof(tasksUrl), "http://%s%s/tasks", pagesHost, pagesSuffix);
-    snprintf(expensesUrl, sizeof(expensesUrl), "http://%s%s/expenses", pagesHost, pagesSuffix);
     view.tasksUrl = tasksUrl;
     view.expensesUrl = expensesUrl;
     drawFileTransferLandscape(renderer, view);
@@ -680,9 +680,9 @@ void CrossPointWebServerActivity::renderServerRunning() const {
     // Other pages the web server serves, by their paths.
     const int smallHeight = renderer.getLineHeight(SMALL_FONT_ID);
     renderer.drawText(SMALL_FONT_ID, metrics.contentSidePadding + QR_CODE_WIDTH + metrics.verticalSpacing,
-                      startY + 100 + smallHeight, (hostnameUrl + "tasks").c_str());
+                      startY + 100 + smallHeight, tasksUrl);
     renderer.drawText(SMALL_FONT_ID, metrics.contentSidePadding + QR_CODE_WIDTH + metrics.verticalSpacing,
-                      startY + 100 + smallHeight * 2, (hostnameUrl + "expenses").c_str());
+                      startY + 100 + smallHeight * 2, expensesUrl);
   } else {
     startY += metrics.verticalSpacing * 2;
 
@@ -709,9 +709,9 @@ void CrossPointWebServerActivity::renderServerRunning() const {
     startY += renderer.getLineHeight(SMALL_FONT_ID) + 5;
 
     // Other pages the web server serves
-    renderer.drawCenteredText(SMALL_FONT_ID, startY, (webInfo + "tasks").c_str(), true);
+    renderer.drawCenteredText(SMALL_FONT_ID, startY, tasksUrl, true);
     startY += renderer.getLineHeight(SMALL_FONT_ID);
-    renderer.drawCenteredText(SMALL_FONT_ID, startY, (webInfo + "expenses").c_str(), true);
+    renderer.drawCenteredText(SMALL_FONT_ID, startY, expensesUrl, true);
   }
 
   const auto labels = mappedInput.mapLabels(tr(STR_EXIT), "", "", "");

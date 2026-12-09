@@ -30,7 +30,8 @@ struct LandscapeLayout {
 // top/bottom bound the free band under the sub header; width is the full viewport width.
 // maxQr is the largest QR edge the portrait layout uses.
 inline LandscapeLayout landscapeLayout(const bool apMode, const int width, const int top, const int bottom,
-                                       const int pad, const int gap, const int lineHeight, const int maxQr) {
+                                       const int pad, const int gap, const int lineHeight, const int maxQr,
+                                       const int captionLines = 2) {
   LandscapeLayout layout;
   const int half = width / 2;
   if (!apMode) {
@@ -40,7 +41,7 @@ inline LandscapeLayout landscapeLayout(const bool apMode, const int width, const
     return layout;
   }
   const int headingBottom = top + lineHeight + gap;
-  const int captionHeight = 2 * lineHeight;
+  const int captionHeight = captionLines * lineHeight;  // the caller's caption rows, each at most lineHeight
   const int qr = std::max(0, std::min({maxQr, bottom - headingBottom - gap - captionHeight, half - 2 * pad}));
   for (int i = 0; i < 2; i++) {
     const int x0 = i * half;

@@ -179,7 +179,7 @@ HomeModel buildHandheld(const Inputs& in);
 
 // Desk Home (design M2, issue #52): a big clock and one info column, no tiles. Button order: the Pomodoro
 // command (default), the book (or, while Today has Tasks, each Task's checkbox then the Today block), then the
-// Home icon (back to handheld mode). Same clock, battery, book and Pomodoro views as buildHandheld().
+// Expenses link, then the Home icon (back to handheld mode). Same clock, battery, book and Pomodoro views as buildHandheld().
 HomeModel buildDesk(const Inputs& in);
 
 }  // namespace homemodel
