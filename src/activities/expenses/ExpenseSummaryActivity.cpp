@@ -144,6 +144,9 @@ ExpenseSummaryActivity::Layout ExpenseSummaryActivity::layout() const {
   l.rowH = lh + 8;
   l.barsY = y + lh + 8;
   l.barsBottom = renderer.getScreenHeight() - metrics.buttonHintsHeight - l.gap - kEachDayRoom;
+  l.dayTitleY = l.barsBottom + l.gap;
+  l.dayTop = l.dayTitleY + lh + 6;
+  l.dayBase = renderer.getScreenHeight() - metrics.buttonHintsHeight - l.gap - sh - 4;  // labels hang below it
   return l;
 }
 
@@ -247,6 +250,49 @@ void ExpenseSummaryActivity::drawCategories(const Layout& l) const {
   }
 }
 
+void ExpenseSummaryActivity::drawEachDay(const Layout& l) const {
+  const int sh = renderer.getLineHeight(SMALL_FONT_ID);
+  const int right = l.left + l.width;
+  renderer.drawText(UI_10_FONT_ID, l.left, l.dayTitleY, tr(STR_EXPENSES_EACH_DAY), true, EpdFontFamily::BOLD);
+
+  const int days = tasks::monthLength(year, month);
+  const int elapsed = expenses::daysElapsed(year, month, day.today);
+  const int height = l.dayBase - l.dayTop;
+  const int64_t biggest = spend.biggest();
+  for (int dom = 1; dom <= days; ++dom) {
+    const int start = l.left + expenses::dayColumnStart(dom - 1, days, l.width);
+    const int end = l.left + expenses::dayColumnStart(dom, days, l.width);
+    if (dom > elapsed) {  // a future Day: only a dotted baseline tick
+      for (int x = start + 1; x < end - 1; x += 2) renderer.drawPixel(x, l.dayBase, true);
+      continue;
+    }
+    const int h = expenses::dayBarHeight(spend.on(dom), biggest, height);
+    if (h > 0) renderer.fillRect(start + 1, l.dayBase - h, std::max(1, end - start - 2), h, true);
+  }
+
+  // The dashed average over the Days elapsed, labelled with its short amount (the Per day card's number).
+  const int64_t average = expenses::perDay(spend.total(), elapsed);
+  if (average > 0) {
+    const int avgY = l.dayBase - expenses::dayBarHeight(average, biggest, height);
+    for (int x = l.left; x < right; x += 8) renderer.drawLine(x, avgY, std::min(x + 4, right), avgY, true);
+    char text[32];
+    snprintf(text, sizeof(text), tr(STR_EXPENSES_AVG), expenses::shortAmount(average).c_str());
+    const int tw = renderer.getTextWidth(SMALL_FONT_ID, text, EpdFontFamily::REGULAR);
+    renderer.drawText(SMALL_FONT_ID, right - tw, avgY - sh, text, true, EpdFontFamily::REGULAR);
+  }
+
+  renderer.drawLine(l.left, l.dayBase, right, l.dayBase, 2, true);
+  for (const int dom : {1, 8, 15, 22, 29}) {
+    if (dom > days) continue;
+    char label[4];
+    snprintf(label, sizeof(label), "%d", dom);
+    const int start = l.left + expenses::dayColumnStart(dom - 1, days, l.width);
+    const int end = l.left + expenses::dayColumnStart(dom, days, l.width);
+    const int tw = renderer.getTextWidth(SMALL_FONT_ID, label, EpdFontFamily::REGULAR);
+    renderer.drawText(SMALL_FONT_ID, (start + end) / 2 - tw / 2, l.dayBase + 4, label, true, EpdFontFamily::REGULAR);
+  }
+}
+
 void ExpenseSummaryActivity::render(RenderLock&&) {
   if (optionPopup.processRender(renderer, mappedInput)) return;
   renderer.clearScreen();
@@ -299,6 +345,7 @@ void ExpenseSummaryActivity::render(RenderLock&&) {
 
   drawCards(l);
   drawCategories(l);
+  drawEachDay(l);
 
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   renderer.displayBuffer();  // default (fast) refresh

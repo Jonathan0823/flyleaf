@@ -40,11 +40,15 @@ class ExpenseSummaryActivity final : public Activity {
     int barsY = 0;      // first Category row
     int rowH = 0;
     int barsBottom = 0;  // the Each Day chart (#102) goes below this
+    int dayTitleY = 0;   // "Each Day" title
+    int dayTop = 0;      // tallest bar's top
+    int dayBase = 0;     // baseline; the Day labels hang below it
   };
 
   Layout layout() const;
   void drawCards(const Layout& l) const;
   void drawCategories(const Layout& l) const;
+  void drawEachDay(const Layout& l) const;
   void refreshClock();
   // Rereads the month and the one before it (outside the render lock), then sums them under the lock.
   void reload();
