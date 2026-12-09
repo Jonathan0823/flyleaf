@@ -9,7 +9,7 @@
 
 // Expense Records (GLOSSARY.md: Expense, Category; docs/adr/0001: Expenses). Pure: no firmware headers,
 // host-tested in test/expenses. An Expense is a Record of type "expense", schema version 1:
-//   {"id","t":"expense","v":1,"c","u"[,"del"],"amount":25000,"cur":"IDR","cat":"Food","note":"...","at":<epoch>,"day":"YYYY-MM-DD"}
+//   {"id","t":"expense","v":1,"c","u"[,"del"],"rev":1,"amount":25000,"cur":"IDR","cat":"Food","note":"...","at":<epoch>,"day":"YYYY-MM-DD"}
 // "amount" is whole rupiah (no sen), "day" the local Day it belongs to, "at" the UTC epoch it happened.
 namespace expenses {
 
@@ -30,6 +30,7 @@ struct Expense {
   int64_t day = 0;  // local Day (tasks::dayOf)
   int64_t created = 0;
   uint32_t version = 1;
+  uint32_t rev = 1;  // goes up by one on every change (docs/adr/0001)
 };
 
 bool amountValid(int64_t amount);

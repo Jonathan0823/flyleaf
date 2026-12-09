@@ -29,7 +29,15 @@ struct MonthExpenses {
 
 class ExpenseLog {
  public:
-  enum class Result { Ok, NoClock, BadAmount, BadCategory, BadDay, NewerSchema, TooLarge, IoError, OutOfMemory };
+  enum class Result { Ok, NoClock, BadAmount, BadCategory, BadDay, NewerSchema, TooLarge, IoError, OutOfMemory, NotFound };
+
+  // What an edit changes; a member left empty stays as it was. `day` may be in another month (a move).
+  struct Edit {
+    std::optional<int64_t> amount;
+    std::optional<std::string> category;
+    std::optional<std::string> note;
+    std::optional<int64_t> day;
+  };
 
   explicit ExpenseLog(records::RecordIo& io, const char* dir = kExpensesDir);
 
@@ -38,10 +46,24 @@ class ExpenseLog {
   Result add(const tasks::DayContext& ctx, int64_t amount, std::string_view category, std::string_view note,
              uint32_t random, std::optional<int64_t> day = std::nullopt, std::string* newId = nullptr);
 
+  // Appends a new line of `current` (read from its month) with the same id, the changes and rev + 1; the newest
+  // line wins. A new Day in another month writes the line in that month first, then a tombstone in the old one.
+  // The line keeps every member it has, unknown ones byte for byte. Checks as add(); NotFound when `current` is
+  // not in its month (already deleted or moved).
+  Result edit(const tasks::DayContext& ctx, const Expense& current, const Edit& change);
+
+  // Appends a tombstone (rev + 1) for `current`.
+  Result remove(const tasks::DayContext& ctx, const Expense& current);
+
   // Reads one month's file once. False on a read error or when PSRAM ran out (`out` is empty then).
   bool load(int year, int month, MonthExpenses& out) const;
 
  private:
+  using Fields = std::vector<std::pair<std::string, std::string>>;
+  bool latestLine(const Expense& current, std::string& line, Result& error) const;
+  static Result convert(records::MonthlyLog::Result r);
+  Result tombstone(const tasks::DayContext& ctx, const std::string& line, int year, int month);
+
   records::MonthlyLog log;
 };
 
