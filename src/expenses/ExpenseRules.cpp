@@ -1,6 +1,7 @@
 #include "ExpenseRules.h"
 
 #include <algorithm>
+#include <cstring>
 #include <numeric>
 
 #include "records/JsonLine.h"
@@ -9,6 +10,19 @@
 #include "tasks/TaskRules.h"
 
 namespace expenses {
+
+Expense withoutText(const Expense& e) {
+  Expense plain;
+  std::memcpy(plain.id, e.id, sizeof(plain.id));
+  plain.amount = e.amount;
+  plain.at = e.at;
+  plain.day = e.day;
+  plain.created = e.created;
+  plain.updated = e.updated;
+  plain.version = e.version;
+  plain.rev = e.rev;
+  return plain;
+}
 
 bool amountValid(int64_t amount) { return amount >= kMinAmount && amount <= kMaxAmount; }
 

@@ -1857,6 +1857,8 @@ void CrossPointWebServer::handleExpensesApi() const {
   }
 
   expenses::ExpenseLog log(records::SdRecordIo::instance());
+  // A month move cut short by a failure or a power cut is finished first, so no Expense counts twice.
+  if (log.resumeMove() != expenses::ExpenseLog::Result::Ok) LOG_ERR("WEB", "Expenses API: could not finish a move");
   if (method == HTTP_GET) {
     // Off the stack: a month can hold hundreds of rows.
     auto page = makeUniqueNoThrow<expenses::MonthExpenses>();

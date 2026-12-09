@@ -36,6 +36,11 @@ struct Expense {
 
 bool amountValid(int64_t amount);
 
+// A copy of the plain members (id, amount, times, Day, version, rev); Category and note are left empty, so nothing
+// is allocated and nothing can run out of PSRAM. Enough for ExpenseLog::edit and remove, which find the Expense by
+// its id and Day.
+Expense withoutText(const Expense& e);
+
 // Trimmed and cut on a UTF-8 character boundary (24 and 80 bytes).
 std::string cleanCategory(std::string_view name);
 std::string cleanNote(std::string_view note);

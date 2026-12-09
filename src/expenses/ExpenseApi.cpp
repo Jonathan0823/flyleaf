@@ -126,7 +126,7 @@ std::optional<Expense> findIn(const ExpenseLog& log, int year, int month, const 
     return std::nullopt;
   }
   const auto it = std::find_if(m.items.begin(), m.items.end(), [&](const Expense& e) { return id == e.id; });
-  if (it != m.items.end()) return *it;
+  if (it != m.items.end()) return std::move(*it);  // moved, not copied: a copy would allocate its text again
   out = error(404, "not_found", "No such Expense");
   return std::nullopt;
 }

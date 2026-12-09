@@ -326,3 +326,170 @@ TEST(ExpenseLogEdit, AMoveIsRefusedWhenTheOldMonthCannotTakeItsTombstone) {
   EXPECT_EQ(log.edit(first, m.items[0], change), R::TooLarge);
   EXPECT_EQ(io.files.count(kAug), 0u);  // nothing was written to the new month
 }
+
+// ---- month moves that are cut short (the move journal) ----
+
+namespace {
+const char* kJournal = "/.flyleaf/expenses/move.pending";
+
+// An Expense on 1 Sep, moved to 31 Aug: returns its id and the context used.
+std::string addOnFirstSep(FakeRecordIo& io, ExpenseLog& log, tasks::DayContext& first, MonthExpenses& m) {
+  first = ctxAt(tasks::dayOfCivil(2026, 9, 1) * 86400 + 5 * 3600);
+  EXPECT_EQ(log.add(first, 8000, "Food", "x", 1), R::Ok);
+  EXPECT_TRUE(log.load(2026, 9, m));
+  EXPECT_EQ(m.items.size(), 1u);
+  (void)io;
+  return m.items.empty() ? std::string() : std::string(m.items[0].id);
+}
+}  // namespace
+
+TEST(ExpenseLogMove, AFinishedMoveLeavesNoJournal) {
+  FakeRecordIo io;
+  ExpenseLog log(io);
+  tasks::DayContext first;
+  MonthExpenses m;
+  addOnFirstSep(io, log, first, m);
+  Edit change;
+  change.day = first.today - 1;
+  ASSERT_EQ(log.edit(first, m.items[0], change), R::Ok);
+  EXPECT_EQ(io.files.count(kJournal), 0u);
+}
+
+TEST(ExpenseLogMove, AFailedTombstoneIsFinishedLaterSoTheExpenseCountsOnce) {
+  FakeRecordIo io;
+  ExpenseLog log(io);
+  tasks::DayContext first;
+  MonthExpenses m;
+  const std::string id = addOnFirstSep(io, log, first, m);
+  Edit change;
+  change.day = first.today - 1;  // 31 Aug
+  io.appendsBeforeFailure = 1;   // the new month's line is written, the old month's tombstone fails
+  ASSERT_EQ(log.edit(first, m.items[0], change), R::IoError);
+  ASSERT_EQ(io.files.count(kJournal), 1u);
+
+  // After a restart: both months still list it until the move is finished.
+  ExpenseLog again(io);
+  MonthExpenses sep, aug;
+  ASSERT_TRUE(again.load(2026, 9, sep));
+  EXPECT_EQ(sep.items.size(), 1u);
+  ASSERT_EQ(again.resumeMove(), R::Ok);
+  EXPECT_EQ(io.files.count(kJournal), 0u);
+  ASSERT_TRUE(again.load(2026, 9, sep));
+  ASSERT_TRUE(again.load(2026, 8, aug));
+  EXPECT_TRUE(sep.items.empty());
+  ASSERT_EQ(aug.items.size(), 1u);
+  EXPECT_EQ(std::string(aug.items[0].id), id);
+  // Finishing again changes nothing.
+  const std::string sepFile = io.files[kSep];
+  EXPECT_EQ(again.resumeMove(), R::Ok);
+  EXPECT_EQ(io.files[kSep], sepFile);
+}
+
+TEST(ExpenseLogMove, TheNextEditFinishesAnInterruptedMoveFirst) {
+  FakeRecordIo io;
+  ExpenseLog log(io);
+  tasks::DayContext first;
+  MonthExpenses m;
+  addOnFirstSep(io, log, first, m);
+  Edit change;
+  change.day = first.today - 1;
+  io.appendsBeforeFailure = 1;
+  ASSERT_EQ(log.edit(first, m.items[0], change), R::IoError);
+  MonthExpenses aug;
+  ASSERT_TRUE(log.load(2026, 8, aug));
+  ASSERT_EQ(aug.items.size(), 1u);
+  Edit amount;
+  amount.amount = 9000;
+  ASSERT_EQ(log.edit(first, aug.items[0], amount), R::Ok);
+  MonthExpenses sep;
+  ASSERT_TRUE(log.load(2026, 9, sep));
+  EXPECT_TRUE(sep.items.empty());
+  EXPECT_EQ(io.files.count(kJournal), 0u);
+}
+
+TEST(ExpenseLogMove, AJournalWhoseMoveNeverLandedKeepsTheOldCopy) {
+  FakeRecordIo io;
+  ExpenseLog log(io);
+  tasks::DayContext first;
+  MonthExpenses m;
+  addOnFirstSep(io, log, first, m);
+  Edit change;
+  change.day = first.today - 1;
+  ASSERT_EQ(log.edit(first, m.items[0], change), R::Ok);
+  // Rebuild the state of a cut right after the journal was written: no August line, no tombstone yet.
+  const std::string journal = "move 2026-09 2026-08\n" + lineOf(io, kSep, 1) + "\n";
+  io.files.erase(kAug);
+  io.files[kSep] = lineOf(io, kSep, 0) + "\n";
+  io.files[kJournal] = journal;
+  ASSERT_EQ(log.resumeMove(), R::Ok);
+  MonthExpenses sep;
+  ASSERT_TRUE(log.load(2026, 9, sep));
+  EXPECT_EQ(sep.items.size(), 1u);  // nothing was lost
+  EXPECT_EQ(io.files.count(kJournal), 0u);
+}
+
+TEST(ExpenseLogMove, AnOldCopyEditedSinceTheCutIsKept) {
+  FakeRecordIo io;
+  ExpenseLog log(io);
+  tasks::DayContext first;
+  MonthExpenses m;
+  addOnFirstSep(io, log, first, m);
+  Edit change;
+  change.day = first.today - 1;
+  io.appendsBeforeFailure = 1;
+  ASSERT_EQ(log.edit(first, m.items[0], change), R::IoError);
+  const std::string journal = io.files[kJournal];
+  io.files.erase(kJournal);  // as if the old copy were edited by firmware that predates the journal
+  Edit amount;
+  amount.amount = 1234;
+  ASSERT_EQ(log.edit(first, m.items[0], amount), R::Ok);
+  io.files[kJournal] = journal;
+  ASSERT_EQ(log.resumeMove(), R::Ok);
+  MonthExpenses sep;
+  ASSERT_TRUE(log.load(2026, 9, sep));
+  ASSERT_EQ(sep.items.size(), 1u);
+  EXPECT_EQ(sep.items[0].amount, 1234);
+}
+
+TEST(ExpenseLogMove, ATornJournalIsDropped) {
+  FakeRecordIo io;
+  ExpenseLog log(io);
+  io.files[kJournal] = "move 2026-09 2026-0";
+  EXPECT_EQ(log.resumeMove(), R::Ok);
+  EXPECT_EQ(io.files.count(kJournal), 0u);
+}
+
+TEST(ExpenseLogMove, AMoveWhoseJournalCannotBeWrittenChangesNothing) {
+  FakeRecordIo io;
+  ExpenseLog log(io);
+  tasks::DayContext first;
+  MonthExpenses m;
+  addOnFirstSep(io, log, first, m);
+  Edit change;
+  change.day = first.today - 1;
+  io.partialWriteBytes = 5;
+  EXPECT_EQ(log.edit(first, m.items[0], change), R::IoError);
+  EXPECT_EQ(io.files.count(kAug), 0u);
+  EXPECT_EQ(io.files.count(kJournal), 0u);
+}
+
+TEST(ExpenseLogMove, ACopyWithoutTextIsEnoughToEditAndHasNoText) {
+  FakeRecordIo io;
+  ExpenseLog log(io);
+  tasks::DayContext first;
+  MonthExpenses m;
+  const std::string id = addOnFirstSep(io, log, first, m);
+  const Expense plain = withoutText(m.items[0]);
+  EXPECT_EQ(std::string(plain.id), id);
+  EXPECT_EQ(plain.day, m.items[0].day);
+  EXPECT_EQ(plain.amount, 8000);
+  EXPECT_TRUE(plain.category.empty());
+  EXPECT_TRUE(plain.note.empty());
+  Edit amount;
+  amount.amount = 7000;
+  ASSERT_EQ(log.edit(first, plain, amount), R::Ok);
+  ASSERT_TRUE(log.load(2026, 9, m));
+  ASSERT_EQ(m.items.size(), 1u);
+  EXPECT_EQ(m.items[0].amount, 7000);
+  EXPECT_EQ(std::string(m.items[0].category.c_str()), "Food");  // the text was kept from the stored line
+}

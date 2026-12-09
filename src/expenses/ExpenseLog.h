@@ -15,6 +15,9 @@
 namespace expenses {
 
 constexpr char kExpensesDir[] = "/.flyleaf/expenses";
+// In the Expenses directory while a move between months is half done: "move YYYY-MM YYYY-MM\n<tombstone>\n" (the
+// old month, the new month, the old month's tombstone line).
+constexpr char kMoveJournal[] = "move.pending";
 
 // One month's live Expenses, newest first (by time, then by id), held in PSRAM.
 struct MonthExpenses {
@@ -57,12 +60,18 @@ class ExpenseLog {
              uint32_t random, std::optional<int64_t> day = std::nullopt, std::string* newId = nullptr);
 
   // Appends a line with the same id, the changes and rev + 1; the newest line wins. Unknown members are kept byte
-  // for byte. A Day in another month is written there first, then a tombstone in the old month. Checks as add();
-  // NotFound when `current` is no longer live in its month.
+  // for byte. A Day in another month is written there first, then a tombstone in the old month; a move journal
+  // (kMoveJournal) written before either lets resumeMove() finish the old month after a failure or a power cut.
+  // Checks as add(); NotFound when `current` is no longer live in its month. Reads only `current`'s id and Day.
   Result edit(const tasks::DayContext& ctx, const Expense& current, const Edit& change);
 
-  // Appends a tombstone (rev + 1) for `current`.
+  // Appends a tombstone (rev + 1) for `current`. Reads only its id and Day.
   Result remove(const tasks::DayContext& ctx, const Expense& current);
+
+  // Finishes a month move a failure or a power cut interrupted: when the new month has the Expense and the old one
+  // still holds it unchanged, the old month gets its tombstone. Then the journal goes. Ok when there was nothing
+  // to do. edit() and remove() call it first; screens call it before they load a month.
+  Result resumeMove();
 
   // Reads one month's file once. False on a read error or when PSRAM ran out (`out` is empty then).
   bool load(int year, int month, MonthExpenses& out) const;
@@ -70,11 +79,16 @@ class ExpenseLog {
  private:
   using Fields = std::vector<std::pair<std::string, std::string>>;
   bool latestLine(const Expense& current, std::string& line, Result& error) const;
+  // The newest line of `id` in the month, deleted or not; `found` is false when the month has none.
+  Result newestLine(int year, int month, std::string_view id, std::string& line, bool& found) const;
+  bool writeJournal(int fromYear, int fromMonth, int toYear, int toMonth, const std::string& tombstone);
   static Result convert(records::MonthlyLog::Result r);
   Result freshId(int64_t now, uint32_t random, int year, int month, std::string& id) const;
   static Result tombstoneLine(const tasks::DayContext& ctx, const std::string& line, std::string& marked);
   Result tombstone(const tasks::DayContext& ctx, const std::string& line, int year, int month);
 
+  records::RecordIo& io;
+  std::string journalPath;
   records::MonthlyLog log;
 };
 
