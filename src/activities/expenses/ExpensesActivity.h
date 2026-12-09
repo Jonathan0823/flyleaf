@@ -1,5 +1,7 @@
 #pragma once
 
+#include <BoardConfig.h>
+
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -75,6 +77,15 @@ class ExpensesActivity final : public Activity {
   int firstVisible(const Layout& l, int count) const;
   void moveRow(int delta);
   void openRow(int n);
+  // Index (in the Day's list) of the Expense row drawn at `y`, or -1.
+  int rowAt(const Layout& l, int y) const;
+  int revealWidth(const Layout& l) const;  // the "..." button a left swipe shows at the end of a row
+  void closeReveal();
+#if FREEINK_CAP_TOUCH
+  // Touch gestures on the Day's Expenses: a long-press opens the edit menu; a left swipe reveals a button that
+  // opens the same menu (its Delete asks first). True when the pass is used up.
+  bool handleTouchGestures();
+#endif
 
   // Edit menu of an Expense. Callers pass a copy without its text (expenses::withoutText: nothing to allocate, so
   // nothing to fail) since a reload frees the row; `title` is what the menu shows.
@@ -98,5 +109,6 @@ class ExpensesActivity final : public Activity {
   int64_t selectedDay = 0;
   int rowSel = -1;   // highlighted Expense of the Day (button navigation), -1 = none
   int firstRow = 0;  // first Expense of the Day shown
+  int revealedRow = -1;  // Expense of the Day whose swipe button is showing, -1 = none (changed under the render lock)
   OptionPopup optionPopup;
 };

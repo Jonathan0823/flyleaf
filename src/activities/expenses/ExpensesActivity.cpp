@@ -122,6 +122,7 @@ void ExpensesActivity::reload() {
     const int count = dayCount();
     if (rowSel >= count) rowSel = count - 1;
     if (firstRow >= count) firstRow = 0;
+    revealedRow = -1;  // rows may have changed under the button
   }
   if (failed) {
     // Every reload says so: a failed read must not pass for an empty month. A missing file is not a failure.
@@ -204,6 +205,7 @@ void ExpensesActivity::moveRow(const int delta) {
   const int shown = visibleRows(l, count);
   {
     RenderLock lock(*this);
+    revealedRow = -1;
     rowSel = rowSel < 0 ? (delta > 0 ? 0 : count - 1) : std::clamp(rowSel + delta, 0, count - 1);
     const int first = firstVisible(l, count);
     if (rowSel < first)
@@ -215,6 +217,64 @@ void ExpensesActivity::moveRow(const int delta) {
   }
   requestUpdate();
 }
+
+int ExpensesActivity::rowAt(const Layout& l, const int y) const {
+  const int count = dayCount();
+  if (count == 0 || y < l.listY || y >= l.listBottom) return -1;
+  const int slot = (y - l.listY) / l.rowH;
+  if (slot >= visibleRows(l, count)) return -1;
+  return firstVisible(l, count) + slot;
+}
+
+int ExpensesActivity::revealWidth(const Layout& l) const { return std::max(l.rowH, 72); }
+
+void ExpensesActivity::closeReveal() {
+  bool was = false;
+  {
+    RenderLock lock(*this);
+    was = revealedRow >= 0;
+    revealedRow = -1;
+  }
+  if (was) requestUpdate();
+}
+
+#if FREEINK_CAP_TOUCH
+bool ExpensesActivity::handleTouchGestures() {
+  if (!mappedInput.hasTouch() || !day.valid || viewYear == 0) return false;
+  int x = 0;
+  int y = 0;
+  if (mappedInput.wasScreenLongPress(x, y)) {
+    if (dayRolledOver()) return true;
+    const int n = rowAt(layout(), y);
+    closeReveal();
+    if (n >= 0) openRow(n);
+    return true;
+  }
+  if (revealedRow >= 0 && mappedInput.wasScreenTapped(x, y)) {
+    const Layout l = layout();
+    const int n = revealedRow;
+    const bool onButton = x >= l.left + l.width - revealWidth(l) && rowAt(l, y) == n;
+    closeReveal();
+    if (onButton && !dayRolledOver()) openRow(n);
+    return true;
+  }
+  const auto swipe = mappedInput.wasSwipe(&x, &y);
+  if (swipe == MappedInputManager::SwipeDir::None) return false;
+  if (swipe == MappedInputManager::SwipeDir::Left) {
+    if (dayRolledOver()) return true;
+    const int n = rowAt(layout(), y);
+    if (n < 0) return false;
+    {
+      RenderLock lock(*this);
+      revealedRow = n;
+    }
+    requestUpdate();
+    return true;
+  }
+  closeReveal();
+  return swipe == MappedInputManager::SwipeDir::Right;
+}
+#endif
 
 void ExpensesActivity::openRow(const int n) {
   const expenses::Expense* row = nthOfDay(n);
@@ -240,6 +300,7 @@ void ExpensesActivity::goToDay(const int64_t target) {
     cal.select(dom);
     rowSel = -1;
     firstRow = 0;
+    revealedRow = -1;
   }
   requestUpdate();
 }
@@ -315,7 +376,14 @@ void ExpensesActivity::handleTap(const int x, const int y) {
 
 void ExpensesActivity::loop() {
   if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
+#if FREEINK_CAP_TOUCH
+  if (handleTouchGestures()) return;
+#endif
   if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
+    if (revealedRow >= 0) {
+      closeReveal();
+      return;
+    }
     finish();
     return;
   }
@@ -663,6 +731,12 @@ void ExpensesActivity::render(RenderLock&&) {
         }
         renderer.drawLine(l.left, rowY + l.rowH - 1, l.left + l.width, rowY + l.rowH - 1, true);
         if (first + k == rowSel) renderer.drawRect(l.left - 2, rowY, l.width + 4, l.rowH - 1, 2, true);
+        if (first + k == revealedRow) {
+          const int rw = revealWidth(l);
+          renderer.fillRect(l.left + l.width - rw, rowY, rw, l.rowH - 1, true);
+          drawCentered(renderer, UI_10_FONT_ID, l.left + l.width - rw, rowY, rw, l.rowH - 1, "...", false,
+                       EpdFontFamily::BOLD);
+        }
       }
       if (count > shown) {
         char more[32];
