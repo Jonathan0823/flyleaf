@@ -65,6 +65,15 @@ TEST(FileTransferLayoutTest, AccessPointCaptionHasRoomForTwoLines) {
   }
 }
 
+TEST(FileTransferLayoutTest, AccessPointCaptionReservesTheRequestedLinesAndStaysOnScreen) {
+  const auto layout = landscapeLayout(true, kWidth, kTop, kBottom, kPad, kGap, kLine, kMaxQr, 4);
+  for (const auto& column : layout.columns) {
+    EXPECT_GE(column.caption.h, 4 * kLine);
+    EXPECT_TRUE(inside(column.caption, 0, kTop, kWidth, kBottom));
+    EXPECT_FALSE(overlap(column.qr, column.caption));
+  }
+}
+
 TEST(FileTransferLayoutTest, AccessPointQrNeverExceedsThePortraitSize) {
   const auto layout = landscapeLayout(true, kWidth, 0, 2000, kPad, kGap, kLine, kMaxQr);
   EXPECT_EQ(layout.columns[0].qr.w, kMaxQr);

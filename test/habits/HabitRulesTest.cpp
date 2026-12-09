@@ -123,6 +123,32 @@ TEST(LinkedHabit, FocusNeedsCompletedSessions) {
   EXPECT_TRUE(linkedMet(h, 0, 2));
 }
 
+TEST(LinkedHabit, ExpenseLinkRoundTripsWithAFixedThresholdOfOne) {
+  Habit h;
+  const std::string line = newHabitLine(idOf(3), kNow, "Spend log", Link::Expense, 1);
+  EXPECT_NE(line.find("\"link\":\"expense\""), std::string::npos);
+  EXPECT_NE(line.find("\"n\":1"), std::string::npos);
+  ASSERT_TRUE(parseHabit(line, h));
+  EXPECT_EQ(h.link, Link::Expense);
+  EXPECT_EQ(h.amount, 1u);
+  EXPECT_TRUE(validLink(Link::Expense, 1));
+  EXPECT_FALSE(validLink(Link::Expense, 0));
+  EXPECT_FALSE(validLink(Link::Expense, 2));
+}
+
+TEST(LinkedHabit, ExpenseLinkWithAnotherThresholdReadsAsAPlainHabit) {
+  Habit h;
+  ASSERT_TRUE(parseHabit(newHabitLine(idOf(4), kNow, "Spend log", Link::Expense, 2), h));
+  EXPECT_EQ(h.link, Link::None);
+}
+
+TEST(LinkedHabit, ExpenseNeedsAnExpenseOnTheDay) {
+  const Habit h = linked(Link::Expense, 1);
+  EXPECT_FALSE(linkedMet(h, 999, 99, 0));
+  EXPECT_TRUE(linkedMet(h, 0, 0, 1));
+  EXPECT_FALSE(linkedMet(linked(Link::Reading, 20), 0, 0, 5));
+}
+
 TEST(LinkedHabit, PlainHabitsNeverTickThemselves) { EXPECT_FALSE(linkedMet(linked(Link::None, 0), 999, 999)); }
 
 TEST(LinkedHabit, TicksOnlyWhenNothingIsOnFile) {

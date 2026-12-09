@@ -150,6 +150,13 @@ void drawIcon(const GfxRenderer& renderer, const Icon icon, const int x, const i
       pen.polyline(tick, 3, false);
       break;
     }
+    case Icon::Expenses: {
+      // A wallet: the body, its flap line and the clasp.
+      pen.rect(5, 12, 43, 40);
+      pen.line(5, 20, 43, 20);
+      pen.line(31, 30, 37, 30);
+      break;
+    }
     case Icon::Handheld:
       pen.rect(13, 3, 35, 45);
       pen.line(21, 38, 27, 38);

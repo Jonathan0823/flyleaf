@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Expenses - CrossPoint Reader</title>
+  <style>
+    .t-add { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .t-add input[type="text"] { flex: 1; min-width: 120px; }
+    .t-row { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--label-color); flex-wrap: wrap; }
+    .t-row .t-note { flex: 1; min-width: 140px; }
+    .t-meta { color: var(--label-color); font-size: 0.9em; }
+    .e-nav { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .e-day { font-weight: bold; padding-top: 10px; }
+    #e-status.error { color: #b00020; }
+    #e-status { min-height: 1.4em; }
+  </style>
+  <link rel="stylesheet" href="/assets/web.css" />
+  <link rel="icon" type="image/svg+xml" href="/assets/crosspoint-icon.svg" />
+</head>
+<body class="web-ui">
+  <!--#include file="shared/Header.html.inc" -->
+<main class="page-content">
+  <p class="t-meta"><a href="/tasks">Tasks &amp; Habits</a></p>
+  <div class="card">
+    <h2>Expenses</h2>
+    <div class="e-nav">
+      <button type="button" class="btn" id="e-prev">Earlier</button>
+      <strong id="e-month"></strong>
+      <button type="button" class="btn" id="e-next">Later</button>
+      <span id="e-total"></span>
+      <span id="e-today" class="t-meta"></span>
+    </div>
+    <form class="t-add" id="e-form">
+      <input type="number" id="e-amount" min="1" max="999999999" step="1" placeholder="Amount (Rp)" aria-label="Amount in rupiah" style="width: 140px;" required />
+      <input type="text" id="e-cat" maxlength="24" placeholder="Category" aria-label="Category" style="max-width: 140px;" required />
+      <input type="text" id="e-note" maxlength="80" placeholder="Note" aria-label="Note" />
+      <input type="date" id="e-day" aria-label="Day" />
+      <button type="submit" class="btn btn-primary">Add</button>
+    </form>
+    <p id="e-status" role="status"></p>
+    <div id="e-list"></div>
+    <p class="t-meta">Amounts are whole rupiah. Changes are saved at once. The device rereads them when you open Expenses.</p>
+  </div>
+  <div class="card">
+    <h2>Categories</h2>
+    <p class="t-meta">The device picks from this list (up to 12). Renaming or deleting one never changes past Expenses.</p>
+    <form class="t-add" id="c-form">
+      <input type="text" id="c-name" maxlength="24" placeholder="New Category" aria-label="New Category" required />
+      <button type="submit" class="btn btn-primary">Add</button>
+    </form>
+    <p id="c-status" role="status" class="t-meta"></p>
+    <div id="c-list"></div>
+  </div>
+</main>
+<!--#include file="shared/Footer.html.inc" -->
+
+<script>
+  (function () {
+    var API = '/api/expenses';
+    var listEl = document.getElementById('e-list');
+    var statusEl = document.getElementById('e-status');
+    var monthEl = document.getElementById('e-month');
+    var totalEl = document.getElementById('e-total');
+    var todayEl = document.getElementById('e-today');
+    var dayIn = document.getElementById('e-day');
+    var deviceToday = '';  // the device's Day, from X-Device-Day on each list GET; empty until the first one
+
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+    function today() { return deviceToday || ymd(new Date()); }
+    function yearBefore(s) {
+      var y = parseInt(s.slice(0, 4), 10), m = parseInt(s.slice(5, 7), 10) - 1, dd = parseInt(s.slice(8, 10), 10);
+      var t = new Date(y - 1, m, dd);
+      if (t.getMonth() !== m) t = new Date(y - 1, m + 1, 0);  // 29 Feb: fall back to 28 Feb
+      return ymd(t);
+    }
+    var now = new Date();
+    var month = now.getFullYear() + '-' + pad(now.getMonth() + 1);
+
+    function say(text, isError) {
+      statusEl.textContent = text || '';
+      statusEl.className = isError ? 'error' : '';
+    }
+    function nowSecs() { return Math.floor(Date.now() / 1000); }
+    function rupiah(n) { return 'Rp ' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+    function el(tag, cls, text) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text !== undefined) e.textContent = text;
+      return e;
+    }
+    function shift(delta) {
+      var y = parseInt(month.slice(0, 4), 10), m = parseInt(month.slice(5), 10) - 1 + delta;
+      y += Math.floor(m / 12);
+      m = ((m % 12) + 12) % 12;
+      month = y + '-' + pad(m + 1);
+      load();
+    }
+
+    // The Day can be today or up to 12 months back, counted from the device's Day.
+    function setLimits() {
+      dayIn.max = today();
+      dayIn.min = yearBefore(today());
+    }
+    setLimits();
+
+    function call(method, query, body) {
+      var opts = { method: method, headers: {} };
+      if (body !== undefined) {
+        opts.headers['Content-Type'] = 'application/json';
+        opts.body = JSON.stringify(body);
+      }
+      return fetch(API + (query || ''), opts).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (data) {
+          return { status: r.status, data: data, day: r.headers.get('X-Device-Day') || '' };
+        });
+      });
+    }
+    function problem(res) {
+      if (res.status === 409 && res.data.error === 'stale') return 'Changed elsewhere meanwhile. Showing the latest.';
+      if (res.status === 409 && res.data.error === 'no_clock') return 'Set the device clock first.';
+      if (res.status === 404) return 'That Expense is gone (moved or deleted). Showing the latest.';
+      if (res.status === 403) return 'Written by newer firmware: read-only.';
+      return res.data.message || 'Could not save (' + res.status + ').';
+    }
+    // onSaved(res), when given, runs after a successful save and before the list reloads.
+    function save(method, query, body, onSaved) {
+      say('Saving...');
+      return call(method, query, body).then(function (res) {
+        var ok = res.status >= 200 && res.status < 300;
+        say(ok ? '' : problem(res), !ok);
+        if (ok && onSaved) onSaved(res);
+        return load().then(function () { return ok; });
+      }).catch(function () { say('Device not reachable.', true); });
+    }
+
+    function row(x, m) {
+      var r = el('div', 't-row');
+      var q = '?id=' + encodeURIComponent(x.id) + '&month=' + m;  // the month this row was loaded from
+      var ro = x.readOnly;
+
+      var amount = el('input');
+      amount.type = 'number'; amount.min = 1; amount.max = 999999999; amount.step = 1;
+      amount.value = x.amount; amount.style.width = '130px'; amount.disabled = ro;
+      amount.setAttribute('aria-label', 'Amount');
+      amount.onchange = function () {
+        var n = Number(amount.value);
+        if (!Number.isInteger(n) || n < 1 || n > 999999999) { amount.value = x.amount; say('Amount must be a whole number from 1 to 999999999.', true); return; }
+        save('PUT', q, { amount: n, u: nowSecs() });
+      };
+      r.appendChild(amount);
+
+      var cat = el('input');
+      cat.type = 'text'; cat.maxLength = 24; cat.value = x.cat; cat.style.maxWidth = '130px'; cat.disabled = ro;
+      cat.setAttribute('aria-label', 'Category');
+      cat.onchange = function () {
+        if (!cat.value.trim()) { cat.value = x.cat; return; }
+        save('PUT', q, { cat: cat.value, u: nowSecs() });
+      };
+      r.appendChild(cat);
+
+      var note = el('input', 't-note');
+      note.type = 'text'; note.maxLength = 80; note.value = x.note; note.disabled = ro;
+      note.setAttribute('aria-label', 'Note');
+      note.onchange = function () { save('PUT', q, { note: note.value, u: nowSecs() }); };
+      r.appendChild(note);
+
+      var day = el('input');
+      day.type = 'date'; day.value = x.day; day.max = dayIn.max; day.min = dayIn.min; day.disabled = ro;
+      day.setAttribute('aria-label', 'Day');
+      day.onchange = function () {
+        if (!day.value) { day.value = x.day; return; }
+        save('PUT', q, { day: day.value, u: nowSecs() });
+      };
+      r.appendChild(day);
+
+      if (ro) {
+        r.appendChild(el('span', 't-meta', 'Read-only (newer firmware)'));
+      } else {
+        var del = el('button', 'btn btn-danger', 'Delete');
+        del.type = 'button';
+        del.onclick = function () {
+          if (confirm('Delete this Expense (' + rupiah(x.amount) + ')?')) save('DELETE', q + '&u=' + nowSecs());
+        };
+        r.appendChild(del);
+      }
+      return r;
+    }
+
+    function load() {
+      var want = month;  // a slow reply for a month the user has left is ignored
+      monthEl.textContent = month;
+      return call('GET', '?month=' + want).then(function (res) {
+        if (want !== month) return;
+        if (res.status !== 200) { say(problem(res), true); return; }
+        if (/^\d{4}-\d{2}-\d{2}$/.test(res.day) && res.day !== deviceToday) { deviceToday = res.day; setLimits(); }
+        var items = res.data.expenses || [];
+        totalEl.textContent = 'Total ' + rupiah(res.data.total);
+        var todayDay = today();
+        var todaySum = 0;
+        items.forEach(function (x) { if (x.day === todayDay) todaySum += x.amount; });
+        todayEl.textContent = want === todayDay.slice(0, 7) ? 'Today ' + rupiah(todaySum) : '';
+        listEl.textContent = '';
+        if (!items.length) listEl.appendChild(el('p', 't-meta', 'No Expenses this month.'));
+        var lastDay = '';
+        items.forEach(function (x) {
+          if (x.day !== lastDay) { lastDay = x.day; listEl.appendChild(el('div', 'e-day', x.day)); }
+          listEl.appendChild(row(x, want));
+        });
+      }).catch(function () { say('Device not reachable.', true); });
+    }
+
+    document.getElementById('e-prev').onclick = function () { shift(-1); };
+    document.getElementById('e-next').onclick = function () { shift(1); };
+    var adding = false;
+    document.getElementById('e-form').onsubmit = function (ev) {
+      ev.preventDefault();
+      if (adding) return;  // a create is still pending: don't send it twice
+      var amount = document.getElementById('e-amount');
+      var cat = document.getElementById('e-cat');
+      var note = document.getElementById('e-note');
+      var n = Number(amount.value);
+      if (!Number.isInteger(n) || n < 1 || n > 999999999) { say('Amount must be a whole number from 1 to 999999999.', true); return; }
+      var body = { amount: n, cat: cat.value };
+      if (note.value) body.note = note.value;
+      if (dayIn.value) body.day = dayIn.value;
+      adding = true;
+      // What was sent: a field the user changed while the save was pending keeps the new text.
+      var sent = { amount: amount.value, note: note.value, day: dayIn.value };
+      save('POST', '', body, function (res) {
+        // Show the month it landed in: the saved Day, else the one sent, else the device's Today (a blank Day).
+        var saved = /^\d{4}-\d{2}-\d{2}$/.test(res.data.day) ? res.data.day : (body.day || today());
+        month = saved.slice(0, 7);
+      }).then(function (ok) {
+        adding = false;
+        if (!ok) return;
+        if (amount.value === sent.amount) amount.value = '';
+        if (note.value === sent.note) note.value = '';
+        if (dayIn.value === sent.day) dayIn.value = '';
+      });
+    };
+    load();
+
+    // ---- Categories ----
+    var CAT_API = '/api/expense-categories';
+    var catListEl = document.getElementById('c-list');
+    var catStatus = document.getElementById('c-status');
+    var cats = [];
+
+    function catSay(text, isError) {
+      catStatus.textContent = text || '';
+      catStatus.style.color = isError ? '#b00020' : '';
+    }
+    function catCall(method, query, body) {
+      var opts = { method: method, headers: {} };
+      if (body !== undefined) {
+        opts.headers['Content-Type'] = 'application/json';
+        opts.body = JSON.stringify(body);
+      }
+      return fetch(CAT_API + (query || ''), opts).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (data) {
+          return { status: r.status, data: data };
+        });
+      });
+    }
+    function showCats(list) {
+      cats = list || [];
+      catListEl.textContent = '';
+      cats.forEach(function (c, i) {
+        var r = el('div', 't-row');
+        var name = el('input', 't-note');
+        name.type = 'text'; name.maxLength = 24; name.value = c.name; name.disabled = c.locked;
+        name.setAttribute('aria-label', 'Category name');
+        name.onchange = function () {
+          if (!name.value.trim()) { name.value = c.name; return; }
+          catSave('PUT', '?id=' + encodeURIComponent(c.id), { name: name.value });
+        };
+        r.appendChild(name);
+        if (c.locked) {
+          r.appendChild(el('span', 't-meta', 'Always last'));
+        } else {
+          var up = el('button', 'btn', 'Up');
+          up.type = 'button'; up.disabled = i === 0;
+          up.onclick = function () { move(i, -1); };
+          var down = el('button', 'btn', 'Down');
+          down.type = 'button'; down.disabled = i >= cats.length - 2;  // Other stays last
+          down.onclick = function () { move(i, 1); };
+          var del = el('button', 'btn btn-danger', 'Delete');
+          del.type = 'button';
+          del.onclick = function () {
+            if (confirm('Delete the Category "' + c.name + '"? Past Expenses keep it.')) catSave('DELETE', '?id=' + encodeURIComponent(c.id));
+          };
+          r.appendChild(up); r.appendChild(down); r.appendChild(del);
+        }
+        catListEl.appendChild(r);
+      });
+    }
+    function move(i, delta) {
+      var ids = cats.filter(function (c) { return !c.locked; }).map(function (c) { return c.id; });
+      var t = ids[i]; ids[i] = ids[i + delta]; ids[i + delta] = t;
+      catSave('PUT', '', { ids: ids });  // one save
+    }
+    function catProblem(res) {
+      var e = res.data.error;
+      if (e === 'duplicate_name') return 'Another Category already has that name.';
+      if (e === 'cat_cap') return 'At most 12 Categories, Other included.';
+      if (e === 'no_clock') return 'Set the device clock first.';
+      if (e === 'other_locked') return 'Other can\'t be renamed or deleted.';
+      if (res.status === 404) return 'That Category is gone. Showing the latest.';
+      return res.data.message || 'Could not save (' + res.status + ').';
+    }
+    function loadCats() {
+      return catCall('GET').then(function (res) {
+        if (res.status === 200) showCats(res.data.categories); else catSay(catProblem(res), true);
+      }).catch(function () { catSay('Device not reachable.', true); });
+    }
+    function catSave(method, query, body) {
+      catSay('Saving...');
+      return catCall(method, query, body).then(function (res) {
+        var ok = res.status >= 200 && res.status < 300;
+        catSay(ok ? '' : catProblem(res), !ok);
+        if (ok) { showCats(res.data.categories); return true; }
+        return loadCats().then(function () { return false; });
+      }).catch(function () { catSay('Device not reachable.', true); return false; });
+    }
+    var catAdding = false;
+    document.getElementById('c-form').onsubmit = function (ev) {
+      ev.preventDefault();
+      if (catAdding) return;
+      var input = document.getElementById('c-name');
+      catAdding = true;
+      var sent = input.value;
+      catSave('POST', '', { name: sent }).then(function (ok) {
+        catAdding = false;
+        if (ok && input.value === sent) input.value = '';  // a name typed while saving stays
+      });
+    };
+    loadCats();
+  })();
+</script>
+</body>
+</html>

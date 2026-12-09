@@ -33,12 +33,25 @@ TEST(HomeLayoutTest, MatchesTheApprovedMockupAt480x800) {
   EXPECT_EQ(l.pomodoroButton.h, 42);
   const int xs[3] = {24, 172, 320};
   const int ys[2] = {398, 560};
-  for (int i = 0; i < 6; ++i) {
+  for (int i = 0; i < HomeModel::kMaxTiles; ++i) {
     EXPECT_EQ(l.tiles[i].x, xs[i % 3]) << i;
     EXPECT_EQ(l.tiles[i].y, ys[i / 3]) << i;
     EXPECT_EQ(l.tiles[i].w, 136) << i;
     EXPECT_EQ(l.tiles[i].h, 150) << i;
   }
+  // The mode icon: top right of the header, beside the clock and above the battery.
+  EXPECT_EQ(l.modeIcon.x, 418);
+  EXPECT_EQ(l.modeIcon.y, 50);
+  EXPECT_EQ(l.modeIcon.w, 36);
+  EXPECT_EQ(l.modeIcon.h, 36);
+}
+
+TEST(HomeLayoutTest, ModeIconTouchBoxIsTapSizedAndClearOfTheDivider) {
+  const auto l = sticky();
+  EXPECT_GE(l.modeTouch.w, 44);
+  EXPECT_GE(l.modeTouch.h, 44);
+  EXPECT_LE(l.modeTouch.x + l.modeTouch.w, 480);
+  EXPECT_LT(l.modeTouch.y + l.modeTouch.h, l.divider.y);
 }
 
 TEST(HomeLayoutTest, EverythingFitsInsideTheContentArea) {
@@ -116,6 +129,14 @@ TEST(DeskLayoutTest, MatchesTheM2MockupAt800x480) {
   EXPECT_EQ(l.reading.y + l.reading.h, 452);
   EXPECT_EQ(l.left, 40);
   EXPECT_EQ(l.clockBaseline, 442);
+}
+
+TEST(DeskLayoutTest, ExpensesLinkSitsAboveTheColumnAndBelowTheStatusLine) {
+  const auto l = desk();
+  EXPECT_EQ(l.expenses.x, l.pomodoro.x);
+  EXPECT_LE(l.expenses.y + l.expenses.h, l.rule.y);
+  EXPECT_GE(l.expenses.h, 40);
+  EXPECT_GT(l.expenses.y, l.homeTouch.y + l.homeTouch.h);
 }
 
 TEST(DeskLayoutTest, ColumnStacksPomodoroThenItsButtonThenReadingInsideTheRule) {

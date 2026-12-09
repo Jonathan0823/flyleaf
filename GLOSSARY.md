@@ -36,7 +36,7 @@ The Record that a Habit was done on a given day, made by the owner or automatica
 _Avoid_: check-in, completion
 
 **Linked Habit**:
-A Habit ticked automatically once the day's Reading Sessions reach N minutes, or the day's Focus Sessions reach N sessions.
+A Habit ticked automatically once the day's Reading Sessions reach N minutes, the day's Focus Sessions reach N sessions, or (threshold fixed at 1) the first Expense saved on a Day. Undoing an automatic Tick holds for the rest of that Day; deleting that Day's Expense doesn't remove the Tick.
 _Avoid_: auto habit, smart habit
 
 ## Days
@@ -44,6 +44,16 @@ _Avoid_: auto habit, smart habit
 **Day**:
 The span from one local midnight to the next, in the device's time zone; Today, due dates and Ticks all use it.
 _Avoid_: date (for the span)
+
+## Expenses
+
+**Expense**:
+Money the owner spent: an amount in whole rupiah, a Category, an optional note and a Day. Recorded by hand now; from Phase 3 the phone can add them too, as pending until confirmed.
+_Avoid_: spending, transaction, purchase
+
+**Category**:
+The label on an Expense, chosen from the owner's list (seeded with Food, Transport, Shopping, Bills, Health, Fun and Other). Other is always there, last, and can't be deleted. An Expense keeps the Category name it was saved with.
+_Avoid_: tag, type
 
 ## Sessions
 

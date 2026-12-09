@@ -16,7 +16,7 @@ Response failure(R r) {
     case R::BadTitle:
       return error(400, "bad_title", "Title is empty");
     case R::BadLink:
-      return error(400, "bad_link", "A link needs 1-600 minutes (read) or 1-20 sessions (focus)");
+      return error(400, "bad_link", "A link needs 1-600 minutes (read), 1-20 sessions (focus) or 1 (expense)");
     case R::CapReached:
       return error(409, "cap_reached", "Too many Habits (20)");
     case R::NotFound:
@@ -89,11 +89,17 @@ bool readLink(std::string_view body, LinkRequest& req, Response& out) {
   std::string text;
   const Get g = records::api::getString(body, "link", text);
   req.linkSent = g != Get::Missing;
-  if (g == Get::WrongType || (g == Get::Ok && text != "read" && text != "focus" && !text.empty())) {
-    out = error(400, "bad_link", "link must be \"read\", \"focus\" or null");
+  if (g == Get::WrongType ||
+      (g == Get::Ok && text != "read" && text != "focus" && text != "expense" && !text.empty())) {
+    out = error(400, "bad_link", "link must be \"read\", \"focus\", \"expense\" or null");
     return false;
   }
-  if (g == Get::Ok) req.link = text == "read" ? Link::Reading : text == "focus" ? Link::Focus : Link::None;
+  if (g == Get::Ok) {
+    req.link = text == "read"      ? Link::Reading
+               : text == "focus"   ? Link::Focus
+               : text == "expense" ? Link::Expense
+                                   : Link::None;
+  }
   const Get a = records::api::getInt(body, "amount", req.amount);
   req.amountSent = a != Get::Missing;
   if (a == Get::WrongType || (a == Get::Ok && (req.amount < 0 || req.amount > 100000))) {
@@ -111,7 +117,10 @@ std::string habitJson(const Habit& h) {
   if (h.link == Link::None) {
     w.raw("link", "null").raw("amount", "null");
   } else {
-    w.str("link", h.link == Link::Reading ? "read" : "focus").num("amount", h.amount);
+    w.str("link", h.link == Link::Reading ? "read"
+                  : h.link == Link::Focus ? "focus"
+                                          : "expense")
+        .num("amount", h.amount);
   }
   w.num("best", h.best)
       .num("created", h.created)

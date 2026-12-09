@@ -33,7 +33,7 @@ What the firmware already does:
 
 ### Files
 
-- Records live in the hidden folder `/.flyleaf/records/` on the SD card, apart from CrossPoint's `/.crosspoint/` so custom data stays isolated. The owner can still copy it for backup. There is one file per record type: `items.jsonl` (tasks, recurring tasks and habits), `ticks.jsonl` (an item done on a day), `reading-sessions.jsonl`, `focus-sessions.jsonl` and `expenses.jsonl`.
+- Records live in the hidden folder `/.flyleaf/records/` on the SD card, apart from CrossPoint's `/.crosspoint/` so custom data stays isolated. The owner can still copy it for backup. There is one file per record type: `items.jsonl` (tasks, recurring tasks and habits), `ticks.jsonl` (an item done on a day), `reading-sessions.jsonl` and `focus-sessions.jsonl`. Expenses are the exception: they are split by month (see Monthly expense files below).
 - Reading and focus sessions get separate files because they have different fields and are read by different screens (reading stats, focus history). A daily review that needs both reads both files.
 - Files are UTF-8 JSON Lines: one JSON object per line, each line ending in `\n`.
 - The first line is a header: `{"schema":"flyleaf.tasks","v":1}`. `v` is the schema version of that file.
@@ -52,9 +52,28 @@ Every record line has these common fields:
 Type-specific fields follow. Rules for them:
 
 - Points in time are UTC epoch seconds. Things that belong to a calendar day (a habit tick, a task's due day) also store the local day as `"YYYY-MM-DD"`, so a later time zone change doesn't move them to another day.
-- Money is an integer in the smallest currency unit plus an ISO 4217 code (`"amount":25000,"cur":"IDR"`), never a float.
+- Money is an integer plus an ISO 4217 code (`"amount":25000,"cur":"IDR"`), never a float. For IDR the integer is whole rupiah (see Expenses).
 - Text fields have a fixed byte limit per field, cut on a UTF-8 boundary. A whole line stays under 1 KB.
 - Binary data (for example a future voice note, P01) is never stored in a line. It goes in its own file named after the record ID, and the record holds the path.
+
+### Expenses
+
+- An Expense is a Record of type `expense`, at `v`:1:
+  `{"id","t":"expense","v":1,"c","u"[,"del"],"amount":25000,"cur":"IDR","cat":"Food","note":"...","at":<epoch>,"day":"YYYY-MM-DD"}`
+- `amount` is an integer in **whole rupiah**, 1 to 999,999,999. ISO 4217 gives IDR 2 decimal places, but sen aren't used, so no sen are stored. The amount is always whole rupiah.
+- `cur` is always `"IDR"` for now, and is written on every line so another currency can be added later without migrating data.
+- `cat` is the Category's name at save time, at most 24 bytes. Renaming or deleting a Category never changes saved expenses.
+- `note` is optional, at most 80 bytes. Text cuts land on a UTF-8 character boundary.
+- `at` is when the expense happened (UTC epoch seconds). `day` is its local Day. Both default to now. The Day can be yesterday or any Day up to 12 months back, never in the future.
+
+### Monthly expense files
+
+- Expenses live in `/.flyleaf/expenses/YYYY-MM.jsonl`, one file per month, with the month taken from the expense's Day. A single `expenses.jsonl` is not used: a year of expenses in one file would grow and compact as one large file, and showing a month would read the whole year.
+- Each monthly file starts with the same header line as the other files.
+- An edit appends a new line with the same `id`, and the newest line wins, as for every type. A delete appends a tombstone (`del` set to true).
+- **Moving an expense to a Day in another month** writes a tombstone for it in the old month's file, and appends the expense to the new month's file with the **same `id`** and the next `rev`. The `id` never changes, which keeps later sync simple. Showing the old month then no longer lists the expense.
+- Showing a month reads only that month's file.
+- Expenses entered by hand count as confirmed. Phase 3 inbox expenses add a source and a pending or confirmed field as new fields, without raising `v`.
 
 ### Clock
 
@@ -113,3 +132,4 @@ These keep their current formats: CrossPoint clippings and highlights (reused as
 - 2026-12-08: ticking a recurring Task also writes `pt` (the tick time it belongs to), `pd` (the due date before the
   tick, `""` for none) and `pp` (the pin before it), so the tick can be undone that Day. They count only while `pt`
   equals `dt`; an untick, or an edit to `due` or `rep`, sets `pt` to 0. Added fields, so `v` stays 2.
+- 2026-12-08: expenses use monthly files under `/.flyleaf/expenses/`, the month taken from the expense's Day, with whole-rupiah IDR amounts (see Expenses). Moving an expense to another month keeps its `id`. Expenses are the only type added in this decision; income, accounts and transfers are out of scope.

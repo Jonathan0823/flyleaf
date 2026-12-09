@@ -25,6 +25,7 @@ enum class HomeMenuItem {
   OPDS_BROWSER,
   FILE_TRANSFER,
   POMODORO,
+  EXPENSES,
   SETTINGS_MENU,
   MODE_TOGGLE
 };
@@ -97,6 +98,7 @@ class ActivityManager {
   void goToPomodoro();
   // Opens the Reading stats screen over the current one; Back returns to it. The Today screen is the entry (#56).
   void goToStats();
+  void goToExpenses();     // the Expenses screen, replacing Home (Back returns to a fresh Home)
   void goToTasks();        // the Today screen, replacing Home (Back returns to a fresh Home)
   void goToJoinNetwork();  // File Transfer straight into Join Network (post heap-defrag reboot)
   void goToUsbDrive();

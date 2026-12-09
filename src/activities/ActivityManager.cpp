@@ -20,6 +20,7 @@
 #include "browser/OpdsBookBrowserActivity.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/StatusBandTapExclusion.h"
+#include "expenses/ExpensesActivity.h"
 #include "home/CrashActivity.h"
 #include "home/FileBrowserActivity.h"
 #include "home/HomeActivity.h"
@@ -299,6 +300,15 @@ void ActivityManager::goToTasks() {
   replaceActivity(std::move(activity));
 }
 
+void ActivityManager::goToExpenses() {
+  auto activity = makeUniqueNoThrow<ExpensesActivity>(renderer, mappedInput);
+  if (!activity) {
+    LOG_ERR("ACT", "OOM: Expenses activity");
+    return;
+  }
+  replaceActivity(std::move(activity));
+}
+
 void ActivityManager::goToPomodoro() { replaceActivity(std::make_unique<PomodoroActivity>(renderer, mappedInput)); }
 
 void ActivityManager::goToJoinNetwork() {
@@ -398,6 +408,8 @@ void ActivityManager::goHome(HomeMenuItem initialMenuItem, bool cleanInitialRefr
       initialMenuItem = HomeMenuItem::FILE_TRANSFER;
     } else if (activityName == "Pomodoro") {
       initialMenuItem = HomeMenuItem::POMODORO;
+    } else if (activityName == "Expenses") {
+      initialMenuItem = HomeMenuItem::EXPENSES;
     } else if (activityName == "Settings" || activityName == "SettingsList") {
       initialMenuItem = HomeMenuItem::SETTINGS_MENU;
     }

@@ -82,7 +82,40 @@ size_t EditableStore::liveCount() const {
       std::count_if(items.begin(), items.end(), [](const Entry& e) { return !e.header.isDeleted(); }));
 }
 
-EditableStore::Result EditableStore::put(const std::string& line) {
+EditableStore::Result EditableStore::put(const std::string& line) { return putRange(&line, 1); }
+
+EditableStore::Result EditableStore::putAll(const std::vector<std::string>& lines) {
+  return putRange(lines.data(), lines.size());
+}
+
+EditableStore::Result EditableStore::putRange(const std::string* lines, size_t count) {
+  if (count == 0) return Result::Ok;
+  // Undo slots are reserved up front with a probe: no allocation can fail while applying, and no line is copied.
+  std::vector<Undo, PsramAllocator<Undo>> undo;
+  if (!psram::canAllocate(count * sizeof(Undo))) return Result::OutOfMemory;
+  undo.reserve(count);
+  auto rollback = [&]() {
+    for (auto it = undo.rbegin(); it != undo.rend(); ++it) {
+      if (it->appended)
+        items.pop_back();
+      else
+        items[it->index] = std::move(it->previous);
+    }
+  };
+  for (size_t i = 0; i < count; ++i) {
+    const Result r = applyOne(lines[i], undo.emplace_back());
+    if (r != Result::Ok) {
+      undo.pop_back();
+      rollback();
+      return r;
+    }
+  }
+  const Result r = persist();
+  if (r != Result::Ok) rollback();
+  return r;
+}
+
+EditableStore::Result EditableStore::applyOne(const std::string& line, Undo& undo) {
   if (line.size() > kMaxLineBytes || line.find('\n') != std::string::npos) return Result::TooLarge;
   Entry fresh;
   if (!parseHeader(line, fresh.header) || fresh.header.version > maxVersion) return Result::BadRecord;
@@ -100,21 +133,15 @@ EditableStore::Result EditableStore::put(const std::string& line) {
 
   if (!exists && !reserveOneMore(items)) return Result::OutOfMemory;
 
-  Entry previous;
+  undo.index = index;
+  undo.appended = !exists;
   if (exists) {
-    previous = std::move(items[index]);
+    undo.previous = std::move(items[index]);
     items[index] = std::move(fresh);
   } else {
     items.push_back(std::move(fresh));
   }
-  const Result r = persist();
-  if (r != Result::Ok) {
-    if (exists)
-      items[index] = std::move(previous);
-    else
-      items.pop_back();
-  }
-  return r;
+  return Result::Ok;
 }
 
 EditableStore::Result EditableStore::markDeleted(const std::string& id, int64_t now) {

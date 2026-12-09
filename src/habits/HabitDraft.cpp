@@ -8,6 +8,8 @@ Link linkOf(const LinkChoice choice) {
       return Link::Reading;
     case LinkChoice::Focus:
       return Link::Focus;
+    case LinkChoice::Expense:
+      return Link::Expense;
     case LinkChoice::Manual:
       break;
   }
@@ -20,6 +22,8 @@ AmountRange amountRange(const LinkChoice choice) {
       return {1, kMaxReadMinutes, 20, 1, 10};
     case LinkChoice::Focus:
       return {1, kMaxFocusSessions, 2, 1, 5};
+    case LinkChoice::Expense:
+      return {kExpenseLinkAmount, kExpenseLinkAmount, kExpenseLinkAmount, 1, 1};  // fixed: no picker
     case LinkChoice::Manual:
       break;
   }

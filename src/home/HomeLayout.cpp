@@ -12,6 +12,9 @@ HandheldLayout computeHandheldLayout(const Box area) {
   const int cardW = area.w - 2 * L::kMargin;
   const int left = area.x + L::kMargin;
   using C = CardMetrics;
+  layout.modeIcon = Box{area.x + area.w - L::kModeIconRight - L::kModeIconSize, area.y + L::kModeIconTop,
+                        L::kModeIconSize, L::kModeIconSize};
+  layout.modeTouch = layout.modeIcon.grownBy(L::kModeTouchSlop);
   layout.divider = Box{left, area.y + L::kDividerTop, cardW, L::kDividerHeight};
   layout.bookCard = Box{left, area.y + L::kBookCardTop, cardW, C::kBookCardHeight};
   layout.bookCover = Box{left + C::kCoverInset, layout.bookCard.y + C::kCoverInset, C::kCoverWidth, C::kCoverHeight};
@@ -52,6 +55,7 @@ DeskLayout computeDeskLayout(const Box area) {
   layout.pomodoro = Box{columnX, top, L::kColumnWidth, L::kPomodoroHeight};
   layout.reading = Box{columnX, top + L::kReadingTop, L::kColumnWidth, L::kReadingHeight};
   layout.hint = Box{columnX, top + L::kHintTop, L::kColumnWidth, L::kHintHeight};
+  layout.expenses = Box{columnX, top - L::kExpensesGap - L::kExpensesHeight, L::kColumnWidth, L::kExpensesHeight};
   layout.todayLabel = Box{columnX, layout.reading.y, L::kColumnWidth, L::kTodayLabelHeight};
   for (int i = 0; i < HomeModel::kDeskTasks; ++i) {
     const int y = layout.todayLabel.y + L::kTodayLabelHeight + i * L::kTaskRowHeight;

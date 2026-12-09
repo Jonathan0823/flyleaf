@@ -110,6 +110,7 @@ add_subdirectory(records)
 add_subdirectory(reading_log)
 add_subdirectory(tasks)
 add_subdirectory(habits)
+add_subdirectory(expenses)
 add_subdirectory(focus_log)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)

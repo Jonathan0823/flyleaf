@@ -65,7 +65,8 @@ class FlyleafHomeUi final : public UiAppHost {
   void draw(UiScreen& screen);
   void publishControls(UiScreen& screen, const homemodel::Box& book, const homemodel::Box& pomodoro,
                        const homemodel::Box& button, int buttonSlop,
-                       const std::array<homemodel::Box, homemodel::HomeModel::kMaxTiles>& tiles);
+                       const std::array<homemodel::Box, homemodel::HomeModel::kMaxTiles>& tiles,
+                       const homemodel::Box& modeTouch);
   // charging comes from the LiveKey sampled for the same draw, so the bolt and the redraw check never disagree.
   homemodel::Inputs gatherInputs(bool charging) const;
   homemodel::HomeModel buildModel(const homemodel::Inputs& in) const;

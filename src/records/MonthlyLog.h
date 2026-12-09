@@ -37,7 +37,11 @@ class MonthlyLog {
 
   // Keeps the newest line of each id (ordered by each id's first appearance).
   // Deleted Records are dropped unless `includeDeleted`.
-  static LineList latestPerId(const LineList& lines, bool includeDeleted = false);
+  // When given, `outOfMemory` is set if the result was cut short by a failed allocation.
+  static LineList latestPerId(const LineList& lines, bool includeDeleted = false, bool* outOfMemory = nullptr);
+
+  // Whether a line of `lineBytes` would still fit in the month's file (Ok), or TooLarge / IoError. Writes nothing.
+  Result hasRoomFor(int year, int month, size_t lineBytes) const;
 
  private:
   RecordIo& io;
@@ -48,6 +52,8 @@ class MonthlyLog {
   // append skips the directory, size and tail checks. Any failure forgets it.
   std::string checkedPath;
   size_t checkedSize = 0;
+  // The file's size up to the end of its last complete line (a torn last line left out), read from its tail.
+  Result completeSize(const std::string& path, size_t size, size_t& complete) const;
 };
 
 }  // namespace records

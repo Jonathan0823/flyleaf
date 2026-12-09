@@ -181,6 +181,10 @@ class CrossPointWebServer {
   void handleTasksPage() const;  // GET /tasks -> "Tasks & Habits" page
   void handleTasksApi() const;   // /api/tasks: GET list, POST create, PUT update, DELETE (?id=, ?u=)
   void handleHabitsApi() const;  // /api/habits: same shape (logic in habits/HabitApi)
+  // Expenses page and API (logic in expenses/ExpenseApi, host-tested). Month-scoped, so it has its own handler.
+  void handleExpensesPage() const;          // GET /expenses
+  void handleExpenseCategoriesApi() const;  // /api/expense-categories: GET, POST, PUT [?id=], DELETE ?id=
+  void handleExpensesApi() const;  // /api/expenses: GET ?month=YYYY-MM, POST, PUT ?id=&month=, DELETE ?id=&month=[&u=]
   // The shared handler of the editable Record APIs; defined (and only instantiated) in the .cpp.
   template <typename Ops>
   void handleRecordApi() const;

@@ -15,13 +15,14 @@ struct Fixture {
   TickLog log{io};
   TickBook book{log};
   tasks::DayContext ctx = tasks::makeDayContext(kNoon, 0);
-  std::string plain, reading, focus;
+  std::string plain, reading, focus, expense;
   Fixture() {
     list.load();
     // Created 40 Days ago so past Days can be edited.
     list.add("Plain", Link::None, 0, kNoon - 40 * kDayLen, 1, &plain);
     list.add("Read", Link::Reading, 20, kNoon - 40 * kDayLen, 2, &reading);
     list.add("Focus", Link::Focus, 2, kNoon - 40 * kDayLen, 3, &focus);
+    list.add("Spend", Link::Expense, 1, kNoon - 40 * kDayLen, 4, &expense);
   }
   TickResult tick(const std::string& id, int64_t dayOffset, bool on, bool automatic = false) {
     return setTick(list, book, id, ctx.today + dayOffset, on, automatic, ctx, book.newestDay(ctx.today), 7);
@@ -230,6 +231,78 @@ TEST(LinkedHabits, UndoHoldsForTheRestOfTheDay) {
   HabitList list2(f.io);
   ASSERT_TRUE(list2.load());
   EXPECT_EQ(applyLinkedHabits(list2, book2, Link::Reading, kNoon + 7200, f.ctx, t.provider(), 3), 0u);
+}
+
+TEST(ExpenseLinkedHabit, TheFirstExpenseOfADayTicksIt) {
+  Fixture f;
+  EXPECT_EQ(applyExpenseLinkedHabits(f.list, f.book, f.ctx.today, f.ctx, 1), 1u);
+  EXPECT_TRUE(f.book.ticked(f.expense, f.ctx.today));
+  EXPECT_EQ(f.streak(f.expense), 1u);
+  // Only the Expense Linked Habit is touched.
+  EXPECT_FALSE(f.book.ticked(f.plain, f.ctx.today));
+  EXPECT_FALSE(f.book.ticked(f.reading, f.ctx.today));
+  EXPECT_FALSE(f.book.ticked(f.focus, f.ctx.today));
+}
+
+TEST(ExpenseLinkedHabit, AnotherExpenseNeverDuplicatesTheTick) {
+  Fixture f;
+  applyExpenseLinkedHabits(f.list, f.book, f.ctx.today, f.ctx, 1);
+  const auto files = f.io.files;
+  EXPECT_EQ(applyExpenseLinkedHabits(f.list, f.book, f.ctx.today, f.ctx, 2), 0u);
+  EXPECT_EQ(f.io.files, files);
+}
+
+TEST(ExpenseLinkedHabit, UndoHoldsForTheRestOfTheDay) {
+  Fixture f;
+  applyExpenseLinkedHabits(f.list, f.book, f.ctx.today, f.ctx, 1);
+  ASSERT_EQ(f.tick(f.expense, 0, false), TickResult::Ok);  // the owner takes the automatic Tick back
+  EXPECT_EQ(applyExpenseLinkedHabits(f.list, f.book, f.ctx.today, f.ctx, 2), 0u);
+  EXPECT_FALSE(f.book.ticked(f.expense, f.ctx.today));
+  // ...also after a restart.
+  TickLog log2(f.io);
+  TickBook book2(log2);
+  HabitList list2(f.io);
+  ASSERT_TRUE(list2.load());
+  EXPECT_EQ(applyExpenseLinkedHabits(list2, book2, f.ctx.today, f.ctx, 3), 0u);
+}
+
+TEST(ExpenseLinkedHabit, UndoHoldsOnAPastDayAnExpenseIsMovedOnto) {
+  Fixture f;
+  applyExpenseLinkedHabits(f.list, f.book, f.ctx.today - 3, f.ctx, 1);
+  ASSERT_EQ(f.tick(f.expense, -3, false), TickResult::Ok);  // the owner takes the automatic Tick back
+  EXPECT_EQ(applyExpenseLinkedHabits(f.list, f.book, f.ctx.today - 3, f.ctx, 2), 0u);
+  EXPECT_FALSE(f.book.ticked(f.expense, f.ctx.today - 3));
+}
+
+TEST(ExpenseLinkedHabit, AnExpenseMovedOntoAPastDayTicksThatDay) {
+  Fixture f;
+  EXPECT_EQ(applyExpenseLinkedHabits(f.list, f.book, f.ctx.today - 3, f.ctx, 1), 1u);
+  EXPECT_TRUE(f.book.ticked(f.expense, f.ctx.today - 3));
+  EXPECT_FALSE(f.book.ticked(f.expense, f.ctx.today));
+}
+
+TEST(ExpenseLinkedHabit, ADayBeforeTheHabitExistedOrInTheFutureIsLeftAlone) {
+  Fixture f;
+  EXPECT_EQ(applyExpenseLinkedHabits(f.list, f.book, f.ctx.today - 100, f.ctx, 1), 0u);
+  EXPECT_EQ(applyExpenseLinkedHabits(f.list, f.book, f.ctx.today + 1, f.ctx, 1), 0u);
+}
+
+TEST(ExpenseLinkedHabit, NothingHappensWithoutAClock) {
+  Fixture f;
+  const auto files = f.io.files;
+  EXPECT_EQ(applyExpenseLinkedHabits(f.list, f.book, 0, tasks::makeDayContext(0, 0), 1), 0u);
+  EXPECT_EQ(f.io.files, files);
+}
+
+TEST(ExpenseLinkedHabit, SessionChecksLeaveItAlone) {
+  Fixture f;
+  Totals t;
+  t.minutes = 999;
+  t.focus = 99;
+  applyLinkedHabits(f.list, f.book, Link::Reading, kNoon, f.ctx, t.provider(), 1);
+  applyLinkedHabits(f.list, f.book, Link::Focus, kNoon, f.ctx, t.provider(), 2);
+  EXPECT_EQ(applyLinkedHabits(f.list, f.book, Link::Expense, kNoon, f.ctx, t.provider(), 3), 0u);
+  EXPECT_FALSE(f.book.ticked(f.expense, f.ctx.today));
 }
 
 TEST(LinkedHabits, TheHoldEndsAtMidnight) {

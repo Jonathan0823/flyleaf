@@ -63,6 +63,20 @@ TEST(HabitDraft, AddsALinkedHabit) {
   EXPECT_EQ(f.list.habits()[1].amount, 3u);
 }
 
+TEST(HabitDraft, ExpenseChoiceHasAFixedThresholdOfOne) {
+  EXPECT_EQ(linkOf(LinkChoice::Expense), Link::Expense);
+  const AmountRange r = amountRange(LinkChoice::Expense);
+  EXPECT_EQ(r.min, 1u);
+  EXPECT_EQ(r.max, 1u);
+  EXPECT_EQ(r.initial, 1u);
+  Fixture f;
+  EXPECT_EQ(addHabit(f.list, "Spend", LinkChoice::Expense, 1, kNow, 1), HabitList::Result::Ok);
+  EXPECT_EQ(addHabit(f.list, "Spend 2", LinkChoice::Expense, 2, kNow, 2), HabitList::Result::BadLink);
+  ASSERT_EQ(f.list.habits().size(), 1u);
+  EXPECT_EQ(f.list.habits()[0].link, Link::Expense);
+  EXPECT_EQ(f.list.habits()[0].amount, 1u);
+}
+
 TEST(HabitDraft, RefusesAnAmountOutsideTheRange) {
   Fixture f;
   EXPECT_EQ(addHabit(f.list, "Read", LinkChoice::Reading, 601, kNow, 1), HabitList::Result::BadLink);

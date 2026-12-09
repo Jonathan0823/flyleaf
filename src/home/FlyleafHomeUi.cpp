@@ -88,6 +88,8 @@ const char* tileLabel(const Tile tile, const bool desk) {
       return desk ? tr(STR_HANDHELD_MODE) : tr(STR_MODE_HANDHELD);
     case Tile::Tasks:
       return tr(STR_TASKS_TODAY);
+    case Tile::Expenses:
+      return tr(STR_HOME_EXPENSES);
   }
   return "";
 }
@@ -108,6 +110,8 @@ flyleafhome::Icon tileIcon(const Tile tile) {
       return flyleafhome::Icon::Handheld;
     case Tile::Tasks:
       return flyleafhome::Icon::Tasks;
+    case Tile::Expenses:
+      return flyleafhome::Icon::Expenses;
   }
   return flyleafhome::Icon::Library;
 }
@@ -337,7 +341,8 @@ void FlyleafHomeUi::render(const int selected, const bool showSelection) {
 }
 
 void FlyleafHomeUi::publishControls(UiScreen& screen, const Box& book, const Box& pomodoro, const Box& button,
-                                    const int buttonSlop, const std::array<Box, HomeModel::kMaxTiles>& tiles) {
+                                    const int buttonSlop, const std::array<Box, HomeModel::kMaxTiles>& tiles,
+                                    const Box& modeTouch) {
   auto& frame = screen.frame();
   // Later controls win a touch, so the button sits above the bar around it. Boxes with no area are skipped.
   const auto publish = [&frame](const Box& box, const Action action) {
@@ -348,6 +353,9 @@ void FlyleafHomeUi::publishControls(UiScreen& screen, const Box& book, const Box
   publish(book, drawn.book.action);
   for (int i = 0; i < drawn.tileCount; ++i) publish(tiles[i], drawn.tiles[i].action);
   publish(button.grownBy(buttonSlop), Action::PomodoroPrimary);
+  publish(modeTouch, Action::ToggleMode);
+  // The mode icon sits in the control center's tap band; keep its taps for the mode toggle.
+  StatusBandTapExclusion::set(modeTouch.x, modeTouch.y, modeTouch.w, modeTouch.h);
 }
 
 void FlyleafHomeUi::draw(UiScreen& screen) {
@@ -365,16 +373,20 @@ void FlyleafHomeUi::draw(UiScreen& screen) {
     drawDesk(screen, area, selectedAction);
     return;
   }
-  StatusBandTapExclusion::clear();
   const HandheldLayout layout = computeHandheldLayout(area);
   drawStatusBand(layout.area, HANDHELD_STATUS);
+  flyleafhome::drawIcon(renderer, tileIcon(drawn.modeToggle), layout.modeIcon.x, layout.modeIcon.y, true, 75);
+  if (selectedAction == Action::ToggleMode) {
+    const Box ring = layout.modeIcon.grownBy(6);
+    renderer.drawRoundedRect(ring.x, ring.y, ring.w, ring.h, 2, 6, true);
+  }
   renderer.fillRect(layout.divider.x, layout.divider.y, layout.divider.w, layout.divider.h, true);
   drawBookCard(layout.bookCard, layout.bookCover, selectedAction == drawn.book.action);
   drawPomodoro(layout.pomodoroBar, layout.pomodoroButton, selectedAction == Action::PomodoroOpen,
                selectedAction == Action::PomodoroPrimary);
   drawTiles(layout.tiles, selectedAction, showSelection);
   publishControls(screen, layout.bookCard, layout.pomodoroBar, layout.pomodoroButton, HandheldLayout::kButtonTouchSlop,
-                  layout.tiles);
+                  layout.tiles, layout.modeTouch);
 }
 
 void FlyleafHomeUi::drawBattery(const int x, const int y, const int percent, const bool charging) {
@@ -691,6 +703,14 @@ void FlyleafHomeUi::drawDesk(UiScreen& screen, const Box& area, const Action sel
     }
   }
 
+  // The Expenses link: small text above the column; no tile (#64).
+  textFitted(renderer, UI_10_FONT_ID, l.expenses.x, l.expenses.y + l.expenses.h - 12, tr(STR_HOME_EXPENSES),
+             l.expenses.w);
+  if (selectedAction == Action::Expenses) {
+    renderer.drawRoundedRect(l.expenses.x - 4, l.expenses.y + 4, std::min(l.expenses.w, 110), l.expenses.h - 8, 2, 6,
+                             true);
+  }
+
   // The command is an outlined button the width of the column (a clear touch target); selected, it fills black.
   const bool hintSelected = selectedAction == Action::PomodoroPrimary;
   const Box hintBox = l.hint;
@@ -724,6 +744,7 @@ void FlyleafHomeUi::drawDesk(UiScreen& screen, const Box& area, const Action sel
   } else {
     publish(l.reading, drawn.book.action);
   }
+  publish(l.expenses, Action::Expenses);
   publish(hintBox, Action::PomodoroPrimary);
   publish(l.homeTouch, Action::ToggleMode);
   // The icon sits in the control center's tap band; keep its taps for the mode toggle.

@@ -1,6 +1,11 @@
 #include "HabitTicker.h"
 
 #include <algorithm>
+#include <cstring>
+#include <memory>
+#include <new>
+
+#include "records/RecordId.h"
 
 namespace habits {
 
@@ -20,6 +25,30 @@ TickResult fromEdit(EditCheck c) {
   }
   return TickResult::SaveFailed;
 }
+
+// The ids of the Habits of one link kind, copied (ticking may rebuild the list) into fixed storage: at most
+// kMaxHabits ids of kIdLength. A Habit whose id has another length is skipped. Too big for the stack (the hardware
+// rule keeps locals under 256 bytes): make() puts it on the heap, null when that fails.
+struct IdSnapshot {
+  char ids[kMaxHabits][records::kIdLength + 1] = {};
+  size_t count = 0;
+
+  void collect(const HabitList& list, Link kind) {
+    count = 0;
+    for (const Habit& h : list.habits()) {
+      if (h.link != kind || h.id.size() != records::kIdLength || count >= kMaxHabits) continue;
+      std::memcpy(ids[count], h.id.data(), records::kIdLength);
+      ids[count][records::kIdLength] = '\0';
+      ++count;
+    }
+  }
+
+  static std::unique_ptr<IdSnapshot> make(const HabitList& list, Link kind) {
+    std::unique_ptr<IdSnapshot> snapshot(new (std::nothrow) IdSnapshot());
+    if (snapshot) snapshot->collect(list, kind);
+    return snapshot;
+  }
+};
 }  // namespace
 
 TickResult setTick(HabitList& list, TickBook& book, const std::string& habitId, int64_t day, bool on, bool automatic,
@@ -57,15 +86,13 @@ TickResult setTick(HabitList& list, TickBook& book, const std::string& habitId, 
 
 size_t applyLinkedHabits(HabitList& list, TickBook& book, Link kind, int64_t sessionStart, const tasks::DayContext& ctx,
                          const DayTotals& totals, uint32_t random) {
-  if (!ctx.valid || kind == Link::None) return 0;
+  if (!ctx.valid || kind == Link::None || kind == Link::Expense) return 0;  // Expenses: applyExpenseLinkedHabits
   const int64_t day = sessionDay(sessionStart, ctx.utcOffset);
 
   // Only the Habits of this kind; their ids are copied because ticking may rebuild the list.
-  std::vector<std::string> ids;
-  for (const Habit& h : list.habits()) {
-    if (h.link == kind) ids.emplace_back(h.id.data(), h.id.size());
-  }
-  if (ids.empty()) return 0;
+  // Out of memory: nothing is ticked (no Tick was changed yet).
+  const std::unique_ptr<IdSnapshot> ids = IdSnapshot::make(list, kind);
+  if (!ids || ids->count == 0) return 0;
 
   uint32_t minutes = 0;
   uint32_t sessions = 0;
@@ -76,13 +103,41 @@ size_t applyLinkedHabits(HabitList& list, TickBook& book, Link kind, int64_t ses
   book.resetFailure();
   const int64_t newest = book.newestDay(ctx.today);
   size_t ticked = 0;
-  for (const std::string& id : ids) {
+  for (size_t n = 0; n < ids->count; ++n) {
+    const std::string id(ids->ids[n], records::kIdLength);
     const Habit* h = list.find(id);
     if (h == nullptr) continue;
     book.resetFailure();
     const TickState state = book.state(id, day);
     if (book.readFailed()) continue;  // an unread state could hide an undone Tick: never auto-tick on it
     if (!shouldAutoTick(*h, minutes, sessions, state)) continue;
+    if (setTick(list, book, id, day, true, true, ctx, newest, random + static_cast<uint32_t>(ticked)) ==
+        TickResult::Ok) {
+      ++ticked;
+    }
+  }
+  return ticked;
+}
+
+size_t applyExpenseLinkedHabits(HabitList& list, TickBook& book, int64_t day, const tasks::DayContext& ctx,
+                                uint32_t random) {
+  if (!ctx.valid) return 0;
+  // Copied: ticking may rebuild the list. Out of memory: nothing is ticked.
+  const std::unique_ptr<IdSnapshot> ids = IdSnapshot::make(list, Link::Expense);
+  if (!ids || ids->count == 0) return 0;
+
+  book.resetFailure();
+  const int64_t newest = book.newestDay(ctx.today);
+  size_t ticked = 0;
+  for (size_t n = 0; n < ids->count; ++n) {
+    const std::string id(ids->ids[n], records::kIdLength);
+    const Habit* h = list.find(id);
+    if (h == nullptr) continue;
+    book.resetFailure();
+    const TickState state = book.state(id, day);
+    if (book.readFailed()) continue;  // an unread state could hide an undone Tick: never auto-tick on it
+    // The Expense that was just saved is the one the Day needs.
+    if (!shouldAutoTick(*h, 0, 0, state, kExpenseLinkAmount)) continue;
     if (setTick(list, book, id, day, true, true, ctx, newest, random + static_cast<uint32_t>(ticked)) ==
         TickResult::Ok) {
       ++ticked;

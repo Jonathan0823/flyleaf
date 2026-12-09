@@ -23,6 +23,9 @@ constexpr size_t kMaxBodyBytes = 4096;  // a request body over this is refused (
 // without braces (e.g. "\"task\":{...}"), or empty.
 Response error(int status, std::string_view code, std::string_view message, std::string_view extraMembers = {});
 
+// 409 no_clock, the same for every Record type that needs the device clock.
+inline Response noClockError() { return error(409, "no_clock", "Set the device clock first"); }
+
 // Checks a request body: size cap, then one complete JSON object. Returns false with the error
 // to send when it is not.
 bool checkBody(std::string_view body, Response& errorOut);
