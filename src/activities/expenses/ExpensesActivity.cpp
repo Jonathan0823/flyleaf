@@ -14,6 +14,7 @@
 #include "ExpenseEntryActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "focus/FocusService.h"
+#include "habits/HabitLinker.h"
 #include "records/SdRecordIo.h"
 #include "util/LocalUtcOffset.h"
 #include "util/TaskDueText.h"
@@ -366,6 +367,8 @@ void ExpensesActivity::askDelete(const expenses::Expense& expense) {
 void ExpensesActivity::editWith(const expenses::Expense& expense, const expenses::ExpenseLog::Edit& change) {
   refreshClock();
   const auto result = log.edit(day, expense, change);
+  // An Expense moved onto a Day ticks the Habits linked to Expenses (other edits stay on their Day).
+  if (result == expenses::ExpenseLog::Result::Ok && change.day) habitlinker::onExpenseSaved(*change.day);
   reload();  // a moved Expense leaves this month at once
   requestUpdate();
   showResult(result);
