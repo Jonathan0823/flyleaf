@@ -78,6 +78,18 @@ TEST(CategoryListEdit, AddPutsTheCategoryBeforeOther) {
   EXPECT_EQ(namesOf(again), names);
 }
 
+TEST(CategoryListEdit, AnIdAlreadyOnTheFileIsNeverReused) {
+  FakeRecordIo io;
+  CategoryList list(io);
+  ASSERT_TRUE(list.load(kNow, 7));  // seed ids use randoms 7 to 13
+  ASSERT_EQ(list.add(kNow, 7, "Coffee"), CategoryList::Result::Ok);
+  ASSERT_EQ(list.names().size(), 8u);
+  for (size_t i = 0; i < list.ids().size(); ++i) {
+    for (size_t j = i + 1; j < list.ids().size(); ++j) EXPECT_NE(std::string(list.ids()[i].c_str()), std::string(list.ids()[j].c_str()));
+  }
+  EXPECT_EQ(namesOf(list)[0], "Food");  // nothing was replaced
+}
+
 TEST(CategoryListEdit, TheCapIsTwelveWithOther) {
   FakeRecordIo io;
   CategoryList list(io);

@@ -1845,7 +1845,7 @@ void CrossPointWebServer::handleExpensesApi() const {
     int dom = 0;
     tasks::civilOfDay(ctx.today, year, month, dom);
   } else if (method != HTTP_POST) {
-    reply(records::api::error(409, "no_clock", "Set the device clock first"));
+    reply(records::api::noClockError());
     return;
   }
 
@@ -1861,11 +1861,14 @@ void CrossPointWebServer::handleExpensesApi() const {
     server->sendHeader("Cache-Control", "no-store");
     server->setContentLength(CONTENT_LENGTH_UNKNOWN);
     server->send(200, "application/json", "");
-    expenses::api::listJson(*page, [this](std::string_view piece) {
-      server->sendContent(piece.data(), piece.size());
-      yield();
-      resetTaskWatchdogIfSubscribed();
-    });
+    expenses::api::listJson(
+        *page,
+        [](void* context, std::string_view piece) {
+          static_cast<CrossPointWebServer*>(context)->server->sendContent(piece.data(), piece.size());
+          yield();
+          resetTaskWatchdogIfSubscribed();
+        },
+        this);
     server->sendContent("");
     return;
   }
@@ -1927,7 +1930,7 @@ void CrossPointWebServer::handleExpenseCategoriesApi() const {
   const int64_t now = FocusService::now();
   const auto reply = [this](const records::api::Response& r) { sendApiResponse(r.status, r.body); };
   if (!records::clockIsSane(now)) {
-    reply(records::api::error(409, "no_clock", "Set the device clock first"));
+    reply(records::api::noClockError());
     return;
   }
   expenses::CategoryList list(records::SdRecordIo::instance());

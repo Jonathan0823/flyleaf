@@ -69,7 +69,7 @@ TEST(CategoryApi, BadAndDuplicateNamesAreA400) {
 TEST(CategoryApi, TheCapOfTwelveIsRefused) {
   Fixture f;
   for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(api::addCategory(f.list, "{\"name\":\"Extra" + std::to_string(i) + "\"}", kNow, 10 + i).status, 201);
+    EXPECT_EQ(api::addCategory(f.list, "{\"name\":\"Extra" + std::to_string(i) + "\"}", kNow, 1000 + i).status, 201);
   }
   const auto r = api::addCategory(f.list, "{\"name\":\"Nope\"}", kNow, 99);
   EXPECT_EQ(r.status, 409);

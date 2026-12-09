@@ -6,6 +6,10 @@
 
 namespace expenses {
 
+namespace {
+constexpr uint32_t kIdAttempts = 8;
+}
+
 ExpenseLog::ExpenseLog(records::RecordIo& io, const char* dir) : log(io, dir, kSchemaVersion) {}
 
 ExpenseLog::Result ExpenseLog::add(const tasks::DayContext& ctx, int64_t amount, std::string_view category,
@@ -18,13 +22,34 @@ ExpenseLog::Result ExpenseLog::add(const tasks::DayContext& ctx, int64_t amount,
   const int64_t when = day.value_or(ctx.today);
   if (checkDay(when, ctx.today) != DayCheck::Ok || !tasks::dayIsStorable(when)) return Result::BadDay;
 
-  const std::string id = records::makeId(ctx.now * 1000, random);
-  const std::string line = newExpenseLine(id, ctx.now, amount, cat, cleanNote(note), ctx.now, when);
   int year = 0, month = 0, dom = 0;
   tasks::civilOfDay(when, year, month, dom);
+  std::string id;
+  const Result fresh = freshId(ctx.now, random, year, month, id);
+  if (fresh != Result::Ok) return fresh;
+  const std::string line = newExpenseLine(id, ctx.now, amount, cat, cleanNote(note), ctx.now, when);
   const Result r = convert(log.append(year, month, line));
   if (r == Result::Ok && newId) *newId = id;
   return r;
+}
+
+// An id no line of the month has: a repeated id would replace that Expense (the newest line wins).
+ExpenseLog::Result ExpenseLog::freshId(int64_t now, uint32_t random, int year, int month, std::string& id) const {
+  records::LineList lines;
+  if (!log.readMonth(year, month, lines)) return log.lastReadRanOutOfMemory() ? Result::OutOfMemory : Result::IoError;
+  for (uint32_t attempt = 0; attempt < kIdAttempts; ++attempt) {
+    id = records::makeId(now * 1000, (random + attempt) & 0x3FFFFFFFu);
+    bool taken = false;
+    for (const records::PsramString& line : lines) {
+      records::Header h;
+      if (records::parseHeader(std::string_view(line.data(), line.size()), h) && h.id == id) {
+        taken = true;
+        break;
+      }
+    }
+    if (!taken) return Result::Ok;
+  }
+  return Result::IoError;
 }
 
 ExpenseLog::Result ExpenseLog::convert(records::MonthlyLog::Result r) {

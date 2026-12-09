@@ -59,7 +59,11 @@ TEST(HomeModelTest, ExpensesTileIsEnabledAndOpensTheExpensesScreen) {
   EXPECT_NE(m.focusIndexOf(Action::Expenses), -1);
 }
 
-TEST(HomeModelDeskTest, HasNoExpensesStop) { EXPECT_EQ(buildDesk(Inputs{}).focusIndexOf(Action::Expenses), -1); }
+TEST(HomeModelDeskTest, HasNoExpensesTileOrStop) {
+  const auto m = buildDesk(Inputs{});
+  EXPECT_EQ(m.tileCount, 0);
+  EXPECT_EQ(m.focusIndexOf(Action::Expenses), -1);
+}
 
 TEST(HomeModelTest, TodayTileIsEnabledAndOpensTheTodayScreen) {
   const auto m = buildHandheld(Inputs{});

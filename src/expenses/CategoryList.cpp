@@ -14,6 +14,9 @@ constexpr const char* kSeed[] = {"Food", "Transport", "Shopping", "Bills", "Heal
 
 using Result = CategoryList::Result;
 
+constexpr uint32_t kIdAttempts = 8;
+constexpr uint32_t kRandomMask = 0x3FFFFFFFu;  // the 30 bits makeId takes
+
 Result fromStore(records::EditableStore::Result r) {
   using S = records::EditableStore::Result;
   switch (r) {
@@ -97,6 +100,7 @@ bool CategoryList::load(int64_t now, uint32_t random) {
 bool CategoryList::collect(std::vector<Row>& rows, std::string& otherId) const {
   rows.clear();
   otherId.clear();
+  rows.reserve(kMaxCategories + 1);
   int64_t place = 0;
   for (const auto& e : store.entries()) {
     ++place;
@@ -123,10 +127,12 @@ bool CategoryList::fill() {
   std::string otherId;
   collect(rows, otherId);
   rows.push_back({0, otherId, kOtherCategory});
+  if (!records::psram::canAllocate(2 * rows.size() * sizeof(records::PsramString))) return false;  // list + idList
+  list.reserve(rows.size());
+  idList.reserve(rows.size());
   for (const Row& r : rows) {
     records::PsramString name, id;
-    if (!records::reserveOneMore(list) || !records::reserveOneMore(idList) || !records::assignChecked(name, r.name) ||
-        !records::assignChecked(id, r.id)) {
+    if (!records::assignChecked(name, r.name) || !records::assignChecked(id, r.id)) {
       list.clear();
       idList.clear();
       return false;
@@ -158,7 +164,12 @@ CategoryList::Result CategoryList::add(int64_t now, uint32_t random, std::string
   collect(rows, otherId);
   if (rows.size() + 1 >= kMaxCategories) return Result::Cap;  // Other takes one of the 12
   records::Header h;
-  h.id = records::makeId(now * 1000, random);
+  for (uint32_t attempt = 0; attempt < kIdAttempts; ++attempt) {
+    h.id = records::makeId(now * 1000, (random + attempt) & kRandomMask);
+    if (store.find(h.id) == nullptr) break;
+    h.id.clear();
+  }
+  if (h.id.empty()) return Result::IoError;
   h.type = kCategoryType;
   h.version = kCategorySchemaVersion;
   h.created = now;

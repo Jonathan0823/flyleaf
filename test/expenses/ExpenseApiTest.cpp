@@ -131,7 +131,8 @@ TEST(ExpenseApi, ListsOneMonthWithItsTotal) {
   f.created(R"({"amount":2500,"cat":"Bills","note":"power"})", 2);
   f.created(R"({"amount":9000,"cat":"Fun","day":"2026-08-30"})", 3);
   std::string out;
-  api::listJson(f.month(2026, 9), [&](std::string_view p) { out.append(p); });
+  api::listJson(
+      f.month(2026, 9), [](void* context, std::string_view p) { static_cast<std::string*>(context)->append(p); }, &out);
   EXPECT_TRUE(has(out, "\"month\":\"2026-09\""));
   EXPECT_TRUE(has(out, "\"total\":3500"));
   EXPECT_TRUE(has(out, "\"cat\":\"Bills\""));
