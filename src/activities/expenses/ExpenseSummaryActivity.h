@@ -1,9 +1,12 @@
 #pragma once
 
+#include <FreeInkUI.h>
+
 #include <cstdint>
 
 #include "activities/Activity.h"
 #include "components/OptionPopup.h"
+#include "components/UiAppHost.h"
 #include "expenses/ExpenseCalendar.h"
 #include "expenses/ExpenseLog.h"
 #include "expenses/ExpenseSummary.h"
@@ -18,16 +21,24 @@
 //
 // Battery: nothing runs on a timer. The month and the one before it are read when the screen opens and when the
 // month changes (outside the render lock); a button press redraws once. Allows auto-sleep.
-class ExpenseSummaryActivity final : public Activity {
+class ExpenseSummaryActivity final : public Activity, private UiAppHost {
  public:
   ExpenseSummaryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, int year, int month);
 
   bool allowsLongIdleSleep() const override { return true; }
+  void closeTouchRouting() override { closeRouting(); }
   void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;
 
  private:
+  // One action for every touch control; the event value says which (month arrows, the Category band).
+  static constexpr freeink::ui::ActionId ACTION_SUMMARY = 1;
+  enum Control : int16_t { MonthPrev = 0, MonthNext = 1, CategoryPage = 2 };
+  static void screenTrampoline(UiScreen& screen, void* user);
+  static void onAction(const freeink::ui::ActionEvent& event, void* user);
+  void publishControls(UiScreen& screen) const;
+
   struct Layout {
     int left = 0;
     int width = 0;
@@ -63,7 +74,6 @@ class ExpenseSummaryActivity final : public Activity {
   void moveMonth(int delta);
   void movePage(int delta);  // the Categories shown, wrapping round
   int categoryRows(const Layout& l) const;
-  void handleTap(int x, int y);
 
   // The display text of the cards, formatted when the month loads so a repaint allocates nothing.
   struct CardText {

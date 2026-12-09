@@ -1,5 +1,6 @@
 #include "ExpenseSummaryActivity.h"
 
+#include <FreeInkUI.h>
 #include <GfxRenderer.h>
 #include <I18n.h>
 #include <Logging.h>
@@ -21,6 +22,8 @@
 #include "records/SdRecordIo.h"
 #include "util/LocalUtcOffset.h"
 #include "util/TaskDueText.h"
+
+namespace fui = freeink::ui;
 
 namespace {
 
@@ -58,12 +61,16 @@ void fitText(const GfxRenderer& renderer, const int fontId, const char* text, co
 ExpenseSummaryActivity::ExpenseSummaryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const int year,
                                                const int month)
     : Activity("ExpenseSummary", renderer, mappedInput),
+      UiAppHost(renderer),
       log(records::SdRecordIo::instance()),
       year(year),
       month(month) {}
 
 void ExpenseSummaryActivity::onEnter() {
   Activity::onEnter();
+  resetUi();
+  app.on(ACTION_SUMMARY, &ExpenseSummaryActivity::onAction, this);
+  app.setScreen(&ExpenseSummaryActivity::screenTrampoline, this);
   reload(year, month);  // surfaces a failed read itself
   requestUpdate();
 }
@@ -160,11 +167,12 @@ int ExpenseSummaryActivity::categoryRows(const Layout& l) const {
 }
 
 void ExpenseSummaryActivity::movePage(const int delta) {
-  const int next =
-      expenses::categoryPageStart(firstCategory, static_cast<int>(categories.size()), categoryRows(layout()), delta);
-  if (next == firstCategory) return;
   {
+    // On non-touch boards drawButtonHints briefly changes the orientation, so layout() is read under the lock.
     RenderLock lock(*this);
+    const int next =
+        expenses::categoryPageStart(firstCategory, static_cast<int>(categories.size()), categoryRows(layout()), delta);
+    if (next == firstCategory) return;
     firstCategory = next;
   }
   requestUpdate();
@@ -221,19 +229,51 @@ ExpenseSummaryActivity::Layout ExpenseSummaryActivity::layout() const {
   return l;
 }
 
-void ExpenseSummaryActivity::handleTap(const int x, const int y) {
-  const Layout l = layout();
-  int delta = 0;
-  if (monthnav::hit({l.left, l.width, l.navY, l.navH, l.arrowW}, x, y, delta)) {
-    if (delta != 0) moveMonth(delta);
-    return;
+void ExpenseSummaryActivity::screenTrampoline(UiScreen& screen, void* user) {
+  static_cast<const ExpenseSummaryActivity*>(user)->publishControls(screen);
+}
+
+void ExpenseSummaryActivity::onAction(const fui::ActionEvent& event, void* user) {
+  auto* self = static_cast<ExpenseSummaryActivity*>(user);
+  self->app.clearTapFlash();
+  switch (event.value) {
+    case MonthPrev:
+      self->moveMonth(-1);
+      break;
+    case MonthNext:
+      self->moveMonth(1);
+      break;
+    case CategoryPage:
+      self->movePage(1);  // the Categories (and the "+N more" line under them) show the next page
+      break;
+    default:
+      break;
   }
-  // The Categories (and the "+N more" line under them) show the next page.
-  if (x >= l.catX && x < l.catX + l.catW && y >= l.categoryY && y < l.barsBottom + l.rowH) movePage(1);
+}
+
+// Publishes the hit controls of what render() drew; none overlap.
+void ExpenseSummaryActivity::publishControls(UiScreen& screen) const {
+  if (!day.valid) return;
+  const Layout l = layout();
+  auto& frame = screen.frame();
+  const auto publish = [&frame](const int x, const int y, const int w, const int h, const Control control) {
+    if (w <= 0 || h <= 0) return;
+    frame.hit(fui::makeRect(x, y, w, h), ACTION_SUMMARY, static_cast<int16_t>(control), fui::InputTouch);
+  };
+  int nowYear = 0, nowMonth = 0, nowDom = 0;
+  tasks::civilOfDay(day.today, nowYear, nowMonth, nowDom);
+  publish(l.left, l.navY, l.arrowW, l.navH, MonthPrev);
+  if (year != nowYear || month != nowMonth) publish(l.left + l.width - l.arrowW, l.navY, l.arrowW, l.navH, MonthNext);
+  if (expenseCount > 0) publish(l.catX, l.categoryY, l.catW, l.barsBottom + l.rowH - l.categoryY, CategoryPage);
 }
 
 void ExpenseSummaryActivity::loop() {
   if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
+  const auto touch = routeTouch(mappedInput);
+  if (touch.routed) {
+    if (app.invalidated()) requestUpdate();
+    if (touch) return;
+  }
   if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
     finish();
     return;
@@ -254,9 +294,6 @@ void ExpenseSummaryActivity::loop() {
     movePage(1);
     return;
   }
-  int x = 0;
-  int y = 0;
-  if (mappedInput.wasScreenTapped(x, y)) handleTap(x, y);
 }
 
 void ExpenseSummaryActivity::drawCards(const Layout& l) const {
@@ -374,6 +411,7 @@ void ExpenseSummaryActivity::render(RenderLock&&) {
     fitText(renderer, UI_10_FONT_ID, tr(STR_TASKS_SET_CLOCK_FIRST), l.width, EpdFontFamily::REGULAR, fitted,
             sizeof(fitted));
     renderer.drawText(UI_10_FONT_ID, l.left, l.navY, fitted, true, EpdFontFamily::REGULAR);
+    renderUi();
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     renderer.displayBuffer();
     return;
@@ -395,6 +433,7 @@ void ExpenseSummaryActivity::render(RenderLock&&) {
               sizeof(fitted));
       renderer.drawText(UI_10_FONT_ID, l.left, l.cardsY + 4, fitted, true, EpdFontFamily::REGULAR);
     }
+    renderUi();
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     renderer.displayBuffer();
     return;
@@ -404,6 +443,7 @@ void ExpenseSummaryActivity::render(RenderLock&&) {
   drawCategories(l);
   drawEachDay(l);
 
+  renderUi();
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   renderer.displayBuffer();  // default (fast) refresh
 }
