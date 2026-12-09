@@ -64,9 +64,17 @@
     var totalEl = document.getElementById('e-total');
     var todayEl = document.getElementById('e-today');
     var dayIn = document.getElementById('e-day');
+    var deviceToday = '';  // the device's Day, from X-Device-Day on each list GET; empty until the first one
 
     function pad(n) { return (n < 10 ? '0' : '') + n; }
     function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+    function today() { return deviceToday || ymd(new Date()); }
+    function yearBefore(s) {
+      var y = parseInt(s.slice(0, 4), 10), m = parseInt(s.slice(5, 7), 10) - 1, dd = parseInt(s.slice(8, 10), 10);
+      var t = new Date(y - 1, m, dd);
+      if (t.getMonth() !== m) t = new Date(y - 1, m + 1, 0);  // 29 Feb: fall back to 28 Feb
+      return ymd(t);
+    }
     var now = new Date();
     var month = now.getFullYear() + '-' + pad(now.getMonth() + 1);
 
@@ -90,9 +98,12 @@
       load();
     }
 
-    // The Day can be today or up to 12 months back.
-    dayIn.max = ymd(now);
-    dayIn.min = ymd(new Date(now.getFullYear() - 1, now.getMonth(), now.getDate()));
+    // The Day can be today or up to 12 months back, counted from the device's Day.
+    function setLimits() {
+      dayIn.max = today();
+      dayIn.min = yearBefore(today());
+    }
+    setLimits();
 
     function call(method, query, body) {
       var opts = { method: method, headers: {} };
@@ -102,7 +113,7 @@
       }
       return fetch(API + (query || ''), opts).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (data) {
-          return { status: r.status, data: data };
+          return { status: r.status, data: data, day: r.headers.get('X-Device-Day') || '' };
         });
       });
     }
@@ -122,9 +133,9 @@
       }).catch(function () { say('Device not reachable.', true); });
     }
 
-    function row(x) {
+    function row(x, m) {
       var r = el('div', 't-row');
-      var q = '?id=' + encodeURIComponent(x.id) + '&month=' + month;
+      var q = '?id=' + encodeURIComponent(x.id) + '&month=' + m;  // the month this row was loaded from
       var ro = x.readOnly;
 
       var amount = el('input');
@@ -176,21 +187,24 @@
     }
 
     function load() {
+      var want = month;  // a slow reply for a month the user has left is ignored
       monthEl.textContent = month;
-      return call('GET', '?month=' + month).then(function (res) {
+      return call('GET', '?month=' + want).then(function (res) {
+        if (want !== month) return;
         if (res.status !== 200) { say(problem(res), true); return; }
+        if (/^\d{4}-\d{2}-\d{2}$/.test(res.day) && res.day !== deviceToday) { deviceToday = res.day; setLimits(); }
         var items = res.data.expenses || [];
         totalEl.textContent = 'Total ' + rupiah(res.data.total);
-        var today = ymd(new Date());
+        var todayDay = today();
         var todaySum = 0;
-        items.forEach(function (x) { if (x.day === today) todaySum += x.amount; });
-        todayEl.textContent = month === today.slice(0, 7) ? 'Today ' + rupiah(todaySum) : '';
+        items.forEach(function (x) { if (x.day === todayDay) todaySum += x.amount; });
+        todayEl.textContent = want === todayDay.slice(0, 7) ? 'Today ' + rupiah(todaySum) : '';
         listEl.textContent = '';
         if (!items.length) listEl.appendChild(el('p', 't-meta', 'No Expenses this month.'));
         var lastDay = '';
         items.forEach(function (x) {
           if (x.day !== lastDay) { lastDay = x.day; listEl.appendChild(el('div', 'e-day', x.day)); }
-          listEl.appendChild(row(x));
+          listEl.appendChild(row(x, want));
         });
       }).catch(function () { say('Device not reachable.', true); });
     }
