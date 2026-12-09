@@ -73,6 +73,7 @@ CategoryList::CategoryList(records::RecordIo& io, const char* path)
 
 bool CategoryList::seed(int64_t now, uint32_t random) {
   std::vector<std::string> lines;
+  lines.reserve(sizeof(kSeed) / sizeof(kSeed[0]));
   uint32_t n = 0;
   for (const char* name : kSeed) {
     records::Header h;
@@ -107,11 +108,11 @@ bool CategoryList::collect(std::vector<Row>& rows, std::string& otherId) const {
     if (e.header.isDeleted() || e.header.type != kCategoryType) continue;
     std::string name;
     if (!records::fieldString(e.line, "name", name) || name.empty()) continue;
-    if (name == kOtherCategory) {
+    if (sameName(name, kOtherCategory)) {
       if (otherId.empty()) otherId = e.header.id;
       continue;
     }
-    if (rows.size() >= kMaxCategories) continue;  // a hand-edited file over the cap: the rest is not shown
+    if (rows.size() >= kMaxCategories - 1) continue;  // over the cap: Other takes one slot, the rest is not shown
     int64_t key = place;
     records::fieldInt(e.line, "o", key);
     rows.push_back({key, e.header.id, std::move(name)});
