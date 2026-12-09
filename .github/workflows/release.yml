@@ -109,7 +109,7 @@ jobs:
         with:
           sparse-checkout: docs/releases
 
-      # Hand-written notes for this version, when docs/releases/<tag>.md exists. GitHub's PR list follows them.
+      # Hand-written notes for this version: docs/releases/<tag>.md is the whole release description.
       - name: Find release notes
         id: notes
         run: |
@@ -129,5 +129,4 @@ jobs:
         with:
           files: dist/*
           body_path: ${{ steps.notes.outputs.path }}
-          generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}

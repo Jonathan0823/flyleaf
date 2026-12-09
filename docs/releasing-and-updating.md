@@ -3,7 +3,7 @@
 ## Cut a release
 
 1. Set `version` under `[flyleaf]` in `platformio.ini` (for example `0.1.0`). This is the Flyleaf version the updater compares. Leave `[crosspoint]` alone: plugin catalogs depend on it.
-2. Write the release notes in `docs/releases/v<version>.md` (for example `docs/releases/v0.3.0.md`): what changed for the reader, not the PR titles. The workflow puts them at the top of the GitHub release, with GitHub's generated PR list below. Without the file, only the generated list is published (fine for an RC).
+2. Copy `docs/releases/TEMPLATE.md` to `docs/releases/v<version>.md` and fill it in. That file is the whole GitHub release description; no PR list is generated. An RC can skip it and is published with an empty description.
 3. Commit and merge to `main`.
 4. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
 
