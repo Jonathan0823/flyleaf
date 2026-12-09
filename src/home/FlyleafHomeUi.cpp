@@ -375,7 +375,7 @@ void FlyleafHomeUi::draw(UiScreen& screen) {
   }
   const HandheldLayout layout = computeHandheldLayout(area);
   drawStatusBand(layout.area, HANDHELD_STATUS);
-  flyleafhome::drawIcon(renderer, tileIcon(drawn.modeToggle), layout.modeIcon.x, layout.modeIcon.y, true, 75);
+  flyleafhome::drawIcon(renderer, tileIcon(drawn.modeToggle), layout.modeIcon.x, layout.modeIcon.y, true, 50);
   if (selectedAction == Action::ToggleMode) {
     const Box ring = layout.modeIcon.grownBy(6);
     renderer.drawRoundedRect(ring.x, ring.y, ring.w, ring.h, 2, 6, true);
