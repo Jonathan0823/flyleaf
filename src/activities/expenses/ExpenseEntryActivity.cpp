@@ -39,7 +39,8 @@ ExpenseEntryActivity::ExpenseEntryActivity(GfxRenderer& renderer, MappedInputMan
       mode(mode),
       categories(records::SdRecordIo::instance()),
       log(records::SdRecordIo::instance()) {
-  if (editing) this->editing = *editing;
+  // Only the plain members: the edits read the id, the Day and the amount, and the text could fail to allocate.
+  if (editing) this->editing = expenses::withoutText(*editing);
 }
 
 void ExpenseEntryActivity::onEnter() {

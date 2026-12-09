@@ -62,6 +62,8 @@ void ExpensesActivity::reload() {
       viewMonth = monthNumber;
     }
     viewingNow = viewYear == year && viewMonth == monthNumber;
+    // A month move cut short by a failure or a power cut is finished first, so no Expense counts twice.
+    if (log.resumeMove() != expenses::ExpenseLog::Result::Ok) LOG_ERR("EXPE", "Could not finish a month move");
     loadFailed = !log.load(viewYear, viewMonth, fresh);  // outside the render lock: it reads the card
   }
   RenderLock lock(*this);
@@ -80,7 +82,7 @@ void ExpensesActivity::rebuildRowsLocked() {
   texts.clear();
   items.clear();
 
-  const size_t shown = std::min(month.items.size(), kMaxRows);
+  const size_t shown = month.items.size();  // every Expense of the month stays reachable
   // At most 6 fixed rows (Add, Earlier, Later, two totals, a message) plus one per Expense; two texts per Expense.
   const size_t capacity = shown + 6;
   if (!reserveChecked(rows, capacity) || !reserveChecked(texts, capacity * 2) || !reserveChecked(items, capacity)) {
@@ -226,7 +228,8 @@ void ExpensesActivity::activateIndex(int index) {
 }
 
 void ExpensesActivity::moveMonth(int delta) {
-  // An Expense Day can be up to 12 months back, and nothing is later than this month.
+  // Any earlier month can be shown (an Expense keeps its Day after the 12 months a new Day may go back have
+  // passed); nothing is later than this month.
   int month0 = viewYear * 12 + (viewMonth - 1) + delta;
   int year = month0 / 12;
   const int monthNumber = month0 % 12 + 1;
@@ -234,7 +237,7 @@ void ExpensesActivity::moveMonth(int delta) {
   tasks::civilOfDay(day.today, nowYear, nowMonth, dom);
   const int nowIndex = nowYear * 12 + nowMonth;
   const int viewIndex = year * 12 + monthNumber;
-  if (viewIndex < nowIndex - 12 || viewIndex > nowIndex) return;
+  if (viewIndex > nowIndex || year < 1970) return;
   viewYear = year;
   viewMonth = monthNumber;
   nav.selected = 0;
@@ -270,8 +273,10 @@ void ExpensesActivity::showResult(expenses::ExpenseLog::Result result) {
 void ExpensesActivity::onRowLongPress(int index) {
   if (index < 0 || index >= static_cast<int>(rows.size()) || rows[index].kind != RowKind::Expense) return;
   app.clearTapFlash();
-  const expenses::Expense expense = month.items[rows[index].expense];  // a copy: the menu outlives a reload
-  showExpenseMenu(expense);
+  const expenses::Expense& row = month.items[rows[index].expense];
+  const std::string title =
+      expenses::formatRupiah(row.amount) + "  " + std::string(row.category.data(), row.category.size());
+  showExpenseMenu(expenses::withoutText(row), title);  // a copy: the menu outlives a reload
 }
 
 #if FREEINK_CAP_TOUCH
@@ -280,14 +285,18 @@ bool ExpensesActivity::canSwipeDelete(int index) const {
 }
 #endif
 
-void ExpensesActivity::showExpenseMenu(const expenses::Expense& expense) {
+std::string ExpensesActivity::noteOf(const expenses::Expense& expense) const {
+  const auto it = std::find_if(month.items.begin(), month.items.end(),
+                               [&](const expenses::Expense& e) { return std::string_view(e.id) == expense.id; });
+  return it == month.items.end() ? std::string() : std::string(it->note.data(), it->note.size());
+}
+
+void ExpensesActivity::showExpenseMenu(const expenses::Expense& expense, const std::string& title) {
   refreshClock();
   if (!day.valid) {
     showMessage(StrId::STR_TASKS_SET_CLOCK_FIRST);
     return;
   }
-  const std::string title =
-      expenses::formatRupiah(expense.amount) + "  " + std::string(expense.category.data(), expense.category.size());
   const std::string amount = tr(STR_EXPENSES_AMOUNT);
   const std::string category = tr(STR_EXPENSES_CATEGORY);
   const std::string note = tr(STR_EXPENSES_NOTE);
@@ -338,8 +347,7 @@ void ExpensesActivity::startEntryEdit(const expenses::Expense& expense, ExpenseE
 
 void ExpensesActivity::askNote(const expenses::Expense& expense) {
   auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_EXPENSES_NOTE),
-                                                           std::string(expense.note.data(), expense.note.size()),
-                                                           expenses::kMaxNoteBytes, InputType::Text);
+                                                           noteOf(expense), expenses::kMaxNoteBytes, InputType::Text);
   if (!keyboard) {
     LOG_ERR("EXPE", "OOM: keyboard");
     showMessage(StrId::STR_EXPENSES_NO_MEMORY);

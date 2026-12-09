@@ -26,9 +26,6 @@ class ExpensesActivity final : public UiListActivity {
     RowKind kind;
     int16_t expense;  // index into month.items for RowKind::Expense
   };
-  // The most Expenses listed; the rest of a very long month stays on the card.
-  static constexpr size_t kMaxRows = 300;
-
   int listCount() const override { return static_cast<int>(rows.size()); }
   void buildScreen(UiScreen& screen) override;
   void activateIndex(int index) override;
@@ -49,8 +46,11 @@ class ExpensesActivity final : public UiListActivity {
   void showMessage(StrId message);
   void openEntry();
   void moveMonth(int delta);
-  // Edit menu of an Expense. Callers pass a copy: a reload frees the row.
-  void showExpenseMenu(const expenses::Expense& expense);
+  // Edit menu of an Expense. Callers pass a copy without its text (expenses::withoutText: nothing to allocate, so
+  // nothing to fail) since a reload frees the row; `title` is what the menu shows.
+  void showExpenseMenu(const expenses::Expense& expense, const std::string& title);
+  // The note of the loaded Expense with this id, or empty.
+  std::string noteOf(const expenses::Expense& expense) const;
   void editWith(const expenses::Expense& expense, const expenses::ExpenseLog::Edit& change);
   void startEntryEdit(const expenses::Expense& expense, ExpenseEntryActivity::Mode mode);
   void askNote(const expenses::Expense& expense);
