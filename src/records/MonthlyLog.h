@@ -37,7 +37,11 @@ class MonthlyLog {
 
   // Keeps the newest line of each id (ordered by each id's first appearance).
   // Deleted Records are dropped unless `includeDeleted`.
-  static LineList latestPerId(const LineList& lines, bool includeDeleted = false);
+  // When given, `outOfMemory` is set if the result was cut short by a failed allocation.
+  static LineList latestPerId(const LineList& lines, bool includeDeleted = false, bool* outOfMemory = nullptr);
+
+  // Whether a line of `lineBytes` would still fit in the month's file (Ok), or TooLarge / IoError. Writes nothing.
+  Result hasRoomFor(int year, int month, size_t lineBytes) const;
 
  private:
   RecordIo& io;

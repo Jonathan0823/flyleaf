@@ -83,13 +83,19 @@ size_t EditableStore::liveCount() const {
 }
 
 EditableStore::Result EditableStore::put(const std::string& line) {
-  return putAll(std::vector<std::string>{line});
+  return putRange(&line, 1);
 }
 
 EditableStore::Result EditableStore::putAll(const std::vector<std::string>& lines) {
-  if (lines.empty()) return Result::Ok;
-  std::vector<Undo> undo;
-  undo.reserve(lines.size());
+  return putRange(lines.data(), lines.size());
+}
+
+EditableStore::Result EditableStore::putRange(const std::string* lines, size_t count) {
+  if (count == 0) return Result::Ok;
+  // Undo slots are reserved up front with a probe: no allocation can fail while applying, and no line is copied.
+  std::vector<Undo, PsramAllocator<Undo>> undo;
+  if (!psram::canAllocate(count * sizeof(Undo))) return Result::OutOfMemory;
+  undo.reserve(count);
   auto rollback = [&]() {
     for (auto it = undo.rbegin(); it != undo.rend(); ++it) {
       if (it->appended)
@@ -98,8 +104,8 @@ EditableStore::Result EditableStore::putAll(const std::vector<std::string>& line
         items[it->index] = std::move(it->previous);
     }
   };
-  for (const std::string& line : lines) {
-    const Result r = applyOne(line, undo.emplace_back());
+  for (size_t i = 0; i < count; ++i) {
+    const Result r = applyOne(lines[i], undo.emplace_back());
     if (r != Result::Ok) {
       undo.pop_back();
       rollback();

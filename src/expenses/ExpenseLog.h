@@ -61,6 +61,7 @@ class ExpenseLog {
   bool latestLine(const Expense& current, std::string& line, Result& error) const;
   static Result convert(records::MonthlyLog::Result r);
   Result freshId(int64_t now, uint32_t random, int year, int month, std::string& id) const;
+  static Result tombstoneLine(const tasks::DayContext& ctx, const std::string& line, std::string& marked);
   Result tombstone(const tasks::DayContext& ctx, const std::string& line, int year, int month);
 
   records::MonthlyLog log;

@@ -189,7 +189,8 @@ Response create(ExpenseLog& log, std::string_view body, const tasks::DayContext&
   int year = 0, month = 0, dom = 0;
   tasks::civilOfDay(f.day.value_or(ctx.today), year, month, dom);
   const auto saved = findIn(log, year, month, id, out);
-  if (!saved) return error(500, "io_error", "Saved, but could not read the Expense back");
+  // Saved: a failed read-back must not look like a failure, or the form resubmits a duplicate.
+  if (!saved) return {201, "{\"id\":" + records::quoteString(id) + ",\"saved\":true}"};
   return {201, expenseJson(*saved)};
 }
 
@@ -221,8 +222,8 @@ Response update(ExpenseLog& log, int year, int month, std::string_view idView, s
   int ny = year, nm = month, dom = 0;
   if (f.day) tasks::civilOfDay(*f.day, ny, nm, dom);
   const auto saved = findIn(log, ny, nm, id, out);
-  if (!saved) return error(500, "io_error", "Saved, but could not read the Expense back");
   if (dayChanged) *dayChanged = f.day && *f.day != current->day;
+  if (!saved) return {200, "{\"id\":" + records::quoteString(id) + ",\"saved\":true}"};
   return {200, expenseJson(*saved)};
 }
 

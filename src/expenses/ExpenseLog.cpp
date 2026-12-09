@@ -78,8 +78,9 @@ bool ExpenseLog::latestLine(const Expense& current, std::string& line, Result& e
     error = log.lastReadRanOutOfMemory() ? Result::OutOfMemory : Result::IoError;
     return false;
   }
-  const records::LineList latest = records::MonthlyLog::latestPerId(lines, true);
-  if (log.lastReadRanOutOfMemory()) {
+  bool oom = false;
+  const records::LineList latest = records::MonthlyLog::latestPerId(lines, true, &oom);
+  if (oom) {
     error = Result::OutOfMemory;
     return false;
   }
@@ -95,13 +96,21 @@ bool ExpenseLog::latestLine(const Expense& current, std::string& line, Result& e
   return false;
 }
 
-ExpenseLog::Result ExpenseLog::tombstone(const tasks::DayContext& ctx, const std::string& line, int year, int month) {
+ExpenseLog::Result ExpenseLog::tombstoneLine(const tasks::DayContext& ctx, const std::string& line,
+                                             std::string& marked) {
   int64_t rev = 1;
   records::fieldInt(line, "rev", rev);
   const std::string deleted = records::withDeleted(line, ctx.now);
   if (deleted.empty()) return Result::IoError;
-  const std::string marked = records::setFields(deleted, {{"rev", std::to_string(rev + 1)}});
+  marked = records::setFields(deleted, {{"rev", std::to_string(rev + 1)}});
   if (marked.empty()) return Result::IoError;
+  return Result::Ok;
+}
+
+ExpenseLog::Result ExpenseLog::tombstone(const tasks::DayContext& ctx, const std::string& line, int year, int month) {
+  std::string marked;
+  const Result built = tombstoneLine(ctx, line, marked);
+  if (built != Result::Ok) return built;
   return convert(log.append(year, month, marked));
 }
 
@@ -133,8 +142,17 @@ ExpenseLog::Result ExpenseLog::edit(const tasks::DayContext& ctx, const Expense&
   int oldYear = 0, oldMonth = 0, newYear = 0, newMonth = 0, dom = 0;
   tasks::civilOfDay(current.day, oldYear, oldMonth, dom);
   tasks::civilOfDay(change.day.value_or(current.day), newYear, newMonth, dom);
+  const bool moved = newYear != oldYear || newMonth != oldMonth;
+  if (moved) {
+    // The old month must take its tombstone, or the move would leave the Expense in both months.
+    std::string marked;
+    const Result built = tombstoneLine(ctx, old, marked);
+    if (built != Result::Ok) return built;
+    const Result room = convert(log.hasRoomFor(oldYear, oldMonth, marked.size()));
+    if (room != Result::Ok) return room;
+  }
   const Result written = convert(log.append(newYear, newMonth, line));
-  if (written != Result::Ok || (newYear == oldYear && newMonth == oldMonth)) return written;
+  if (written != Result::Ok || !moved) return written;
   // A move: the new month has it first, so a cut between the two writes leaves a duplicate, never a loss.
   return tombstone(ctx, old, oldYear, oldMonth);
 }
@@ -155,8 +173,9 @@ bool ExpenseLog::load(int year, int month, MonthExpenses& out) const {
   out.items.clear();
   records::LineList lines;
   if (!log.readMonth(year, month, lines)) return false;
-  const records::LineList latest = records::MonthlyLog::latestPerId(lines);
-  if (log.lastReadRanOutOfMemory()) return false;
+  bool latestOom = false;
+  const records::LineList latest = records::MonthlyLog::latestPerId(lines, false, &latestOom);
+  if (latestOom) return false;
   for (const records::PsramString& line : latest) {
     Expense e;
     bool oom = false;

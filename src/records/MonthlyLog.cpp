@@ -92,7 +92,17 @@ bool MonthlyLog::readMonth(int year, int month, LineList& lines) const {
   return true;
 }
 
-LineList MonthlyLog::latestPerId(const LineList& lines, bool includeDeleted) {
+MonthlyLog::Result MonthlyLog::hasRoomFor(int year, int month, size_t lineBytes) const {
+  if (lineBytes > kMaxLineBytes) return Result::TooLarge;
+  size_t size = 0;
+  const std::string path = pathFor(year, month);
+  const auto sized = io.fileSize(path.c_str(), size);
+  if (sized == RecordIo::ReadResult::Missing) return Result::Ok;
+  if (sized != RecordIo::ReadResult::Ok) return Result::IoError;
+  return size + lineBytes + 1 > kMaxFileBytes ? Result::TooLarge : Result::Ok;
+}
+
+LineList MonthlyLog::latestPerId(const LineList& lines, bool includeDeleted, bool* outOfMemory) {
   // Indexes into `lines`, so no line is copied; an id is the first appearance.
   std::vector<std::pair<std::string, size_t>> latest;  // id, index of newest line
   for (size_t i = 0; i < lines.size(); i++) {
@@ -111,7 +121,10 @@ LineList MonthlyLog::latestPerId(const LineList& lines, bool includeDeleted) {
     Header h;
     if (!includeDeleted && !(parseHeader(lines[entry.second], h) && !h.isDeleted())) continue;
     PsramString copy;
-    if (!reserveOneMore(out) || !assignChecked(copy, lines[entry.second])) break;
+    if (!reserveOneMore(out) || !assignChecked(copy, lines[entry.second])) {
+      if (outOfMemory) *outOfMemory = true;
+      break;
+    }
     out.push_back(std::move(copy));
   }
   return out;

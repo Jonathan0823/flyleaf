@@ -60,6 +60,7 @@ class CategoryList {
  private:
   bool seed(int64_t now, uint32_t random);
   bool fill();
+  bool prepare();
 
   struct Row {
     int64_t key;  // "o", else the place in the file
