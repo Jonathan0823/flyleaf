@@ -3,10 +3,13 @@ add_executable(ExpensesTest
   ExpenseLogTest.cpp
   CategoryListTest.cpp
   AmountEntryTest.cpp
+  ExpenseApiTest.cpp
   ${REPO_ROOT}/src/expenses/ExpenseRules.cpp
   ${REPO_ROOT}/src/expenses/ExpenseLog.cpp
   ${REPO_ROOT}/src/expenses/CategoryList.cpp
   ${REPO_ROOT}/src/expenses/AmountEntry.cpp
+  ${REPO_ROOT}/src/expenses/ExpenseApi.cpp
+  ${REPO_ROOT}/src/records/RecordApi.cpp
   ${REPO_ROOT}/src/tasks/TaskRules.cpp
   ${REPO_ROOT}/src/records/JsonLine.cpp
   ${REPO_ROOT}/src/records/Record.cpp

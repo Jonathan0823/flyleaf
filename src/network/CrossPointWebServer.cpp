@@ -46,9 +46,11 @@
 #include "WebDAVHandler.h"
 #include "WifiCredentialStore.h"
 #include "WifiPowerSaveGuard.h"
+#include "expenses/ExpenseApi.h"
 #include "focus/FocusService.h"
 #include "habits/HabitApi.h"
 #include "html/ArtworkPageHtml.generated.h"
+#include "html/ExpensesPageHtml.generated.h"
 #include "html/FilesPageHtml.generated.h"
 #include "html/FontsPageHtml.generated.h"
 #include "html/HomePageHtml.generated.h"
@@ -300,6 +302,8 @@ void CrossPointWebServer::begin() {
   server->on("/tasks", HTTP_GET, [this] { handleTasksPage(); });
   server->on("/api/tasks", HTTP_ANY, [this] { handleTasksApi(); });
   server->on("/api/habits", HTTP_ANY, [this] { handleHabitsApi(); });
+  server->on("/expenses", HTTP_GET, [this] { handleExpensesPage(); });
+  server->on("/api/expenses", HTTP_ANY, [this] { handleExpensesApi(); });
 
   // OPDS server endpoints
   server->on("/api/opds", HTTP_GET, [this] { handleGetOpdsServers(); });
@@ -1793,6 +1797,101 @@ void CrossPointWebServer::handleTasksApi() const { handleRecordApi<TasksApiOps>(
 
 // Habits are set up here and ticked on the device, so there is no Tick endpoint.
 void CrossPointWebServer::handleHabitsApi() const { handleRecordApi<HabitsApiOps>(); }
+
+// ---- Expenses ----
+
+void CrossPointWebServer::handleExpensesPage() const {
+  sendStaticContent(server.get(), ExpensesPageHtml, sizeof(ExpensesPageHtml), ExpensesPageHtmlETag, "text/html");
+}
+
+// /api/expenses: one month at a time (?month=YYYY-MM, default this month). Expenses live in one file per month,
+// so PUT and DELETE also take the month the Expense is in now (?month=). Logic in expenses/ExpenseApi.
+void CrossPointWebServer::handleExpensesApi() const {
+  const HTTPMethod method = server->method();
+  if (method == HTTP_OPTIONS) {
+    server->send(204, "text/plain", "");
+    return;
+  }
+  if (method != HTTP_GET && method != HTTP_POST && method != HTTP_PUT && method != HTTP_DELETE) {
+    sendApiResponse(405, records::api::error(405, "method_not_allowed", "Use GET, POST, PUT or DELETE").body);
+    return;
+  }
+  const int64_t now = FocusService::now();
+  const tasks::DayContext ctx = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+  const auto reply = [this](const records::api::Response& r) { sendApiResponse(r.status, r.body); };
+
+  int year = 0, month = 0;
+  if (server->hasArg("month")) {
+    const String text = server->arg("month");
+    if (!expenses::api::parseMonth(std::string_view(text.c_str(), text.length()), year, month)) {
+      reply(records::api::error(400, "bad_month", "month must be YYYY-MM"));
+      return;
+    }
+  } else if (ctx.valid) {
+    int dom = 0;
+    tasks::civilOfDay(ctx.today, year, month, dom);
+  } else if (method != HTTP_POST) {
+    reply(records::api::error(409, "no_clock", "Set the device clock first"));
+    return;
+  }
+
+  expenses::ExpenseLog log(records::SdRecordIo::instance());
+  if (method == HTTP_GET) {
+    // Off the stack: a month can hold hundreds of rows.
+    auto page = std::make_unique<expenses::MonthExpenses>();
+    if (!log.load(year, month, *page)) {
+      LOG_ERR("WEB", "Expenses API: could not read the month");
+      reply(records::api::error(500, "io_error", "Could not read the Expenses file"));
+      return;
+    }
+    server->sendHeader("Cache-Control", "no-store");
+    server->setContentLength(CONTENT_LENGTH_UNKNOWN);
+    server->send(200, "application/json", "");
+    expenses::api::listJson(*page, [this](std::string_view piece) {
+      server->sendContent(piece.data(), piece.size());
+      yield();
+      resetTaskWatchdogIfSubscribed();
+    });
+    server->sendContent("");
+    return;
+  }
+
+  const std::string id = server->hasArg("id") ? std::string(server->arg("id").c_str()) : std::string();
+  if (method == HTTP_DELETE) {
+    int64_t clientUpdated = 0;
+    if (server->hasArg("u")) {
+      char* end = nullptr;
+      const String u = server->arg("u");
+      clientUpdated = strtoll(u.c_str(), &end, 10);
+      if (u.isEmpty() || end == nullptr || *end != '\0') {
+        reply(records::api::error(400, "bad_u", "u must be an updated time in UTC epoch seconds"));
+        return;
+      }
+    }
+    if (id.empty() || !server->hasArg("month")) {
+      reply(records::api::error(400, "missing_id", "DELETE needs ?id= and ?month="));
+      return;
+    }
+    reply(expenses::api::remove(log, year, month, id, clientUpdated, ctx));
+    return;
+  }
+
+  if (!server->hasArg("plain")) {
+    reply(records::api::error(400, "bad_json", "Missing JSON body"));
+    return;
+  }
+  const String body = server->arg("plain");
+  const std::string_view text(body.c_str(), body.length());
+  if (method == HTTP_POST) {
+    reply(expenses::api::create(log, text, ctx, esp_random() & 0x3FFFFFFFu));
+    return;
+  }
+  if (id.empty() || !server->hasArg("month")) {
+    reply(records::api::error(400, "missing_id", "PUT needs ?id= and ?month="));
+    return;
+  }
+  reply(expenses::api::update(log, year, month, id, text, ctx));
+}
 
 // ---- OPDS Server API ----
 

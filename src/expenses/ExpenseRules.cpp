@@ -76,6 +76,7 @@ bool parseExpense(std::string_view line, Expense& out, bool* outOfMemory) {
   e.amount = amount;
   e.at = at;
   e.created = h.created;
+  e.updated = h.updated;
   e.version = h.version;
   int64_t rev = 1;
   if (records::fieldInt(line, "rev", rev) && rev >= 1 && rev < 0x7FFFFFFF) e.rev = static_cast<uint32_t>(rev);

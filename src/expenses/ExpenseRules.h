@@ -29,6 +29,7 @@ struct Expense {
   int64_t at = 0;   // UTC epoch seconds
   int64_t day = 0;  // local Day (tasks::dayOf)
   int64_t created = 0;
+  int64_t updated = 0;  // last save, UTC epoch seconds (last write wins in the web API)
   uint32_t version = 1;
   uint32_t rev = 1;  // goes up by one on every change (docs/adr/0001)
 };
