@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <string>
 
 #include "ExpenseDayChoice.h"
@@ -110,7 +111,7 @@ void ExpenseSummaryActivity::reload(const int targetYear, const int targetMonth)
     }
 
     // The card texts, formatted here so a repaint only draws them.
-    for (CardText& card : cardText) card = CardText{};
+    std::fill(std::begin(cardText), std::end(cardText), CardText{});
     if (fresh.valid) {
       const int days = expenses::daysElapsed(year, month, day.today);
       const int64_t wide = expenses::percentOfLast(spend.total(), lastMonthTotal);

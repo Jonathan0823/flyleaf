@@ -196,14 +196,13 @@ void HabitDetailActivity::handleTap(const int x, const int y) {
   if (!today.valid || cal.year() == 0) return;
   // layout() writes the shared calendar geometry, so the snapshot and the hit test share one lock. It is released
   // before changeMonth() / tapDay(), which take their own.
-  Layout l;
   int delta = 0;
   bool onNav = false;
   int64_t day = 0;
   bool onDay = false;
   {
     RenderLock lock(*this);
-    l = layout();
+    const Layout l = layout();
     onNav = monthnav::hit({l.left, l.width, l.navY, l.navH, l.arrowW}, x, y, delta);
     if (!onNav) {
       const int dom = cal.dayAt(x, y);
