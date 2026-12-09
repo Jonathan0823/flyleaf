@@ -1,10 +1,13 @@
 #include "ExpensesActivity.h"
 
+#include <GfxRenderer.h>
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
 
 #include <algorithm>
+#include <cstdio>
+#include <cstring>
 #include <string>
 
 #include "ExpenseDayChoice.h"
@@ -14,172 +17,328 @@
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "focus/FocusService.h"
+#include "fontIds.h"
 #include "habits/HabitLinker.h"
 #include "records/SdRecordIo.h"
 #include "util/LocalUtcOffset.h"
 #include "util/TaskDueText.h"
 
-namespace fui = freeink::ui;
-
 namespace {
-// Room for `count` elements in `v`, probed first: a failed allocation inside the vector would abort.
-template <typename V>
-bool reserveChecked(V& v, size_t count) {
-  if (v.capacity() >= count) return true;
-  if (!records::psram::canAllocate(count * sizeof(typename V::value_type))) return false;
-  v.reserve(count);
-  return true;
+
+// The `index`-th item (0-based) of a comma separated translation, copied into `out`.
+void listItem(const char* csv, int index, char* out, size_t outSize) {
+  out[0] = '\0';
+  const char* p = csv;
+  for (int i = 0; i < index && p != nullptr; ++i) {
+    p = strchr(p, ',');
+    if (p != nullptr) ++p;
+  }
+  if (p == nullptr) return;
+  const char* end = strchr(p, ',');
+  size_t n = end != nullptr ? static_cast<size_t>(end - p) : strlen(p);
+  if (n >= outSize) n = outSize - 1;
+  memcpy(out, p, n);
+  out[n] = '\0';
 }
+
+void drawCentered(const GfxRenderer& renderer, int fontId, int x, int y, int w, int h, const char* text, bool black,
+                  EpdFontFamily::Style style) {
+  const int tw = renderer.getTextWidth(fontId, text, style);
+  const int th = renderer.getLineHeight(fontId);
+  renderer.drawText(fontId, x + (w - tw) / 2, y + (h - th) / 2, text, black, style);
+}
+
+// A shading level (expenses::shadeLevel) as a fill: 1 light dither, 2 darker dither, 3 solid black.
+void fillShade(const GfxRenderer& renderer, int x, int y, int w, int h, int level) {
+  if (level == 1) renderer.fillRectDither(x, y, w, h, Color::LightGray);
+  if (level == 2) renderer.fillRectDither(x, y, w, h, Color::DarkGray);
+  if (level == 3) renderer.fillRect(x, y, w, h, true);
+}
+
 }  // namespace
 
 ExpensesActivity::ExpensesActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
-    : UiListActivity("Expenses", renderer, mappedInput, /*wantsTouchLongPress=*/true),
-      log(records::SdRecordIo::instance()) {}
+    : Activity("Expenses", renderer, mappedInput), log(records::SdRecordIo::instance()) {}
 
 void ExpensesActivity::onEnter() {
-  UiListActivity::onEnter();
+  Activity::onEnter();
   reload();  // surfaces a failed read itself
   requestUpdate();
 }
 
-const char* ExpensesActivity::headerTitle() const { return tr(STR_HOME_EXPENSES); }
-
 void ExpensesActivity::refreshClock() {
   // FocusService::now() is the trusted clock (0 until it is set); localtime_r applies the timezone.
   const int64_t now = FocusService::now();
-  day = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+  const tasks::DayContext fresh = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+  RenderLock lock(*this);
+  day = fresh;
+}
+
+bool ExpensesActivity::dayRolledOver() {
+  const tasks::DayContext drawn = day;
+  refreshClock();
+  if (!tasks::dayChanged(drawn, day)) return false;
+  viewYear = 0;  // a new Day (or the clock was just set): start again on Today
+  reload();
+  requestUpdate();
+  return true;
 }
 
 void ExpensesActivity::reload() {
   refreshClock();
   expenses::MonthExpenses fresh;
-  loadFailed = false;
+  bool failed = false;
   if (day.valid) {
     int year = 0, monthNumber = 0, dom = 0;
     tasks::civilOfDay(day.today, year, monthNumber, dom);
     if (viewYear == 0) {
       viewYear = year;
       viewMonth = monthNumber;
+      selectedDay = day.today;
+      rowSel = -1;
+      firstRow = 0;
     }
-    viewingNow = viewYear == year && viewMonth == monthNumber;
+    // The selected Day must be in the month shown.
+    const int64_t first = tasks::dayOfCivil(viewYear, viewMonth, 1);
+    if (selectedDay < first || selectedDay >= first + tasks::monthLength(viewYear, viewMonth)) {
+      selectedDay = expenses::dayForMonth(viewYear, viewMonth, day.today);
+    }
     // A month move cut short by a failure or a power cut is finished first, so no Expense counts twice.
     if (log.resumeMove() != expenses::ExpenseLog::Result::Ok) LOG_ERR("EXPE", "Could not finish a month move");
-    loadFailed = !log.load(viewYear, viewMonth, fresh);  // outside the render lock: it reads the card
+    failed = !log.load(viewYear, viewMonth, fresh);  // outside the render lock: it reads the card
   }
-  RenderLock lock(*this);
-  month = std::move(fresh);
-  rebuildRowsLocked();
-  if (loadFailed) {
+  {
+    RenderLock lock(*this);
+    loadFailed = failed;
+    month = std::move(fresh);
+    if (viewYear != 0) {
+      cal.setMonth(viewYear, viewMonth);
+      int y = 0, m = 0, dom = 0;
+      tasks::civilOfDay(selectedDay, y, m, dom);
+      cal.select(dom);
+      spend.build(month.items, cal.firstDay(), cal.length());
+    }
+    const int count = dayCount();
+    if (rowSel >= count) rowSel = count - 1;
+    if (firstRow >= count) firstRow = 0;
+  }
+  if (failed) {
     // Every reload says so: a failed read must not pass for an empty month. A missing file is not a failure.
     LOG_ERR("EXPE", "Could not read the month's expenses");
     showMessage(StrId::STR_EXPENSES_LOAD_FAILED);
   }
 }
 
-void ExpensesActivity::rebuildRowsLocked() {
-  closeRouting();  // the old table maps row positions that no longer mean the same rows; the next render reopens it
-  rows.clear();
-  texts.clear();
-  items.clear();
-
-  const size_t shown = month.items.size();  // every Expense of the month stays reachable
-  // At most 6 fixed rows (Add, Earlier, Later, two totals, a message) plus one per Expense; two texts per Expense.
-  const size_t capacity = shown + 6;
-  if (!reserveChecked(rows, capacity) || !reserveChecked(texts, capacity * 2) || !reserveChecked(items, capacity)) {
-    rows.clear();
-    texts.clear();
-    items.clear();
-    loadFailed = true;
-    return;
+int ExpensesActivity::dayCount() const {
+  int n = 0;
+  for (const expenses::Expense& e : month.items) {
+    if (e.day == selectedDay) ++n;
   }
+  return n;
+}
 
-  struct Slot {
-    int labelText = -1;
-    int headingText = -1;
-  };
-  std::vector<Slot, records::PsramAllocator<Slot>> slots;
-  if (!reserveChecked(slots, capacity)) {
-    loadFailed = true;
-    return;
+const expenses::Expense* ExpensesActivity::nthOfDay(const int n) const {
+  int seen = 0;
+  for (const expenses::Expense& e : month.items) {
+    if (e.day != selectedDay) continue;
+    if (seen == n) return &e;
+    ++seen;
   }
+  return nullptr;
+}
 
-  if (!day.valid) {
-    rows.push_back({RowKind::Message, -1});
+ExpensesActivity::Layout ExpensesActivity::layout() {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const int pageWidth = renderer.getScreenWidth();
+  const int pageHeight = renderer.getScreenHeight();
+  const int lh = renderer.getLineHeight(UI_10_FONT_ID);
+  const int sh = renderer.getLineHeight(SMALL_FONT_ID);
+  const int gap = metrics.verticalSpacing;
+  Layout l;
+  l.left = metrics.contentSidePadding;
+  l.width = pageWidth - 2 * l.left;
+  int y = metrics.topPadding + metrics.headerHeight + gap;
+  l.navY = y;
+  l.navH = std::max(lh + 16, 40);
+  l.arrowW = std::max(l.navH, 56);
+  y += l.navH + gap;
+  l.totalsY = y;
+  l.totalsH = sh + lh + 8;
+  l.todayX = l.left + l.width * 2 / 5;
+  l.addW = std::max(l.width / 4, 96);
+  l.addX = l.left + l.width - l.addW;
+  y += l.totalsH + gap;
+  l.weekdayY = y;
+  l.weekdayH = sh + 6;
+  y += l.weekdayH;
+  l.rowH = lh + sh + 8;
+  l.legendH = sh + 10;
+  l.headingH = lh + 8;
+  l.listBottom = pageHeight - metrics.buttonHintsHeight - gap;
+  // The grid takes what is left after the legend, the Day's heading and room for three Expenses.
+  const int below = l.legendH + gap * 2 + l.headingH + l.rowH * 3;
+  cal.layout(l.left, l.width, y, l.listBottom - y - below, sh + lh + 4);
+  y += cal.rows() * cal.cellH() + gap;
+  l.legendY = y;
+  y += l.legendH + gap;
+  l.ruleY = y;
+  l.headingY = y + 2;
+  l.listY = l.headingY + l.headingH;
+  return l;
+}
+
+// How many Expense rows are drawn: all of them when they fit, else one fewer than fit (the last line is "+N more").
+int ExpensesActivity::visibleRows(const Layout& l, const int count) const {
+  const int fit = std::max(1, (l.listBottom - l.listY) / l.rowH);
+  if (count <= fit) return count;
+  return fit > 1 ? fit - 1 : 1;
+}
+
+int ExpensesActivity::firstVisible(const Layout& l, const int count) const {
+  const int shown = visibleRows(l, count);
+  return std::max(0, std::min(firstRow, count - shown));
+}
+
+void ExpensesActivity::moveRow(const int delta) {
+  const int count = dayCount();
+  if (count == 0) return;
+  const Layout l = layout();
+  const int shown = visibleRows(l, count);
+  {
+    RenderLock lock(*this);
+    rowSel = rowSel < 0 ? (delta > 0 ? 0 : count - 1) : std::clamp(rowSel + delta, 0, count - 1);
+    const int first = firstVisible(l, count);
+    if (rowSel < first)
+      firstRow = rowSel;
+    else if (rowSel >= first + shown)
+      firstRow = rowSel - shown + 1;
+    else
+      firstRow = first;
+  }
+  requestUpdate();
+}
+
+void ExpensesActivity::openRow(const int n) {
+  const expenses::Expense* row = nthOfDay(n);
+  if (row == nullptr) return;
+  const std::string title =
+      expenses::formatRupiah(row->amount) + "  " + std::string(row->category.data(), row->category.size());
+  showExpenseMenu(expenses::withoutText(*row), title);  // a copy: the menu outlives a reload
+}
+
+void ExpensesActivity::goToDay(const int64_t target) {
+  int y = 0, m = 0, dom = 0;
+  tasks::civilOfDay(target, y, m, dom);
+  if (y != viewYear || m != viewMonth) {
+    viewYear = y;
+    viewMonth = m;
+    selectedDay = target;
+    rowSel = -1;
+    firstRow = 0;
+    reload();
   } else {
-    rows.push_back({RowKind::Add, -1});
-    rows.push_back({RowKind::Earlier, -1});
-    if (!viewingNow) rows.push_back({RowKind::Later, -1});
-    rows.push_back({RowKind::Total, 0});                  // the month shown
-    if (viewingNow) rows.push_back({RowKind::Total, 1});  // today
-    monthTotalText = expenses::formatRupiah(month.total());
-    todayTotalText = expenses::formatRupiah(month.totalOn(day.today));
-    char name[16];
-    snprintf(name, sizeof(name), "%04d-%02d", viewYear, viewMonth);
-    monthName = name;
-    if (month.items.empty()) rows.push_back({RowKind::Message, -1});
-    for (size_t i = 0; i < shown; ++i) rows.push_back({RowKind::Expense, static_cast<int16_t>(i)});
+    RenderLock lock(*this);
+    selectedDay = target;
+    cal.select(dom);
+    rowSel = -1;
+    firstRow = 0;
   }
+  requestUpdate();
+}
 
-  // Texts for the Expense rows: the label ("Rp 25.000  Food"), and a heading when the Day changes.
-  slots.assign(rows.size(), Slot{});
-  int64_t lastDay = INT64_MIN;
-  for (size_t i = 0; i < rows.size(); ++i) {
-    if (rows[i].kind != RowKind::Expense) continue;
-    const expenses::Expense& e = month.items[rows[i].expense];
-    std::string label = expenses::formatRupiah(e.amount) + "  " + std::string(e.category.data(), e.category.size());
-    records::PsramString text;
-    if (records::assignChecked(text, label)) {
-      texts.push_back(std::move(text));
-      slots[i].labelText = static_cast<int>(texts.size()) - 1;
-    }
-    if (e.day != lastDay) {
-      lastDay = e.day;
-      const std::string heading = e.day == day.today ? std::string(tr(STR_TASKS_TODAY)) : taskDueText(e.day, day);
-      records::PsramString headingText;
-      if (records::assignChecked(headingText, heading)) {
-        texts.push_back(std::move(headingText));
-        slots[i].headingText = static_cast<int>(texts.size()) - 1;
-      }
-    }
-  }
+void ExpensesActivity::moveMonth(const int delta) {
+  if (!day.valid || viewYear == 0) return;
+  int y = viewYear;
+  int m = viewMonth;
+  if (!expenses::shiftViewedMonth(y, m, delta, day.today)) return;  // nothing after this month
+  viewYear = y;
+  viewMonth = m;
+  selectedDay = expenses::dayForMonth(y, m, day.today);
+  rowSel = -1;
+  firstRow = 0;
+  reload();
+  requestUpdate();
+}
 
-  items.assign(rows.size(), fui::ListItem{});
-  for (size_t i = 0; i < rows.size(); ++i) {
-    fui::ListItem& item = items[i];
-    item.actionValue = static_cast<int16_t>(i);
-    switch (rows[i].kind) {
-      case RowKind::Add:
-        item.label = tr(STR_EXPENSES_ADD);
-        break;
-      case RowKind::Total:
-        item.label = rows[i].expense == 1 ? tr(STR_TASKS_TODAY)
-                     : viewingNow         ? tr(STR_EXPENSES_THIS_MONTH)
-                                          : monthName.c_str();
-        item.value = rows[i].expense == 0 ? monthTotalText.c_str() : todayTotalText.c_str();
-        item.enabled = false;
-        break;
-      case RowKind::Earlier:
-        item.label = tr(STR_EXPENSES_EARLIER);
-        break;
-      case RowKind::Later:
-        item.label = tr(STR_EXPENSES_LATER);
-        break;
-      case RowKind::Message:
-        item.label = day.valid ? tr(STR_EXPENSES_NONE) : tr(STR_TASKS_SET_CLOCK_FIRST);
-        item.enabled = false;
-        break;
-      case RowKind::Expense: {
-        const expenses::Expense& e = month.items[rows[i].expense];
-        // On out of memory the row still shows the Category, without the amount text.
-        item.label = slots[i].labelText >= 0 ? texts[slots[i].labelText].c_str() : e.category.c_str();
-        if (!e.note.empty()) item.subtitle = e.note.c_str();
-        if (slots[i].headingText >= 0) item.sectionHeading = texts[slots[i].headingText].c_str();
-        break;
-      }
-    }
+void ExpensesActivity::onAdd() {
+  if (dayRolledOver()) return;
+  if (!day.valid) {
+    showMessage(StrId::STR_TASKS_SET_CLOCK_FIRST);
+    return;
   }
-  if (nav.selected >= static_cast<int>(rows.size())) nav.selected = static_cast<int>(rows.size()) - 1;
-  if (nav.selected < 0) nav.selected = 0;
+  openEntry();
+}
+
+void ExpensesActivity::handleTap(const int x, const int y) {
+  if (!day.valid || viewYear == 0) return;
+  const Layout l = layout();
+  if (y >= l.navY && y < l.navY + l.navH) {
+    if (x >= l.left && x < l.left + l.arrowW) moveMonth(-1);
+    if (x >= l.left + l.width - l.arrowW && x < l.left + l.width) moveMonth(1);
+    return;
+  }
+  if (y >= l.totalsY && y < l.totalsY + l.totalsH) {
+    if (x >= l.addX && x < l.addX + l.addW) onAdd();
+    return;
+  }
+  int64_t tapped = 0;
+  if (cal.tap(x, y, tapped)) {
+    goToDay(tapped);
+    return;
+  }
+  const int count = dayCount();
+  if (count == 0 || y < l.listY || y >= l.listBottom) return;
+  const int shown = visibleRows(l, count);
+  const int first = firstVisible(l, count);
+  const int slot = (y - l.listY) / l.rowH;
+  if (slot < shown) {
+    openRow(first + slot);
+  } else if (count > shown && slot == shown) {
+    // The "+N more" line: the next page of Expenses, wrapping round to the first.
+    RenderLock lock(*this);
+    firstRow = first + shown >= count ? 0 : first + shown;
+    requestUpdate();
+  }
+}
+
+void ExpensesActivity::loop() {
+  if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
+  if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
+    finish();
+    return;
+  }
+  if (mappedInput.wasPressed(MappedInputManager::Button::Left)) {
+    if (!dayRolledOver() && day.valid && viewYear != 0) {
+      const int64_t next = expenses::stepDay(selectedDay, -1, day.today);
+      if (next != selectedDay) goToDay(next);
+    }
+    return;
+  }
+  if (mappedInput.wasPressed(MappedInputManager::Button::Right)) {
+    if (!dayRolledOver() && day.valid && viewYear != 0) {
+      const int64_t next = expenses::stepDay(selectedDay, 1, day.today);
+      if (next != selectedDay) goToDay(next);
+    }
+    return;
+  }
+  if (mappedInput.wasPressed(MappedInputManager::Button::NavPrevious)) {
+    moveRow(-1);
+    return;
+  }
+  if (mappedInput.wasPressed(MappedInputManager::Button::NavNext)) {
+    moveRow(1);
+    return;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+    if (!dayRolledOver() && day.valid) openRow(rowSel < 0 ? 0 : rowSel);
+    return;
+  }
+  int x = 0;
+  int y = 0;
+  if (mappedInput.wasScreenTapped(x, y)) {
+    if (dayRolledOver()) return;  // the screen moved under the finger: redraw first, ignore this tap
+    handleTap(x, y);
+  }
 }
 
 void ExpensesActivity::showMessage(StrId message) {
@@ -197,52 +356,6 @@ void ExpensesActivity::openEntry() {
   startActivityForResult(std::move(entry), [this](const ActivityResult& result) {
     if (!result.isCancelled) reload();  // a saved Expense shows at once
   });
-}
-
-void ExpensesActivity::activateIndex(int index) {
-  if (index < 0 || index >= static_cast<int>(rows.size())) return;
-  nav.selected = index;
-  app.clearTapFlash();
-  if (rows[index].kind == RowKind::Earlier || rows[index].kind == RowKind::Later) {
-    moveMonth(rows[index].kind == RowKind::Earlier ? -1 : 1);
-    return;
-  }
-  if (rows[index].kind == RowKind::Expense) {
-    onRowLongPress(index);  // Confirm or a tap opens the same edit menu as a long-press
-    return;
-  }
-  if (rows[index].kind != RowKind::Add) return;
-  // The Day is checked again before the tap, never on a timer (the screen must allow auto-sleep).
-  const tasks::DayContext drawn = day;
-  refreshClock();
-  if (tasks::dayChanged(drawn, day)) {
-    reload();
-    requestUpdate();
-    return;
-  }
-  if (!day.valid) {
-    showMessage(StrId::STR_TASKS_SET_CLOCK_FIRST);
-    return;
-  }
-  openEntry();
-}
-
-void ExpensesActivity::moveMonth(int delta) {
-  // Any earlier month can be shown (an Expense keeps its Day after the 12 months a new Day may go back have
-  // passed); nothing is later than this month.
-  int month0 = viewYear * 12 + (viewMonth - 1) + delta;
-  int year = month0 / 12;
-  const int monthNumber = month0 % 12 + 1;
-  int nowYear = 0, nowMonth = 0, dom = 0;
-  tasks::civilOfDay(day.today, nowYear, nowMonth, dom);
-  const int nowIndex = nowYear * 12 + nowMonth;
-  const int viewIndex = year * 12 + monthNumber;
-  if (viewIndex > nowIndex || year < 1970) return;
-  viewYear = year;
-  viewMonth = monthNumber;
-  nav.selected = 0;
-  reload();
-  requestUpdate();
 }
 
 void ExpensesActivity::showResult(expenses::ExpenseLog::Result result) {
@@ -269,21 +382,6 @@ void ExpensesActivity::showResult(expenses::ExpenseLog::Result result) {
       return;
   }
 }
-
-void ExpensesActivity::onRowLongPress(int index) {
-  if (index < 0 || index >= static_cast<int>(rows.size()) || rows[index].kind != RowKind::Expense) return;
-  app.clearTapFlash();
-  const expenses::Expense& row = month.items[rows[index].expense];
-  const std::string title =
-      expenses::formatRupiah(row.amount) + "  " + std::string(row.category.data(), row.category.size());
-  showExpenseMenu(expenses::withoutText(row), title);  // a copy: the menu outlives a reload
-}
-
-#if FREEINK_CAP_TOUCH
-bool ExpensesActivity::canSwipeDelete(int index) const {
-  return index >= 0 && index < static_cast<int>(rows.size()) && rows[index].kind == RowKind::Expense;
-}
-#endif
 
 std::string ExpensesActivity::noteOf(const expenses::Expense& expense) const {
   const auto it = std::find_if(month.items.begin(), month.items.end(),
@@ -388,28 +486,176 @@ void ExpensesActivity::editWith(const expenses::Expense& expense, const expenses
   showResult(result);
 }
 
-bool ExpensesActivity::handleCustomInput() {
-  return optionPopup.handleInput(mappedInput, [this] { requestUpdate(); });
-}
-
-void ExpensesActivity::buildScreen(UiScreen& screen) {
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  screen.setContentMarginFromScreen(expenseContentInsets(renderer));
-  screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
-
-  fui::ListProps props;
-  props.items = items.data();
-  props.count = static_cast<uint16_t>(items.size());
-  props.action = ACTION_ROW;
-  props.inputMask = fui::InputTouch | fui::InputLongPress;  // physical buttons stay in loop()
-  syncListViewport(screen, props);
-#if FREEINK_CAP_TOUCH
-  configureSwipeDelete(screen, props);
-#endif
-  screen.list(props);
-}
-
-void ExpensesActivity::render(RenderLock&& lock) {
+void ExpensesActivity::render(RenderLock&&) {
   if (optionPopup.processRender(renderer, mappedInput)) return;
-  UiListActivity::render(std::move(lock));
+  renderer.clearScreen();
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const int pageWidth = renderer.getScreenWidth();
+  const int lh = renderer.getLineHeight(UI_10_FONT_ID);
+  const int sh = renderer.getLineHeight(SMALL_FONT_ID);
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_HOME_EXPENSES),
+                 nullptr);
+  const Layout l = layout();
+
+  if (!day.valid || viewYear == 0) {
+    if (!day.valid) {
+      const std::string fitted =
+          renderer.truncatedText(UI_10_FONT_ID, tr(STR_TASKS_SET_CLOCK_FIRST), l.width, EpdFontFamily::REGULAR);
+      renderer.drawText(UI_10_FONT_ID, l.left, l.navY, fitted.c_str(), true, EpdFontFamily::REGULAR);
+    }
+    const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
+    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+    renderer.displayBuffer();
+    return;
+  }
+
+  int nowYear = 0, nowMonth = 0, nowDom = 0;
+  tasks::civilOfDay(day.today, nowYear, nowMonth, nowDom);
+  const bool viewingNow = viewYear == nowYear && viewMonth == nowMonth;
+
+  // Month row: "<"  December 2026  ">"
+  {
+    char monthName[24];
+    listItem(tr(STR_HABITS_MONTHS), viewMonth - 1, monthName, sizeof(monthName));
+    char title[48];
+    snprintf(title, sizeof(title), "%s %d", monthName, viewYear);
+    renderer.drawRoundedRect(l.left, l.navY, l.arrowW, l.navH, 2, 8, true);
+    drawCentered(renderer, UI_10_FONT_ID, l.left, l.navY, l.arrowW, l.navH, "<", true, EpdFontFamily::BOLD);
+    if (!viewingNow) {
+      renderer.drawRoundedRect(l.left + l.width - l.arrowW, l.navY, l.arrowW, l.navH, 2, 8, true);
+      drawCentered(renderer, UI_10_FONT_ID, l.left + l.width - l.arrowW, l.navY, l.arrowW, l.navH, ">", true,
+                   EpdFontFamily::BOLD);
+    }
+    drawCentered(renderer, UI_10_FONT_ID, l.left + l.arrowW, l.navY, l.width - 2 * l.arrowW, l.navH, title, true,
+                 EpdFontFamily::BOLD);
+  }
+
+  // Totals row: Month, Today (only while this month is shown) and the Add button.
+  {
+    const int amountY = l.totalsY + sh + 4;
+    renderer.drawText(SMALL_FONT_ID, l.left, l.totalsY, tr(STR_EXPENSES_MONTH), true, EpdFontFamily::REGULAR);
+    const std::string monthText =
+        renderer.truncatedText(UI_10_FONT_ID, expenses::formatRupiah(month.total()).c_str(),
+                               (viewingNow ? l.todayX : l.addX) - l.left - 8, EpdFontFamily::BOLD);
+    renderer.drawText(UI_10_FONT_ID, l.left, amountY, monthText.c_str(), true, EpdFontFamily::BOLD);
+    if (viewingNow) {
+      renderer.drawText(SMALL_FONT_ID, l.todayX, l.totalsY, tr(STR_TASKS_TODAY), true, EpdFontFamily::REGULAR);
+      const std::string todayText = renderer.truncatedText(
+          UI_10_FONT_ID, expenses::formatRupiah(spend.on(nowDom)).c_str(), l.addX - l.todayX - 8, EpdFontFamily::BOLD);
+      renderer.drawText(UI_10_FONT_ID, l.todayX, amountY, todayText.c_str(), true, EpdFontFamily::BOLD);
+    }
+    renderer.fillRoundedRect(l.addX, l.totalsY, l.addW, l.totalsH, 10, Color::Black);
+    drawCentered(renderer, UI_10_FONT_ID, l.addX, l.totalsY, l.addW, l.totalsH, tr(STR_EXPENSES_ADD_BUTTON), false,
+                 EpdFontFamily::BOLD);
+  }
+
+  // Calendar: weekday letters, then one cell per Day.
+  for (int c = 0; c < 7; ++c) {
+    char wd[8];
+    listItem(tr(STR_HABITS_WEEKDAYS), c, wd, sizeof(wd));
+    drawCentered(renderer, SMALL_FONT_ID, cal.gridX() + c * cal.cellW(), l.weekdayY, cal.cellW(), l.weekdayH, wd, true,
+                 EpdFontFamily::BOLD);
+  }
+  const int64_t biggest = spend.biggest();
+  cal.forEachCell([&](const int dom, const int64_t d, const calendar::CellRect& r) {
+    const int64_t amount = spend.on(dom);
+    const int level = expenses::shadeLevel(amount, biggest);
+    const bool future = d > day.today;
+    const int bx = r.x + 3;
+    const int by = r.y + 3;
+    const int bw = r.w - 6;
+    const int bh = r.h - 6;
+    const int numberH = lh + 2;
+    if (level == 3) {
+      renderer.fillRoundedRect(bx, by, bw, bh, 6, Color::Black);
+    } else if (level > 0) {
+      fillShade(renderer, bx + 2, by + numberH, bw - 4, bh - numberH - 2, level);
+    }
+    const bool ink = level != 3;  // white on a black Day
+    char number[8];
+    snprintf(number, sizeof(number), "%d", dom);
+    // Future Days are lighter: a smaller, regular number (the renderer has no gray text).
+    const int numberFont = future ? SMALL_FONT_ID : UI_10_FONT_ID;
+    const EpdFontFamily::Style numberStyle = future ? EpdFontFamily::REGULAR : EpdFontFamily::BOLD;
+    drawCentered(renderer, numberFont, r.x, by, r.w, numberH, number, ink, numberStyle);
+    if (d == day.today) {
+      // Today: an underline under its number, white on a black Day.
+      const int tw = renderer.getTextWidth(numberFont, number, numberStyle);
+      renderer.drawLine(r.x + (r.w - tw) / 2, by + numberH, r.x + (r.w + tw) / 2, by + numberH, 2, ink);
+    }
+    if (amount > 0) {
+      const std::string label = expenses::shortAmount(amount);
+      const int lw = renderer.getTextWidth(SMALL_FONT_ID, label.c_str(), EpdFontFamily::REGULAR);
+      const int ly = by + bh - sh - 2;
+      if (level == 2) renderer.fillRect(r.x + (r.w - lw) / 2 - 2, ly, lw + 4, sh, false);  // readable over the dither
+      renderer.drawText(SMALL_FONT_ID, r.x + (r.w - lw) / 2, ly, label.c_str(), ink, EpdFontFamily::REGULAR);
+    }
+    if (dom == cal.selected()) renderer.drawRoundedRect(r.x, r.y, r.w, r.h, 3, 8, true);
+  });
+
+  // Legend (less ... more) and the Summary link.
+  {
+    int x = l.left;
+    const char* less = tr(STR_EXPENSES_LEGEND_LESS);
+    renderer.drawText(SMALL_FONT_ID, x, l.legendY, less, true, EpdFontFamily::REGULAR);
+    x += renderer.getTextWidth(SMALL_FONT_ID, less, EpdFontFamily::REGULAR) + 8;
+    for (int level = 1; level <= 3; ++level) {
+      renderer.drawRect(x, l.legendY + 1, 22, sh - 2, true);
+      fillShade(renderer, x + 1, l.legendY + 2, 20, sh - 4, level);
+      x += 26;
+    }
+    renderer.drawText(SMALL_FONT_ID, x + 4, l.legendY, tr(STR_EXPENSES_LEGEND_MORE), true, EpdFontFamily::REGULAR);
+    const char* summary = tr(STR_EXPENSES_SUMMARY);  // inert until the Summary screen exists
+    const int sw = renderer.getTextWidth(UI_10_FONT_ID, summary, EpdFontFamily::BOLD);
+    renderer.drawText(UI_10_FONT_ID, l.left + l.width - sw, l.legendY - 2, summary, true, EpdFontFamily::BOLD);
+  }
+  renderer.drawLine(l.left, l.ruleY, l.left + l.width, l.ruleY, 2, true);
+
+  // The selected Day: heading, its total, then its Expenses.
+  {
+    std::string heading = taskDueText(selectedDay, day);
+    if (selectedDay == day.today) heading += std::string("  (") + tr(STR_TASKS_TODAY) + ")";
+    const std::string totalText = expenses::formatRupiah(month.totalOn(selectedDay));
+    const int totalW = renderer.getTextWidth(UI_10_FONT_ID, totalText.c_str(), EpdFontFamily::BOLD);
+    const std::string fitted =
+        renderer.truncatedText(UI_10_FONT_ID, heading.c_str(), l.width - totalW - 8, EpdFontFamily::BOLD);
+    const int textY = l.headingY + (l.headingH - lh) / 2;
+    renderer.drawText(UI_10_FONT_ID, l.left, textY, fitted.c_str(), true, EpdFontFamily::BOLD);
+    renderer.drawText(UI_10_FONT_ID, l.left + l.width - totalW, textY, totalText.c_str(), true, EpdFontFamily::BOLD);
+
+    const int count = dayCount();
+    if (count == 0) {
+      renderer.drawText(UI_10_FONT_ID, l.left, l.listY + 4, tr(STR_EXPENSES_NONE_ON_DAY), true, EpdFontFamily::REGULAR);
+    } else {
+      const int shown = visibleRows(l, count);
+      const int first = firstVisible(l, count);
+      for (int k = 0; k < shown; ++k) {
+        const expenses::Expense* e = nthOfDay(first + k);
+        if (e == nullptr) break;
+        const int rowY = l.listY + k * l.rowH;
+        const std::string label =
+            expenses::formatRupiah(e->amount) + "  " + std::string(e->category.data(), e->category.size());
+        const std::string fittedLabel =
+            renderer.truncatedText(UI_10_FONT_ID, label.c_str(), l.width, EpdFontFamily::REGULAR);
+        renderer.drawText(UI_10_FONT_ID, l.left, rowY + 2, fittedLabel.c_str(), true, EpdFontFamily::REGULAR);
+        if (!e->note.empty()) {
+          const std::string note =
+              renderer.truncatedText(SMALL_FONT_ID, e->note.c_str(), l.width, EpdFontFamily::REGULAR);
+          renderer.drawText(SMALL_FONT_ID, l.left, rowY + 2 + lh, note.c_str(), true, EpdFontFamily::REGULAR);
+        }
+        renderer.drawLine(l.left, rowY + l.rowH - 1, l.left + l.width, rowY + l.rowH - 1, true);
+        if (first + k == rowSel) renderer.drawRect(l.left - 2, rowY, l.width + 4, l.rowH - 1, 2, true);
+      }
+      if (count > shown) {
+        char more[32];
+        snprintf(more, sizeof(more), tr(STR_EXPENSES_N_MORE), static_cast<unsigned>(count - shown));
+        renderer.drawText(UI_10_FONT_ID, l.left, l.listY + shown * l.rowH + 4, more, true, EpdFontFamily::BOLD);
+      }
+    }
+  }
+
+  const auto labels =
+      mappedInput.mapLabels(tr(STR_BACK), tr(STR_OPEN), tr(STR_EXPENSES_DAY_PREV), tr(STR_EXPENSES_DAY_NEXT));
+  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+  renderer.displayBuffer();  // default (fast) refresh: a tap never forces a full-screen refresh
 }
