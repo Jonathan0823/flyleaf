@@ -13,13 +13,26 @@ const char* linkName(Link link) {
       return "read";
     case Link::Focus:
       return "focus";
+    case Link::Expense:
+      return "expense";
     case Link::None:
       break;
   }
   return "";
 }
 
-uint32_t maxAmount(Link link) { return link == Link::Reading ? kMaxReadMinutes : kMaxFocusSessions; }
+uint32_t maxAmount(Link link) {
+  switch (link) {
+    case Link::Reading:
+      return kMaxReadMinutes;
+    case Link::Expense:
+      return kExpenseLinkAmount;
+    case Link::Focus:
+    case Link::None:
+      break;
+  }
+  return kMaxFocusSessions;
+}
 
 std::vector<std::pair<std::string, std::string>> linkFields(Link link, uint32_t amount) {
   if (link == Link::None) return {{"link", "\"\""}, {"n", "0"}};
@@ -46,7 +59,10 @@ bool parseHabit(std::string_view line, Habit& out, bool* outOfMemory) {
   int64_t n = 0;
   records::fieldString(line, "link", link);
   records::fieldInt(line, "n", n);
-  const Link kind = link == "read" ? Link::Reading : link == "focus" ? Link::Focus : Link::None;
+  const Link kind = link == "read"      ? Link::Reading
+                    : link == "focus"   ? Link::Focus
+                    : link == "expense" ? Link::Expense
+                                        : Link::None;
   if (kind != Link::None && n >= 1 && n <= static_cast<int64_t>(maxAmount(kind))) {
     habit.link = kind;
     habit.amount = static_cast<uint32_t>(n);
@@ -103,21 +119,24 @@ EditCheck canEditDay(const tasks::DayContext& ctx, int64_t day, int64_t start, i
 
 int64_t sessionDay(int64_t sessionStart, int32_t utcOffset) { return tasks::dayOf(sessionStart, utcOffset); }
 
-bool linkedMet(const Habit& habit, uint32_t readMinutes, uint32_t focusCompleted) {
+bool linkedMet(const Habit& habit, uint32_t readMinutes, uint32_t focusCompleted, uint32_t expenseCount) {
   switch (habit.link) {
     case Link::Reading:
       return readMinutes >= habit.amount;
     case Link::Focus:
       return focusCompleted >= habit.amount;
+    case Link::Expense:
+      return expenseCount >= habit.amount;
     case Link::None:
       break;
   }
   return false;
 }
 
-bool shouldAutoTick(const Habit& habit, uint32_t readMinutes, uint32_t focusCompleted, TickState state) {
+bool shouldAutoTick(const Habit& habit, uint32_t readMinutes, uint32_t focusCompleted, TickState state,
+                    uint32_t expenseCount) {
   if (state != TickState::None) return false;
-  return linkedMet(habit, readMinutes, focusCompleted);
+  return linkedMet(habit, readMinutes, focusCompleted, expenseCount);
 }
 
 }  // namespace habits

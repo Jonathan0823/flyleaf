@@ -45,4 +45,10 @@ struct DayTotals {
 size_t applyLinkedHabits(HabitList& list, TickBook& book, Link kind, int64_t sessionStart, const tasks::DayContext& ctx,
                          const DayTotals& totals, uint32_t random);
 
+// Runs after an Expense was saved on `day` (a new Expense, or one moved onto that Day; never on a timer). Ticks the
+// Habits linked to Expenses that have no Tick on `day` and no held undo: the first Expense of a Day is enough.
+// A Day in the future or before the Habit existed is left alone. Returns how many Habits were ticked.
+size_t applyExpenseLinkedHabits(HabitList& list, TickBook& book, int64_t day, const tasks::DayContext& ctx,
+                                uint32_t random);
+
 }  // namespace habits

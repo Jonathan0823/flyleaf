@@ -41,6 +41,34 @@ TEST(HabitApi, CreateReturnsTheHabit) {
   EXPECT_EQ(amount, 15);
 }
 
+TEST(HabitApi, ExpenseLinkRoundTripsThroughTheApi) {
+  Fixture f;
+  const auto r = api::create(f.list, R"({"title":"Spend","link":"expense","amount":1})", kNow, 3);
+  ASSERT_EQ(r.status, 201) << r.body;
+  std::string link;
+  int64_t amount = 0;
+  EXPECT_TRUE(records::fieldString(r.body, "link", link));
+  EXPECT_EQ(link, "expense");
+  EXPECT_TRUE(records::fieldInt(r.body, "amount", amount));
+  EXPECT_EQ(amount, 1);
+  // It survives a restart.
+  HabitList again(f.io);
+  ASSERT_TRUE(again.load());
+  ASSERT_EQ(again.habits().size(), 1u);
+  EXPECT_EQ(again.habits()[0].link, Link::Expense);
+}
+
+TEST(HabitApi, ExpenseLinkNeedsAThresholdOfExactlyOne) {
+  Fixture f;
+  EXPECT_EQ(api::create(f.list, R"({"title":"x","link":"expense","amount":2})", kNow, 1).status, 400);
+  EXPECT_EQ(api::create(f.list, R"({"title":"x","link":"expense","amount":0})", kNow, 1).status, 400);
+  EXPECT_EQ(api::create(f.list, R"({"title":"x","link":"expense"})", kNow, 1).status, 400);
+  const std::string id = f.created(R"({"title":"a"})");
+  EXPECT_EQ(api::update(f.list, id, R"({"link":"expense","amount":1})", kNow + 1).status, 200);
+  EXPECT_EQ(f.list.find(id)->link, Link::Expense);
+  EXPECT_EQ(api::update(f.list, id, R"({"amount":3})", kNow + 2).status, 400);
+}
+
 TEST(HabitApi, PlainHabitHasNullLink) {
   Fixture f;
   const auto r = api::create(f.list, R"({"title":"x"})", kNow, 1);
