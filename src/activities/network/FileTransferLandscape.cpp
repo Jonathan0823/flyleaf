@@ -27,6 +27,19 @@ void terminated(char* buf, const size_t size, const std::string_view text) {
   snprintf(buf, size, "%.*s", static_cast<int>(std::min(text.size(), size - 1)), text.data());
 }
 
+// The other pages the web server serves, one small line each under `after`.
+void drawPages(const GfxRenderer& renderer, const FileTransferLandscapeView& view, filetransferlayout::Box after,
+               const int smallHeight) {
+  char tasks[96];
+  char expenses[96];
+  terminated(tasks, sizeof(tasks), view.tasksUrl);
+  terminated(expenses, sizeof(expenses), view.expensesUrl);
+  after.y += smallHeight;
+  drawFitted(renderer, SMALL_FONT_ID, after, tasks, false);
+  after.y += smallHeight;
+  drawFitted(renderer, SMALL_FONT_ID, after, expenses, false);
+}
+
 // Hotspot mode: join the hotspot on the left, open the page on the right. Split from the caller to keep each
 // function's locals under the stack budget.
 void drawHotspotColumns(GfxRenderer& renderer, const FileTransferLandscapeView& view,
@@ -49,6 +62,7 @@ void drawHotspotColumns(GfxRenderer& renderer, const FileTransferLandscapeView& 
     if (i == 1) {
       line.y += lineHeight;
       drawFitted(renderer, SMALL_FONT_ID, line, secondary, false);
+      drawPages(renderer, view, line, renderer.getLineHeight(SMALL_FONT_ID));
     }
   }
 }
@@ -82,6 +96,7 @@ void drawFileTransferLandscape(GfxRenderer& renderer, const FileTransferLandscap
     drawFitted(renderer, UI_10_FONT_ID, line, primary, true);
     line.y += lineHeight + 5;
     drawFitted(renderer, SMALL_FONT_ID, line, secondary, false);
+    drawPages(renderer, view, line, renderer.getLineHeight(SMALL_FONT_ID));
     return;
   }
 

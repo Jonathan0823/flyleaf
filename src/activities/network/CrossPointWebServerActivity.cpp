@@ -633,6 +633,14 @@ void CrossPointWebServerActivity::renderServerRunning() const {
     }
     view.primaryUrl = primaryUrl;
     view.secondaryUrl = secondaryUrl;
+    char tasksUrl[96];
+    char expensesUrl[96];
+    const char* const pagesHost = isApMode ? AP_HOSTNAME : connectedIP.c_str();
+    const char* const pagesSuffix = isApMode ? ".local" : "";
+    snprintf(tasksUrl, sizeof(tasksUrl), "http://%s%s/tasks", pagesHost, pagesSuffix);
+    snprintf(expensesUrl, sizeof(expensesUrl), "http://%s%s/expenses", pagesHost, pagesSuffix);
+    view.tasksUrl = tasksUrl;
+    view.expensesUrl = expensesUrl;
     drawFileTransferLandscape(renderer, view);
   } else if (isApMode) {
     // AP mode display
@@ -669,6 +677,12 @@ void CrossPointWebServerActivity::renderServerRunning() const {
                       hostnameUrl.c_str());
     renderer.drawText(SMALL_FONT_ID, metrics.contentSidePadding + QR_CODE_WIDTH + metrics.verticalSpacing, startY + 100,
                       ipUrl.c_str());
+    // Other pages the web server serves, by their paths.
+    const int smallHeight = renderer.getLineHeight(SMALL_FONT_ID);
+    renderer.drawText(SMALL_FONT_ID, metrics.contentSidePadding + QR_CODE_WIDTH + metrics.verticalSpacing,
+                      startY + 100 + smallHeight, (hostnameUrl + "tasks").c_str());
+    renderer.drawText(SMALL_FONT_ID, metrics.contentSidePadding + QR_CODE_WIDTH + metrics.verticalSpacing,
+                      startY + 100 + smallHeight * 2, (hostnameUrl + "expenses").c_str());
   } else {
     startY += metrics.verticalSpacing * 2;
 
@@ -692,6 +706,12 @@ void CrossPointWebServerActivity::renderServerRunning() const {
     // Also show hostname URL
     std::string hostnameUrl = std::string(tr(STR_OR_HTTP_PREFIX)) + AP_HOSTNAME + ".local/";
     renderer.drawCenteredText(SMALL_FONT_ID, startY, hostnameUrl.c_str(), true);
+    startY += renderer.getLineHeight(SMALL_FONT_ID) + 5;
+
+    // Other pages the web server serves
+    renderer.drawCenteredText(SMALL_FONT_ID, startY, (webInfo + "tasks").c_str(), true);
+    startY += renderer.getLineHeight(SMALL_FONT_ID);
+    renderer.drawCenteredText(SMALL_FONT_ID, startY, (webInfo + "expenses").c_str(), true);
   }
 
   const auto labels = mappedInput.mapLabels(tr(STR_EXIT), "", "", "");
