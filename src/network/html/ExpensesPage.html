@@ -124,11 +124,13 @@
       if (res.status === 403) return 'Written by newer firmware: read-only.';
       return res.data.message || 'Could not save (' + res.status + ').';
     }
-    function save(method, query, body) {
+    // onSaved(res), when given, runs after a successful save and before the list reloads.
+    function save(method, query, body, onSaved) {
       say('Saving...');
       return call(method, query, body).then(function (res) {
         var ok = res.status >= 200 && res.status < 300;
         say(ok ? '' : problem(res), !ok);
+        if (ok && onSaved) onSaved(res);
         return load().then(function () { return ok; });
       }).catch(function () { say('Device not reachable.', true); });
     }
@@ -224,10 +226,18 @@
       if (note.value) body.note = note.value;
       if (dayIn.value) body.day = dayIn.value;
       adding = true;
-      if (body.day) month = body.day.slice(0, 7);  // show where it lands
-      save('POST', '', body).then(function (ok) {
+      // What was sent: a field the user changed while the save was pending keeps the new text.
+      var sent = { amount: amount.value, note: note.value, day: dayIn.value };
+      save('POST', '', body, function (res) {
+        // Show the month it landed in: the saved Day, else the one sent, else the device's Today (a blank Day).
+        var saved = /^\d{4}-\d{2}-\d{2}$/.test(res.data.day) ? res.data.day : (body.day || today());
+        month = saved.slice(0, 7);
+      }).then(function (ok) {
         adding = false;
-        if (ok) { amount.value = ''; note.value = ''; dayIn.value = ''; }
+        if (!ok) return;
+        if (amount.value === sent.amount) amount.value = '';
+        if (note.value === sent.note) note.value = '';
+        if (dayIn.value === sent.day) dayIn.value = '';
       });
     };
     load();
@@ -320,9 +330,10 @@
       if (catAdding) return;
       var input = document.getElementById('c-name');
       catAdding = true;
-      catSave('POST', '', { name: input.value }).then(function (ok) {
+      var sent = input.value;
+      catSave('POST', '', { name: sent }).then(function (ok) {
         catAdding = false;
-        if (ok) input.value = '';
+        if (ok && input.value === sent) input.value = '';  // a name typed while saving stays
       });
     };
     loadCats();
