@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cstdio>
+
 #include "CategoryList.h"
 #include "FakeRecordIo.h"
 
@@ -193,4 +196,37 @@ TEST(CategoryListEdit, ReorderMustNameEveryCategoryExceptOtherOnce) {
   unknown[2] = "NOSUCHID";
   EXPECT_EQ(list.reorder(kNow, unknown), CategoryList::Result::BadOrder);
   EXPECT_EQ(namesOf(list).front(), "Food");
+}
+namespace {
+std::string catLine(int i, const std::string& name) {
+  char id[17];
+  snprintf(id, sizeof(id), "%016X", static_cast<unsigned>(0x100 + i));
+  return std::string("{\"id\":\"") + id + "\",\"t\":\"expcat\",\"v\":1,\"c\":1,\"u\":1,\"name\":\"" + name + "\"}\n";
+}
+}  // namespace
+
+TEST(CategoryListEdit, ALowercaseOtherRowIsTreatedAsOtherAndShownOnce) {
+  FakeRecordIo io;
+  io.files[kFile] = catLine(1, "Food") + catLine(2, "other") + catLine(3, "Fun");
+  CategoryList list(io);
+  ASSERT_TRUE(list.load(kNow, 7));
+  EXPECT_EQ(namesOf(list), (std::vector<std::string>{"Food", "Fun", "Other"}));
+  EXPECT_EQ(idOf(list, "Other"), "0000000000000102");
+}
+
+TEST(CategoryListEdit, AHandEditedFileOverTheCapStillShowsTwelveWithOtherLast) {
+  FakeRecordIo io;
+  std::string file;
+  for (int i = 0; i < 13; ++i) {
+    file += catLine(i, "C" + std::to_string(i));
+    if (i == 5) file += catLine(50, "other");
+  }
+  io.files[kFile] = file;
+  CategoryList list(io);
+  ASSERT_TRUE(list.load(kNow, 7));
+  const auto names = namesOf(list);
+  ASSERT_EQ(names.size(), 12u);
+  EXPECT_EQ(names.front(), "C0");
+  EXPECT_EQ(names.back(), "Other");
+  EXPECT_EQ(std::count(names.begin(), names.end(), std::string("Other")), 1);
 }
