@@ -116,8 +116,8 @@ HomeModel buildCommon(const Inputs& in) {
   return model;
 }
 
-// Button order: book card, Pomodoro bar (opens the screen), Pomodoro button (runs the command), then every
-// enabled tile.
+// Button order: book card, Pomodoro bar (opens the screen), Pomodoro button (runs the command), every enabled tile,
+// then the header's mode icon.
 void buildFocus(HomeModel& model) {
   model.focus[model.focusCount++] = model.book.action;
   model.focus[model.focusCount++] = Action::PomodoroOpen;
@@ -125,6 +125,7 @@ void buildFocus(HomeModel& model) {
   for (int i = 0; i < model.tileCount; ++i) {
     if (model.tiles[i].enabled) model.focus[model.focusCount++] = model.tiles[i].action;
   }
+  model.focus[model.focusCount++] = Action::ToggleMode;
 }
 
 }  // namespace
@@ -160,15 +161,15 @@ uint32_t HomeModel::contentKey() const {
 
 HomeModel buildHandheld(const Inputs& in) {
   HomeModel model = buildCommon(in);
-  // The grid: Library, Files, Connect / mode toggle, Today, Expenses, Settings. Plugins and OPDS live in the Library
-  // screen.
+  // The grid: Library, Files, Connect / Today, Expenses, Settings. Plugins and OPDS live in the Library screen; the
+  // mode toggle is a header icon.
   addTile(model, Tile::Library);
   addTile(model, Tile::Files);
   addTile(model, Tile::Connect);
-  addTile(model, modeToggleTile(in));
   addTile(model, Tile::Tasks);
   addTile(model, Tile::Expenses);
   addTile(model, Tile::Settings);
+  model.modeToggle = modeToggleTile(in);
   buildFocus(model);
   return model;
 }

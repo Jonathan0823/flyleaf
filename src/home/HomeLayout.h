@@ -43,13 +43,20 @@ struct HandheldLayout {
   static constexpr int kPomodoroTop = 310;
   static constexpr int kSectionGap = 14;  // Pomodoro bar to the tile rows
   static constexpr int kTileColumns = 3;
-  static constexpr int kTileRows = 3;
+  static constexpr int kTileRows = 2;
   static constexpr int kTileMaxHeight = 150;
   static constexpr int kTileMinHeight = 72;  // below this the label no longer fits; shrinking continues anyway
   static constexpr int kBottomMargin = 16;
+  // The mode icon at the header's top right, beside the clock and above the battery: tile-icon sized (75%).
+  static constexpr int kModeIconSize = 36;
+  static constexpr int kModeIconTop = 50;
+  static constexpr int kModeIconRight = 26;  // from the area's right edge, like the battery percent
+  static constexpr int kModeTouchSlop = 8;
 
-  Box area;     // the content area everything is laid out in
-  Box divider;  // thin rule under the date
+  Box area;       // the content area everything is laid out in
+  Box modeIcon;   // where the mode icon is drawn
+  Box modeTouch;  // its touch box
+  Box divider;    // thin rule under the date
   Box bookCard;
   Box bookCover;  // inside bookCard
   Box pomodoroBar;

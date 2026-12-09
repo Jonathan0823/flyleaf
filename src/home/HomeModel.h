@@ -33,6 +33,7 @@ enum class Action : uint8_t {
   TickTask2,
 };
 
+// DeskMode and HandheldMode are not grid tiles: they name the handheld header's mode icon (the mode it switches to).
 enum class Tile : uint8_t { Library, Files, Connect, Settings, DeskMode, HandheldMode, Tasks, Expenses };
 
 enum class PomodoroKind : uint8_t { Ready, Working, WorkPaused, Break, BreakPaused, WorkEnded, BreakEnded };
@@ -40,7 +41,7 @@ enum class PomodoroCommand : uint8_t { Start, Pause, Resume, StartBreak, StartWo
 
 // The inputs. Every field has a safe default so a test only sets what it cares about.
 struct Inputs {
-  // DeviceMode::requested(): the toggle tile offers the other mode.
+  // DeviceMode::requested(): the mode icon offers the other mode.
   DeviceModeKind requestedMode = DeviceModeKind::Handheld;
 
   struct Book {
@@ -140,12 +141,12 @@ struct TileView {
 
 class HomeModel {
  public:
-  // Library, Files, Connect, the mode toggle, Today, Expenses and Settings. The grid is 3x3.
-  static constexpr int kMaxTiles = 9;
+  // Library, Files, Connect, Today, Expenses and Settings. The grid is 3x2; the mode toggle is a header icon.
+  static constexpr int kMaxTiles = 6;
   // The desk Home's Today block shows at most this many Tasks.
   static constexpr int kDeskTasks = 2;
-  // Book card, Pomodoro bar, Pomodoro button, then the tiles.
-  static constexpr int kMaxFocus = 3 + kMaxTiles;
+  // Book card, Pomodoro bar, Pomodoro button, the tiles, then the handheld mode icon.
+  static constexpr int kMaxFocus = 4 + kMaxTiles;
 
   ClockView clock;
   BatteryView battery;
@@ -156,6 +157,8 @@ class HomeModel {
   int deskTaskCount = 0;
   std::array<TileView, kMaxTiles> tiles{};
   int tileCount = 0;
+  // Handheld only: the header icon that runs Action::ToggleMode, drawn as the mode it switches to.
+  Tile modeToggle = Tile::DeskMode;
 
   // Button navigation order. Index 0 (the book card) is the default selection.
   std::array<Action, kMaxFocus> focus{};
@@ -174,7 +177,8 @@ class HomeModel {
 // Which command the Pomodoro button runs for a session in this state.
 PomodoroCommand pomodoroCommandFor(FocusSession::Phase phase, FocusSession::Status status);
 
-// Handheld launcher (design B): Library, Files, Connect, the mode toggle, Today, Expenses, Settings.
+// Handheld launcher (design B): Library, Files, Connect, Today, Expenses, Settings, and the mode toggle as a header
+// icon (the last button stop, like the desk Home's Home icon).
 HomeModel buildHandheld(const Inputs& in);
 
 // Desk Home (design M2, issue #52): a big clock and one info column, no tiles. Button order: the Pomodoro
