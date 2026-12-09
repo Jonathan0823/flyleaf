@@ -20,6 +20,7 @@ the IP address shown on the device screen.
 | `GET` | `/settings` | Web settings page |
 | `GET` | `/fonts` | SD-card font manager page |
 | `GET` | `/tasks` | Tasks page (list, add, edit, tick, repeat rules) |
+| `GET` | `/expenses` | Expenses page (one month at a time: totals, add, edit, delete) |
 | `GET` | `/plugins` | Plugins page (web settings of SD-card plugins) |
 | `GET` | `/js/jszip.min.js` | JavaScript asset used by the file manager |
 | `GET` | `/js/epub-optimizer.js` | File manager EPUB optimizer, loaded with JSZip only when needed |
@@ -361,6 +362,71 @@ Errors are `{"error":"<code>","message":"..."}`.
 | 409 | `stale` | A newer save already exists; the body carries the current Task |
 
 Plain Tasks can still be ticked without a clock.
+
+## Expenses API
+
+One route, `/api/expenses`, with the method choosing the action. Expenses live in one file per month of their Day, so
+the list is one month (`?month=YYYY-MM`, default this month; the default needs the clock). `PUT` and `DELETE` need
+`?id=` and `?month=` (the month the Expense is in now). `DELETE` also takes the optional save time `?u=`.
+
+Expense JSON:
+
+```json
+{
+  "id": "01KB2M9Q3X7A4F2H",
+  "amount": 25000,
+  "cur": "IDR",
+  "cat": "Food",
+  "note": "lunch",
+  "at": 1790000000,
+  "day": "2026-09-21",
+  "created": 1790000000,
+  "updated": 1790000000,
+  "version": 1,
+  "readOnly": false
+}
+```
+
+`amount` is whole rupiah, 1 to 999999999. `cat` is 1 to 24 bytes, `note` up to 80 bytes (both sent too long are
+refused, not cut). `day` is a local `YYYY-MM-DD`: today or up to 12 months back, never in the future.
+
+### `GET /api/expenses[?month=YYYY-MM]`
+
+Returns `{"month":"2026-09","total":3500,"expenses":[...]}`, newest Day first, streamed.
+
+### `POST /api/expenses`
+
+Creates an Expense from `{"amount"(required),"cat"(required),"note"?,"day"?}`; `day` defaults to today. Answers
+`201` with the Expense. Needs the device clock.
+
+```bash
+curl -X POST -H "Content-Type: application/json" \
+  -d '{"amount":25000,"cat":"Food","note":"lunch"}' \
+  http://crosspoint.local/api/expenses
+```
+
+### `PUT /api/expenses?id=<id>&month=YYYY-MM`
+
+Changes any of `amount`, `cat`, `note` (`""` clears) and `day`, plus `u` (the save's updated time in UTC epoch
+seconds; last write wins). A `day` in another month moves the Expense: it keeps its id and shows only in the new
+month. Answers `200` with the Expense.
+
+### `DELETE /api/expenses?id=<id>&month=YYYY-MM[&u=<time>]`
+
+Answers `200 {"deleted":true,"id":"..."}`.
+
+### Errors
+
+Errors are `{"error":"<code>","message":"..."}`.
+
+| Status | `error` | When |
+|--------|---------|------|
+| 400 | `bad_amount`, `bad_cat`, `bad_note`, `bad_day`, `bad_u`, `bad_month` | A field has the wrong type, length or value |
+| 400 | `no_changes` | A `PUT` that changes nothing |
+| 403 | `newer_schema` | The Expense was written by newer firmware: read-only |
+| 404 | `not_found` | No such Expense in that month |
+| 409 | `no_clock` | The device clock is not set: nothing is saved |
+| 409 | `stale` | A newer save already exists; the body carries the current Expense as `expense` |
 
 ## Font Management API
 

@@ -15,6 +15,7 @@
       <a href="/">Home</a>
       <a href="/files">File Manager</a>
       <a href="/tasks">Tasks &amp; Habits</a>
+      <a href="/expenses">Expenses</a>
       <a href="/settings">Settings</a>
       <a href="/fonts">Fonts</a>
       <a href="/artwork">Artwork</a>
@@ -33,6 +34,7 @@
       <a href="/">Home</a>
       <a href="/files">File Manager</a>
       <a href="/tasks">Tasks &amp; Habits</a>
+      <a href="/expenses">Expenses</a>
       <a href="/settings">Settings</a>
       <a href="/fonts">Fonts</a>
       <a href="/artwork">Artwork</a>
