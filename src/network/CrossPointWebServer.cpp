@@ -46,6 +46,7 @@
 #include "WebDAVHandler.h"
 #include "WifiCredentialStore.h"
 #include "WifiPowerSaveGuard.h"
+#include "expenses/CategoryApi.h"
 #include "expenses/ExpenseApi.h"
 #include "focus/FocusService.h"
 #include "habits/HabitApi.h"
@@ -305,6 +306,7 @@ void CrossPointWebServer::begin() {
   server->on("/api/habits", HTTP_ANY, [this] { handleHabitsApi(); });
   server->on("/expenses", HTTP_GET, [this] { handleExpensesPage(); });
   server->on("/api/expenses", HTTP_ANY, [this] { handleExpensesApi(); });
+  server->on("/api/expense-categories", HTTP_ANY, [this] { handleExpenseCategoriesApi(); });
 
   // OPDS server endpoints
   server->on("/api/opds", HTTP_GET, [this] { handleGetOpdsServers(); });
@@ -1908,6 +1910,59 @@ void CrossPointWebServer::handleExpensesApi() const {
   reply(updated);
   // Only a Day change can put an Expense on a new Day; other edits stay where they were.
   if (updated.status == 200 && text.find("\"day\"") != std::string_view::npos) tickExpenseHabits(updated.body);
+}
+
+// /api/expense-categories: GET the list, POST add, PUT ?id= rename, PUT (no id) reorder, DELETE ?id=. Logic in
+// expenses/CategoryApi.
+void CrossPointWebServer::handleExpenseCategoriesApi() const {
+  const HTTPMethod method = server->method();
+  if (method == HTTP_OPTIONS) {
+    server->send(204, "text/plain", "");
+    return;
+  }
+  if (method != HTTP_GET && method != HTTP_POST && method != HTTP_PUT && method != HTTP_DELETE) {
+    sendApiResponse(405, records::api::error(405, "method_not_allowed", "Use GET, POST, PUT or DELETE").body);
+    return;
+  }
+  const int64_t now = FocusService::now();
+  const auto reply = [this](const records::api::Response& r) { sendApiResponse(r.status, r.body); };
+  if (!records::clockIsSane(now)) {
+    reply(records::api::error(409, "no_clock", "Set the device clock first"));
+    return;
+  }
+  expenses::CategoryList list(records::SdRecordIo::instance());
+  if (!list.load(now, esp_random() & 0x3FFFFFFFu)) {
+    LOG_ERR("WEB", "Expense categories API: could not read the list");
+    reply(records::api::error(500, "io_error", "Could not read the Categories file"));
+    return;
+  }
+  if (method == HTTP_GET) {
+    server->sendHeader("Cache-Control", "no-store");
+    reply(expenses::api::listCategories(list));
+    return;
+  }
+  const std::string id = server->hasArg("id") ? std::string(server->arg("id").c_str()) : std::string();
+  if (method == HTTP_DELETE) {
+    if (id.empty()) {
+      reply(records::api::error(400, "missing_id", "DELETE needs ?id="));
+      return;
+    }
+    reply(expenses::api::deleteCategory(list, id, now));
+    return;
+  }
+  if (!server->hasArg("plain")) {
+    reply(records::api::error(400, "bad_json", "Missing JSON body"));
+    return;
+  }
+  const String body = server->arg("plain");
+  const std::string_view text(body.c_str(), body.length());
+  if (method == HTTP_POST) {
+    reply(expenses::api::addCategory(list, text, now, esp_random() & 0x3FFFFFFFu));
+  } else if (id.empty()) {
+    reply(expenses::api::reorderCategories(list, text, now));
+  } else {
+    reply(expenses::api::renameCategory(list, id, text, now));
+  }
 }
 
 // ---- OPDS Server API ----

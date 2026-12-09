@@ -42,6 +42,16 @@
     <div id="e-list"></div>
     <p class="t-meta">Amounts are whole rupiah. Changes are saved at once. The device rereads them when you open Expenses.</p>
   </div>
+  <div class="card">
+    <h2>Categories</h2>
+    <p class="t-meta">The device picks from this list (up to 12). Renaming or deleting one never changes past Expenses.</p>
+    <form class="t-add" id="c-form">
+      <input type="text" id="c-name" maxlength="24" placeholder="New Category" aria-label="New Category" required />
+      <button type="submit" class="btn btn-primary">Add</button>
+    </form>
+    <p id="c-status" role="status" class="t-meta"></p>
+    <div id="c-list"></div>
+  </div>
 </main>
 <!--#include file="shared/Footer.html.inc" -->
 
@@ -207,6 +217,101 @@
       });
     };
     load();
+
+    // ---- Categories ----
+    var CAT_API = '/api/expense-categories';
+    var catListEl = document.getElementById('c-list');
+    var catStatus = document.getElementById('c-status');
+    var cats = [];
+
+    function catSay(text, isError) {
+      catStatus.textContent = text || '';
+      catStatus.style.color = isError ? '#b00020' : '';
+    }
+    function catCall(method, query, body) {
+      var opts = { method: method, headers: {} };
+      if (body !== undefined) {
+        opts.headers['Content-Type'] = 'application/json';
+        opts.body = JSON.stringify(body);
+      }
+      return fetch(CAT_API + (query || ''), opts).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (data) {
+          return { status: r.status, data: data };
+        });
+      });
+    }
+    function showCats(list) {
+      cats = list || [];
+      catListEl.textContent = '';
+      cats.forEach(function (c, i) {
+        var r = el('div', 't-row');
+        var name = el('input', 't-note');
+        name.type = 'text'; name.maxLength = 24; name.value = c.name; name.disabled = c.locked;
+        name.setAttribute('aria-label', 'Category name');
+        name.onchange = function () {
+          if (!name.value.trim()) { name.value = c.name; return; }
+          catSave('PUT', '?id=' + encodeURIComponent(c.id), { name: name.value });
+        };
+        r.appendChild(name);
+        if (c.locked) {
+          r.appendChild(el('span', 't-meta', 'Always last'));
+        } else {
+          var up = el('button', 'btn', 'Up');
+          up.type = 'button'; up.disabled = i === 0;
+          up.onclick = function () { move(i, -1); };
+          var down = el('button', 'btn', 'Down');
+          down.type = 'button'; down.disabled = i >= cats.length - 2;  // Other stays last
+          down.onclick = function () { move(i, 1); };
+          var del = el('button', 'btn btn-danger', 'Delete');
+          del.type = 'button';
+          del.onclick = function () {
+            if (confirm('Delete the Category "' + c.name + '"? Past Expenses keep it.')) catSave('DELETE', '?id=' + encodeURIComponent(c.id));
+          };
+          r.appendChild(up); r.appendChild(down); r.appendChild(del);
+        }
+        catListEl.appendChild(r);
+      });
+    }
+    function move(i, delta) {
+      var ids = cats.filter(function (c) { return !c.locked; }).map(function (c) { return c.id; });
+      var t = ids[i]; ids[i] = ids[i + delta]; ids[i + delta] = t;
+      catSave('PUT', '', { ids: ids });  // one save
+    }
+    function catProblem(res) {
+      var e = res.data.error;
+      if (e === 'duplicate_name') return 'Another Category already has that name.';
+      if (e === 'cat_cap') return 'At most 12 Categories, Other included.';
+      if (e === 'no_clock') return 'Set the device clock first.';
+      if (e === 'other_locked') return 'Other can\'t be renamed or deleted.';
+      if (res.status === 404) return 'That Category is gone. Showing the latest.';
+      return res.data.message || 'Could not save (' + res.status + ').';
+    }
+    function loadCats() {
+      return catCall('GET').then(function (res) {
+        if (res.status === 200) showCats(res.data.categories); else catSay(catProblem(res), true);
+      }).catch(function () { catSay('Device not reachable.', true); });
+    }
+    function catSave(method, query, body) {
+      catSay('Saving...');
+      return catCall(method, query, body).then(function (res) {
+        var ok = res.status >= 200 && res.status < 300;
+        catSay(ok ? '' : catProblem(res), !ok);
+        if (ok) { showCats(res.data.categories); return true; }
+        return loadCats().then(function () { return false; });
+      }).catch(function () { catSay('Device not reachable.', true); return false; });
+    }
+    var catAdding = false;
+    document.getElementById('c-form').onsubmit = function (ev) {
+      ev.preventDefault();
+      if (catAdding) return;
+      var input = document.getElementById('c-name');
+      catAdding = true;
+      catSave('POST', '', { name: input.value }).then(function (ok) {
+        catAdding = false;
+        if (ok) input.value = '';
+      });
+    };
+    loadCats();
   })();
 </script>
 </body>
