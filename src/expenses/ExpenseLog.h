@@ -81,7 +81,7 @@ class ExpenseLog {
   bool latestLine(const Expense& current, std::string& line, Result& error) const;
   // The newest line of `id` in the month, deleted or not; `found` is false when the month has none.
   Result newestLine(int year, int month, std::string_view id, std::string& line, bool& found) const;
-  bool writeJournal(int fromYear, int fromMonth, int toYear, int toMonth, const std::string& tombstone);
+  bool writeJournal(int fromYear, int fromMonth, int toYear, int toMonth, const std::string& deletedLine);
   static Result convert(records::MonthlyLog::Result r);
   Result freshId(int64_t now, uint32_t random, int year, int month, std::string& id) const;
   static Result tombstoneLine(const tasks::DayContext& ctx, const std::string& line, std::string& marked);

@@ -100,11 +100,11 @@ bool ExpenseLog::latestLine(const Expense& current, std::string& line, Result& e
   return found && records::parseHeader(line, h) && !h.isDeleted();
 }
 
-bool ExpenseLog::writeJournal(int fromYear, int fromMonth, int toYear, int toMonth, const std::string& tombstone) {
+bool ExpenseLog::writeJournal(int fromYear, int fromMonth, int toYear, int toMonth, const std::string& deletedLine) {
   char head[32];
   snprintf(head, sizeof(head), "move %04d-%02d %04d-%02d\n", fromYear, fromMonth, toYear, toMonth);
   // Written whole or not at all as far as resumeMove() can tell: it needs the closing line break.
-  return io.writeFile(journalPath.c_str(), std::string(head) + tombstone + "\n");
+  return io.writeFile(journalPath.c_str(), std::string(head) + deletedLine + "\n");
 }
 
 ExpenseLog::Result ExpenseLog::resumeMove() {
@@ -119,12 +119,12 @@ ExpenseLog::Result ExpenseLog::resumeMove() {
   const std::string_view text(data.data(), data.size());
   const size_t headEnd = text.find('\n');
   records::Header marked;
-  std::string tombstone;
+  std::string deletedLine;
   const bool whole = headEnd != std::string_view::npos && text.size() > headEnd + 1 && text.back() == '\n' &&
                      sscanf(std::string(text.substr(0, headEnd)).c_str(), "move %4d-%2d %4d-%2d", &fromYear, &fromMonth,
                             &toYear, &toMonth) == 4;
-  if (whole) tombstone.assign(text.substr(headEnd + 1, text.size() - headEnd - 2));
-  if (!whole || !records::parseHeader(tombstone, marked) || !marked.isDeleted()) {
+  if (whole) deletedLine.assign(text.substr(headEnd + 1, text.size() - headEnd - 2));
+  if (!whole || !records::parseHeader(deletedLine, marked) || !marked.isDeleted()) {
     io.remove(journalPath.c_str());
     return Result::Ok;
   }
@@ -141,8 +141,8 @@ ExpenseLog::Result ExpenseLog::resumeMove() {
     records::Header current;
     int64_t rev = 0, markedRev = 0;
     if (found && records::parseHeader(line, current) && !current.isDeleted() && records::fieldInt(line, "rev", rev) &&
-        records::fieldInt(tombstone, "rev", markedRev) && rev + 1 == markedRev) {
-      const Result cleaned = convert(log.append(fromYear, fromMonth, tombstone));
+        records::fieldInt(deletedLine, "rev", markedRev) && rev + 1 == markedRev) {
+      const Result cleaned = convert(log.append(fromYear, fromMonth, deletedLine));
       if (cleaned != Result::Ok) return cleaned;
     }
   }
