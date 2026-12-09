@@ -4,10 +4,13 @@
 #include <Logging.h>
 #include <Memory.h>
 
+#include <algorithm>
 #include <string>
 
 #include "activities/util/IntervalSelectionActivity.h"
 #include "components/UITheme.h"
+#include "habits/HabitClock.h"
+#include "tasks/TaskRules.h"
 
 freeink::ui::Insets expenseContentInsets(GfxRenderer& renderer) {
   const auto& metrics = UITheme::getInstance().getMetrics();
@@ -25,6 +28,15 @@ void showExpenseMessage(OptionPopup& popup, StrId message) {
   popup.showMessage("", I18N.get(message), options, 1, 0, [](int) {});
 }
 
+// The farthest back checkDay allows: today back to the same calendar date one year earlier (29 Feb falls back to 28 Feb).
+static int maxDaysBack() {
+  const int64_t today = habits::localDayContext().today;
+  int year, month, dom;
+  tasks::civilOfDay(today, year, month, dom);
+  const int64_t oldest = tasks::dayOfCivil(year - 1, month, std::min(dom, tasks::monthLength(year - 1, month)));
+  return static_cast<int>(today - oldest);
+}
+
 void askExpenseDay(Activity& host, GfxRenderer& renderer, MappedInputManager& mappedInput, OptionPopup& popup,
                    std::function<void(uint32_t daysBack)> onChosen) {
   const std::string today = tr(STR_TASKS_TODAY);
@@ -38,7 +50,7 @@ void askExpenseDay(Activity& host, GfxRenderer& renderer, MappedInputManager& ma
                  return;
                }
                auto picker = makeUniqueNoThrow<IntervalSelectionActivity>(
-                   renderer, mappedInput, "ExpenseDay", StrId::STR_EXPENSES_PICK_DAY, 2, 2, 366, 1, 7,
+                   renderer, mappedInput, "ExpenseDay", StrId::STR_EXPENSES_PICK_DAY, 2, 2, maxDaysBack(), 1, 7,
                    StrId::STR_EXPENSES_DAYS_AGO);
                if (!picker) {
                  LOG_ERR("EXPE", "OOM: day picker");

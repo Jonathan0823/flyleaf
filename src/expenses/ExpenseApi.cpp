@@ -12,18 +12,15 @@ namespace {
 
 using R = ExpenseLog::Result;
 
-std::string_view trimmed(std::string_view s) {
-  while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.remove_prefix(1);
-  while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) s.remove_suffix(1);
-  return s;
-}
+constexpr const char* kBadAmountMessage = "amount must be a whole number from 1 to 999999999";
+constexpr const char* kBadCategoryMessage = "cat must be 1 to 24 bytes";
 
 Response failure(R r) {
   switch (r) {
     case R::BadAmount:
-      return error(400, "bad_amount", "amount must be a whole number from 1 to 999999999");
+      return error(400, "bad_amount", kBadAmountMessage);
     case R::BadCategory:
-      return error(400, "bad_cat", "cat must be 1 to 24 bytes");
+      return error(400, "bad_cat", kBadCategoryMessage);
     case R::BadDay:
       return error(400, "bad_day", "day must be today or up to 12 months back");
     case R::NoClock:
@@ -56,32 +53,32 @@ bool readFields(std::string_view body, Fields& f, Response& out) {
   Get g = records::api::getInt(body, "amount", amount);
   if (g == Get::Ok) {
     if (!amountValid(amount)) {
-      out = error(400, "bad_amount", "amount must be a whole number from 1 to 999999999");
+      out = error(400, "bad_amount", kBadAmountMessage);
       return false;
     }
     f.amount = amount;
   } else if (g != Get::Missing) {
-    out = error(400, "bad_amount", "amount must be a whole number from 1 to 999999999");
+    out = error(400, "bad_amount", kBadAmountMessage);
     return false;
   }
 
   std::string text;
   g = records::api::getString(body, "cat", text);
   if (g == Get::Ok) {
-    const std::string_view t = trimmed(text);
+    const std::string_view t = tasks::trimJsonSpace(text);
     if (t.empty() || t.size() > kMaxCategoryBytes || t.find('\0') != std::string_view::npos) {
-      out = error(400, "bad_cat", "cat must be 1 to 24 bytes");
+      out = error(400, "bad_cat", kBadCategoryMessage);
       return false;
     }
     f.cat = std::string(t);
   } else if (g != Get::Missing) {
-    out = error(400, "bad_cat", "cat must be 1 to 24 bytes");
+    out = error(400, "bad_cat", kBadCategoryMessage);
     return false;
   }
 
   g = records::api::getString(body, "note", text);
   if (g == Get::Ok) {
-    const std::string_view t = trimmed(text);
+    const std::string_view t = tasks::trimJsonSpace(text);
     if (t.size() > kMaxNoteBytes || t.find('\0') != std::string_view::npos) {
       out = error(400, "bad_note", "note must be at most 80 bytes");
       return false;
@@ -197,9 +194,10 @@ Response create(ExpenseLog& log, std::string_view body, const tasks::DayContext&
 }
 
 Response update(ExpenseLog& log, int year, int month, std::string_view idView, std::string_view body,
-                const tasks::DayContext& ctx) {
+                const tasks::DayContext& ctx, bool* dayChanged) {
   Response out;
   Fields f;
+  if (dayChanged) *dayChanged = false;
   int64_t clientUpdated = 0;
   if (!records::api::checkBody(body, out) || !readFields(body, f, out) || !readClientUpdated(body, clientUpdated, out)) {
     return out;
@@ -224,6 +222,7 @@ Response update(ExpenseLog& log, int year, int month, std::string_view idView, s
   if (f.day) tasks::civilOfDay(*f.day, ny, nm, dom);
   const auto saved = findIn(log, ny, nm, id, out);
   if (!saved) return error(500, "io_error", "Saved, but could not read the Expense back");
+  if (dayChanged) *dayChanged = f.day && *f.day != current->day;
   return {200, expenseJson(*saved)};
 }
 

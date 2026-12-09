@@ -34,9 +34,10 @@ void listJson(const MonthExpenses& month, Sink sink, void* context);
 // 201 + the new Expense; 400 bad input; 409 no_clock; 413 / 5xx storage. `random` is 30 bits.
 Response create(ExpenseLog& log, std::string_view body, const tasks::DayContext& ctx, uint32_t random);
 // 200 + the updated Expense; 400 / 403 newer_schema / 404 / 409 stale or no_clock / 413 / 5xx. `year`/`month` is
-// where the Expense is now (before any move).
+// where the Expense is now (before any move). `dayChanged` (if given) is set true only when a 200 save put the
+// Expense on a different Day than it had.
 Response update(ExpenseLog& log, int year, int month, std::string_view id, std::string_view body,
-                const tasks::DayContext& ctx);
+                const tasks::DayContext& ctx, bool* dayChanged = nullptr);
 // 200 {"deleted":true,"id"}; `clientUpdated` is the optional "u" (0 = none).
 Response remove(ExpenseLog& log, int year, int month, std::string_view id, int64_t clientUpdated,
                 const tasks::DayContext& ctx);
