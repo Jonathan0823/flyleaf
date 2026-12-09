@@ -51,3 +51,134 @@ TEST(CategoryList, ReportsAnUnreadableFile) {
   EXPECT_FALSE(list.load(1'790'000'000, 7));
   EXPECT_TRUE(list.names().empty());
 }
+
+namespace {
+constexpr int64_t kNow = 1'790'000'000;
+const char* kFile = "/.flyleaf/expense-categories.jsonl";
+
+std::string idOf(const CategoryList& list, const std::string& name) {
+  for (size_t i = 0; i < list.names().size(); ++i) {
+    if (name == list.names()[i].c_str()) return list.ids()[i].c_str();
+  }
+  return {};
+}
+}  // namespace
+
+TEST(CategoryListEdit, AddPutsTheCategoryBeforeOther) {
+  FakeRecordIo io;
+  CategoryList list(io);
+  ASSERT_TRUE(list.load(kNow, 7));
+  ASSERT_EQ(list.add(kNow, 100, "  Coffee "), CategoryList::Result::Ok);
+  const auto names = namesOf(list);
+  ASSERT_EQ(names.size(), 8u);
+  EXPECT_EQ(names[6], "Coffee");
+  EXPECT_EQ(names.back(), "Other");
+  CategoryList again(io);  // saved
+  ASSERT_TRUE(again.load(kNow, 8));
+  EXPECT_EQ(namesOf(again), names);
+}
+
+TEST(CategoryListEdit, TheCapIsTwelveWithOther) {
+  FakeRecordIo io;
+  CategoryList list(io);
+  ASSERT_TRUE(list.load(kNow, 7));
+  for (uint32_t i = 0; i < 5; ++i) {  // 7 seeded + 5 = 12
+    ASSERT_EQ(list.add(kNow, 100 + i, "Extra" + std::to_string(i)), CategoryList::Result::Ok);
+  }
+  EXPECT_EQ(list.names().size(), 12u);
+  EXPECT_EQ(list.add(kNow, 200, "OneTooMany"), CategoryList::Result::Cap);
+  EXPECT_EQ(list.names().size(), 12u);
+  // Deleting one makes room again.
+  ASSERT_EQ(list.remove(kNow, idOf(list, "Extra0")), CategoryList::Result::Ok);
+  EXPECT_EQ(list.add(kNow, 201, "Fits"), CategoryList::Result::Ok);
+}
+
+TEST(CategoryListEdit, BadAndDuplicateNamesAreRefused) {
+  FakeRecordIo io;
+  CategoryList list(io);
+  ASSERT_TRUE(list.load(kNow, 7));
+  EXPECT_EQ(list.add(kNow, 1, "   "), CategoryList::Result::BadName);
+  EXPECT_EQ(list.add(kNow, 1, std::string(25, 'x')), CategoryList::Result::BadName);
+  EXPECT_EQ(list.add(kNow, 1, "Tab\there"), CategoryList::Result::BadName);
+  EXPECT_EQ(list.add(kNow, 1, "food"), CategoryList::Result::Duplicate);
+  EXPECT_EQ(list.add(kNow, 1, "OTHER"), CategoryList::Result::Duplicate);
+  EXPECT_EQ(list.rename(kNow, idOf(list, "Fun"), "Bills"), CategoryList::Result::Duplicate);
+  EXPECT_EQ(list.names().size(), 7u);
+  EXPECT_EQ(list.add(0, 1, "Coffee"), CategoryList::Result::NoClock);
+}
+
+TEST(CategoryListEdit, OtherCannotBeRenamedOrDeletedAndStaysLast) {
+  FakeRecordIo io;
+  CategoryList list(io);
+  ASSERT_TRUE(list.load(kNow, 7));
+  const std::string other = idOf(list, "Other");
+  ASSERT_FALSE(other.empty());
+  EXPECT_EQ(list.remove(kNow, other), CategoryList::Result::OtherLocked);
+  EXPECT_EQ(list.rename(kNow, other, "Misc"), CategoryList::Result::OtherLocked);
+  ASSERT_EQ(list.add(kNow, 5, "Coffee"), CategoryList::Result::Ok);
+  EXPECT_EQ(list.names().back().c_str(), std::string("Other"));
+}
+
+TEST(CategoryListEdit, OtherIsShownEvenWhenItsRecordIsGone) {
+  FakeRecordIo io;
+  io.files[kFile] = "{\"id\":\"0123456789ABCDEF\",\"t\":\"expcat\",\"v\":1,\"c\":1,\"u\":1,\"name\":\"Food\"}\n";
+  CategoryList list(io);
+  ASSERT_TRUE(list.load(kNow, 7));
+  EXPECT_EQ(namesOf(list), (std::vector<std::string>{"Food", "Other"}));
+  EXPECT_EQ(idOf(list, "Other"), "");
+  EXPECT_EQ(list.remove(kNow, ""), CategoryList::Result::NotFound);
+}
+
+TEST(CategoryListEdit, RenameAndDeleteKeepTheIdAndRestOfTheRecord) {
+  FakeRecordIo io;
+  CategoryList list(io);
+  ASSERT_TRUE(list.load(kNow, 7));
+  const std::string fun = idOf(list, "Fun");
+  ASSERT_EQ(list.rename(kNow + 5, fun, "Games"), CategoryList::Result::Ok);
+  EXPECT_EQ(idOf(list, "Games"), fun);
+  EXPECT_EQ(namesOf(list)[5], "Games");
+  ASSERT_EQ(list.remove(kNow + 6, fun), CategoryList::Result::Ok);
+  EXPECT_EQ(namesOf(list).size(), 6u);
+  EXPECT_EQ(list.remove(kNow + 7, fun), CategoryList::Result::NotFound);
+  EXPECT_EQ(list.rename(kNow + 7, "NOSUCHID", "X"), CategoryList::Result::NotFound);
+}
+
+TEST(CategoryListEdit, ReorderIsOneSaveAndKeepsOtherLast) {
+  FakeRecordIo io;
+  CategoryList list(io);
+  ASSERT_TRUE(list.load(kNow, 7));
+  std::vector<std::string> order;
+  for (const char* n : {"Fun", "Health", "Bills", "Shopping", "Transport", "Food"}) order.push_back(idOf(list, n));
+  const size_t renamesBefore = io.renameCalls;
+  ASSERT_EQ(list.reorder(kNow + 1, order), CategoryList::Result::Ok);
+  EXPECT_EQ(io.renameCalls, renamesBefore + 1);
+  const std::vector<std::string> expected{"Fun", "Health", "Bills", "Shopping", "Transport", "Food", "Other"};
+  EXPECT_EQ(namesOf(list), expected);
+  CategoryList again(io);
+  ASSERT_TRUE(again.load(kNow + 2, 8));
+  EXPECT_EQ(namesOf(again), expected);
+  // A Category added afterwards goes before Other, after the reordered ones.
+  ASSERT_EQ(again.add(kNow + 3, 9, "Coffee"), CategoryList::Result::Ok);
+  EXPECT_EQ(namesOf(again)[6], "Coffee");
+}
+
+TEST(CategoryListEdit, ReorderMustNameEveryCategoryExceptOtherOnce) {
+  FakeRecordIo io;
+  CategoryList list(io);
+  ASSERT_TRUE(list.load(kNow, 7));
+  std::vector<std::string> order;
+  for (const char* n : {"Food", "Transport", "Shopping", "Bills", "Health", "Fun"}) order.push_back(idOf(list, n));
+  auto missing = order;
+  missing.pop_back();
+  EXPECT_EQ(list.reorder(kNow, missing), CategoryList::Result::BadOrder);
+  auto twice = order;
+  twice[5] = twice[0];
+  EXPECT_EQ(list.reorder(kNow, twice), CategoryList::Result::BadOrder);
+  auto withOther = missing;
+  withOther.push_back(idOf(list, "Other"));
+  EXPECT_EQ(list.reorder(kNow, withOther), CategoryList::Result::BadOrder);
+  auto unknown = order;
+  unknown[2] = "NOSUCHID";
+  EXPECT_EQ(list.reorder(kNow, unknown), CategoryList::Result::BadOrder);
+  EXPECT_EQ(namesOf(list).front(), "Food");
+}

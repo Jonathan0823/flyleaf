@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <string>
 
+#include "ExpenseRules.h"
 #include "records/JsonLine.h"
 #include "records/RecordId.h"
 
@@ -10,7 +11,59 @@ namespace expenses {
 
 namespace {
 constexpr const char* kSeed[] = {"Food", "Transport", "Shopping", "Bills", "Health", "Fun", kOtherCategory};
+
+using Result = CategoryList::Result;
+
+Result fromStore(records::EditableStore::Result r) {
+  using S = records::EditableStore::Result;
+  switch (r) {
+    case S::Ok:
+      return Result::Ok;
+    case S::NotFound:
+      return Result::NotFound;
+    case S::CapReached:
+      return Result::Cap;
+    case S::NewerSchema:
+      return Result::NewerSchema;
+    case S::TooLarge:
+      return Result::TooLarge;
+    case S::OutOfMemory:
+      return Result::OutOfMemory;
+    case S::BadRecord:
+    case S::IoError:
+      break;
+  }
+  return Result::IoError;
 }
+
+std::string_view trim(std::string_view s) {
+  while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.remove_prefix(1);
+  while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) s.remove_suffix(1);
+  return s;
+}
+
+// The name to save: trimmed, 1 to 24 bytes (never cut), no control characters. Empty when not allowed.
+std::string cleanName(std::string_view raw) {
+  const std::string_view t = trim(raw);
+  if (t.empty() || t.size() > kMaxCategoryBytes) return {};
+  for (const char ch : t) {
+    const auto b = static_cast<unsigned char>(ch);
+    if (b < 0x20 || b == 0x7F) return {};
+  }
+  return std::string(t);
+}
+
+bool sameName(std::string_view a, std::string_view b) {
+  if (a.size() != b.size()) return false;
+  for (size_t i = 0; i < a.size(); ++i) {
+    char x = a[i], y = b[i];
+    if (x >= 'A' && x <= 'Z') x = static_cast<char>(x - 'A' + 'a');
+    if (y >= 'A' && y <= 'Z') y = static_cast<char>(y - 'A' + 'a');
+    if (x != y) return false;
+  }
+  return true;
+}
+}  // namespace
 
 CategoryList::CategoryList(records::RecordIo& io, const char* path)
     : store(io, path, kCategorySchemaVersion, kMaxCategories), io(io), path(path) {}
@@ -32,6 +85,7 @@ bool CategoryList::seed(int64_t now, uint32_t random) {
 
 bool CategoryList::load(int64_t now, uint32_t random) {
   list.clear();
+  idList.clear();
   if (!store.load()) return false;
   size_t size = 0;
   if (io.fileSize(path, size) == records::RecordIo::ReadResult::Missing && store.entries().empty()) {
@@ -40,33 +94,131 @@ bool CategoryList::load(int64_t now, uint32_t random) {
   return fill();
 }
 
-bool CategoryList::fill() {
-  list.clear();
-  const records::PsramString other(kOtherCategory);
-  bool hasOther = false;
+bool CategoryList::collect(std::vector<Row>& rows, std::string& otherId) const {
+  rows.clear();
+  otherId.clear();
+  int64_t place = 0;
   for (const auto& e : store.entries()) {
+    ++place;
     if (e.header.isDeleted() || e.header.type != kCategoryType) continue;
     std::string name;
     if (!records::fieldString(e.line, "name", name) || name.empty()) continue;
     if (name == kOtherCategory) {
-      hasOther = true;
+      if (otherId.empty()) otherId = e.header.id;
       continue;
     }
-    records::PsramString copy;
-    if (!records::reserveOneMore(list) || !records::assignChecked(copy, name)) {
-      list.clear();
-      return false;
-    }
-    list.push_back(std::move(copy));
+    if (rows.size() >= kMaxCategories) continue;  // a hand-edited file over the cap: the rest is not shown
+    int64_t key = place;
+    records::fieldInt(e.line, "o", key);
+    rows.push_back({key, e.header.id, std::move(name)});
   }
-  if (hasOther) {
-    if (!records::reserveOneMore(list)) {
+  std::stable_sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.key < b.key; });
+  return true;
+}
+
+bool CategoryList::fill() {
+  list.clear();
+  idList.clear();
+  std::vector<Row> rows;
+  std::string otherId;
+  collect(rows, otherId);
+  rows.push_back({0, otherId, kOtherCategory});
+  for (const Row& r : rows) {
+    records::PsramString name, id;
+    if (!records::reserveOneMore(list) || !records::reserveOneMore(idList) || !records::assignChecked(name, r.name) ||
+        !records::assignChecked(id, r.id)) {
       list.clear();
+      idList.clear();
       return false;
     }
-    list.push_back(other);
+    list.push_back(std::move(name));
+    idList.push_back(std::move(id));
   }
   return true;
+}
+
+bool CategoryList::nameTaken(std::string_view name, std::string_view exceptId) const {
+  if (sameName(name, kOtherCategory)) return true;
+  std::vector<Row> rows;
+  std::string otherId;
+  collect(rows, otherId);
+  for (const Row& r : rows) {
+    if (r.id != exceptId && sameName(r.name, name)) return true;
+  }
+  return false;
+}
+
+CategoryList::Result CategoryList::add(int64_t now, uint32_t random, std::string_view name) {
+  if (!records::clockIsSane(now)) return Result::NoClock;
+  const std::string clean = cleanName(name);
+  if (clean.empty()) return Result::BadName;
+  if (nameTaken(clean, {})) return Result::Duplicate;
+  std::vector<Row> rows;
+  std::string otherId;
+  collect(rows, otherId);
+  if (rows.size() + 1 >= kMaxCategories) return Result::Cap;  // Other takes one of the 12
+  records::Header h;
+  h.id = records::makeId(now * 1000, random);
+  h.type = kCategoryType;
+  h.version = kCategorySchemaVersion;
+  h.created = now;
+  h.updated = now;
+  const int64_t key = rows.empty() ? 1 : rows.back().key + 1;
+  const Result r = fromStore(store.put(records::newRecordWriter(h).str("name", clean).num("o", key).finish()));
+  if (r != Result::Ok) return r;
+  return fill() ? Result::Ok : Result::OutOfMemory;
+}
+
+CategoryList::Result CategoryList::rename(int64_t now, std::string_view id, std::string_view name) {
+  if (!records::clockIsSane(now)) return Result::NoClock;
+  const records::EditableStore::Entry* e = store.find(std::string(id));
+  if (e == nullptr || e->header.isDeleted() || e->header.type != kCategoryType) return Result::NotFound;
+  std::string current;
+  if (records::fieldString(e->line, "name", current) && current == kOtherCategory) return Result::OtherLocked;
+  const std::string clean = cleanName(name);
+  if (clean.empty()) return Result::BadName;
+  if (nameTaken(clean, id)) return Result::Duplicate;
+  const std::string line =
+      records::setFields(e->line, {{"u", std::to_string(now)}, {"name", records::quoteString(clean)}});
+  if (line.empty() || line.size() > records::kMaxLineBytes) return Result::TooLarge;
+  const Result r = fromStore(store.put(line));
+  if (r != Result::Ok) return r;
+  return fill() ? Result::Ok : Result::OutOfMemory;
+}
+
+CategoryList::Result CategoryList::remove(int64_t now, std::string_view id) {
+  if (!records::clockIsSane(now)) return Result::NoClock;
+  const records::EditableStore::Entry* e = store.find(std::string(id));
+  if (e == nullptr || e->header.isDeleted() || e->header.type != kCategoryType) return Result::NotFound;
+  std::string current;
+  if (records::fieldString(e->line, "name", current) && current == kOtherCategory) return Result::OtherLocked;
+  const Result r = fromStore(store.markDeleted(std::string(id), now));
+  if (r != Result::Ok) return r;
+  return fill() ? Result::Ok : Result::OutOfMemory;
+}
+
+CategoryList::Result CategoryList::reorder(int64_t now, const std::vector<std::string>& order) {
+  if (!records::clockIsSane(now)) return Result::NoClock;
+  std::vector<Row> rows;
+  std::string otherId;
+  collect(rows, otherId);
+  if (order.size() != rows.size()) return Result::BadOrder;
+  std::vector<std::string> lines;
+  for (size_t i = 0; i < order.size(); ++i) {
+    for (size_t j = 0; j < i; ++j) {
+      if (order[j] == order[i]) return Result::BadOrder;
+    }
+    const bool known = std::any_of(rows.begin(), rows.end(), [&](const Row& r) { return r.id == order[i]; });
+    const records::EditableStore::Entry* e = known ? store.find(order[i]) : nullptr;
+    if (e == nullptr) return Result::BadOrder;
+    const std::string line =
+        records::setFields(e->line, {{"u", std::to_string(now)}, {"o", std::to_string(i + 1)}});
+    if (line.empty() || line.size() > records::kMaxLineBytes) return Result::TooLarge;
+    lines.push_back(line);
+  }
+  const Result r = fromStore(store.putAll(lines));
+  if (r != Result::Ok) return r;
+  return fill() ? Result::Ok : Result::OutOfMemory;
 }
 
 }  // namespace expenses

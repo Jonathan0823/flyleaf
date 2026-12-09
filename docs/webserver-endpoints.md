@@ -20,7 +20,7 @@ the IP address shown on the device screen.
 | `GET` | `/settings` | Web settings page |
 | `GET` | `/fonts` | SD-card font manager page |
 | `GET` | `/tasks` | Tasks page (list, add, edit, tick, repeat rules) |
-| `GET` | `/expenses` | Expenses page (one month at a time: totals, add, edit, delete) |
+| `GET` | `/expenses` | Expenses page (one month at a time: totals, add, edit, delete; edit the Categories) |
 | `GET` | `/plugins` | Plugins page (web settings of SD-card plugins) |
 | `GET` | `/js/jszip.min.js` | JavaScript asset used by the file manager |
 | `GET` | `/js/epub-optimizer.js` | File manager EPUB optimizer, loaded with JSZip only when needed |
@@ -428,6 +428,35 @@ Errors are `{"error":"<code>","message":"..."}`.
 | 409 | `no_clock` | The device clock is not set: nothing is saved |
 | 409 | `stale` | A newer save already exists; the body carries the current Expense as `expense` |
 
+
+## Expense Categories API
+
+One route, `/api/expense-categories`. The Categories are the picker list the device offers (at most 12, so its grid
+fits 3x4). **Other** is always there, always last, and can't be renamed or deleted. Renaming or deleting a Category
+never changes past Expenses: they keep the name they were saved with. Every call needs the device clock.
+
+Every success answers with the whole list, in picker order:
+
+```json
+{"max":12,"categories":[{"id":"01KB2M9Q3X7A4F2H","name":"Food","locked":false},{"id":"...","name":"Other","locked":true}]}
+```
+
+| Call | Body | Answers |
+|------|------|---------|
+| `GET /api/expense-categories` | | `200` the list |
+| `POST /api/expense-categories` | `{"name"}` | `201` the list |
+| `PUT /api/expense-categories?id=<id>` | `{"name"}` | `200` the list |
+| `PUT /api/expense-categories` | `{"ids":[...]}`: every id except Other's, once each, in the new order (one save) | `200` the list |
+| `DELETE /api/expense-categories?id=<id>` | | `200` the list |
+
+`name` is 1 to 24 bytes without control characters; names are unique ignoring ASCII case, and "Other" is taken.
+
+| Status | `error` | When |
+|--------|---------|------|
+| 400 | `bad_name`, `duplicate_name`, `bad_order`, `bad_json`, `missing_id` | Bad or duplicate name, a reorder that is not a permutation, a bad body |
+| 403 | `other_locked`, `newer_schema` | Rename or delete of Other; a Category written by newer firmware |
+| 404 | `not_found` | No such Category |
+| 409 | `cat_cap`, `no_clock` | 12 Categories already; the clock is not set |
 ## Font Management API
 
 ### `GET /api/fonts`
