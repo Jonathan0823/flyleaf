@@ -8,15 +8,12 @@
 #include "records/RecordApi.h"
 
 // The JSON API for the Expense Categories (/api/expense-categories): validation and the JSON shapes. Pure: no
-// firmware headers, host-tested in test/expenses. CrossPointWebServer only loads the list, calls one of these and
-// sends the answer.
+// firmware headers, host-tested in test/expenses.
 //
-// List JSON: {"max":12,"categories":[{"id","name","locked"},...]}, in picker order, Other last. "locked" is true for
-// Other (no rename, no delete). Every answer that succeeds carries the whole list. Bodies: add {"name"}; rename
-// {"name"}; reorder {"ids":[...]} with every id except Other's, once each, in the new order (one save).
+// List: {"max":12,"categories":[{"id","name","locked"},...]} in picker order, Other last and locked. Every success
+// carries the whole list. Bodies: add/rename {"name"}; reorder {"ids":[...]}: every id except Other's, once each.
 // Errors: 400 bad_name / duplicate_name / bad_order / bad_json, 403 other_locked / newer_schema, 404 not_found,
-// 409 cat_cap (12 incl. Other) / no_clock, 413, 503 out_of_memory, 500 io_error. A rename or delete never changes
-// saved Expenses.
+// 409 cat_cap / no_clock, 413, 503 out_of_memory, 500 io_error.
 namespace expenses::api {
 
 using records::api::Response;

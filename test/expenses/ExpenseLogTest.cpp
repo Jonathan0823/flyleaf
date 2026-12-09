@@ -32,6 +32,30 @@ TEST(ExpenseLog, AnExpenseSavedNowSurvivesARestartWithoutDuplicates) {
   ASSERT_EQ(io.files.count("/.flyleaf/expenses/2026-09.jsonl"), 1u);
 }
 
+TEST(ExpenseLog, TwoSavesWithTheSameRandomKeepBothExpenses) {
+  FakeRecordIo io;
+  ExpenseLog log(io);
+  std::string first, second;
+  ASSERT_EQ(log.add(ctxAt(kNow), 1000, "Food", "", 5, std::nullopt, &first), R::Ok);
+  ASSERT_EQ(log.add(ctxAt(kNow), 2000, "Fun", "", 5, std::nullopt, &second), R::Ok);
+  EXPECT_NE(first, second);
+  MonthExpenses month;
+  ASSERT_TRUE(log.load(2026, 9, month));
+  EXPECT_EQ(month.items.size(), 2u);
+  EXPECT_EQ(month.total(), 3000);
+}
+
+TEST(ExpenseLog, TheDayLimitsHoldAtTheEndOfAMonth) {
+  FakeRecordIo io;
+  ExpenseLog log(io);
+  const int64_t now = tasks::dayOfCivil(2026, 8, 31) * 86400 + 5 * 3600;  // 31 Aug, noon local
+  const tasks::DayContext ctx = ctxAt(now);
+  EXPECT_EQ(log.add(ctx, 1000, "Food", "", 1, ctx.today + 1), R::BadDay);  // 1 September
+  EXPECT_EQ(log.add(ctx, 1000, "Food", "", 2, tasks::dayOfCivil(2025, 8, 30)), R::BadDay);
+  EXPECT_EQ(log.add(ctx, 1000, "Food", "", 3, tasks::dayOfCivil(2025, 8, 31)), R::Ok);
+  EXPECT_EQ(io.files.count("/.flyleaf/expenses/2025-08.jsonl"), 1u);
+}
+
 TEST(ExpenseLog, TheMonthComesFromTheLocalDayNotTheUtcMonth) {
   FakeRecordIo io;
   ExpenseLog log(io);

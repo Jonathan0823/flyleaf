@@ -266,6 +266,14 @@ TEST(ExpenseLinkedHabit, UndoHoldsForTheRestOfTheDay) {
   EXPECT_EQ(applyExpenseLinkedHabits(list2, book2, f.ctx.today, f.ctx, 3), 0u);
 }
 
+TEST(ExpenseLinkedHabit, UndoHoldsOnAPastDayAnExpenseIsMovedOnto) {
+  Fixture f;
+  applyExpenseLinkedHabits(f.list, f.book, f.ctx.today - 3, f.ctx, 1);
+  ASSERT_EQ(f.tick(f.expense, -3, false), TickResult::Ok);  // the owner takes the automatic Tick back
+  EXPECT_EQ(applyExpenseLinkedHabits(f.list, f.book, f.ctx.today - 3, f.ctx, 2), 0u);
+  EXPECT_FALSE(f.book.ticked(f.expense, f.ctx.today - 3));
+}
+
 TEST(ExpenseLinkedHabit, AnExpenseMovedOntoAPastDayTicksThatDay) {
   Fixture f;
   EXPECT_EQ(applyExpenseLinkedHabits(f.list, f.book, f.ctx.today - 3, f.ctx, 1), 1u);

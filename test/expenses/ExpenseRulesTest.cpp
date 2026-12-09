@@ -82,6 +82,22 @@ TEST(ExpenseDay, NotInTheFutureAndNotMoreThanTwelveMonthsBack) {
   EXPECT_EQ(checkDay(tasks::dayOfCivil(2027, 2, 27), leap), DayCheck::TooOld);
 }
 
+TEST(ExpenseDay, LimitsHoldOnTheLastDayOfAMonth) {
+  const int64_t oct31 = tasks::dayOfCivil(2026, 10, 31);
+  EXPECT_EQ(checkDay(oct31, oct31), DayCheck::Ok);
+  EXPECT_EQ(checkDay(oct31 + 1, oct31), DayCheck::Future);  // 1 November
+  EXPECT_EQ(checkDay(tasks::dayOfCivil(2025, 10, 31), oct31), DayCheck::Ok);
+  EXPECT_EQ(checkDay(tasks::dayOfCivil(2025, 10, 30), oct31), DayCheck::TooOld);
+  // The day after a 31st is the 1st: twelve months back is the 1st too.
+  const int64_t nov1 = tasks::dayOfCivil(2026, 11, 1);
+  EXPECT_EQ(checkDay(tasks::dayOfCivil(2025, 11, 1), nov1), DayCheck::Ok);
+  EXPECT_EQ(checkDay(tasks::dayOfCivil(2025, 10, 31), nov1), DayCheck::TooOld);
+  // 31 March a year after a 28-day February.
+  const int64_t mar31 = tasks::dayOfCivil(2026, 3, 31);
+  EXPECT_EQ(checkDay(tasks::dayOfCivil(2025, 3, 31), mar31), DayCheck::Ok);
+  EXPECT_EQ(checkDay(tasks::dayOfCivil(2025, 3, 30), mar31), DayCheck::TooOld);
+}
+
 TEST(ExpenseFormat, ShowsRupiahWithDotSeparators) {
   EXPECT_EQ(formatRupiah(0), "Rp 0");
   EXPECT_EQ(formatRupiah(999), "Rp 999");

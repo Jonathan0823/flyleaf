@@ -26,7 +26,7 @@ Response failure(R r) {
     case R::BadOrder:
       return error(400, "bad_order", "ids must list every Category except Other, once each");
     case R::NoClock:
-      return error(409, "no_clock", "Set the device clock first");
+      return records::api::noClockError();
     case R::NewerSchema:
       return error(403, "newer_schema", "Written by newer firmware: read-only");
     case R::TooLarge:

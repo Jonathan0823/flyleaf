@@ -7,6 +7,23 @@
 #include <string>
 
 #include "activities/util/IntervalSelectionActivity.h"
+#include "components/UITheme.h"
+
+freeink::ui::Insets expenseContentInsets(GfxRenderer& renderer) {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  return freeink::ui::Insets{
+      static_cast<int16_t>(safe.y + metrics.topPadding + metrics.headerHeight),
+      static_cast<int16_t>(renderer.getScreenWidth() - (safe.x + safe.width)),
+      static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height) + metrics.buttonHintsHeight),
+      static_cast<int16_t>(safe.x)};
+}
+
+void showExpenseMessage(OptionPopup& popup, StrId message) {
+  const std::string ok = tr(STR_OK_BUTTON);
+  const char* options[] = {ok.c_str()};
+  popup.showMessage("", I18N.get(message), options, 1, 0, [](int) {});
+}
 
 void askExpenseDay(Activity& host, GfxRenderer& renderer, MappedInputManager& mappedInput, OptionPopup& popup,
                    std::function<void(uint32_t daysBack)> onChosen) {

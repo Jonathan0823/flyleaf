@@ -7,14 +7,11 @@
 
 #include "records/EditableStore.h"
 
-// The Expense Categories (GLOSSARY.md: Category), /.flyleaf/expense-categories.jsonl. When the file is missing it
-// is created once with Food, Transport, Shopping, Bills, Health, Fun and Other. At most 12, so the device grid fits
-// 3x4; Other is always last, always shown (even when its record is gone) and can't be renamed or deleted. The device
-// only reads them; the web page edits them (add, rename, delete, reorder). An edit never touches saved Expenses:
-// they keep the Category name they were saved with. Pure: file access is a RecordIo.
+// The Expense Categories (GLOSSARY.md: Category), /.flyleaf/expense-categories.jsonl, seeded once when the file is
+// missing. At most 12 (the 3x4 device grid); Other is always last and can't be renamed or deleted. The device reads
+// them, the web page edits them. Saved Expenses keep the name they were saved with. Pure: file access is a RecordIo.
 //
-//   {"id","t":"expcat","v":1,"c","u"[,"del"],"name":"Food"[,"o":3]}
-// "o" is the place in the list, set by an add or a reorder. A record without one sits at its place in the file.
+//   {"id","t":"expcat","v":1,"c","u"[,"del"],"name":"Food"[,"o":3]}   "o": place in the list, else file order
 namespace expenses {
 
 constexpr char kCategoriesPath[] = "/.flyleaf/expense-categories.jsonl";
@@ -44,8 +41,8 @@ class CategoryList {
 
   explicit CategoryList(records::RecordIo& io, const char* path = kCategoriesPath);
 
-  // Reads the file, seeding it first when it is missing. `now` and `random` (30 bits) only make the ids of a seed.
-  // False when the file can't be read or written, or PSRAM ran out (the list is empty then).
+  // Reads the file, seeding it first when it is missing. `now` and `random` (30 bits) only make the seed's ids.
+  // False on a read or write error or out of PSRAM (the list is empty then).
   bool load(int64_t now, uint32_t random);
 
   // The live Categories' names in file order, Other moved last.
@@ -53,7 +50,8 @@ class CategoryList {
   // The ids, parallel to names(). Empty for Other when its record is missing (it is shown all the same).
   const Names& ids() const { return idList; }
 
-  // Edits save at once (one temp file and a rename) and refresh names(). All need a set clock. `random` is 30 bits.
+  // Edits save at once and refresh names(). All need a set clock. `random` is 30 bits; add() takes the next ones
+  // when its id already exists.
   Result add(int64_t now, uint32_t random, std::string_view name);
   Result rename(int64_t now, std::string_view id, std::string_view name);
   Result remove(int64_t now, std::string_view id);

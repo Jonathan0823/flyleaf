@@ -11,8 +11,7 @@
 #include "tasks/TaskRules.h"
 
 // Expenses on the card: one file per month of the Expense's Day, /.flyleaf/expenses/YYYY-MM.jsonl, appended like
-// every Record of what happened (docs/adr/0001). Showing a month reads only that month's file. Pure: file
-// access goes through a RecordIo.
+// every Record of what happened (docs/adr/0001). Showing a month reads only its file. Pure: file access is a RecordIo.
 namespace expenses {
 
 constexpr char kExpensesDir[] = "/.flyleaf/expenses";
@@ -41,15 +40,14 @@ class ExpenseLog {
 
   explicit ExpenseLog(records::RecordIo& io, const char* dir = kExpensesDir);
 
-  // Saves an Expense on `day` (default: ctx.today). Needs a valid clock (ctx.valid), else NoClock and nothing is
-  // written. `random` is 30 bits from the hardware RNG. The new id goes to `newId` when given.
+  // Saves an Expense on `day` (default: ctx.today); NoClock without a valid clock. `random` is 30 bits; the next
+  // ones are tried when the id is already in the month. The new id goes to `newId` when given.
   Result add(const tasks::DayContext& ctx, int64_t amount, std::string_view category, std::string_view note,
              uint32_t random, std::optional<int64_t> day = std::nullopt, std::string* newId = nullptr);
 
-  // Appends a new line of `current` (read from its month) with the same id, the changes and rev + 1; the newest
-  // line wins. A new Day in another month writes the line in that month first, then a tombstone in the old one.
-  // The line keeps every member it has, unknown ones byte for byte. Checks as add(); NotFound when `current` is
-  // not in its month (already deleted or moved).
+  // Appends a line with the same id, the changes and rev + 1; the newest line wins. Unknown members are kept byte
+  // for byte. A Day in another month is written there first, then a tombstone in the old month. Checks as add();
+  // NotFound when `current` is no longer live in its month.
   Result edit(const tasks::DayContext& ctx, const Expense& current, const Edit& change);
 
   // Appends a tombstone (rev + 1) for `current`.
@@ -62,6 +60,7 @@ class ExpenseLog {
   using Fields = std::vector<std::pair<std::string, std::string>>;
   bool latestLine(const Expense& current, std::string& line, Result& error) const;
   static Result convert(records::MonthlyLog::Result r);
+  Result freshId(int64_t now, uint32_t random, int year, int month, std::string& id) const;
   Result tombstone(const tasks::DayContext& ctx, const std::string& line, int year, int month);
 
   records::MonthlyLog log;

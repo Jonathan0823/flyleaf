@@ -12,12 +12,9 @@
 #include <optional>
 #include <string>
 
-// Adding an Expense in about three taps (#89): type the amount on a number pad (with a 000 key), press Next, then
-// tap a Category on the 3x4 grid. That tap saves the Expense with the Day and time "now". Back from the grid goes
-// back to the pad; Back from the pad closes without saving. The rules live in src/expenses (host-tested); this
-// Edit modes (#90) reuse the pad (EditAmount: Next saves) and the grid (EditCategory: the
-// tap saves) for an existing Expense; in Add mode "More" on the grid sets the note and the Day before the tap. Buttons move a highlight over the pad / grid, Confirm presses it. The screen allows
-// auto-sleep (no timers).
+// Adding an Expense in about three taps: amount on a number pad (with 000), Next, then a Category on the 3x4 grid,
+// which saves it for now. In Add mode "More" sets a note and a Day first. EditAmount / EditCategory reuse the pad /
+// grid for an existing Expense. Back from the grid returns to the pad; Back from the pad closes. Allows auto-sleep.
 class ExpenseEntryActivity final : public Activity, private UiAppHost {
  public:
   enum class Mode : uint8_t { Add, EditAmount, EditCategory };

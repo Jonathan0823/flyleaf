@@ -1,5 +1,8 @@
 #pragma once
 
+#include <FreeInkUI.h>
+#include <I18n.h>
+
 #include <cstdint>
 #include <functional>
 
@@ -11,3 +14,8 @@
 // ExpenseLog refuses a Day out of range. Back from the picker chooses nothing.
 void askExpenseDay(Activity& host, GfxRenderer& renderer, MappedInputManager& mappedInput, OptionPopup& popup,
                    std::function<void(uint32_t daysBack)> onChosen);
+
+// Shared by the Expenses screens: the content margin below the header and above the button hints, inside the safe
+// area, and an OK-only message popup (the popup copies the text).
+freeink::ui::Insets expenseContentInsets(GfxRenderer& renderer);
+void showExpenseMessage(OptionPopup& popup, StrId message);

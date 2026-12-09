@@ -27,7 +27,7 @@ Response failure(R r) {
     case R::BadDay:
       return error(400, "bad_day", "day must be today or up to 12 months back");
     case R::NoClock:
-      return error(409, "no_clock", "Set the device clock first");
+      return records::api::noClockError();
     case R::NotFound:
       return error(404, "not_found", "No such Expense");
     case R::NewerSchema:
@@ -166,18 +166,18 @@ bool parseMonth(std::string_view t, int& year, int& month) {
   return true;
 }
 
-void listJson(const MonthExpenses& month, const std::function<void(std::string_view)>& sink) {
+void listJson(const MonthExpenses& month, Sink sink, void* context) {
   char head[64];
   snprintf(head, sizeof(head), "{\"month\":\"%04d-%02d\",\"total\":%lld,\"expenses\":[", month.year, month.month,
            static_cast<long long>(month.total()));
-  sink(head);
+  sink(context, head);
   bool first = true;
   for (const Expense& e : month.items) {
-    if (!first) sink(",");
+    if (!first) sink(context, ",");
     first = false;
-    sink(expenseJson(e));
+    sink(context, expenseJson(e));
   }
-  sink("]}");
+  sink(context, "]}");
 }
 
 Response create(ExpenseLog& log, std::string_view body, const tasks::DayContext& ctx, uint32_t random) {

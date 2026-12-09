@@ -79,8 +79,8 @@ void ExpensesActivity::rebuildRowsLocked() {
   items.clear();
 
   const size_t shown = std::min(month.items.size(), kMaxRows);
-  // Add, two totals, a message, and per Expense a row; each Expense row and each total needs text.
-  const size_t capacity = shown + 4;
+  // At most 6 fixed rows (Add, Earlier, Later, two totals, a message) plus one per Expense; two texts per Expense.
+  const size_t capacity = shown + 6;
   if (!reserveChecked(rows, capacity) || !reserveChecked(texts, capacity * 2) || !reserveChecked(items, capacity)) {
     rows.clear();
     texts.clear();
@@ -179,9 +179,7 @@ void ExpensesActivity::rebuildRowsLocked() {
 }
 
 void ExpensesActivity::showMessage(StrId message) {
-  const std::string ok = tr(STR_OK_BUTTON);
-  const char* options[] = {ok.c_str()};
-  optionPopup.showMessage("", I18N.get(message), options, 1, 0, [](int) {});  // the popup copies the text
+  showExpenseMessage(optionPopup, message);
   requestUpdate();
 }
 
@@ -380,12 +378,7 @@ bool ExpensesActivity::handleCustomInput() {
 
 void ExpensesActivity::buildScreen(UiScreen& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
-  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  screen.setContentMarginFromScreen(
-      fui::Insets{static_cast<int16_t>(safe.y + metrics.topPadding + metrics.headerHeight),
-                  static_cast<int16_t>(renderer.getScreenWidth() - (safe.x + safe.width)),
-                  static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height) + metrics.buttonHintsHeight),
-                  static_cast<int16_t>(safe.x)});
+  screen.setContentMarginFromScreen(expenseContentInsets(renderer));
   screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
 
   fui::ListProps props;

@@ -11,10 +11,8 @@
 #include "records/PsramAllocator.h"
 #include "tasks/TaskRules.h"
 
-// The Expenses screen (#89): this month's total and today's total, then the month's Expenses newest first,
-// grouped by Day. "Add an expense" opens the number pad and the Category grid (ExpenseEntryActivity). With the
-// clock unset it says "Set the clock first" and offers nothing to add. The rules live in src/expenses
-// (host-tested); this class only presents them. The screen allows auto-sleep (no preventAutoSleep override).
+// The Expenses screen: the month's total and today's total, then the month's Expenses newest first, grouped by Day.
+// Long-press or swipe an Expense for its edit menu. Without a clock it offers nothing to add. Allows auto-sleep.
 class ExpensesActivity final : public UiListActivity {
  public:
   ExpensesActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
@@ -45,13 +43,13 @@ class ExpensesActivity final : public UiListActivity {
 #endif
 
   void refreshClock();
-  // Rereads the shown month (outside the render lock) and rebuilds the rows under it.
+  // Rereads the month (outside the render lock), then rebuilds the rows under it. Rows only change here.
   void reload();
   void rebuildRowsLocked();
   void showMessage(StrId message);
   void openEntry();
   void moveMonth(int delta);
-  // The Amount / Category / Note / Day / Delete menu of an Expense (#90). Copies it first: a reload frees the row.
+  // Edit menu of an Expense. Callers pass a copy: a reload frees the row.
   void showExpenseMenu(const expenses::Expense& expense);
   void editWith(const expenses::Expense& expense, const expenses::ExpenseLog::Edit& change);
   void startEntryEdit(const expenses::Expense& expense, ExpenseEntryActivity::Mode mode);
@@ -68,8 +66,7 @@ class ExpensesActivity final : public UiListActivity {
   bool viewingNow = true;
   OptionPopup optionPopup;
 
-  // Row storage: the items point into these strings and into `month`, so all of it is rebuilt together under the
-  // render lock, with the vectors sized (probed) before the items are filled.
+  // `items` point into `texts` and `month`: rebuilt together under the render lock, sized before they are filled.
   std::vector<Row, records::PsramAllocator<Row>> rows;
   std::vector<records::PsramString, records::PsramAllocator<records::PsramString>> texts;  // label, then heading
   std::vector<freeink::ui::ListItem, records::PsramAllocator<freeink::ui::ListItem>> items;

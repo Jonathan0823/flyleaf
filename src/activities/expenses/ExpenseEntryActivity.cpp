@@ -253,9 +253,7 @@ void ExpenseEntryActivity::askNote() {
 }
 
 void ExpenseEntryActivity::showMessage(StrId message) {
-  const std::string ok = tr(STR_OK_BUTTON);
-  const char* options[] = {ok.c_str()};
-  optionPopup.showMessage("", I18N.get(message), options, 1, 0, [](int) {});  // the popup copies the text
+  showExpenseMessage(optionPopup, message);
   requestUpdate();
 }
 
@@ -286,13 +284,7 @@ void ExpenseEntryActivity::loop() {
 }
 
 void ExpenseEntryActivity::buildScreen(UiScreen& screen) {
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  screen.setContentMarginFromScreen(
-      fui::Insets{static_cast<int16_t>(safe.y + metrics.topPadding + metrics.headerHeight),
-                  static_cast<int16_t>(renderer.getScreenWidth() - (safe.x + safe.width)),
-                  static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height) + metrics.buttonHintsHeight),
-                  static_cast<int16_t>(safe.x)});
+  screen.setContentMarginFromScreen(expenseContentInsets(renderer));
   screen.spacer(kReadoutHeight);  // the amount is drawn here by drawReadout()
 
   int count = 0;
