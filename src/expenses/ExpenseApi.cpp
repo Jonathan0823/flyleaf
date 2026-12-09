@@ -1,5 +1,6 @@
 #include "ExpenseApi.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <optional>
 
@@ -124,9 +125,8 @@ std::optional<Expense> findIn(const ExpenseLog& log, int year, int month, const 
     out = error(500, "io_error", "Could not read the Expenses file");
     return std::nullopt;
   }
-  for (const Expense& e : m.items) {
-    if (id == e.id) return e;
-  }
+  const auto it = std::find_if(m.items.begin(), m.items.end(), [&](const Expense& e) { return id == e.id; });
+  if (it != m.items.end()) return *it;
   out = error(404, "not_found", "No such Expense");
   return std::nullopt;
 }
@@ -200,7 +200,8 @@ Response update(ExpenseLog& log, int year, int month, std::string_view idView, s
   Fields f;
   if (dayChanged) *dayChanged = false;
   int64_t clientUpdated = 0;
-  if (!records::api::checkBody(body, out) || !readFields(body, f, out) || !readClientUpdated(body, clientUpdated, out)) {
+  if (!records::api::checkBody(body, out) || !readFields(body, f, out) ||
+      !readClientUpdated(body, clientUpdated, out)) {
     return out;
   }
   if (!f.amount && !f.cat && !f.note && !f.day) {
@@ -219,8 +220,11 @@ Response update(ExpenseLog& log, int year, int month, std::string_view idView, s
   stamped.now = records::api::stampFor(clientUpdated, ctx.now, current->updated);
   const R r = log.edit(stamped, *current, edit);
   if (r != R::Ok) return failure(r);
-  int ny = year, nm = month, dom = 0;
-  if (f.day) tasks::civilOfDay(*f.day, ny, nm, dom);
+  int ny = year, nm = month;
+  if (f.day) {
+    int dom = 0;
+    tasks::civilOfDay(*f.day, ny, nm, dom);
+  }
   const auto saved = findIn(log, ny, nm, id, out);
   if (dayChanged) *dayChanged = f.day && *f.day != current->day;
   if (!saved) return {200, "{\"id\":" + records::quoteString(id) + ",\"saved\":true}"};

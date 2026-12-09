@@ -158,10 +158,8 @@ bool CategoryList::nameTaken(std::string_view name, std::string_view exceptId) c
   std::vector<Row> rows;
   std::string otherId;
   collect(rows, otherId);
-  for (const Row& r : rows) {
-    if (r.id != exceptId && sameName(r.name, name)) return true;
-  }
-  return false;
+  return std::any_of(rows.begin(), rows.end(),
+                     [&](const Row& r) { return r.id != exceptId && sameName(r.name, name); });
 }
 
 CategoryList::Result CategoryList::add(int64_t now, uint32_t random, std::string_view name) {
@@ -235,14 +233,12 @@ CategoryList::Result CategoryList::reorder(int64_t now, const std::vector<std::s
   if (order.size() != rows.size()) return Result::BadOrder;
   std::vector<std::string> lines;
   for (size_t i = 0; i < order.size(); ++i) {
-    for (size_t j = 0; j < i; ++j) {
-      if (order[j] == order[i]) return Result::BadOrder;
-    }
+    const auto seen = order.begin() + static_cast<std::ptrdiff_t>(i);
+    if (std::find(order.begin(), seen, order[i]) != seen) return Result::BadOrder;
     const bool known = std::any_of(rows.begin(), rows.end(), [&](const Row& r) { return r.id == order[i]; });
     const records::EditableStore::Entry* e = known ? store.find(order[i]) : nullptr;
     if (e == nullptr) return Result::BadOrder;
-    const std::string line =
-        records::setFields(e->line, {{"u", std::to_string(now)}, {"o", std::to_string(i + 1)}});
+    const std::string line = records::setFields(e->line, {{"u", std::to_string(now)}, {"o", std::to_string(i + 1)}});
     if (line.empty() || line.size() > records::kMaxLineBytes) return Result::TooLarge;
     lines.push_back(line);
   }

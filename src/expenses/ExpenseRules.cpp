@@ -1,6 +1,7 @@
 #include "ExpenseRules.h"
 
 #include <algorithm>
+#include <numeric>
 
 #include "records/JsonLine.h"
 #include "records/Record.h"
@@ -85,17 +86,13 @@ bool parseExpense(std::string_view line, Expense& out, bool* outOfMemory) {
 }
 
 int64_t monthTotal(std::span<const Expense> expenses) {
-  int64_t sum = 0;
-  for (const Expense& e : expenses) sum += e.amount;
-  return sum;
+  return std::accumulate(expenses.begin(), expenses.end(), int64_t{0},
+                         [](int64_t sum, const Expense& e) { return sum + e.amount; });
 }
 
 int64_t dayTotal(std::span<const Expense> expenses, int64_t day) {
-  int64_t sum = 0;
-  for (const Expense& e : expenses) {
-    if (e.day == day) sum += e.amount;
-  }
-  return sum;
+  return std::accumulate(expenses.begin(), expenses.end(), int64_t{0},
+                         [day](int64_t sum, const Expense& e) { return e.day == day ? sum + e.amount : sum; });
 }
 
 }  // namespace expenses
