@@ -168,6 +168,21 @@ TEST(ExpenseApi, UpdateChangesEveryField) {
   EXPECT_TRUE(f.month(2026, 9).items[0].note.empty());
 }
 
+TEST(ExpenseApi, UpdateReportsWhetherTheDayChanged) {
+  Fixture f;
+  const std::string id = f.created(R"({"amount":1000,"cat":"Food","day":"2026-09-10"})");
+  bool dayChanged = true;
+  // A "day" equal to the stored one is no change.
+  ASSERT_EQ(api::update(f.log, 2026, 9, id, R"({"day":"2026-09-10","amount":5})", kCtx, &dayChanged).status, 200);
+  EXPECT_FALSE(dayChanged);
+  ASSERT_EQ(api::update(f.log, 2026, 9, id, R"({"day":"2026-09-11"})", kCtx, &dayChanged).status, 200);
+  EXPECT_TRUE(dayChanged);
+  ASSERT_EQ(api::update(f.log, 2026, 9, id, R"({"note":"x"})", kCtx, &dayChanged).status, 200);
+  EXPECT_FALSE(dayChanged);
+  ASSERT_EQ(api::update(f.log, 2026, 9, id, R"({"amount":0})", kCtx, &dayChanged).status, 400);
+  EXPECT_FALSE(dayChanged);
+}
+
 TEST(ExpenseApi, UpdateMovesToAnotherMonthKeepingTheId) {
   Fixture f;
   const std::string id = f.created(R"({"amount":1000,"cat":"Food"})");
