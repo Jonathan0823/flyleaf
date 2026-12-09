@@ -13,6 +13,9 @@
 
 namespace {
 constexpr int QR_MAX_EDGE = 198;  // same edge as the portrait layout
+// Hotspot caption rows under the right QR: the URL, the fallback URL, then the Tasks and Expenses pages (the small
+// lines are shorter than a UI_10 line, so four UI_10 lines is a safe reserve).
+constexpr int kHotspotCaptionLines = 4;
 
 void drawFitted(const GfxRenderer& renderer, const int fontId, const filetransferlayout::Box& box, const char* text,
                 const bool bold) {
@@ -76,7 +79,8 @@ void drawFileTransferLandscape(GfxRenderer& renderer, const FileTransferLandscap
   const int bottom = safe.y + safe.height;
   const auto layout =
       filetransferlayout::landscapeLayout(view.apMode, renderer.getScreenWidth(), top, bottom,
-                                          metrics.contentSidePadding, metrics.verticalSpacing, lineHeight, QR_MAX_EDGE);
+                                          metrics.contentSidePadding, metrics.verticalSpacing, lineHeight, QR_MAX_EDGE,
+                                          kHotspotCaptionLines);
 
   char primary[96];
   char secondary[96];
