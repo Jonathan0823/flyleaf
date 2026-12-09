@@ -107,8 +107,8 @@ class ExpensesActivity final : public Activity {
   int viewYear = 0;  // the month shown; 0 until the first load (then this month)
   int viewMonth = 0;
   int64_t selectedDay = 0;
-  int rowSel = -1;   // highlighted Expense of the Day (button navigation), -1 = none
-  int firstRow = 0;  // first Expense of the Day shown
+  int rowSel = -1;       // highlighted Expense of the Day (button navigation), -1 = none
+  int firstRow = 0;      // first Expense of the Day shown
   int revealedRow = -1;  // Expense of the Day whose swipe button is showing, -1 = none (changed under the render lock)
   OptionPopup optionPopup;
 };
