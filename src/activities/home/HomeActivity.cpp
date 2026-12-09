@@ -44,6 +44,8 @@ homemodel::Action flyleafActionFor(const HomeMenuItem item) {
       return Action::Connect;
     case HomeMenuItem::POMODORO:  // coming back from the Pomodoro screen: the bar body that opens it
       return Action::PomodoroOpen;
+    case HomeMenuItem::EXPENSES:
+      return Action::Expenses;
     case HomeMenuItem::SETTINGS_MENU:
       return Action::Settings;
     case HomeMenuItem::MODE_TOGGLE:
@@ -56,7 +58,7 @@ homemodel::Action flyleafActionFor(const HomeMenuItem item) {
 }  // namespace
 
 int HomeActivity::getMenuItemCount() const {
-  int count = 6;  // File Browser, Library, File transfer, Pomodoro, Settings, Desk/Handheld mode
+  int count = 7;  // File Browser, Library, File transfer, Pomodoro, Expenses, Settings, Desk/Handheld mode
   if (!recentBooks.empty()) {
     count += recentBooks.size();
   }
@@ -376,6 +378,9 @@ void HomeActivity::loop() {
       case HomeMenuItem::POMODORO:
         onPomodoroOpen();
         break;
+      case HomeMenuItem::EXPENSES:
+        onExpensesOpen();
+        break;
       case HomeMenuItem::SETTINGS_MENU:
         onSettingsOpen();
         break;
@@ -592,11 +597,12 @@ void HomeActivity::render(RenderLock&&) {
       tr(STR_LIBRARY),
       tr(STR_FILE_TRANSFER),
       tr(STR_POMODORO),
+      tr(STR_HOME_EXPENSES),
       tr(STR_SETTINGS_TITLE),
       DEVICE_MODE.requested() == DeviceModeKind::Desk ? tr(STR_HANDHELD_MODE) : tr(STR_DESK_MODE)};
   // The last row switches modes, so its icon names the mode it switches to.
   const UIIcon modeIcon = DEVICE_MODE.requested() == DeviceModeKind::Desk ? Handheld : Desk;
-  std::vector<UIIcon> menuIcons = {Folder, Library, Transfer, Timer, Settings, modeIcon};
+  std::vector<UIIcon> menuIcons = {Folder, Library, Transfer, Timer, Text, Settings, modeIcon};
 
   if (hasLibrarySlot()) {
     menuItems.insert(menuItems.begin() + 2, hasPlugins ? tr(STR_PLUGINS) : tr(STR_OPDS_BROWSER));

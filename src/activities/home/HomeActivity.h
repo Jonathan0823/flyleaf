@@ -66,6 +66,8 @@ class HomeActivity final : public Activity {
     ++i;
     if (item == HomeMenuItem::POMODORO) return i;
     ++i;
+    if (item == HomeMenuItem::EXPENSES) return i;
+    ++i;
     if (item == HomeMenuItem::SETTINGS_MENU) return i;
     ++i;
     if (item == HomeMenuItem::MODE_TOGGLE) return i;
@@ -80,6 +82,7 @@ class HomeActivity final : public Activity {
     if (hasOpdsUrl && idx == i++) return HomeMenuItem::OPDS_BROWSER;
     if (idx == i++) return HomeMenuItem::FILE_TRANSFER;
     if (idx == i++) return HomeMenuItem::POMODORO;
+    if (idx == i++) return HomeMenuItem::EXPENSES;
     if (idx == i++) return HomeMenuItem::SETTINGS_MENU;
     if (idx == i) return HomeMenuItem::MODE_TOGGLE;
     return HomeMenuItem::NONE;

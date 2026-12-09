@@ -25,6 +25,7 @@ enum class HomeMenuItem {
   OPDS_BROWSER,
   FILE_TRANSFER,
   POMODORO,
+  EXPENSES,
   SETTINGS_MENU,
   MODE_TOGGLE
 };

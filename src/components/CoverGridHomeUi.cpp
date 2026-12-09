@@ -287,9 +287,9 @@ void CoverGridHomeUi::drawGrid(UiScreen& screen) {
 
 void CoverGridHomeUi::drawTabs(UiScreen& screen, fui::Rect rect) {
   static constexpr const uint8_t* ICONS[] = {
-      FolderIcon, LibraryIcon, BlocksIcon, TransferIcon, RecentIcon, Settings2Icon, icon_refresh_cw_32_bits};
+      FolderIcon, LibraryIcon, BlocksIcon, TransferIcon, RecentIcon, BookIcon, Settings2Icon, icon_refresh_cw_32_bits};
   int count = 0;
-  for (int i = 0; i < 7; ++i) {
+  for (int i = 0; i < 8; ++i) {
     if (i == 2 && !hasOpds) continue;
     auto& tab = tabItems[count];
     tab.value = books->size() + count;
