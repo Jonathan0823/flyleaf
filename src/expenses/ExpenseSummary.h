@@ -40,4 +40,13 @@ int percentOfLast(int64_t total, int64_t lastTotal);
 // A Category's share of the month, rounded; 0 when the total is 0.
 int sharePercent(int64_t part, int64_t whole);
 
+// Height in pixels of a bar on the Each Day chart (#102): `value` on a scale whose tallest bar (`biggest`) is
+// `maxHeight` tall. Rounded down, never above maxHeight; 0 for no spend or an empty scale (no divide by zero).
+// The average line uses the same scale.
+int dayBarHeight(int64_t value, int64_t biggest, int maxHeight);
+
+// Left edge of the `index`-th Day column (0-based) of a chart `days` columns long and `width` pixels wide.
+// `index` == `days` gives the right edge, so the columns fill the width exactly.
+int dayColumnStart(int index, int days, int width);
+
 }  // namespace expenses

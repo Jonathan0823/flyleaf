@@ -166,3 +166,37 @@ TEST(CountIn, CountsTheMonthsExpensesOnly) {
   EXPECT_EQ(countIn(items, tasks::dayOfCivil(2026, 12, 1), 31), 2);
   EXPECT_EQ(countIn({}, tasks::dayOfCivil(2026, 12, 1), 31), 0);
 }
+
+TEST(DayBarHeight, ScalesEachDayToTheBiggestDay) {
+  EXPECT_EQ(dayBarHeight(100, 100, 120), 120);
+  EXPECT_EQ(dayBarHeight(50, 100, 120), 60);
+  EXPECT_EQ(dayBarHeight(1, 3, 120), 40);
+}
+
+TEST(DayBarHeight, NoSpendOrNoScaleDrawsNothing) {
+  EXPECT_EQ(dayBarHeight(0, 100, 120), 0);
+  EXPECT_EQ(dayBarHeight(0, 0, 120), 0);   // an empty month
+  EXPECT_EQ(dayBarHeight(50, 0, 120), 0);  // no divide by zero
+  EXPECT_EQ(dayBarHeight(50, -5, 120), 0);
+  EXPECT_EQ(dayBarHeight(50, 100, 0), 0);
+}
+
+TEST(DayBarHeight, NeverTallerThanTheChart) { EXPECT_EQ(dayBarHeight(200, 100, 120), 120); }
+
+TEST(DayBarHeight, LargestAmountsDoNotOverflow) {
+  EXPECT_EQ(dayBarHeight(kMaxAmount * 31, kMaxAmount * 31, 120), 120);
+  EXPECT_EQ(dayBarHeight(kMaxAmount, kMaxAmount * 31, 120), 3);
+}
+
+TEST(DayColumnStart, SpansTheWidthForEveryMonthLength) {
+  for (const int days : {28, 30, 31}) {
+    EXPECT_EQ(dayColumnStart(0, days, 300), 0);
+    EXPECT_EQ(dayColumnStart(days, days, 300), 300);
+    for (int i = 0; i < days; ++i) EXPECT_GT(dayColumnStart(i + 1, days, 300), dayColumnStart(i, days, 300));
+  }
+}
+
+TEST(DayColumnStart, NoDivideByZeroOnAnEmptyChart) {
+  EXPECT_EQ(dayColumnStart(0, 0, 300), 0);
+  EXPECT_EQ(dayColumnStart(3, 31, 0), 0);
+}

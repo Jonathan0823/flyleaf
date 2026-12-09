@@ -71,4 +71,15 @@ int sharePercent(const int64_t part, const int64_t whole) {
   return static_cast<int>((part * 100 + whole / 2) / whole);
 }
 
+int dayBarHeight(const int64_t value, const int64_t biggest, const int maxHeight) {
+  if (value <= 0 || biggest <= 0 || maxHeight <= 0) return 0;
+  if (value >= biggest) return maxHeight;
+  return static_cast<int>(value * maxHeight / biggest);
+}
+
+int dayColumnStart(const int index, const int days, const int width) {
+  if (days <= 0 || width <= 0) return 0;
+  return static_cast<int>(static_cast<int64_t>(index) * width / days);
+}
+
 }  // namespace expenses
