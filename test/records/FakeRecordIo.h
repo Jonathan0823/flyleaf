@@ -14,6 +14,7 @@ class FakeRecordIo : public records::RecordIo {
   // When >= 0, the next writeFile/appendFile stores only this many bytes and fails.
   long partialWriteBytes = -1;
   bool failRename = false;
+  size_t renameCalls = 0;
   // Like the SDK replaceFile: the destination is removed before the rename fails.
   bool failRenameAfterRemove = false;
   int renameFailuresLeft = 0;  // like failRenameAfterRemove for this many renames, then renames work
@@ -53,6 +54,7 @@ class FakeRecordIo : public records::RecordIo {
     return true;
   }
   bool rename(const char* from, const char* to) override {
+    ++renameCalls;
     if (failRename) return false;
     if (files.count(from) == 0) return false;  // like SdRecordIo: no source, nothing removed
     if (failRenameAfterRemove || renameFailuresLeft > 0) {

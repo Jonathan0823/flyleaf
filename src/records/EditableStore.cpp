@@ -83,6 +83,35 @@ size_t EditableStore::liveCount() const {
 }
 
 EditableStore::Result EditableStore::put(const std::string& line) {
+  return putAll(std::vector<std::string>{line});
+}
+
+EditableStore::Result EditableStore::putAll(const std::vector<std::string>& lines) {
+  if (lines.empty()) return Result::Ok;
+  std::vector<Undo> undo;
+  undo.reserve(lines.size());
+  auto rollback = [&]() {
+    for (auto it = undo.rbegin(); it != undo.rend(); ++it) {
+      if (it->appended)
+        items.pop_back();
+      else
+        items[it->index] = std::move(it->previous);
+    }
+  };
+  for (const std::string& line : lines) {
+    const Result r = applyOne(line, undo.emplace_back());
+    if (r != Result::Ok) {
+      undo.pop_back();
+      rollback();
+      return r;
+    }
+  }
+  const Result r = persist();
+  if (r != Result::Ok) rollback();
+  return r;
+}
+
+EditableStore::Result EditableStore::applyOne(const std::string& line, Undo& undo) {
   if (line.size() > kMaxLineBytes || line.find('\n') != std::string::npos) return Result::TooLarge;
   Entry fresh;
   if (!parseHeader(line, fresh.header) || fresh.header.version > maxVersion) return Result::BadRecord;
@@ -100,21 +129,15 @@ EditableStore::Result EditableStore::put(const std::string& line) {
 
   if (!exists && !reserveOneMore(items)) return Result::OutOfMemory;
 
-  Entry previous;
+  undo.index = index;
+  undo.appended = !exists;
   if (exists) {
-    previous = std::move(items[index]);
+    undo.previous = std::move(items[index]);
     items[index] = std::move(fresh);
   } else {
     items.push_back(std::move(fresh));
   }
-  const Result r = persist();
-  if (r != Result::Ok) {
-    if (exists)
-      items[index] = std::move(previous);
-    else
-      items.pop_back();
-  }
-  return r;
+  return Result::Ok;
 }
 
 EditableStore::Result EditableStore::markDeleted(const std::string& id, int64_t now) {

@@ -57,9 +57,26 @@ class EditableStore {
   // than maxVersion is never replaced (NewerSchema).
   Result put(const std::string& line);
 
+  // Adds or replaces several Records in one save (one temp file, one rename). All
+  // or nothing: on any result but Ok nothing changed in memory, and the card is
+  // as put() leaves it on a failed save. The cap on live Records counts the whole
+  // batch; a newer-schema Record is never replaced. A later line of the batch
+  // with an id seen earlier in it replaces that line. An empty batch is Ok and
+  // writes nothing.
+  Result putAll(const std::vector<std::string>& lines);
+
   Result markDeleted(const std::string& id, int64_t now);
 
  private:
+  // How one applied line of a batch is taken back: it replaced items[index] (previous holds the old Record) or
+  // was appended.
+  struct Undo {
+    size_t index = 0;
+    bool appended = false;
+    Entry previous;
+  };
+  // Applies one line in memory only (no save). Leaves everything as it was unless Ok.
+  Result applyOne(const std::string& line, Undo& undo);
   Result persist();
   RecordIo::ReadResult recoverTemp(PsramString& data);
   bool failOutOfMemory();  // clears the store, flags oom, returns false
