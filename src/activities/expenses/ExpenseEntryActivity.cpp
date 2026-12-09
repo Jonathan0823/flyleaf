@@ -14,6 +14,7 @@
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "focus/FocusService.h"
+#include "habits/HabitLinker.h"
 #include "fontIds.h"
 #include "records/SdRecordIo.h"
 #include "tasks/TaskRules.h"
@@ -190,7 +191,10 @@ void ExpenseEntryActivity::pickCategory(int index) {
   }
   std::optional<int64_t> day;
   if (pendingDay) day = ctx.valid ? std::optional<int64_t>(ctx.today - *pendingDay) : std::nullopt;
-  finishWith(log.add(ctx, entry.value(), category, pendingNote, randomBits(), day));
+  const auto result = log.add(ctx, entry.value(), category, pendingNote, randomBits(), day);
+  // The first Expense of a Day ticks the Habits linked to Expenses.
+  if (result == expenses::ExpenseLog::Result::Ok) habitlinker::onExpenseSaved(day.value_or(ctx.today));
+  finishWith(result);
 }
 
 void ExpenseEntryActivity::finishWith(expenses::ExpenseLog::Result result) {

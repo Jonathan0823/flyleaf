@@ -49,6 +49,7 @@
 #include "expenses/ExpenseApi.h"
 #include "focus/FocusService.h"
 #include "habits/HabitApi.h"
+#include "habits/HabitLinker.h"
 #include "html/ArtworkPageHtml.generated.h"
 #include "html/ExpensesPageHtml.generated.h"
 #include "html/FilesPageHtml.generated.h"
@@ -1804,6 +1805,17 @@ void CrossPointWebServer::handleExpensesPage() const {
   sendStaticContent(server.get(), ExpensesPageHtml, sizeof(ExpensesPageHtml), ExpensesPageHtmlETag, "text/html");
 }
 
+namespace {
+// An Expense was saved (its JSON is `expenseJson`): tick the Habits linked to Expenses on its Day.
+void tickExpenseHabits(const std::string& expenseJson) {
+  std::string dayText;
+  int64_t day = 0;
+  if (records::fieldString(expenseJson, "day", dayText) && tasks::parseDay(dayText, day)) {
+    habitlinker::onExpenseSaved(day);
+  }
+}
+}  // namespace
+
 // /api/expenses: one month at a time (?month=YYYY-MM, default this month). Expenses live in one file per month,
 // so PUT and DELETE also take the month the Expense is in now (?month=). Logic in expenses/ExpenseApi.
 void CrossPointWebServer::handleExpensesApi() const {
@@ -1883,14 +1895,19 @@ void CrossPointWebServer::handleExpensesApi() const {
   const String body = server->arg("plain");
   const std::string_view text(body.c_str(), body.length());
   if (method == HTTP_POST) {
-    reply(expenses::api::create(log, text, ctx, esp_random() & 0x3FFFFFFFu));
+    const records::api::Response created = expenses::api::create(log, text, ctx, esp_random() & 0x3FFFFFFFu);
+    reply(created);
+    if (created.status == 201) tickExpenseHabits(created.body);
     return;
   }
   if (id.empty() || !server->hasArg("month")) {
     reply(records::api::error(400, "missing_id", "PUT needs ?id= and ?month="));
     return;
   }
-  reply(expenses::api::update(log, year, month, id, text, ctx));
+  const records::api::Response updated = expenses::api::update(log, year, month, id, text, ctx);
+  reply(updated);
+  // Only a Day change can put an Expense on a new Day; other edits stay where they were.
+  if (updated.status == 200 && text.find("\"day\"") != std::string_view::npos) tickExpenseHabits(updated.body);
 }
 
 // ---- OPDS Server API ----

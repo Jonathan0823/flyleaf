@@ -36,13 +36,14 @@
   </div>
   <div class="card" id="habits-section">
     <h2>Habits</h2>
-    <p class="t-meta">A Habit is done or not done each day. Add Habits here or on the device, and tick them on the device. A linked Habit ticks itself once the day's reading minutes or finished Focus Sessions reach the amount. Up to 20 Habits.</p>
+    <p class="t-meta">A Habit is done or not done each day. Add Habits here or on the device, and tick them on the device. A linked Habit ticks itself once the day's reading minutes or finished Focus Sessions reach the amount, or after the first Expense of the day. Up to 20 Habits.</p>
     <form class="t-add" id="h-form">
       <input type="text" id="h-title" placeholder="New Habit" maxlength="200" aria-label="Habit title" required />
       <select id="h-link" aria-label="Link">
         <option value="">Not linked</option>
         <option value="read">Reading minutes</option>
         <option value="focus">Focus Sessions</option>
+        <option value="expense">First Expense of a day</option>
       </select>
       <input type="number" id="h-amount" disabled min="1" max="600" value="20" aria-label="Amount" style="width: 90px; display: none;" />
       <button type="submit" class="btn btn-primary">Add</button>
@@ -339,8 +340,9 @@
       if (text !== undefined) e.textContent = text;
       return e;
     }
-    function maxFor(link) { return link === 'read' ? 600 : 20; }
-    function unitFor(link) { return link === 'read' ? 'min of reading' : 'Focus Sessions'; }
+    function maxFor(link) { return link === 'read' ? 600 : link === 'expense' ? 1 : 20; }
+    function unitFor(link) { return link === 'read' ? 'min of reading' : link === 'expense' ? 'first Expense of a day' : 'Focus Sessions'; }
+    function hasAmount(link) { return !!link && link !== 'expense'; }  // an Expense link is always 1
 
     function row(h) {
       var r = el('div', 't-row');
@@ -359,7 +361,7 @@
       r.appendChild(title);
 
       var link = el('select');
-      [['', 'Not linked'], ['read', 'Reading minutes'], ['focus', 'Focus Sessions']].forEach(function (o) {
+      [['', 'Not linked'], ['read', 'Reading minutes'], ['focus', 'Focus Sessions'], ['expense', 'First Expense of a day']].forEach(function (o) {
         var opt = el('option', '', o[1]);
         opt.value = o[0];
         link.appendChild(opt);
@@ -373,12 +375,12 @@
       amount.max = maxFor(h.link);
       amount.value = h.amount || 20;
       amount.style.width = '90px';
-      amount.disabled = h.readOnly || !h.link;
-      amount.style.display = h.link ? '' : 'none';
+      amount.disabled = h.readOnly || !hasAmount(h.link);
+      amount.style.display = hasAmount(h.link) ? '' : 'none';
       amount.setAttribute('aria-label', 'Amount');
       link.onchange = function () {
         if (!link.value) { save('PUT', q, { link: null, u: nowSecs() }); return; }
-        save('PUT', q, { link: link.value, amount: Math.min(parseInt(amount.value, 10) || 20, maxFor(link.value)), u: nowSecs() });
+        save('PUT', q, { link: link.value, amount: link.value === 'expense' ? 1 : Math.min(parseInt(amount.value, 10) || 20, maxFor(link.value)), u: nowSecs() });
       };
       amount.onchange = function () {
         var n = parseInt(amount.value, 10);
@@ -414,8 +416,8 @@
     }
 
     linkSel.onchange = function () {
-      amountIn.style.display = linkSel.value ? '' : 'none';
-      amountIn.disabled = !linkSel.value;
+      amountIn.style.display = hasAmount(linkSel.value) ? '' : 'none';
+      amountIn.disabled = !hasAmount(linkSel.value);
       amountIn.max = maxFor(linkSel.value);
       if (parseInt(amountIn.value, 10) > maxFor(linkSel.value)) amountIn.value = maxFor(linkSel.value);
     };
@@ -425,7 +427,7 @@
       var title = document.getElementById('h-title');
       if (adding) return;  // a create is still pending: don't send it twice
       var body = { title: title.value };
-      if (linkSel.value) { body.link = linkSel.value; body.amount = parseInt(amountIn.value, 10) || 1; }
+      if (linkSel.value) { body.link = linkSel.value; body.amount = linkSel.value === 'expense' ? 1 : parseInt(amountIn.value, 10) || 1; }
       adding = true;
       save('POST', '', body).then(function (ok) {
         adding = false;

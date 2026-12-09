@@ -283,6 +283,8 @@ void HabitDetailActivity::render(RenderLock&&) {
     } else if (habit->link == habits::Link::Focus) {
       snprintf(line, sizeof(line), tr(STR_HABITS_LINKED_FOCUS), static_cast<unsigned>(habit->amount));
       drawLine(line, EpdFontFamily::REGULAR);
+    } else if (habit->link == habits::Link::Expense) {
+      drawLine(tr(STR_HABITS_LINKED_EXPENSE), EpdFontFamily::REGULAR);
     }
 
     if (today.valid && viewYear != 0) {

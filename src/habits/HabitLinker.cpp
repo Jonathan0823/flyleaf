@@ -49,6 +49,20 @@ void run(const habits::Link kind, const int64_t sessionStart) {
 
 }  // namespace
 
+void onExpenseSaved(const int64_t day) {
+  if (habits::HabitList::knownNoLinked()) return;  // nothing to tick: no SD read at all
+  const tasks::DayContext ctx = habits::localDayContext();
+  if (!ctx.valid) return;  // an Expense can't be saved without a clock, so this is a race at most
+
+  records::RecordIo& io = records::SdRecordIo::instance();
+  habits::HabitList list(io);
+  if (!list.load() || list.habits().empty()) return;
+  habits::TickLog ticks(io);
+  habits::TickBook book(ticks);
+  const size_t made = habits::applyExpenseLinkedHabits(list, book, day, ctx, esp_random() & 0x3FFFFFFFu);
+  if (made > 0) LOG_INF("HABIT", "%u Linked Habit(s) ticked by an Expense", static_cast<unsigned>(made));
+}
+
 void onReadingSaved(const int64_t sessionStart) { run(habits::Link::Reading, sessionStart); }
 
 void onFocusCompleted(const int64_t sessionStart) { run(habits::Link::Focus, sessionStart); }

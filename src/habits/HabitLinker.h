@@ -11,5 +11,8 @@ namespace habitlinker {
 void onReadingSaved(int64_t sessionStart);
 // A Focus Session that started at `sessionStart` ran to the end of its timer.
 void onFocusCompleted(int64_t sessionStart);
+// An Expense was saved on `day` (a habits Day, tasks::dayOf): new, or moved onto that Day. Ticks the Habits linked to
+// Expenses; the Day's first Expense is enough.
+void onExpenseSaved(int64_t day);
 
 }  // namespace habitlinker

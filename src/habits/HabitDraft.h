@@ -9,7 +9,7 @@
 // Linked Habit, the amount. Pure and host-tested in test/habits; TasksActivity only presents the choices.
 namespace habits {
 
-enum class LinkChoice : uint8_t { Manual, Reading, Focus };
+enum class LinkChoice : uint8_t { Manual, Reading, Focus, Expense };
 
 // The slider for a linked choice's amount. Manual has no amount (all zeros).
 struct AmountRange {
