@@ -33,15 +33,11 @@ bool reserveChecked(V& v, size_t count) {
 }  // namespace
 
 ExpensesActivity::ExpensesActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
-    : UiListActivity("Expenses", renderer, mappedInput), log(records::SdRecordIo::instance()) {}
+    : UiListActivity("Expenses", renderer, mappedInput, /*wantsTouchLongPress=*/true), log(records::SdRecordIo::instance()) {}
 
 void ExpensesActivity::onEnter() {
   UiListActivity::onEnter();
-  reload();
-  if (loadFailed) {
-    LOG_ERR("EXPE", "Could not read the month's expenses");
-    showMessage(StrId::STR_EXPENSES_LOAD_FAILED);
-  }
+  reload();  // surfaces a failed read itself
   requestUpdate();
 }
 
@@ -70,6 +66,11 @@ void ExpensesActivity::reload() {
   RenderLock lock(*this);
   month = std::move(fresh);
   rebuildRowsLocked();
+  if (loadFailed) {
+    // Every reload says so: a failed read must not pass for an empty month. A missing file is not a failure.
+    LOG_ERR("EXPE", "Could not read the month's expenses");
+    showMessage(StrId::STR_EXPENSES_LOAD_FAILED);
+  }
 }
 
 void ExpensesActivity::rebuildRowsLocked() {
@@ -203,6 +204,10 @@ void ExpensesActivity::activateIndex(int index) {
     moveMonth(rows[index].kind == RowKind::Earlier ? -1 : 1);
     return;
   }
+  if (rows[index].kind == RowKind::Expense) {
+    onRowLongPress(index);  // Confirm or a tap opens the same edit menu as a long-press
+    return;
+  }
   if (rows[index].kind != RowKind::Add) return;
   // The Day is checked again before the tap, never on a timer (the screen must allow auto-sleep).
   const tasks::DayContext drawn = day;
@@ -220,13 +225,15 @@ void ExpensesActivity::activateIndex(int index) {
 }
 
 void ExpensesActivity::moveMonth(int delta) {
-  // Nothing was saved before the clock was sane (2026), and nothing is later than this month.
+  // An Expense Day can be up to 12 months back, and nothing is later than this month.
   int month0 = viewYear * 12 + (viewMonth - 1) + delta;
   int year = month0 / 12;
   const int monthNumber = month0 % 12 + 1;
   int nowYear = 0, nowMonth = 0, dom = 0;
   tasks::civilOfDay(day.today, nowYear, nowMonth, dom);
-  if (year < 2026 || year * 12 + monthNumber > nowYear * 12 + nowMonth) return;
+  const int nowIndex = nowYear * 12 + nowMonth;
+  const int viewIndex = year * 12 + monthNumber;
+  if (viewIndex < nowIndex - 12 || viewIndex > nowIndex) return;
   viewYear = year;
   viewMonth = monthNumber;
   nav.selected = 0;
@@ -385,8 +392,11 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
   props.items = items.data();
   props.count = static_cast<uint16_t>(items.size());
   props.action = ACTION_ROW;
-  props.inputMask = fui::InputTouch;  // physical buttons stay in loop()
+  props.inputMask = fui::InputTouch | fui::InputLongPress;  // physical buttons stay in loop()
   syncListViewport(screen, props);
+#if FREEINK_CAP_TOUCH
+  configureSwipeDelete(screen, props);
+#endif
   screen.list(props);
 }
 
