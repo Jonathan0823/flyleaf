@@ -43,11 +43,8 @@ bool categoryTotals(std::span<const Expense> items, const int64_t firstDay, cons
 }
 
 int countIn(std::span<const Expense> items, const int64_t firstDay, const int length) {
-  int n = 0;
-  for (const Expense& e : items) {
-    if (inMonth(e, firstDay, length)) ++n;
-  }
-  return n;
+  return static_cast<int>(
+      std::count_if(items.begin(), items.end(), [&](const Expense& e) { return inMonth(e, firstDay, length); }));
 }
 
 int daysElapsed(const int year, const int month, const int64_t today) {

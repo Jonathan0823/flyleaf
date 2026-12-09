@@ -131,11 +131,8 @@ void ExpensesActivity::reload() {
 }
 
 int ExpensesActivity::dayCount() const {
-  int n = 0;
-  for (const expenses::Expense& e : month.items) {
-    if (e.day == selectedDay) ++n;
-  }
-  return n;
+  return static_cast<int>(std::count_if(month.items.begin(), month.items.end(),
+                                        [this](const expenses::Expense& e) { return e.day == selectedDay; }));
 }
 
 const expenses::Expense* ExpensesActivity::nthOfDay(const int n) const {
