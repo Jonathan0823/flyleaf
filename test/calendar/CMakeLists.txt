@@ -4,6 +4,7 @@ add_executable(CalendarTest
   ${REPO_ROOT}/src/tasks/TaskRules.cpp
   ${REPO_ROOT}/src/records/JsonLine.cpp
   ${REPO_ROOT}/src/records/Record.cpp
+  ${REPO_ROOT}/src/records/RecordId.cpp
 )
 
 target_include_directories(CalendarTest PRIVATE
