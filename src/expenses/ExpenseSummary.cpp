@@ -58,14 +58,26 @@ int daysElapsed(const int year, const int month, const int64_t today) {
 
 int64_t perDay(const int64_t total, const int days) { return days <= 0 ? 0 : total / days; }
 
-int percentOfLast(const int64_t total, const int64_t lastTotal) {
+int64_t percentOfLast(const int64_t total, const int64_t lastTotal) {
   if (lastTotal <= 0) return -1;
-  return static_cast<int>((total * 100 + lastTotal / 2) / lastTotal);
+  return (total * 100 + lastTotal / 2) / lastTotal;
 }
 
 int sharePercent(const int64_t part, const int64_t whole) {
   if (whole <= 0) return 0;
   return static_cast<int>((part * 100 + whole / 2) / whole);
+}
+
+int categoryPageRows(const int count, const int fit) {
+  if (count <= fit) return std::max(count, 1);
+  return std::max(fit - 1, 1);
+}
+
+int categoryPageStart(const int first, const int count, const int rows, const int delta) {
+  if (count <= 0 || rows <= 0 || count <= rows) return 0;
+  const int pages = (count + rows - 1) / rows;
+  const int page = (std::clamp(first, 0, count - 1) / rows + delta % pages + pages) % pages;
+  return page * rows;
 }
 
 int dayBarHeight(const int64_t value, const int64_t biggest, const int maxHeight) {

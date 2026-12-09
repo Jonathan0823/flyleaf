@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "ExpenseCalendar.h"
@@ -132,6 +133,31 @@ TEST(PercentOfLast, ComparesWithLastMonthRounded) {
 TEST(PercentOfLast, LeftOutWhenLastMonthHasNoExpenses) {
   EXPECT_EQ(percentOfLast(1000, 0), -1);
   EXPECT_EQ(percentOfLast(0, 0), -1);
+}
+
+TEST(CategoryPages, RowsLeaveALineForTheMoreMarkerOnlyWhenPaging) {
+  EXPECT_EQ(categoryPageRows(5, 6), 5);
+  EXPECT_EQ(categoryPageRows(6, 6), 6);
+  EXPECT_EQ(categoryPageRows(7, 6), 5);
+  EXPECT_EQ(categoryPageRows(7, 1), 1);
+  EXPECT_EQ(categoryPageRows(7, 0), 1);
+  EXPECT_EQ(categoryPageRows(0, 6), 1);
+}
+
+TEST(CategoryPages, PagesWrapAtBothEnds) {
+  EXPECT_EQ(categoryPageStart(0, 12, 5, 1), 5);
+  EXPECT_EQ(categoryPageStart(5, 12, 5, 1), 10);
+  EXPECT_EQ(categoryPageStart(10, 12, 5, 1), 0);
+  EXPECT_EQ(categoryPageStart(0, 12, 5, -1), 10);
+  EXPECT_EQ(categoryPageStart(5, 12, 5, -1), 0);
+  EXPECT_EQ(categoryPageStart(0, 4, 5, 1), 0);  // one page: nothing to move
+  EXPECT_EQ(categoryPageStart(0, 0, 5, 1), 0);
+}
+
+TEST(PercentOfLast, HugeRatioStaysWide) {
+  const int64_t percent = percentOfLast(30000000, 1);
+  static_assert(std::is_same_v<decltype(percentOfLast(1, 1)), int64_t>);
+  EXPECT_EQ(percent, 3000000000LL);
 }
 
 TEST(PercentOfLast, LargestAmountsDoNotOverflow) { EXPECT_EQ(percentOfLast(kMaxAmount * 31, kMaxAmount * 31), 100); }

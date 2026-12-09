@@ -10,9 +10,11 @@
 #include "tasks/TaskRules.h"
 
 // The Expenses Summary screen (#101): one month as four cards (total so far with its share of last month, the
-// per-day average, the biggest Day, the number of Expenses) and the By Category bars. It opens on the month the
-// Expenses screen shows. The month arrows, or Month - / Month + (never past this month), change the month. The
-// room below the Category bars is left for the Each Day chart (#102). The sums are expenses/ExpenseSummary.
+// per-day average, the biggest Day, the number of Expenses), the By Category bars and the Each Day chart (#102). It
+// opens on the month the Expenses screen shows. The month arrows, or Month - / Month + (never past this month),
+// change the month. Portrait stacks the sections; when that leaves too little height (Desk, 480 high) the cards and
+// the chart go left and the Categories right. More Categories than fit are paged: tap them, or Up / Down (wrapping),
+// the biggest first. The sums are expenses/ExpenseSummary.
 //
 // Battery: nothing runs on a timer. The month and the one before it are read when the screen opens and when the
 // month changes (outside the render lock); a button press redraws once. Allows auto-sleep.
@@ -34,12 +36,17 @@ class ExpenseSummaryActivity final : public Activity {
     int arrowW = 0;
     int cardsY = 0;
     int cardW = 0;
+    int catX = 0;  // the By Category section (the right column when side by side)
+    int catW = 0;
+    int chartX = 0;  // the Each Day chart
+    int chartW = 0;
+    bool sideBySide = false;
     int cardH = 0;
     int gap = 0;
     int categoryY = 0;  // "By Category" title
     int barsY = 0;      // first Category row
     int rowH = 0;
-    int barsBottom = 0;  // the Each Day chart (#102) goes below this
+    int barsBottom = 0;  // the last Category row ends here
     int dayTitleY = 0;   // "Each Day" title
     int dayTop = 0;      // tallest bar's top
     int dayBase = 0;     // baseline; the Day labels hang below it
@@ -49,12 +56,20 @@ class ExpenseSummaryActivity final : public Activity {
   void drawCards(const Layout& l) const;
   void drawCategories(const Layout& l) const;
   void drawEachDay(const Layout& l) const;
-  void refreshClock();
-  // Rereads the month and the one before it (outside the render lock), then sums them under the lock.
-  void reload();
+  // Rereads the month and the one before it (outside the render lock) and sums them for the month `targetYear` /
+  // `targetMonth`, then publishes the month, the clock and every sum together under the lock.
+  void reload(int targetYear, int targetMonth);
   void showMessage(StrId message);
   void moveMonth(int delta);
+  void movePage(int delta);  // the Categories shown, wrapping round
+  int categoryRows(const Layout& l) const;
   void handleTap(int x, int y);
+
+  // The display text of the cards, formatted when the month loads so a repaint allocates nothing.
+  struct CardText {
+    char value[40] = {};
+    char sub[48] = {};
+  };
 
   expenses::ExpenseLog log;
   expenses::MonthSpend spend;           // per-Day totals of the month, fixed storage
@@ -62,6 +77,8 @@ class ExpenseSummaryActivity final : public Activity {
   tasks::DayContext day;
   int year;
   int month;
+  CardText cardText[4];
+  int firstCategory = 0;  // first Category of the page shown
   int expenseCount = 0;
   int64_t lastMonthTotal = 0;
   bool loadFailed = false;

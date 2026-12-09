@@ -17,6 +17,7 @@ namespace expenses {
 struct CategoryTotal {
   char name[kMaxCategoryBytes + 1] = {};
   int64_t amount = 0;
+  char label[32] = {};  // "1.2jt  34%", prepared when the month loads so a repaint formats nothing
 };
 using CategoryTotals = std::vector<CategoryTotal, records::PsramAllocator<CategoryTotal>>;
 
@@ -34,11 +35,20 @@ int daysElapsed(int year, int month, int64_t today);
 // Total per Day elapsed, rounded down; 0 when no Day has elapsed.
 int64_t perDay(int64_t total, int days);
 
-// The month's total as a percentage of last month's (rounded); -1 when last month has no Expenses.
-int percentOfLast(int64_t total, int64_t lastTotal);
+// The month's total as a percentage of last month's (rounded); -1 when last month has no Expenses. Wide: Rp 1 last
+// month and Rp 30,000,000 now is 3,000,000,000.
+int64_t percentOfLast(int64_t total, int64_t lastTotal);
 
 // A Category's share of the month, rounded; 0 when the total is 0.
 int sharePercent(int64_t part, int64_t whole);
+
+// Category rows per page when `fit` rows fit: all `count` when they do, else one fewer (the last line is "+N more"),
+// never below 1.
+int categoryPageRows(int count, int fit);
+
+// The first Category of the page `delta` pages from the one starting at `first` (pages of `rows` Categories out of
+// `count`, in amount order), wrapping round at both ends; 0 when there is nothing to page.
+int categoryPageStart(int first, int count, int rows, int delta);
 
 // Height in pixels of a bar on the Each Day chart (#102): `value` on a scale whose tallest bar (`biggest`) is
 // `maxHeight` tall. Rounded down, never above maxHeight; 0 for no spend or an empty scale (no divide by zero).
