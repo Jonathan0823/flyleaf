@@ -648,6 +648,16 @@ TEST(MonthlyLog, AFailedAppendMakesTheNextOneCheckTheTailAgain) {
   EXPECT_EQ(lines.size(), 2u);
 }
 
+TEST(MonthlyLog, RoomForALineLeavesATornTailOut) {
+  FakeRecordIo io;
+  MonthlyLog log(io, kDir, 1);
+  const std::string path = log.pathFor(2026, 12);
+  // Complete lines up to 200 bytes below the cap, then a 150-byte torn tail that append() would trim.
+  io.files[path] = std::string(MonthlyLog::kMaxFileBytes - 200, '\n') + std::string(150, 'x');
+  EXPECT_EQ(log.hasRoomFor(2026, 12, 150), MonthlyLog::Result::Ok);
+  EXPECT_EQ(log.hasRoomFor(2026, 12, 200), MonthlyLog::Result::TooLarge);  // a genuinely full month still refuses
+}
+
 TEST(MonthlyLog, IgnoresACutOffLastLineWhenReading) {
   FakeRecordIo io;
   MonthlyLog log(io, kDir, 1);

@@ -52,6 +52,8 @@ class MonthlyLog {
   // append skips the directory, size and tail checks. Any failure forgets it.
   std::string checkedPath;
   size_t checkedSize = 0;
+  // The file's size up to the end of its last complete line (a torn last line left out), read from its tail.
+  Result completeSize(const std::string& path, size_t size, size_t& complete) const;
 };
 
 }  // namespace records

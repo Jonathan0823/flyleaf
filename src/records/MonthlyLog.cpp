@@ -35,14 +35,10 @@ MonthlyLog::Result MonthlyLog::append(int year, int month, const std::string& li
 
   if (!known && existed && size > 0) {
     // Trim a torn last line so the new line starts on its own.
-    PsramString tail;
-    const auto tr = io.readTail(path.c_str(), kMaxLineBytes + 8, tail);
-    if (tr == RecordIo::ReadResult::OutOfMemory) return Result::OutOfMemory;
-    if (tr != RecordIo::ReadResult::Ok) return Result::IoError;
-    if (!tail.empty() && tail.back() != '\n') {
-      const size_t nl = tail.rfind('\n');
-      if (nl == std::string::npos && size > tail.size()) return Result::IoError;
-      const size_t keep = size - (nl == std::string::npos ? tail.size() : tail.size() - (nl + 1));
+    size_t keep = size;
+    const Result complete = completeSize(path, size, keep);
+    if (complete != Result::Ok) return complete;
+    if (keep != size) {
       if (!io.truncate(path.c_str(), keep)) return Result::IoError;
       size = keep;
     }
@@ -92,6 +88,20 @@ bool MonthlyLog::readMonth(int year, int month, LineList& lines) const {
   return true;
 }
 
+MonthlyLog::Result MonthlyLog::completeSize(const std::string& path, size_t size, size_t& complete) const {
+  complete = size;
+  if (size == 0) return Result::Ok;
+  PsramString tail;
+  const auto tr = io.readTail(path.c_str(), kMaxLineBytes + 8, tail);
+  if (tr == RecordIo::ReadResult::OutOfMemory) return Result::OutOfMemory;
+  if (tr != RecordIo::ReadResult::Ok) return Result::IoError;
+  if (tail.empty() || tail.back() == '\n') return Result::Ok;
+  const size_t nl = tail.rfind('\n');
+  if (nl == std::string::npos && size > tail.size()) return Result::IoError;
+  complete = size - (nl == std::string::npos ? tail.size() : tail.size() - (nl + 1));
+  return Result::Ok;
+}
+
 MonthlyLog::Result MonthlyLog::hasRoomFor(int year, int month, size_t lineBytes) const {
   if (lineBytes > kMaxLineBytes) return Result::TooLarge;
   size_t size = 0;
@@ -99,7 +109,11 @@ MonthlyLog::Result MonthlyLog::hasRoomFor(int year, int month, size_t lineBytes)
   const auto sized = io.fileSize(path.c_str(), size);
   if (sized == RecordIo::ReadResult::Missing) return Result::Ok;
   if (sized != RecordIo::ReadResult::Ok) return Result::IoError;
-  return size + lineBytes + 1 > kMaxFileBytes ? Result::TooLarge : Result::Ok;
+  // Measured like append(): a torn last line is trimmed before the new line is written.
+  size_t complete = size;
+  const Result r = completeSize(path, size, complete);
+  if (r != Result::Ok) return r;
+  return complete + lineBytes + 1 > kMaxFileBytes ? Result::TooLarge : Result::Ok;
 }
 
 LineList MonthlyLog::latestPerId(const LineList& lines, bool includeDeleted, bool* outOfMemory) {
