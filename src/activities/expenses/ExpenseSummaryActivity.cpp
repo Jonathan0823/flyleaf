@@ -116,14 +116,13 @@ void ExpenseSummaryActivity::reload(const int targetYear, const int targetMonth)
       const int64_t wide = expenses::percentOfLast(spend.total(), lastMonthTotal);
       snprintf(cardText[0].value, sizeof(cardText[0].value), "%s", expenses::formatRupiah(spend.total()).c_str());
       if (wide >= 0) {
-        const int percent =
-            static_cast<int>(std::min<int64_t>(wide, INT32_MAX));  // the translations format a plain int
         int priorYear = year;
         int priorMonth = month;
         calendar::shiftMonth(priorYear, priorMonth, -1);
         char priorName[24];
         monthnav::listItem(tr(STR_HABITS_MONTHS), priorMonth - 1, priorName, sizeof(priorName));
-        snprintf(cardText[0].sub, sizeof(cardText[0].sub), tr(STR_EXPENSES_PERCENT_OF), percent, priorName);
+        snprintf(cardText[0].sub, sizeof(cardText[0].sub), tr(STR_EXPENSES_PERCENT_OF), static_cast<long long>(wide),
+                 priorName);
       }
       snprintf(cardText[1].value, sizeof(cardText[1].value), "%s",
                expenses::formatRupiah(expenses::perDay(spend.total(), days)).c_str());
@@ -370,9 +369,10 @@ void ExpenseSummaryActivity::render(RenderLock&&) {
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", tr(STR_EXPENSES_MONTH_PREV), tr(STR_EXPENSES_MONTH_NEXT));
 
   if (!day.valid) {
-    const std::string fitted =
-        renderer.truncatedText(UI_10_FONT_ID, tr(STR_TASKS_SET_CLOCK_FIRST), l.width, EpdFontFamily::REGULAR);
-    renderer.drawText(UI_10_FONT_ID, l.left, l.navY, fitted.c_str(), true, EpdFontFamily::REGULAR);
+    char fitted[96];
+    fitText(renderer, UI_10_FONT_ID, tr(STR_TASKS_SET_CLOCK_FIRST), l.width, EpdFontFamily::REGULAR, fitted,
+            sizeof(fitted));
+    renderer.drawText(UI_10_FONT_ID, l.left, l.navY, fitted, true, EpdFontFamily::REGULAR);
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     renderer.displayBuffer();
     return;
@@ -389,9 +389,10 @@ void ExpenseSummaryActivity::render(RenderLock&&) {
       renderer.drawText(UI_10_FONT_ID, l.left, l.cardsY + 4, tr(STR_EXPENSES_NONE_THIS_MONTH), true,
                         EpdFontFamily::REGULAR);
     } else {
-      const std::string fitted =
-          renderer.truncatedText(UI_10_FONT_ID, tr(STR_EXPENSES_LOAD_FAILED), l.width, EpdFontFamily::REGULAR);
-      renderer.drawText(UI_10_FONT_ID, l.left, l.cardsY + 4, fitted.c_str(), true, EpdFontFamily::REGULAR);
+      char fitted[96];
+      fitText(renderer, UI_10_FONT_ID, tr(STR_EXPENSES_LOAD_FAILED), l.width, EpdFontFamily::REGULAR, fitted,
+              sizeof(fitted));
+      renderer.drawText(UI_10_FONT_ID, l.left, l.cardsY + 4, fitted, true, EpdFontFamily::REGULAR);
     }
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     renderer.displayBuffer();
