@@ -32,22 +32,28 @@ constexpr int kPrimaryH = 52;
 constexpr int kPrimaryHDesk = 48;
 constexpr int kRowH = 44;
 constexpr int kRowHDesk = 38;
-constexpr int kColsHandheld = 4;
-constexpr int kColsDesk = 3;
 
 inline int thickness(const bool desk) { return desk ? kThickDesk : kThickHandheld; }
 inline int primaryHeight(const bool desk) { return desk ? kPrimaryHDesk : kPrimaryH; }
 inline int rowHeight(const bool desk) { return desk ? kRowHDesk : kRowH; }
-inline int columns(const bool desk) { return desk ? kColsDesk : kColsHandheld; }
 
-// The buttons block, top to bottom: the settings line, the primary button, then the secondary ones in rows of
-// columns(desk).
-inline int buttonsHeight(const bool desk, const int secondaryCount) {
+// The session actions under the main button, in display order.
+enum class SessionAction { Skip, Stop, Context };
+
+// Fills `out` (room for 3) with the actions to show and returns how many: Skip when skippable, Stop when not idle
+// (also during a stop confirmation, in the same slot), then the context action (Intent or Outcome) when there is one.
+inline int sessionActions(const bool idle, const bool skippable, const bool contextual, SessionAction out[3]) {
+  int n = 0;
+  if (skippable) out[n++] = SessionAction::Skip;
+  if (!idle) out[n++] = SessionAction::Stop;
+  if (contextual) out[n++] = SessionAction::Context;
+  return n;
+}
+
+// The buttons block, top to bottom: the settings line, the primary button, then one row of `actionCount` actions.
+inline int buttonsHeight(const bool desk, const int actionCount) {
   int h = rowHeight(desk) + kGap + primaryHeight(desk);
-  if (secondaryCount > 0) {
-    const int rows = (secondaryCount + columns(desk) - 1) / columns(desk);
-    h += kGap + rows * rowHeight(desk) + (rows - 1) * kGap;
-  }
+  if (actionCount > 0) h += kGap + rowHeight(desk);
   return h;
 }
 
@@ -59,15 +65,11 @@ inline Box primaryCell(const Box& zone, const bool desk) {
   return Box{zone.x, zone.y + rowHeight(desk) + kGap, zone.w, primaryHeight(desk)};
 }
 
-// Secondary button `index` of `count`; a short last row stretches to the full width.
-inline Box secondaryCell(const Box& zone, const bool desk, const int index, const int count) {
-  const int cols = columns(desk);
-  const int row = index / cols;
-  const int inRow = std::min(cols, count - row * cols);
-  const int col = index % cols;
-  const int w = (zone.w - (inRow - 1) * kGap) / inRow;
+// Action `index` of `count` (1 to 3): one row under the main button, equal widths.
+inline Box actionCell(const Box& zone, const bool desk, const int index, const int count) {
+  const int w = (zone.w - (count - 1) * kGap) / count;
   const int top = zone.y + rowHeight(desk) + kGap + primaryHeight(desk) + kGap;
-  return Box{zone.x + col * (w + kGap), top + row * (rowHeight(desk) + kGap), w, rowHeight(desk)};
+  return Box{zone.x + index * (w + kGap), top, w, rowHeight(desk)};
 }
 
 // Which text the settings line shows beside "Edit ›": the full form when it fits, else the short form, else the
