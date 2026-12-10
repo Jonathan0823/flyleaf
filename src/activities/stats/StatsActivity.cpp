@@ -96,8 +96,7 @@ void StatsActivity::render(RenderLock&&) {
       const int cx = statslayout::cardX(grid, x, col);
       const int cy = y + (index / grid.columns) * (cardH + gap);
       flyleafstyle::card(renderer, cx, cy, grid.cardW, cardH, false, flyleafstyle::kSmallCardRadius);
-      const std::string fitted =
-          renderer.truncatedText(UI_10_FONT_ID, text, grid.cardW - 24, EpdFontFamily::BOLD);
+      const std::string fitted = renderer.truncatedText(UI_10_FONT_ID, text, grid.cardW - 24, EpdFontFamily::BOLD);
       renderer.drawText(UI_10_FONT_ID, cx + 12, cy + (cardH - lineHeight) / 2, fitted.c_str(), true,
                         EpdFontFamily::BOLD);
     };

@@ -533,7 +533,8 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   const fui::Rect bodyRect = screen.body();
   const pomodorolayout::Box body{bodyRect.x, bodyRect.y, bodyRect.width, bodyRect.height};
 
-  // The label above the minutes: the phase in capitals, or PAUSED. Capitals are ASCII only; other scripts stay as typed.
+  // The label above the minutes: the phase in capitals, or PAUSED. Capitals are ASCII only; other scripts stay as
+  // typed.
   const char* phaseWord = tr(STR_POMODORO_WORK);
   if (paused) {
     phaseWord = tr(STR_POMODORO_PAUSED);
@@ -600,9 +601,9 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   const int endLabelH = smallLine + 6;
   const pomodorolayout::Ring ring =
       pomodorolayout::fitRing(layout.ringArea, endLabelH, pomodorolayout::thickness(desk));
-  const pomodorolayout::RingState state = pomodorolayout::ringState(
-      idle, awaiting, session.workMinutes(), static_cast<long>(session.phaseLengthSeconds()),
-      static_cast<long>(session.remainingSeconds(now)));
+  const pomodorolayout::RingState state =
+      pomodorolayout::ringState(idle, awaiting, session.workMinutes(), static_cast<long>(session.phaseLengthSeconds()),
+                                static_cast<long>(session.remainingSeconds(now)));
   if (ring.outerR > 0) {
     const int trackR = ring.outerR - ring.thickness / 2 + 1;
     flyleafstyle::thickArc(renderer, ring.cx, ring.cy, trackR, flyleafstyle::kRuleThickness, flyleafarc::kStartDeg,
@@ -620,11 +621,11 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
     const int endY = ring.cy + ring.outerR * 7071 / 10000 + 6;
     const int midR = ring.outerR - ring.thickness / 2;
     const auto startEnd = flyleafarc::pointAt(ring.cx, ring.cy, midR, flyleafarc::kStartDeg);
-    const auto stopEnd = flyleafarc::pointAt(ring.cx, ring.cy, midR, flyleafarc::endAngle(flyleafarc::kStartDeg,
-                                                                                       flyleafarc::kSweepDeg));
+    const auto stopEnd =
+        flyleafarc::pointAt(ring.cx, ring.cy, midR, flyleafarc::endAngle(flyleafarc::kStartDeg, flyleafarc::kSweepDeg));
     snprintf(endText, sizeof(endText), "0");
-    renderer.drawText(SMALL_FONT_ID, startEnd.x - renderer.getTextWidth(SMALL_FONT_ID, endText) / 2, endY, endText, true,
-                      EpdFontFamily::REGULAR);
+    renderer.drawText(SMALL_FONT_ID, startEnd.x - renderer.getTextWidth(SMALL_FONT_ID, endText) / 2, endY, endText,
+                      true, EpdFontFamily::REGULAR);
     snprintf(endText, sizeof(endText), "%d", state.phaseMinutes);
     renderer.drawText(SMALL_FONT_ID, stopEnd.x - renderer.getTextWidth(SMALL_FONT_ID, endText) / 2, endY, endText, true,
                       EpdFontFamily::REGULAR);
@@ -635,7 +636,8 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
     flyleafstyle::fitInPlace(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, statusText, sizeof(statusText), innerW);
     const int stackH = smallLine + heroLine + (statusText[0] != '\0' ? smallLine : 0);
     int y = ring.cy - stackH / 2;
-    const int labelW = renderer.getTextAdvanceX(SMALL_FONT_ID, phaseText, EpdFontFamily::REGULAR, flyleafstyle::kTracking);
+    const int labelW =
+        renderer.getTextAdvanceX(SMALL_FONT_ID, phaseText, EpdFontFamily::REGULAR, flyleafstyle::kTracking);
     flyleafstyle::sectionLabel(renderer, SMALL_FONT_ID, ring.cx - std::min(labelW, innerW) / 2,
                                y + renderer.getFontAscenderSize(SMALL_FONT_ID), phaseText, innerW);
     y += smallLine;

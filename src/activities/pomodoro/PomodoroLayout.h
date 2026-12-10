@@ -21,11 +21,11 @@ struct Ring {
   int thickness = 0;  // the thick arc's width
 };
 
-constexpr int kGap = 10;       // between buttons, both ways
-constexpr int kMetaGap = 12;   // between the ring, the info lines and the buttons
-constexpr int kTickPad = 14;   // the tick marks live this far outside the arc
+constexpr int kGap = 10;      // between buttons, both ways
+constexpr int kMetaGap = 12;  // between the ring, the info lines and the buttons
+constexpr int kTickPad = 14;  // the tick marks live this far outside the arc
 constexpr int kRuleWidth = 2;
-constexpr int kRuleGap = 28;   // rule to either side
+constexpr int kRuleGap = 28;  // rule to either side
 constexpr int kThickHandheld = 16;
 constexpr int kThickDesk = 14;
 constexpr int kPrimaryH = 52;

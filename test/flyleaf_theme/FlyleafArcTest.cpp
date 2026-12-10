@@ -47,22 +47,22 @@ TEST(FlyleafArc, PointAtCompassDirections) {
 
 TEST(FlyleafArc, FullRingLeavesTheGapAtTheBottom) {
   const Span ring(kStartDeg, kSweepDeg);
-  EXPECT_TRUE(ring.contains(0, -10));   // top
-  EXPECT_TRUE(ring.contains(10, 0));    // right
-  EXPECT_TRUE(ring.contains(-10, 0));   // left
-  EXPECT_TRUE(ring.contains(8, 4));     // right, just below the middle
-  EXPECT_FALSE(ring.contains(0, 10));   // straight down: in the gap
+  EXPECT_TRUE(ring.contains(0, -10));  // top
+  EXPECT_TRUE(ring.contains(10, 0));   // right
+  EXPECT_TRUE(ring.contains(-10, 0));  // left
+  EXPECT_TRUE(ring.contains(8, 4));    // right, just below the middle
+  EXPECT_FALSE(ring.contains(0, 10));  // straight down: in the gap
   EXPECT_FALSE(ring.contains(3, 10));
   EXPECT_FALSE(ring.contains(-3, 10));
 }
 
 TEST(FlyleafArc, ShortArcStartsAtTheStartAndStopsAtItsEnd) {
-  const Span arc(kStartDeg, 90);  // 225 -> 315: the lower left up to the upper left
-  EXPECT_TRUE(arc.contains(-10, 0));    // 270, inside
-  EXPECT_TRUE(arc.contains(-10, 3));    // just after the start
-  EXPECT_FALSE(arc.contains(0, -10));   // 0 / 360, past the end
+  const Span arc(kStartDeg, 90);       // 225 -> 315: the lower left up to the upper left
+  EXPECT_TRUE(arc.contains(-10, 0));   // 270, inside
+  EXPECT_TRUE(arc.contains(-10, 3));   // just after the start
+  EXPECT_FALSE(arc.contains(0, -10));  // 0 / 360, past the end
   EXPECT_FALSE(arc.contains(10, 0));
-  EXPECT_FALSE(arc.contains(0, 10));    // before the start
+  EXPECT_FALSE(arc.contains(0, 10));  // before the start
 }
 
 TEST(FlyleafArc, EmptyAndFullSweeps) {
@@ -133,9 +133,7 @@ TEST(PomodoroLayout, RingFitsItsAreaWithTicksAndEndLabels) {
   }
 }
 
-TEST(PomodoroLayout, TinyAreaGivesNoRing) {
-  EXPECT_EQ(fitRing(Box{0, 0, 20, 20}, 26, 16).outerR, 0);
-}
+TEST(PomodoroLayout, TinyAreaGivesNoRing) { EXPECT_EQ(fitRing(Box{0, 0, 20, 20}, 26, 16).outerR, 0); }
 
 TEST(PomodoroLayout, ButtonsHeightCountsRows) {
   EXPECT_EQ(buttonsHeight(false, 0), kPrimaryH);

@@ -7,9 +7,9 @@
 // right, 180 the bottom and 270 the left. Screen y grows downwards.
 namespace flyleafarc {
 
-constexpr int kStartDeg = 225;     // the ring starts bottom-left,
-constexpr int kSweepDeg = 270;     // runs over the top and ends bottom-right (135), leaving a 90 degree gap at the bottom
-constexpr int kTickSegments = 9;   // tick marks every 30 degrees: kTickSegments + 1 of them, end to end
+constexpr int kStartDeg = 225;  // the ring starts bottom-left,
+constexpr int kSweepDeg = 270;  // runs over the top and ends bottom-right (135), leaving a 90 degree gap at the bottom
+constexpr int kTickSegments = 9;  // tick marks every 30 degrees: kTickSegments + 1 of them, end to end
 
 // The sweep of the time-left arc for whole minutes: the full ring at a full phase, nothing at zero. The arc is drawn
 // from the start, so it shrinks back towards it as the minutes fall.

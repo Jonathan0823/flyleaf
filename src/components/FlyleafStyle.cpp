@@ -57,7 +57,7 @@ void sectionLabel(const GfxRenderer& r, const int fontId, const int x, const int
 }
 
 void fitInPlace(const GfxRenderer& r, const int fontId, const EpdFontFamily::Style style, char* text, const size_t size,
-                 const int maxWidth) {
+                const int maxWidth) {
   if (text == nullptr || size < 5 || maxWidth <= 0) return;
   if (r.getTextWidth(fontId, text, style) <= maxWidth) return;
   size_t len = strnlen(text, size - 1);

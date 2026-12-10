@@ -45,7 +45,8 @@ void labelValue(const GfxRenderer& r, int x, int labelY, int valueY, const char*
 // resolves; plain truncated text when the spaced form does not fit. `baseline` is the text baseline.
 void sectionLabel(const GfxRenderer& r, int fontId, int x, int baseline, const char* text, int maxWidth);
 
-// An outlined secondary button: 2 px outline, radius kButtonRadius, a SMALL label centered and cut to fit (no allocation).
+// An outlined secondary button: 2 px outline, radius kButtonRadius, a SMALL label centered and cut to fit (no
+// allocation).
 void secondaryButton(const GfxRenderer& r, int x, int y, int w, int h, const char* label);
 
 // Cuts `text` (a buffer of `size` bytes) in place, on a UTF-8 boundary with an ellipsis, until it is at most
