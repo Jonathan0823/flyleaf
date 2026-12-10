@@ -630,7 +630,7 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
 
     // Inside: the label, the minutes (the hero) and the status line, centered on the ring.
     const int innerW = 2 * (ring.outerR - ring.thickness) - 16;
-    flyleafstyle::fitInPlace(renderer, NOTOSANS_18_FONT_ID, EpdFontFamily::BOLD, bigText, sizeof(bigText), innerW);
+    flyleafstyle::fitInPlace(renderer, NOTOSANS_18_FONT_ID, EpdFontFamily::REGULAR, bigText, sizeof(bigText), innerW);
     flyleafstyle::fitInPlace(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, statusText, sizeof(statusText), innerW);
     const int stackH = smallLine + heroLine + (statusText[0] != '\0' ? smallLine : 0);
     int y = ring.cy - stackH / 2;
@@ -639,8 +639,8 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
     flyleafstyle::sectionLabel(renderer, SMALL_FONT_ID, ring.cx - std::min(labelW, innerW) / 2,
                                y + renderer.getFontAscenderSize(SMALL_FONT_ID), phaseText, innerW);
     y += smallLine;
-    const int bigW = renderer.getTextWidth(NOTOSANS_18_FONT_ID, bigText, EpdFontFamily::BOLD);
-    renderer.drawText(NOTOSANS_18_FONT_ID, ring.cx - bigW / 2, y, bigText, true, EpdFontFamily::BOLD);
+    const int bigW = renderer.getTextWidth(NOTOSANS_18_FONT_ID, bigText, EpdFontFamily::REGULAR);
+    renderer.drawText(NOTOSANS_18_FONT_ID, ring.cx - bigW / 2, y, bigText, true, EpdFontFamily::REGULAR);
     y += heroLine;
     if (statusText[0] != '\0') {
       const int statusW = renderer.getTextWidth(SMALL_FONT_ID, statusText, EpdFontFamily::REGULAR);

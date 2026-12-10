@@ -215,7 +215,7 @@ void UiListActivity::navigateButtons() {
 void UiListActivity::applyFlyleafRowStyle(UiScreen& screen, fui::ListProps& props) const {
   if (!UITheme::isFlyleaf()) return;
   props.labelText = screen.theme().bodyText;
-  props.labelText.bold = true;
+  props.labelText.bold = false;
   props.separatorPaint = fui::Paint::solid(fui::Color::Black);
 }
 
