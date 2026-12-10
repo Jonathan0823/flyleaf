@@ -181,14 +181,19 @@ void PomodoroActivity::editBreakLength() {
 // Switching goes through the settings update path, so a running or paused phase keeps its length.
 void PomodoroActivity::editPreset() {
   const PomodoroSettings& current = FOCUS.settings();
+  // OptionPopup copies the strings, so these buffers only need to outlive show().
+  char optionText[PomodoroSettings::kPresetCount][16];
+  const char* options[PomodoroSettings::kPresetCount];
   for (size_t i = 0; i < PomodoroSettings::kPresetCount; i++) {
-    snprintf(presetOptionText[i], sizeof(presetOptionText[i]), tr(STR_POMODORO_PRESET_VALUE),
-             static_cast<unsigned int>(current.presets[i].work), static_cast<unsigned int>(current.presets[i].rest));
+    snprintf(optionText[i], sizeof(optionText[i]), tr(STR_POMODORO_PRESET_VALUE),
+             static_cast<unsigned int>(current.presets[i].workMinutes),
+             static_cast<unsigned int>(current.presets[i].breakMinutes));
+    options[i] = optionText[i];
   }
-  const char* options[PomodoroSettings::kPresetCount] = {presetOptionText[0], presetOptionText[1], presetOptionText[2]};
   optionPopup.show(tr(STR_POMODORO_PRESET), options, static_cast<int>(PomodoroSettings::kPresetCount),
                    static_cast<int>(current.selected), [this](int choice) {
                      if (choice < 0 || choice >= static_cast<int>(PomodoroSettings::kPresetCount)) return;
+                     if (static_cast<uint8_t>(choice) == FOCUS.settings().selected) return;  // already selected
                      PomodoroSettings next = FOCUS.settings();
                      next.selectPreset(static_cast<uint32_t>(choice));
                      FOCUS.updateSettings(next);
@@ -525,10 +530,13 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   if (touch) {
     const int16_t settingsY = static_cast<int16_t>(body.y + body.height - buttonHeight - settingsRowHeight);
     const int16_t settingGap = theme.spaceMd;
-    const int16_t settingWidth = static_cast<int16_t>((body.width - settingGap * 3) / 4);
-    const char* const settingLabels[4] = {presetLabel, workLabel, breakLabel, soundLabel};
-    const fui::ActionId settingActions[4] = {ACTION_PRESET, ACTION_WORK_LENGTH, ACTION_BREAK_LENGTH, ACTION_SOUND};
-    for (int i = 0; i < 4; i++) {
+    const char* const settingLabels[] = {presetLabel, workLabel, breakLabel, soundLabel};
+    const fui::ActionId settingActions[] = {ACTION_PRESET, ACTION_WORK_LENGTH, ACTION_BREAK_LENGTH, ACTION_SOUND};
+    constexpr int settingCount = static_cast<int>(sizeof(settingLabels) / sizeof(settingLabels[0]));
+    static_assert(sizeof(settingActions) / sizeof(settingActions[0]) == settingCount, "one action per setting label");
+    const int16_t settingWidth =
+        static_cast<int16_t>((body.width - settingGap * (settingCount - 1)) / settingCount);
+    for (int i = 0; i < settingCount; i++) {
       fui::ButtonProps setting;
       setting.label = settingLabels[i];
       setting.action = settingActions[i];

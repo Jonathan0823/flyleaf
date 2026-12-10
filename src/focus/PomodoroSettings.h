@@ -21,13 +21,10 @@ struct PomodoroSettings {
 
   static constexpr uint8_t kSchemaVersion = 2;
   static constexpr size_t kRecordSize = 20;
-  // Version 1 had a single work/break pair; restore still reads it.
-  static constexpr uint8_t kSchemaVersionV1 = 1;
-  static constexpr size_t kRecordSizeV1 = 16;
 
   struct Preset {
-    uint16_t work;
-    uint16_t rest;
+    uint16_t workMinutes;
+    uint16_t breakMinutes;
   };
 
   // Defaults: 25/5, 50/10 and 90/15, with the first selected.
@@ -38,14 +35,18 @@ struct PomodoroSettings {
   uint8_t soundRepeats = kDefaultSoundRepeats;
 
   // Effective lengths: those of the selected Preset.
-  uint16_t workMinutes() const { return presets[selected < kPresetCount ? selected : kPresetCount - 1].work; }
-  uint16_t breakMinutes() const { return presets[selected < kPresetCount ? selected : kPresetCount - 1].rest; }
+  uint16_t workMinutes() const { return activePreset().workMinutes; }
+  uint16_t breakMinutes() const { return activePreset().breakMinutes; }
 
   // An out-of-range index selects the last Preset.
   void selectPreset(uint32_t index);
   // Edit the selected Preset only, clamped to the length limits.
   void setWorkMinutes(uint32_t minutes);
   void setBreakMinutes(uint32_t minutes);
+
+  // Clamps every field into its valid range: all Preset lengths, the selection
+  // and the repeat count.
+  void clampAll();
 
   static uint16_t clampWork(uint32_t minutes);
   static uint16_t clampBreak(uint32_t minutes);
@@ -58,4 +59,9 @@ struct PomodoroSettings {
   // repeat count byte is 0 gets the default count. On any failure out is reset
   // to the defaults and false is returned.
   static bool restore(const uint8_t* data, size_t size, PomodoroSettings& out);
+
+ private:
+  // The selected Preset; an out-of-range index reads as the last one.
+  const Preset& activePreset() const { return presets[selected < kPresetCount ? selected : kPresetCount - 1]; }
+  Preset& activePreset() { return presets[selected < kPresetCount ? selected : kPresetCount - 1]; }
 };

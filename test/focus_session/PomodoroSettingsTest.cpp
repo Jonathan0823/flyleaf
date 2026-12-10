@@ -55,10 +55,10 @@ TEST(PomodoroSettings, RoundTripsThroughTheRecord) {
   EXPECT_EQ(loaded.selected, 1);
   EXPECT_EQ(loaded.workMinutes(), 55);
   EXPECT_EQ(loaded.breakMinutes(), 11);
-  EXPECT_EQ(loaded.presets[0].work, 25);
-  EXPECT_EQ(loaded.presets[0].rest, 5);
-  EXPECT_EQ(loaded.presets[2].work, 90);
-  EXPECT_EQ(loaded.presets[2].rest, 15);
+  EXPECT_EQ(loaded.presets[0].workMinutes, 25);
+  EXPECT_EQ(loaded.presets[0].breakMinutes, 5);
+  EXPECT_EQ(loaded.presets[2].workMinutes, 90);
+  EXPECT_EQ(loaded.presets[2].breakMinutes, 15);
   EXPECT_FALSE(loaded.soundOn);
   EXPECT_EQ(loaded.soundRepeats, 7);
 }
@@ -104,10 +104,10 @@ TEST(PomodoroSettings, RejectsBadRecordsAndFallsBackToDefaults) {
 
 TEST(PomodoroSettings, ClampsOutOfRangeValuesOnRestore) {
   PomodoroSettings s;
-  s.presets[0].work = 9999;  // bypasses the setters on purpose
-  s.presets[0].rest = 0;
-  s.presets[1].work = 0;
-  s.presets[2].rest = 9999;
+  s.presets[0].workMinutes = 9999;  // bypasses the setters on purpose
+  s.presets[0].breakMinutes = 0;
+  s.presets[1].workMinutes = 0;
+  s.presets[2].breakMinutes = 9999;
   s.soundRepeats = 200;
   uint8_t record[PomodoroSettings::kRecordSize];
   s.serialise(record);
@@ -116,19 +116,19 @@ TEST(PomodoroSettings, ClampsOutOfRangeValuesOnRestore) {
   ASSERT_TRUE(PomodoroSettings::restore(record, sizeof(record), loaded));
   EXPECT_EQ(loaded.workMinutes(), 120);
   EXPECT_EQ(loaded.breakMinutes(), 1);
-  EXPECT_EQ(loaded.presets[1].work, 1);
-  EXPECT_EQ(loaded.presets[2].rest, 60);
+  EXPECT_EQ(loaded.presets[1].workMinutes, 1);
+  EXPECT_EQ(loaded.presets[2].breakMinutes, 60);
   EXPECT_EQ(loaded.soundRepeats, 10);
 }
 
 TEST(PomodoroSettings, DefaultPresetsAreTwentyFiveFiftyAndNinety) {
   const PomodoroSettings s;
-  EXPECT_EQ(s.presets[0].work, 25);
-  EXPECT_EQ(s.presets[0].rest, 5);
-  EXPECT_EQ(s.presets[1].work, 50);
-  EXPECT_EQ(s.presets[1].rest, 10);
-  EXPECT_EQ(s.presets[2].work, 90);
-  EXPECT_EQ(s.presets[2].rest, 15);
+  EXPECT_EQ(s.presets[0].workMinutes, 25);
+  EXPECT_EQ(s.presets[0].breakMinutes, 5);
+  EXPECT_EQ(s.presets[1].workMinutes, 50);
+  EXPECT_EQ(s.presets[1].breakMinutes, 10);
+  EXPECT_EQ(s.presets[2].workMinutes, 90);
+  EXPECT_EQ(s.presets[2].breakMinutes, 15);
   EXPECT_EQ(s.selected, 0);
 }
 
@@ -157,12 +157,12 @@ TEST(PomodoroSettings, EditingChangesOnlyTheSelectedPreset) {
   s.selectPreset(1);
   s.setWorkMinutes(45);
   s.setBreakMinutes(8);
-  EXPECT_EQ(s.presets[1].work, 45);
-  EXPECT_EQ(s.presets[1].rest, 8);
-  EXPECT_EQ(s.presets[0].work, 25);
-  EXPECT_EQ(s.presets[0].rest, 5);
-  EXPECT_EQ(s.presets[2].work, 90);
-  EXPECT_EQ(s.presets[2].rest, 15);
+  EXPECT_EQ(s.presets[1].workMinutes, 45);
+  EXPECT_EQ(s.presets[1].breakMinutes, 8);
+  EXPECT_EQ(s.presets[0].workMinutes, 25);
+  EXPECT_EQ(s.presets[0].breakMinutes, 5);
+  EXPECT_EQ(s.presets[2].workMinutes, 90);
+  EXPECT_EQ(s.presets[2].breakMinutes, 15);
 
   s.setWorkMinutes(500);
   s.setBreakMinutes(0);
@@ -220,12 +220,12 @@ TEST(PomodoroSettings, V1RecordMigratesIntoTheSelectedFirstPreset) {
   loaded.selectPreset(2);
   ASSERT_TRUE(PomodoroSettings::restore(record, sizeof(record), loaded));
   EXPECT_EQ(loaded.selected, 0);
-  EXPECT_EQ(loaded.presets[0].work, 40);
-  EXPECT_EQ(loaded.presets[0].rest, 7);
-  EXPECT_EQ(loaded.presets[1].work, 50);
-  EXPECT_EQ(loaded.presets[1].rest, 10);
-  EXPECT_EQ(loaded.presets[2].work, 90);
-  EXPECT_EQ(loaded.presets[2].rest, 15);
+  EXPECT_EQ(loaded.presets[0].workMinutes, 40);
+  EXPECT_EQ(loaded.presets[0].breakMinutes, 7);
+  EXPECT_EQ(loaded.presets[1].workMinutes, 50);
+  EXPECT_EQ(loaded.presets[1].breakMinutes, 10);
+  EXPECT_EQ(loaded.presets[2].workMinutes, 90);
+  EXPECT_EQ(loaded.presets[2].breakMinutes, 15);
   EXPECT_FALSE(loaded.soundOn);
   EXPECT_EQ(loaded.soundRepeats, 6);
 }

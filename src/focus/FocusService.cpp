@@ -117,14 +117,9 @@ void FocusService::loadSettings() {
 }
 
 void FocusService::updateSettings(const PomodoroSettings& next) {
-  for (size_t i = 0; i < PomodoroSettings::kPresetCount; i++) {
-    pomodoroSettings.presets[i].work = PomodoroSettings::clampWork(next.presets[i].work);
-    pomodoroSettings.presets[i].rest = PomodoroSettings::clampBreak(next.presets[i].rest);
-  }
-  pomodoroSettings.selectPreset(next.selected);
-  pomodoroSettings.soundOn = next.soundOn;
+  pomodoroSettings = next;
+  pomodoroSettings.clampAll();
   if (!pomodoroSettings.soundOn) HAL_BUZZER.stop();  // Off silences a cue already playing
-  pomodoroSettings.soundRepeats = PomodoroSettings::clampSoundRepeats(next.soundRepeats);
   focus.setLengths(pomodoroSettings.workMinutes(), pomodoroSettings.breakMinutes());
   changeCount++;
   saveSettings();

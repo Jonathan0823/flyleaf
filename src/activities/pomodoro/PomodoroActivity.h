@@ -63,7 +63,6 @@ class PomodoroActivity final : public Activity, private UiAppHost {
   void askMarkTaskDone(const std::string& taskId, const std::string& title);
 
   char presetLabel[16] = {};
-  char presetOptionText[3][16] = {};
   char workLabel[32] = {};
   char breakLabel[32] = {};
   char soundLabel[32] = {};
