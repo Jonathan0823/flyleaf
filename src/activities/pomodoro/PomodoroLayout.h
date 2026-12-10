@@ -70,6 +70,16 @@ inline Box secondaryCell(const Box& zone, const bool desk, const int index, cons
   return Box{zone.x + col * (w + kGap), top + row * (rowHeight(desk) + kGap), w, rowHeight(desk)};
 }
 
+// Which text the settings line shows beside "Edit ›": the full form when it fits, else the short form, else the
+// short form cut with an ellipsis.
+enum class SettingsTextForm { Full, Short, Clip };
+
+inline SettingsTextForm settingsTextForm(const int fullW, const int shortW, const int availW) {
+  if (fullW <= availW) return SettingsTextForm::Full;
+  if (shortW <= availW) return SettingsTextForm::Short;
+  return SettingsTextForm::Clip;
+}
+
 struct Layout {
   Box ringArea;  // where the ring is fitted
   Box meta;      // the info lines

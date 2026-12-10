@@ -216,6 +216,21 @@ TEST(PomodoroLayout, DeskPutsTheRingLeftAndTheButtonsRightOfARule) {
   EXPECT_TRUE(apart(l.meta, l.buttons));
 }
 
+TEST(PomodoroLayout, SettingsTextUsesTheFullFormWhenItFits) {
+  EXPECT_EQ(settingsTextForm(200, 120, 200), SettingsTextForm::Full);
+  EXPECT_EQ(settingsTextForm(200, 120, 300), SettingsTextForm::Full);
+}
+
+TEST(PomodoroLayout, SettingsTextFallsBackToTheShortForm) {
+  EXPECT_EQ(settingsTextForm(200, 120, 199), SettingsTextForm::Short);
+  EXPECT_EQ(settingsTextForm(200, 120, 120), SettingsTextForm::Short);
+}
+
+TEST(PomodoroLayout, SettingsTextIsClippedWhenEvenTheShortFormOverflows) {
+  EXPECT_EQ(settingsTextForm(200, 120, 119), SettingsTextForm::Clip);
+  EXPECT_EQ(settingsTextForm(200, 120, 0), SettingsTextForm::Clip);
+}
+
 TEST(PomodoroLayout, X3DeskStillFits) {
   const Box body{40, 100, 712, 330};
   const Layout l = compute(body, true, 60, buttonsHeight(true, 7));

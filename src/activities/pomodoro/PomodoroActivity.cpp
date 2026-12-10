@@ -704,13 +704,25 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   // The settings line on top, then one black main button, then the outlined session actions.
   const pomodorolayout::Box lineBox = pomodorolayout::settingsLineCell(layout.buttons, desk);
   if (lineBox.w > 0 && lineBox.h > 0) {
-    snprintf(settingsLineText, sizeof(settingsLineText), "%s · %s · %s", workLabel, breakLabel, soundLabel);
     flyleafstyle::card(renderer, lineBox.x, lineBox.y, lineBox.w, lineBox.h, false, flyleafstyle::kSmallCardRadius);
     constexpr int kPad = 12;
     const int editW = renderer.getTextWidth(SMALL_FONT_ID, tr(STR_POMODORO_EDIT), EpdFontFamily::BOLD);
     const int textY = lineBox.y + (lineBox.h - smallLine) / 2;
+    const int availW = std::max(0, lineBox.w - 3 * kPad - editW);
+    snprintf(settingsLineText, sizeof(settingsLineText), "%s · %s · %s", workLabel, breakLabel, soundLabel);
+    const int fullW = renderer.getTextWidth(SMALL_FONT_ID, settingsLineText, EpdFontFamily::REGULAR);
+    char shortText[64];
+    const PomodoroSettings& current = FOCUS.settings();
+    snprintf(shortText, sizeof(shortText), tr(STR_POMODORO_SETTINGS_SHORT),
+             static_cast<unsigned int>(current.workMinutes()), static_cast<unsigned int>(current.breakMinutes()),
+             soundLabel);
+    const int shortW = renderer.getTextWidth(SMALL_FONT_ID, shortText, EpdFontFamily::REGULAR);
+    if (pomodorolayout::settingsTextForm(fullW, shortW, availW) != pomodorolayout::SettingsTextForm::Full) {
+      snprintf(settingsLineText, sizeof(settingsLineText), "%s", shortText);
+    }
+    // Short form that still overflows is cut with an ellipsis; a no-op when it fits.
     flyleafstyle::fitInPlace(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, settingsLineText,
-                             sizeof(settingsLineText), std::max(0, lineBox.w - 3 * kPad - editW));
+                             sizeof(settingsLineText), availW);
     renderer.drawText(SMALL_FONT_ID, lineBox.x + kPad, textY, settingsLineText, true, EpdFontFamily::REGULAR);
     renderer.drawText(SMALL_FONT_ID, lineBox.x + lineBox.w - kPad - editW, textY, tr(STR_POMODORO_EDIT), true,
                       EpdFontFamily::BOLD);
