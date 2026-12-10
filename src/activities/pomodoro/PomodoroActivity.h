@@ -49,6 +49,8 @@ class PomodoroActivity final : public Activity, private UiAppHost {
   void editBreakLength();
   // Opens the repeat slider: 0 turns sound off, 1-10 repeats the cue; confirming plays a preview.
   void editSound();
+  // Opens the Preset popup; picking one selects it, backing out changes nothing.
+  void editPreset();
   void editLength(const char* activityName, StrId titleId, int current, int minValue, int maxValue, bool work);
   void formatSettingLabels();
 
@@ -60,6 +62,8 @@ class PomodoroActivity final : public Activity, private UiAppHost {
   void showOutcomePopup();
   void askMarkTaskDone(const std::string& taskId, const std::string& title);
 
+  char presetLabel[16] = {};
+  char presetOptionText[3][16] = {};
   char workLabel[32] = {};
   char breakLabel[32] = {};
   char soundLabel[32] = {};

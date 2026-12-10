@@ -3,8 +3,9 @@
 #include <cstddef>
 #include <cstdint>
 
-// Pure Pomodoro settings: work and break lengths, the sound switch and how many
-// times the phase-end cue repeats. Owned by Flyleaf and stored in their own
+// Pure Pomodoro settings: three Presets (a work and a break length each) with
+// one selected, the sound switch and how many times the phase-end cue repeats.
+// Sound is shared by all Presets. Owned by Flyleaf and stored in their own
 // small file, apart from the inherited settings.
 // No I/O here; FocusService reads and writes the record.
 struct PomodoroSettings {
@@ -16,15 +17,35 @@ struct PomodoroSettings {
   static constexpr uint8_t kDefaultSoundRepeats = 3;
   static constexpr uint8_t kMinSoundRepeats = 1;
   static constexpr uint8_t kMaxSoundRepeats = 10;
+  static constexpr size_t kPresetCount = 3;
 
-  static constexpr uint8_t kSchemaVersion = 1;
-  static constexpr size_t kRecordSize = 16;
+  static constexpr uint8_t kSchemaVersion = 2;
+  static constexpr size_t kRecordSize = 20;
+  // Version 1 had a single work/break pair; restore still reads it.
+  static constexpr uint8_t kSchemaVersionV1 = 1;
+  static constexpr size_t kRecordSizeV1 = 16;
 
-  uint16_t workMinutes = kDefaultWorkMinutes;
-  uint16_t breakMinutes = kDefaultBreakMinutes;
+  struct Preset {
+    uint16_t work;
+    uint16_t rest;
+  };
+
+  // Defaults: 25/5, 50/10 and 90/15, with the first selected.
+  Preset presets[kPresetCount] = {{25, 5}, {50, 10}, {90, 15}};
+  uint8_t selected = 0;
   bool soundOn = true;
   // Kept while sound is off, so turning it back on restores the last choice.
   uint8_t soundRepeats = kDefaultSoundRepeats;
+
+  // Effective lengths: those of the selected Preset.
+  uint16_t workMinutes() const { return presets[selected < kPresetCount ? selected : kPresetCount - 1].work; }
+  uint16_t breakMinutes() const { return presets[selected < kPresetCount ? selected : kPresetCount - 1].rest; }
+
+  // An out-of-range index selects the last Preset.
+  void selectPreset(uint32_t index);
+  // Edit the selected Preset only, clamped to the length limits.
+  void setWorkMinutes(uint32_t minutes);
+  void setBreakMinutes(uint32_t minutes);
 
   static uint16_t clampWork(uint32_t minutes);
   static uint16_t clampBreak(uint32_t minutes);
@@ -32,8 +53,9 @@ struct PomodoroSettings {
 
   // Fixed-size record with schema version and checksum.
   void serialise(uint8_t (&out)[kRecordSize]) const;
-  // Out-of-range values in a valid record are clamped; a record written before
-  // the repeat count existed (byte 6 is 0) gets the default count. On any
-  // failure out is reset to the defaults and false is returned.
+  // Reads a version 2 record, or a version 1 one (its lengths become the
+  // selected first Preset). Out-of-range values are clamped; a record whose
+  // repeat count byte is 0 gets the default count. On any failure out is reset
+  // to the defaults and false is returned.
   static bool restore(const uint8_t* data, size_t size, PomodoroSettings& out);
 };

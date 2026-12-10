@@ -106,23 +106,26 @@ void FocusService::loadSettings() {
   if (!Storage.openFileForRead("FOC", SETTINGS_FILE, file)) {
     LOG_DBG("FOC", "No saved Pomodoro settings, using defaults");
   } else {
-    uint8_t record[PomodoroSettings::kRecordSize + 1];
+    uint8_t record[PomodoroSettings::kRecordSize + 1];  // one spare byte detects an oversized file
     const int size = file.read(record, sizeof(record));
     file.close();
     if (size <= 0 || !PomodoroSettings::restore(record, static_cast<size_t>(size), pomodoroSettings)) {
       LOG_ERR("FOC", "Pomodoro settings record unreadable, using defaults");
     }
   }
-  focus.setLengths(pomodoroSettings.workMinutes, pomodoroSettings.breakMinutes);
+  focus.setLengths(pomodoroSettings.workMinutes(), pomodoroSettings.breakMinutes());
 }
 
 void FocusService::updateSettings(const PomodoroSettings& next) {
-  pomodoroSettings.workMinutes = PomodoroSettings::clampWork(next.workMinutes);
-  pomodoroSettings.breakMinutes = PomodoroSettings::clampBreak(next.breakMinutes);
+  for (size_t i = 0; i < PomodoroSettings::kPresetCount; i++) {
+    pomodoroSettings.presets[i].work = PomodoroSettings::clampWork(next.presets[i].work);
+    pomodoroSettings.presets[i].rest = PomodoroSettings::clampBreak(next.presets[i].rest);
+  }
+  pomodoroSettings.selectPreset(next.selected);
   pomodoroSettings.soundOn = next.soundOn;
   if (!pomodoroSettings.soundOn) HAL_BUZZER.stop();  // Off silences a cue already playing
   pomodoroSettings.soundRepeats = PomodoroSettings::clampSoundRepeats(next.soundRepeats);
-  focus.setLengths(pomodoroSettings.workMinutes, pomodoroSettings.breakMinutes);
+  focus.setLengths(pomodoroSettings.workMinutes(), pomodoroSettings.breakMinutes());
   changeCount++;
   saveSettings();
   persist();  // the session record carries the lengths too
@@ -146,7 +149,7 @@ void FocusService::restore() {
     HalFile file;
     if (!Storage.openFileForRead("FOC", FOCUS_FILE, file)) {
       LOG_DBG("FOC", "No saved focus session");
-      focus.setLengths(saved.workMinutes, saved.breakMinutes);
+      focus.setLengths(saved.workMinutes(), saved.breakMinutes());
       return;
     }
     uint8_t record[FocusSession::kRecordSize + 1];
@@ -154,7 +157,7 @@ void FocusService::restore() {
     file.close();
     restored = size > 0 && focus.restore(record, static_cast<size_t>(size));
   }
-  focus.setLengths(saved.workMinutes, saved.breakMinutes);  // a failed restore also resets the lengths
+  focus.setLengths(saved.workMinutes(), saved.breakMinutes());  // a failed restore also resets the lengths
   if (!restored) {
     LOG_ERR("FOC", "Focus session record unreadable, starting idle");
     return;
