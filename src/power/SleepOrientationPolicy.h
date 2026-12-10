@@ -37,12 +37,25 @@ constexpr Facing decideFacing(const float verticalG, const Facing current) {
   return current;
 }
 
-// The facing a new sleep screen draws in: the user's default, unless Automatic has a clear reading.
-// On Button Press leaves the facing to the user, so it starts from the default.
-constexpr Facing facingForSleep(const AutoRotate mode, const Facing preferred, const bool haveReading,
-                                const float verticalG) {
-  if (mode != AutoRotate::Automatic || !haveReading) return preferred;
-  return decideFacing(verticalG, preferred);
+// True when the last facing shown still counts: the default facing and Auto-Rotate mode are the ones it was
+// remembered under. A change of either (device, web page or a Follow Reader flip) makes the user's choice
+// start over. Every sleep checks this; only redrawable sleep screens record a new last facing, so Quick
+// Resume and transparent screens draw in the last facing but leave it untouched.
+constexpr bool keepsLastFacing(const Facing rememberedPreferred, const AutoRotate rememberedMode,
+                               const Facing preferred, const AutoRotate mode) {
+  return rememberedPreferred == preferred && rememberedMode == mode;
+}
+
+// The facing a new sleep screen draws in. last is the facing the previous sleep screen showed, valid only
+// when haveLast. Off: always the default. On Button Press: the last facing, else the default (the user turns
+// it from there). Automatic: a clear reading wins; an unclear (near level) or missing reading uses the last
+// facing, else the default.
+constexpr Facing facingForSleep(const AutoRotate mode, const Facing preferred, const bool haveLast, const Facing last,
+                                const bool haveReading, const float verticalG) {
+  const Facing remembered = haveLast ? last : preferred;
+  if (mode == AutoRotate::OnButton) return remembered;
+  if (mode != AutoRotate::Automatic) return preferred;
+  return haveReading ? decideFacing(verticalG, remembered) : remembered;
 }
 
 constexpr Facing flipped(const Facing facing) {

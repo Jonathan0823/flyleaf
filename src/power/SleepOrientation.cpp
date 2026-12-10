@@ -47,9 +47,19 @@ constexpr unsigned long KEY_RELEASE_WAIT_MS = 1000;
 // "/.sleep/" plus the longest file name the custom image picker accepts (255 bytes and its terminator).
 constexpr size_t IMAGE_PATH_LEN = 8 + 256;
 
+// The facing the last redrawable sleep screen showed, with the default facing and mode it was shown under.
+// Zero (have == 0) means nothing remembered.
+struct Remembered {
+  uint8_t have;
+  uint8_t facing;
+  uint8_t preferred;
+  uint8_t mode;
+};
+
 struct State {
   uint8_t facing;      // Facing the panel shows
   uint8_t autoRotate;  // AutoRotate armed for this sleep; Off when the screen cannot be redrawn
+  Remembered last;
   char image[IMAGE_PATH_LEN];
 };
 RTC_DATA_ATTR State state;
@@ -124,6 +134,15 @@ uint64_t imuWakeMask() {
   return 0;
 }
 
+// Forgets the remembered facing when the default facing or mode it was shown under has changed.
+void forgetIfStale(const Facing preferred, const AutoRotate mode) {
+  Remembered& last = state.last;
+  if (last.have &&
+      !keepsLastFacing(static_cast<Facing>(last.preferred), static_cast<AutoRotate>(last.mode), preferred, mode)) {
+    last = Remembered{};
+  }
+}
+
 }  // namespace
 
 // A check wake sleeps again without starting the display, so the panel must lose power in deep sleep.
@@ -139,8 +158,15 @@ void prepareForSleep(const bool quickResume) {
       autoRotateSupported() ? autoRotateFromSetting(SETTINGS.sleepScreenAutoRotate) : AutoRotate::Off;
   float verticalG = 0;
   const bool haveReading = mode == AutoRotate::Automatic && !quickResume && readVertical(verticalG);
-  state.facing = static_cast<uint8_t>(facingForSleep(mode, preferred, haveReading, verticalG));
-  state.autoRotate = static_cast<uint8_t>(canRedraw(quickResume) ? mode : AutoRotate::Off);
+  const bool redrawable = canRedraw(quickResume);
+  forgetIfStale(preferred, mode);
+  const Facing shown = facingForSleep(mode, preferred, state.last.have != 0, static_cast<Facing>(state.last.facing),
+                                      haveReading, verticalG);
+  state.facing = static_cast<uint8_t>(shown);
+  if (redrawable) {
+    state.last = {1, state.facing, static_cast<uint8_t>(preferred), static_cast<uint8_t>(mode)};
+  }
+  state.autoRotate = static_cast<uint8_t>(redrawable ? mode : AutoRotate::Off);
   state.image[0] = '\0';
   redrawPending = false;
   if (mode != AutoRotate::Off) {
@@ -191,6 +217,7 @@ bool facingChangedAfterWake() {
 void redrawDone() {
   if (!redrawPending) return;
   state.facing = static_cast<uint8_t>(redrawFacing);
+  state.last.facing = state.facing;
   redrawPending = false;
 }
 

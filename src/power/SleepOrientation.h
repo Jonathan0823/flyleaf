@@ -3,17 +3,18 @@
 #include <cstdint>
 #include <string>
 
-// Sleep screen orientation: the user's default, turned over by Up/Down while asleep (On Button Press), or
-// set by the IMU at sleep and on wakes from its orientation interrupt (Automatic). The state lives in RTC
-// memory, so it survives deep sleep but not a power loss.
+// Sleep screen orientation: the user's default, turned over by Up/Down while asleep (On Button Press) or
+// set by the IMU at sleep and on wakes from its orientation interrupt (Automatic). The rules are in
+// SleepOrientationPolicy.h. The state lives in RTC memory, so it survives deep sleep but not a power loss
+// or a flash.
 namespace sleeporientation {
 
 // True when this board can check its orientation while asleep: an IMU, and Up/Down keys that can wake
 // deep sleep alongside an active-low power button.
 bool autoRotateSupported();
 
-// Before the sleep screen renders: picks its facing (reading the IMU in Automatic) and decides
-// whether this sleep arms the orientation checks. quickResume: the sleep keeps the last page.
+// Before the sleep screen renders: picks its facing and decides whether this sleep arms the orientation
+// checks. quickResume: the sleep keeps the last page.
 void prepareForSleep(bool quickResume);
 
 // True when the sleep screen draws upside down.
