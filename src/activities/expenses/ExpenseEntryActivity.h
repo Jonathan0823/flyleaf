@@ -90,6 +90,9 @@ class ExpenseEntryActivity final : public Activity, private UiAppHost {
   expenses::CategoryList categories;
   expenses::ExpenseLog log;
   int highlight = 0;
+  // On touch boards the highlight is hidden until a button press and hidden again by a tap, so touch users never see
+  // a black tile they did not choose. Always shown on boards without touch.
+  bool highlightShown = true;
   bool categoriesLoaded = false;
   OptionPopup optionPopup;
   freeink::ui::FooterAction footerActions[2];  // the Category step's bottom row
