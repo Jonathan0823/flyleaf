@@ -17,7 +17,8 @@
 // which saves it for now. In Add mode "More" sets a note and a Day first. EditAmount / EditCategory reuse the pad /
 // grid for an existing Expense. A bottom row on the grid has "More" (Add mode) and "+ Add": a new Category from the
 // keyboard, saved with the Expense at once (a name already in the list is used as spelled there). A Category that was
-// added stays even when the Expense then fails to save. `initialDay` (Add mode) starts on that absolute Day (see tasks::dayOfCivil), as if
+// added stays even when the Expense then fails to save. A long-press on a tile (or holding Confirm on it) opens
+// Rename / Remove for that Category (Other is locked); neither saves the Expense. `initialDay` (Add mode) starts on that absolute Day (see tasks::dayOfCivil), as if
 // chosen under "More"; it is kept as a Day, so a save after midnight still lands on it or is refused as out of range.
 // Back from the grid returns to the pad; Back from the pad closes. Allows auto-sleep.
 class ExpenseEntryActivity final : public Activity, private UiAppHost {
@@ -63,6 +64,12 @@ class ExpenseEntryActivity final : public Activity, private UiAppHost {
   void saveWithCategory(std::string_view category);
   void addCategory();
   void onCategoryNamed(const std::string& text);
+  void openCategoryMenu(int index);
+  void askRename(const std::string& id, const std::string& name);
+  void onRenamed(const std::string& id, const std::string& oldName, const std::string& text);
+  void askRemove(const std::string& id, const std::string& name);
+  void removeCategory(const std::string& id, int index);
+  void showCategoryResult(expenses::CategoryList::Result result);
   void showMessage(StrId message);
   void finishWith(expenses::ExpenseLog::Result result);
   void openMore();

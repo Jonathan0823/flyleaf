@@ -8,8 +8,8 @@
 #include "records/EditableStore.h"
 
 // The Expense Categories (GLOSSARY.md: Category), /.flyleaf/expense-categories.jsonl, seeded once when the file is
-// missing. At most 12 (the 3x4 device grid); Other is always last and can't be renamed or deleted. The web page edits them; the device
-// only adds (the Category step's "+ Add"). Saved Expenses keep the name they were saved with. Pure: file access is a RecordIo.
+// missing. At most 12 (the 3x4 device grid); Other is always last and can't be renamed or deleted. The device adds (the Category step's
+// "+ Add"), renames and removes them (long-press a tile); reordering stays on the web page. Saved Expenses keep the name they were saved with. Pure: file access is a RecordIo.
 //
 //   {"id","t":"expcat","v":1,"c","u"[,"del"],"name":"Food"[,"o":3]}   "o": place in the list, else file order
 namespace expenses {

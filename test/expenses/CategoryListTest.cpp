@@ -190,6 +190,19 @@ TEST(CategoryListEdit, RenameAndDeleteKeepTheIdAndRestOfTheRecord) {
   EXPECT_EQ(list.rename(kNow + 7, "NOSUCHID", "X"), CategoryList::Result::NotFound);
 }
 
+TEST(CategoryListEdit, RenameMayChangeOnlyTheCaseButNotTakeAnotherName) {
+  FakeRecordIo io;
+  CategoryList list(io);
+  ASSERT_TRUE(list.load(kNow, 7));
+  const std::string food = idOf(list, "Food");
+  ASSERT_EQ(list.rename(kNow + 1, food, "FOOD"), CategoryList::Result::Ok);
+  EXPECT_EQ(namesOf(list)[0], "FOOD");
+  EXPECT_EQ(idOf(list, "FOOD"), food);
+  EXPECT_EQ(list.rename(kNow + 2, food, "bills"), CategoryList::Result::Duplicate);
+  EXPECT_EQ(list.rename(kNow + 2, food, "other"), CategoryList::Result::Duplicate);
+  EXPECT_EQ(namesOf(list)[0], "FOOD");
+}
+
 TEST(CategoryListEdit, ReorderIsOneSaveAndKeepsOtherLast) {
   FakeRecordIo io;
   CategoryList list(io);
