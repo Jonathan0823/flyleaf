@@ -32,7 +32,7 @@ TEST(StatsLayout, BodyFitsTheShortestScreen) {
 TEST(StatsLayout, CapitalsOnlyTouchAscii) {
   char out[8];
   statslayout::toCapitals("This week", out, sizeof(out));
-  EXPECT_STREQ(out, "THIS WEE");
+  EXPECT_STREQ(out, "THIS WE");  // 7 chars + terminator
   statslayout::toCapitals("\xC3\xA9t\xC3\xA9", out, sizeof(out));
   EXPECT_STREQ(out, "\xC3\xA9T\xC3\xA9");
 }
