@@ -541,13 +541,17 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
     phaseWord = tr(STR_POMODORO_BREAK);
   }
   snprintf(phaseText, sizeof(phaseText), "%s", phaseWord);
+  // One clock reading for the number and the ring, so both show the same minute.
+  const pomodorolayout::RingState state =
+      pomodorolayout::ringState(idle, awaiting, session.workMinutes(), static_cast<long>(session.phaseLengthSeconds()),
+                                static_cast<long>(session.remainingSeconds(now)));
   statusText[0] = '\0';
   if (awaiting) {
     snprintf(bigText, sizeof(bigText), "%s", tr(STR_POMODORO_ENDED));
     formatClock(clockText, sizeof(clockText), session.endTime());
     snprintf(statusText, sizeof(statusText), tr(STR_POMODORO_ENDED_AT), clockText);
   } else {
-    snprintf(bigText, sizeof(bigText), tr(STR_POMODORO_MINUTES_LEFT), displayMinutes());
+    snprintf(bigText, sizeof(bigText), tr(STR_POMODORO_MINUTES_LEFT), state.minutesLeft);
     if (!idle && !paused) {
       formatClock(clockText, sizeof(clockText), now + session.remainingSeconds(now));
       snprintf(statusText, sizeof(statusText), tr(STR_POMODORO_ENDS_AT), clockText);
@@ -598,9 +602,6 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   const int endLabelH = smallLine + 6;
   const pomodorolayout::Ring ring =
       pomodorolayout::fitRing(layout.ringArea, endLabelH, pomodorolayout::thickness(desk));
-  const pomodorolayout::RingState state =
-      pomodorolayout::ringState(idle, awaiting, session.workMinutes(), static_cast<long>(session.phaseLengthSeconds()),
-                                static_cast<long>(session.remainingSeconds(now)));
   if (ring.outerR > 0) {
     const int trackR = ring.outerR - ring.thickness / 2 + 1;
     flyleafstyle::thickArc(renderer, ring.cx, ring.cy, trackR, flyleafstyle::kRuleThickness, flyleafarc::kStartDeg,
