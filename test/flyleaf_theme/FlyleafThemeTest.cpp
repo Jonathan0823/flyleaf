@@ -25,3 +25,8 @@ TEST(FlyleafMetrics, HeaderMatchesLyra) {
   EXPECT_EQ(f.topPadding, l.topPadding);
   EXPECT_EQ(f.batteryBarHeight, l.batteryBarHeight);
 }
+
+TEST(FlyleafMetrics, ButtonHintSizesMatchLyra) {
+  EXPECT_EQ(FlyleafMetrics::values.buttonHintsHeight, LyraMetrics::values.buttonHintsHeight);
+  EXPECT_EQ(FlyleafMetrics::values.sideButtonHintsWidth, LyraMetrics::values.sideButtonHintsWidth);
+}
