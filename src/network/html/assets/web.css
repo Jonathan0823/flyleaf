@@ -267,8 +267,10 @@ body.web-ui  {
   text-decoration: none;
 }
 
-.brand-reader  {
-  color: var(--accent-color);
+.brand-word  {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 400;
+  letter-spacing: .01em;
 }
 
 .mobile-nav  {
