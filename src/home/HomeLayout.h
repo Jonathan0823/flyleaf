@@ -32,8 +32,6 @@ struct CardMetrics {
 struct HandheldLayout {
   static constexpr int kMargin = 24;   // side margin of every card
   static constexpr int kTileGap = 12;  // between tiles, both ways
-  static constexpr int kCardRadius = 12;
-  static constexpr int kButtonRadius = 10;
   static constexpr int kButtonTouchSlop = 8;  // the Pomodoro button's touch box is a little larger than drawn
 
   // Vertical positions, relative to the area's top. The tile rows follow the Pomodoro bar.

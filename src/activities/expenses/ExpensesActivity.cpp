@@ -16,6 +16,7 @@
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
+#include "components/FlyleafStyle.h"
 #include "components/MonthNavRow.h"
 #include "components/UITheme.h"
 #include "focus/FocusService.h"
@@ -813,16 +814,11 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
       fitted.headingW = headingW;
       fitted.valid = true;
     }
-    renderer.drawText(SMALL_FONT_ID, l.totalsX, l.totalsY, tr(STR_EXPENSES_MONTH), true, EpdFontFamily::REGULAR);
-    renderer.drawText(UI_10_FONT_ID, l.totalsX, amountY, fitted.month, true, EpdFontFamily::BOLD);
+    flyleafstyle::labelValue(renderer, l.totalsX, l.totalsY, amountY, tr(STR_EXPENSES_MONTH), fitted.month);
     if (viewingNow) {
-      renderer.drawText(SMALL_FONT_ID, l.todayX, l.totalsY, tr(STR_TASKS_TODAY), true, EpdFontFamily::REGULAR);
-      renderer.drawText(UI_10_FONT_ID, l.todayX, amountY, fitted.today, true, EpdFontFamily::BOLD);
+      flyleafstyle::labelValue(renderer, l.todayX, l.totalsY, amountY, tr(STR_TASKS_TODAY), fitted.today);
     }
-    renderer.fillRoundedRect(l.addX, l.addY, l.addW, l.addH, 10, Color::Black);
-    drawCentered(renderer, UI_10_FONT_ID, l.addX, l.addY, l.addW, l.addH, tr(STR_EXPENSES_ADD_BUTTON), false,
-                 EpdFontFamily::BOLD);
-    if (focusAction == 1) renderer.drawRoundedRect(l.addX - 3, l.addY - 3, l.addW + 6, l.addH + 6, 2, 12, true);
+    flyleafstyle::primaryButton(renderer, l.addX, l.addY, l.addW, l.addH, tr(STR_EXPENSES_ADD_BUTTON), focusAction == 1);
     publish(l.addX, l.addY, l.addW, l.addH, ACTION_ADD, 0, kTap);
   }
 
@@ -905,7 +901,7 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
     renderer.drawText(SMALL_FONT_ID, x + 4, l.legendY, tr(STR_EXPENSES_LEGEND_MORE), true, EpdFontFamily::REGULAR);
     const char* summary = tr(STR_EXPENSES_SUMMARY);
     if (l.sideBySide) {
-      renderer.drawRoundedRect(l.summaryX, l.summaryY, l.summaryW, l.summaryH, 2, 10, true);
+      flyleafstyle::card(renderer, l.summaryX, l.summaryY, l.summaryW, l.summaryH, false, flyleafstyle::kSmallCardRadius);
       drawCentered(renderer, UI_10_FONT_ID, l.summaryX, l.summaryY, l.summaryW, l.summaryH, summary, true,
                    EpdFontFamily::BOLD);
     } else {
@@ -913,10 +909,10 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
       renderer.drawText(UI_10_FONT_ID, l.summaryX + l.summaryW - sw, l.legendY - 2, summary, true, EpdFontFamily::BOLD);
     }
     if (focusAction == 2) {
-      renderer.drawRoundedRect(l.summaryX - 2, l.summaryY - 2, l.summaryW + 4, l.summaryH + 4, 2, 10, true);
+      flyleafstyle::focusRing(renderer, l.summaryX, l.summaryY, l.summaryW, l.summaryH, 2, flyleafstyle::kSmallCardRadius);
     }
   }
-  renderer.drawLine(l.listX, l.ruleY, l.listX + l.listW, l.ruleY, 2, true);
+  flyleafstyle::sectionRule(renderer, l.listX, l.ruleY, l.listW);
 
   publish(l.summaryX, l.summaryY, l.summaryW, l.summaryH, ACTION_SUMMARY, 0, kTap);
 

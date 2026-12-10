@@ -17,6 +17,7 @@
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "RecentBooksStore.h"
+#include "components/FlyleafStyle.h"
 #include "components/StatusBandTapExclusion.h"
 #include "components/UITheme.h"
 #include "devicemode/DeviceModeService.h"
@@ -152,29 +153,12 @@ const char* deskCommandLabel(const PomodoroCommand command) {
 // A redraw waits for the battery to move this many percent (the minute tick refreshes it anyway).
 constexpr int BATTERY_BUCKET_PERCENT = 5;
 
-constexpr int CARD_RADIUS = HandheldLayout::kCardRadius;
-constexpr int BUTTON_RADIUS = HandheldLayout::kButtonRadius;
-
 // ASCII capitals for the desk's small labels; other letters stay as they are.
 std::string upper(const char* text) {
   std::string out(text);
   std::transform(out.begin(), out.end(), out.begin(),
                  [](const char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; });
   return out;
-}
-
-constexpr int8_t TRACKING = 2;  // extra space between the letters of the desk's spaced capitals
-
-// Spaced capitals, as the mockup's date line. One drawText call, so the renderer still resolves right-to-left
-// text; plain truncated text when the spaced form does not fit.
-void trackedText(const GfxRenderer& r, const int font, const int x, const int baseline, const char* text,
-                 const int maxWidth) {
-  if (r.getTextAdvanceX(font, text, EpdFontFamily::REGULAR, TRACKING) > maxWidth) {
-    textFitted(r, font, x, baseline, text, maxWidth);
-    return;
-  }
-  r.drawText(font, x, baseline - r.getFontAscenderSize(font), text, true, EpdFontFamily::REGULAR,
-             BidiUtils::BidiBaseDir::AUTO, TRACKING);
 }
 
 uint32_t fnv1a(const char* text, uint32_t hash) {
@@ -378,7 +362,7 @@ void FlyleafHomeUi::draw(UiScreen& screen) {
   flyleafhome::drawIcon(renderer, tileIcon(drawn.modeToggle), layout.modeIcon.x, layout.modeIcon.y, true, 50);
   if (selectedAction == Action::ToggleMode) {
     const Box ring = layout.modeIcon.grownBy(6);
-    renderer.drawRoundedRect(ring.x, ring.y, ring.w, ring.h, 2, 6, true);
+    flyleafstyle::card(renderer, ring.x, ring.y, ring.w, ring.h, false, flyleafstyle::kChipRadius);
   }
   renderer.fillRect(layout.divider.x, layout.divider.y, layout.divider.w, layout.divider.h, true);
   drawBookCard(layout.bookCard, layout.bookCover, selectedAction == drawn.book.action);
@@ -404,9 +388,7 @@ void FlyleafHomeUi::drawBattery(const int x, const int y, const int percent, con
 }
 
 void FlyleafHomeUi::drawBookCard(const Box& card, const Box& cover, const bool selected) {
-  const int radius = CARD_RADIUS;
-  const int outline = selected ? 5 : 2;
-  renderer.drawRoundedRect(card.x, card.y, card.w, card.h, outline, radius, true);
+  flyleafstyle::card(renderer, card.x, card.y, card.w, card.h, selected);
   // Text baselines inside the card, from the mockup: label, title, author, progress.
   constexpr int LABEL_BASELINE = 31;
   constexpr int TITLE_BASELINE = 56;
@@ -466,17 +448,14 @@ void FlyleafHomeUi::drawBookCard(const Box& card, const Box& cover, const bool s
 void FlyleafHomeUi::drawPomodoro(const Box& bar, const Box& button, const bool barSelected, const bool buttonSelected) {
   const PomodoroView& p = drawn.pomodoro;
   const bool ink = !p.inverted;  // true: black on white; false: white on black
-  const int radius = CARD_RADIUS;
-
   if (p.inverted) {
-    renderer.fillRoundedRect(bar.x, bar.y, bar.w, bar.h, radius, Color::Black);
+    flyleafstyle::filledCard(renderer, bar.x, bar.y, bar.w, bar.h);
+    // A filled bar cannot thicken its outline: ring it just outside, like the action button.
     if (barSelected) {
-      // A filled bar cannot thicken its outline: ring it just outside, like the action button.
-      const Box ring = bar.grownBy(5);
-      renderer.drawRoundedRect(ring.x, ring.y, ring.w, ring.h, 3, radius + 5, true);
+      flyleafstyle::focusRing(renderer, bar.x, bar.y, bar.w, bar.h, 5, flyleafstyle::kCardRadius + 5, 3);
     }
   } else {
-    renderer.drawRoundedRect(bar.x, bar.y, bar.w, bar.h, barSelected ? 5 : 2, radius, true);
+    flyleafstyle::card(renderer, bar.x, bar.y, bar.w, bar.h, barSelected);
   }
 
   // The contents are laid out in the handheld bar's 74 px.
@@ -555,9 +534,9 @@ void FlyleafHomeUi::drawPomodoro(const Box& bar, const Box& button, const bool b
   }
 
   // The button is white in both states: outlined on the white bar, plain on the black one.
-  const int buttonR = BUTTON_RADIUS;
+  const int buttonR = flyleafstyle::kButtonRadius;
   renderer.fillRoundedRect(button.x, button.y, button.w, button.h, buttonR, Color::White);
-  if (!p.inverted) renderer.drawRoundedRect(button.x, button.y, button.w, button.h, 2, buttonR, true);
+  if (!p.inverted) flyleafstyle::card(renderer, button.x, button.y, button.w, button.h, false, buttonR);
   const char* command = commandLabel(p.primary);
   const flyleafhome::Icon glyph =
       p.primary == PomodoroCommand::Pause ? flyleafhome::Icon::Pause : flyleafhome::Icon::Play;
@@ -584,8 +563,7 @@ void FlyleafHomeUi::drawPomodoro(const Box& bar, const Box& button, const bool b
 
   if (buttonSelected) {
     // A ring just outside the button, in the colour that shows against the bar.
-    const Box ring = button.grownBy(5);
-    renderer.drawRoundedRect(ring.x, ring.y, ring.w, ring.h, 3, buttonR + 4, ink);
+    flyleafstyle::focusRing(renderer, button.x, button.y, button.w, button.h, 5, buttonR + 4, 3, ink);
   }
 }
 
@@ -623,9 +601,9 @@ void FlyleafHomeUi::drawTiles(const std::array<Box, HomeModel::kMaxTiles>& boxes
     const TileView& tile = drawn.tiles[i];
     const bool selected = showSelection && tile.enabled && selectedAction == tile.action;
     if (selected) {
-      renderer.fillRoundedRect(t.x, t.y, t.w, t.h, CARD_RADIUS, Color::Black);
+      flyleafstyle::filledCard(renderer, t.x, t.y, t.w, t.h);
     } else {
-      renderer.drawRoundedRect(t.x, t.y, t.w, t.h, 2, CARD_RADIUS, true);
+      flyleafstyle::card(renderer, t.x, t.y, t.w, t.h);
     }
     const bool ink = !selected;
     const int designH = std::min(t.h, DESIGN_H);
@@ -667,7 +645,7 @@ void FlyleafHomeUi::drawDesk(UiScreen& screen, const Box& area, const Action sel
   flyleafhome::drawIcon(renderer, flyleafhome::Icon::Home, l.homeIcon.x, l.homeIcon.y, true, 50);
   if (selectedAction == Action::ToggleMode) {
     const Box ring = l.homeIcon.grownBy(7);
-    renderer.drawRoundedRect(ring.x, ring.y, ring.w, ring.h, 2, 6, true);
+    flyleafstyle::card(renderer, ring.x, ring.y, ring.w, ring.h, false, flyleafstyle::kChipRadius);
   }
   drawBatteryStatus(area.x + area.w - L::kMargin, area.y + L::kStatusBaseline, area.y + L::kStatusBaseline - 13);
 
@@ -682,7 +660,7 @@ void FlyleafHomeUi::drawDesk(UiScreen& screen, const Box& area, const Action sel
     } else {
       snprintf(date, sizeof(date), "%d %s", drawn.clock.day, monthName(drawn.clock.month));
     }
-    trackedText(renderer, SMALL_FONT_ID, l.left, l.dateBaseline, upper(date).c_str(), leftWidth);
+    flyleafstyle::sectionLabel(renderer, SMALL_FONT_ID, l.left, l.dateBaseline, upper(date).c_str(), leftWidth);
   }
   textAt(renderer, CLOCK_50_FONT_ID, l.left, l.clockBaseline, drawn.clock.digits);
   if (drawn.clock.suffix[0] != '\0') {
@@ -699,7 +677,7 @@ void FlyleafHomeUi::drawDesk(UiScreen& screen, const Box& area, const Action sel
     drawDeskReading(l.reading);
     if (selectedAction == drawn.book.action) {
       const Box ring = l.reading.grownBy(6);
-      renderer.drawRoundedRect(ring.x, ring.y, ring.w, ring.h, 2, 6, true);
+      flyleafstyle::card(renderer, ring.x, ring.y, ring.w, ring.h, false, flyleafstyle::kChipRadius);
     }
   }
 
@@ -707,17 +685,17 @@ void FlyleafHomeUi::drawDesk(UiScreen& screen, const Box& area, const Action sel
   textFitted(renderer, UI_10_FONT_ID, l.expenses.x, l.expenses.y + l.expenses.h - 12, tr(STR_HOME_EXPENSES),
              l.expenses.w);
   if (selectedAction == Action::Expenses) {
-    renderer.drawRoundedRect(l.expenses.x - 4, l.expenses.y + 4, std::min(l.expenses.w, 110), l.expenses.h - 8, 2, 6,
-                             true);
+    flyleafstyle::card(renderer, l.expenses.x - 4, l.expenses.y + 4, std::min(l.expenses.w, 110), l.expenses.h - 8,
+                       false, flyleafstyle::kChipRadius);
   }
 
   // The command is an outlined button the width of the column (a clear touch target); selected, it fills black.
   const bool hintSelected = selectedAction == Action::PomodoroPrimary;
   const Box hintBox = l.hint;
   if (hintSelected) {
-    renderer.fillRoundedRect(hintBox.x, hintBox.y, hintBox.w, hintBox.h, 6, Color::Black);
+    flyleafstyle::filledCard(renderer, hintBox.x, hintBox.y, hintBox.w, hintBox.h, flyleafstyle::kChipRadius);
   } else {
-    renderer.drawRoundedRect(hintBox.x, hintBox.y, hintBox.w, hintBox.h, 2, 6, true);
+    flyleafstyle::card(renderer, hintBox.x, hintBox.y, hintBox.w, hintBox.h, false, flyleafstyle::kChipRadius);
   }
   // The command's own words, centred ("Pause timer", "Start break"); no icon (owner 2026-12-06).
   const char* command = deskCommandLabel(drawn.pomodoro.primary);
@@ -826,7 +804,7 @@ void FlyleafHomeUi::drawDeskToday(const DeskLayout& l, const Action selectedActi
              l.todayLabel.w);
   if (selectedAction == Action::Tasks) {
     const Box ring = Box{l.todayLabel.x - 4, l.todayLabel.y, std::min(l.todayLabel.w, 90), l.todayLabel.h};
-    renderer.drawRoundedRect(ring.x, ring.y, ring.w, ring.h, 2, 6, true);
+    flyleafstyle::card(renderer, ring.x, ring.y, ring.w, ring.h, false, flyleafstyle::kChipRadius);
   }
   for (int i = 0; i < drawn.deskTaskCount; ++i) {
     const TaskRowView& task = drawn.deskTasks[i];
@@ -836,7 +814,7 @@ void FlyleafHomeUi::drawDeskToday(const DeskLayout& l, const Action selectedActi
     renderer.drawRect(check.x + CHECK_INSET, boxY, CHECK_SIZE, CHECK_SIZE, 2, true);
     if (selectedAction == task.tick) {
       const Box ring = Box{check.x + CHECK_INSET, boxY, CHECK_SIZE, CHECK_SIZE}.grownBy(5);
-      renderer.drawRoundedRect(ring.x, ring.y, ring.w, ring.h, 2, 6, true);
+      flyleafstyle::card(renderer, ring.x, ring.y, ring.w, ring.h, false, flyleafstyle::kChipRadius);
     }
     const std::string text(task.title);
     const std::string due(task.due);
