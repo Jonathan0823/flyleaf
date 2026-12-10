@@ -95,7 +95,7 @@ void PomodoroSettings::dropDuplicates() {
   for (size_t i = 0; i < presetCount; i++) {
     const Preset current = presets[i];
     const Preset* const keptEnd = presets + kept;
-    const Preset* const same = std::find_if(presets, keptEnd, [&](const Preset& p) {
+    const Preset* const same = std::find_if(static_cast<const Preset*>(presets), keptEnd, [&](const Preset& p) {
       return p.workMinutes == current.workMinutes && p.breakMinutes == current.breakMinutes;
     });
     const size_t target = same == keptEnd ? kept : static_cast<size_t>(same - presets);
