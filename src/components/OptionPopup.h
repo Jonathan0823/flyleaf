@@ -75,6 +75,12 @@ class OptionPopup {
   bool handleInput(MappedInputManager& input, const std::function<void()>& requestUpdate) {
     if (!active) return false;
 
+    // Back first: a left-edge Back swipe also reports a raw (-1,-1) touch release, which the touch branch below
+    // would consume, and the input edge is gone by the next update.
+    if (input.wasReleased(MappedInputManager::Button::Back)) {
+      return handleButtons(false, false, false, true, requestUpdate);
+    }
+
     const freeink::ui::InputSnapshot snap = touchSnapshotFrom(input);
     if (snap.touchPressed || snap.touchReleased || snap.touchHeld) {
       // Interactions are registered on the render task; only route once the
@@ -150,7 +156,10 @@ class OptionPopup {
   }
 
   bool processRender(GfxRenderer& renderer, const MappedInputManager& input) const {
-    if (!active) return false;
+    if (!active) {
+      onScreen = false;
+      return false;
+    }
     const auto popupLabels = input.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
     GUI.drawButtonHints(renderer, popupLabels.btn1, popupLabels.btn2, popupLabels.btn3, popupLabels.btn4);
     render(renderer);
@@ -256,9 +265,14 @@ class OptionPopup {
     // every hit() call for this frame is done.
     interactions.publish();
     uiReady = true;
+    onScreen = true;
   }
 
   bool isActive() const { return active; }
+
+  // True once after show() replaced a popup that was still drawn (a callback opening the next popup). The new
+  // dialog only paints its own rectangle, so the host repaints its screen first when this returns true.
+  bool takeReplaced() const { return replaced.exchange(false); }
 
   // Close without firing the callback (the surface under the popup is going
   // away, e.g. its host screen closes from outside the popup's own input).
@@ -281,6 +295,7 @@ class OptionPopup {
     selectedIndex = currentIndex >= 0 && currentIndex < count ? currentIndex : 0;
     onSelectCallback = std::move(onSelect);
     message.clear();
+    replaced = onScreen.load();
     uiReady = false;
     active = count > 0;
   }
@@ -296,4 +311,7 @@ class OptionPopup {
   // uiReady closes the rebuild window exactly like UiListActivity::uiReady.
   mutable freeink::ui::InteractionBuffer<INTERACTION_CAPACITY> interactions;
   mutable std::atomic<bool> uiReady{false};
+  // onScreen: the last host render drew this popup; replaced: show() ran while it was still drawn.
+  mutable std::atomic<bool> onScreen{false};
+  mutable std::atomic<bool> replaced{false};
 };
