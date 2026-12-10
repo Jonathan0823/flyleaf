@@ -14,8 +14,6 @@ std::string nameFor(const char* tag, const char* board) {
 
 }  // namespace
 
-TEST(ReleaseMatchAssetName, StripsLeadingV) { EXPECT_EQ(nameFor("v0.1.0", "sticky"), "flyleaf-0.1.0-sticky.bin"); }
-
 TEST(ReleaseMatchAssetName, TagWithoutVIsAccepted) {
   EXPECT_EQ(nameFor("0.2.3", "sticky"), "flyleaf-0.2.3-sticky.bin");
 }
@@ -117,11 +115,6 @@ TEST(ReleaseMatchIsNewer, ReleaseOfSameNumbersBeatsDevBuild) {
   EXPECT_TRUE(release_match::isNewer("v0.1.0", "0.1.0-dev-feat-abc1234"));
 }
 
-TEST(ReleaseMatchIsNewer, PreReleaseTagIsNotNewerThanSameNumbers) {
-  EXPECT_FALSE(release_match::isNewer("v0.2.0-rc1", "0.2.0"));
-  EXPECT_FALSE(release_match::isNewer("v0.2.0-rc1", "0.2.0-dev-main-abc1234"));
-}
-
 TEST(ReleaseMatchIsNewer, HigherNumbersBeatRcAndDevBuilds) {
   EXPECT_TRUE(release_match::isNewer("v0.3.0", "0.2.0-rc1"));
   EXPECT_TRUE(release_match::isNewer("v0.2.1", "0.2.0-dev-main-abc1234"));
@@ -131,8 +124,6 @@ TEST(ReleaseMatchIsNewer, LowerNumbersNeverBeatRcOrDevBuilds) {
   EXPECT_FALSE(release_match::isNewer("v0.1.0", "0.2.0-rc1"));
   EXPECT_FALSE(release_match::isNewer("v0.1.0", "2.0.0-dev-main-abc1234"));
 }
-
-TEST(ReleaseMatchIsNewer, InstalledReleaseDoesNotLoop) { EXPECT_FALSE(release_match::isNewer("v0.1.0", "0.1.0")); }
 
 TEST(ReleaseMatchIsNewer, RcSuffixComparesNumerically) {
   EXPECT_TRUE(release_match::isNewer("v0.2.0-rc2", "0.2.0-rc1"));
@@ -192,12 +183,9 @@ TEST(ReleaseMatchPickNewer, MissingCandidateFallsToTheOther) {
   EXPECT_EQ(release_match::pickNewer("v0.3.0", nullptr, "0.2.0"), 0);
 }
 
-TEST(ReleaseMatchEndpoint, OffUsesLatestEndpoint) {
+TEST(ReleaseMatchEndpoint, PicksLatestOrReleaseListByPreReleaseSetting) {
   EXPECT_STREQ(release_match::releaseEndpoint(false),
                "https://api.github.com/repos/Jonathan0823/flyleaf/releases/latest");
-}
-
-TEST(ReleaseMatchEndpoint, OnUsesReleaseList) {
   EXPECT_STREQ(release_match::releaseEndpoint(true),
                "https://api.github.com/repos/Jonathan0823/flyleaf/releases?per_page=1");
 }

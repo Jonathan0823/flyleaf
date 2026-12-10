@@ -71,16 +71,12 @@ TEST(ShadeLevel, ThirdsOfTheBiggestDay) {
   EXPECT_EQ(shadeLevel(669, 1000), 2);
   EXPECT_EQ(shadeLevel(670, 1000), 3);
   EXPECT_EQ(shadeLevel(1000, 1000), 3);
-}
-
-TEST(ShadeLevel, TheOnlyDayWithSpendIsSolid) { EXPECT_EQ(shadeLevel(5000, 5000), 3); }
-
-TEST(ShadeLevel, LargestAmountsDoNotOverflow) {
-  EXPECT_EQ(shadeLevel(kMaxAmount * 31, kMaxAmount * 31), 3);
+  EXPECT_EQ(shadeLevel(kMaxAmount * 31, kMaxAmount * 31), 3);  // largest amounts do not overflow
   EXPECT_EQ(shadeLevel(kMaxAmount, kMaxAmount * 31), 1);
 }
 
 TEST(ShortAmount, ThousandsAreKAndMillionsAreJt) {
+  EXPECT_EQ(shortAmount(0), "");
   EXPECT_EQ(shortAmount(999), "999");
   EXPECT_EQ(shortAmount(1000), "1k");
   EXPECT_EQ(shortAmount(49000), "49k");
@@ -92,8 +88,6 @@ TEST(ShortAmount, ThousandsAreKAndMillionsAreJt) {
   EXPECT_EQ(shortAmount(1250000), "1.3jt");
   EXPECT_EQ(shortAmount(kMaxAmount), "1000.0jt");
 }
-
-TEST(ShortAmount, NothingIsEmpty) { EXPECT_EQ(shortAmount(0), ""); }
 
 TEST(StepDay, MovesOneDayAndCrossesIntoOtherMonths) {
   const int64_t today = tasks::dayOfCivil(2026, 12, 9);

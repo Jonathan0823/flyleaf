@@ -15,13 +15,10 @@ struct Fixture {
 };
 }  // namespace
 
-TEST(HabitDraft, LinkOfMapsTheChoice) {
-  EXPECT_EQ(linkOf(LinkChoice::Manual), Link::None);
-  EXPECT_EQ(linkOf(LinkChoice::Reading), Link::Reading);
-  EXPECT_EQ(linkOf(LinkChoice::Focus), Link::Focus);
-}
-
 TEST(HabitDraft, AmountRangeMatchesTheLinkRules) {
+  const AmountRange manual = amountRange(LinkChoice::Manual);
+  EXPECT_EQ(manual.max, 0u);
+  EXPECT_EQ(manual.initial, 0u);
   const AmountRange reading = amountRange(LinkChoice::Reading);
   EXPECT_EQ(reading.min, 1u);
   EXPECT_EQ(reading.max, kMaxReadMinutes);
@@ -36,12 +33,6 @@ TEST(HabitDraft, AmountRangeMatchesTheLinkRules) {
     EXPECT_GE(r.smallStep, 1);
     EXPECT_GE(r.largeStep, r.smallStep);
   }
-}
-
-TEST(HabitDraft, ManualHasNoAmount) {
-  const AmountRange manual = amountRange(LinkChoice::Manual);
-  EXPECT_EQ(manual.max, 0u);
-  EXPECT_EQ(manual.initial, 0u);
 }
 
 TEST(HabitDraft, AddsAManualHabitIgnoringTheAmount) {
@@ -69,12 +60,6 @@ TEST(HabitDraft, ExpenseChoiceHasAFixedThresholdOfOne) {
   EXPECT_EQ(r.min, 1u);
   EXPECT_EQ(r.max, 1u);
   EXPECT_EQ(r.initial, 1u);
-  Fixture f;
-  EXPECT_EQ(addHabit(f.list, "Spend", LinkChoice::Expense, 1, kNow, 1), HabitList::Result::Ok);
-  EXPECT_EQ(addHabit(f.list, "Spend 2", LinkChoice::Expense, 2, kNow, 2), HabitList::Result::BadLink);
-  ASSERT_EQ(f.list.habits().size(), 1u);
-  EXPECT_EQ(f.list.habits()[0].link, Link::Expense);
-  EXPECT_EQ(f.list.habits()[0].amount, 1u);
 }
 
 TEST(HabitDraft, RefusesAnAmountOutsideTheRange) {

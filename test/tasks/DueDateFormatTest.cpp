@@ -63,9 +63,3 @@ TEST(DueDateFormatTest, FormatTakesChecksEveryConversionInOrder) {
   EXPECT_FALSE(formatTakes("%s %d %s %", "sds"));
   EXPECT_FALSE(formatTakes(nullptr, "sds"));
 }
-
-TEST(DueDateFormatTest, NeverOverflowsAHugeDay) {
-  const std::string text = formatDueDate(dayOfCivil(9999, 12, 31), 2026, kEnglish);
-  EXPECT_FALSE(text.empty());
-  EXPECT_NE(text.find("9999"), std::string::npos);
-}

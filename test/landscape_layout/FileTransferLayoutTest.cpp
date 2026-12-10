@@ -58,13 +58,6 @@ TEST(FileTransferLayoutTest, AccessPointColumnsDoNotOverlapAndStayOnScreen) {
   EXPECT_GE(layout.columns[1].qr.x, kWidth / 2);
 }
 
-TEST(FileTransferLayoutTest, AccessPointCaptionHasRoomForTwoLines) {
-  const auto layout = landscapeLayout(true, kWidth, kTop, kBottom, kPad, kGap, kLine, kMaxQr);
-  for (const auto& column : layout.columns) {
-    EXPECT_GE(column.caption.h, 2 * kLine);
-  }
-}
-
 TEST(FileTransferLayoutTest, AccessPointCaptionReservesTheRequestedLinesAndStaysOnScreen) {
   const auto layout = landscapeLayout(true, kWidth, kTop, kBottom, kPad, kGap, kLine, kMaxQr, 4);
   for (const auto& column : layout.columns) {

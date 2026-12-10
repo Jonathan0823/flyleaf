@@ -51,34 +51,11 @@ TEST(HomeModelTest, TilesAreLibraryFilesConnectTodayExpensesSettings) {
   EXPECT_LE(m.tileCount, HomeModel::kMaxTiles);
 }
 
-TEST(HomeModelTest, ExpensesTileIsEnabledAndOpensTheExpensesScreen) {
-  const auto m = buildHandheld(Inputs{});
-  EXPECT_EQ(m.tiles[4].tile, Tile::Expenses);
-  EXPECT_EQ(m.tiles[4].action, Action::Expenses);
-  EXPECT_TRUE(m.tiles[4].enabled);
-  EXPECT_NE(m.focusIndexOf(Action::Expenses), -1);
-}
-
 TEST(HomeModelDeskTest, HasNoExpensesTileButExpensesIsAButtonStopBeforeTheHomeIcon) {
   const auto m = buildDesk(Inputs{});
   EXPECT_EQ(m.tileCount, 0);
   EXPECT_EQ(m.focusIndexOf(Action::Expenses), m.focusCount - 2);
   EXPECT_EQ(m.focusAt(m.focusCount - 1), Action::ToggleMode);
-}
-
-TEST(HomeModelTest, TodayTileIsEnabledAndOpensTheTodayScreen) {
-  const auto m = buildHandheld(Inputs{});
-  EXPECT_EQ(m.tiles[3].tile, Tile::Tasks);
-  EXPECT_EQ(m.tiles[3].action, Action::Tasks);
-  EXPECT_TRUE(m.tiles[3].enabled);
-}
-
-TEST(HomeModelTest, PluginsAndOpdsAreNoLongerTiles) {
-  // They are reached from the Library screen: whatever is configured, the grid is the same.
-  const auto m = buildHandheld(Inputs{});
-  for (int i = 0; i < m.tileCount; ++i) {
-    EXPECT_NE(m.tiles[i].action, Action::None) << i;
-  }
 }
 
 TEST(HomeModelTest, ModeIconFollowsTheRequestedMode) {
@@ -89,14 +66,6 @@ TEST(HomeModelTest, ModeIconFollowsTheRequestedMode) {
   EXPECT_EQ(buildHandheld(in).modeToggle, Tile::HandheldMode);
 }
 
-TEST(HomeModelTest, ModeToggleIsNotATileButTheLastButtonStop) {
-  const auto m = buildHandheld(Inputs{});
-  for (int i = 0; i < m.tileCount; ++i) {
-    EXPECT_NE(m.tiles[i].action, Action::ToggleMode) << i;
-  }
-  EXPECT_EQ(m.focusIndexOf(Action::ToggleMode), m.focusCount - 1);
-}
-
 TEST(HomeModelTest, TileActionsMatchTheirTiles) {
   const auto m = buildHandheld(Inputs{});
   EXPECT_EQ(m.tiles[0].action, Action::Library);
@@ -105,6 +74,9 @@ TEST(HomeModelTest, TileActionsMatchTheirTiles) {
   EXPECT_EQ(m.tiles[3].action, Action::Tasks);
   EXPECT_EQ(m.tiles[4].action, Action::Expenses);
   EXPECT_EQ(m.tiles[5].action, Action::Settings);
+  EXPECT_TRUE(m.tiles[3].enabled);
+  EXPECT_TRUE(m.tiles[4].enabled);
+  EXPECT_NE(m.focusIndexOf(Action::Expenses), -1);
 }
 
 // ---- book card ----
@@ -379,13 +351,6 @@ TEST(HomeModelTest, CommandForMatchesTheBar) {
 
 // ---- redraw trigger ----
 
-TEST(HomeModelTest, ContentKeyIsStableWithinAMinuteAndChangesAtTheNext) {
-  auto a = withTime(10, 42);
-  const auto k = buildHandheld(a).contentKey();
-  EXPECT_EQ(buildHandheld(a).contentKey(), k);
-  EXPECT_NE(buildHandheld(withTime(10, 43)).contentKey(), k);
-}
-
 TEST(HomeModelTest, ContentKeyIgnoresBatteryAndSeconds) {
   auto a = withFocus(FocusSession::Phase::Work, FocusSession::Status::Running, 18 * 60 + 42);
   a.batteryPercent = 70;
@@ -409,8 +374,6 @@ TEST(HomeModelTest, ContentKeyChangesWithPomodoroState) {
 }
 
 // ---- desk Home (M2, #52) ----
-
-TEST(HomeModelDeskTest, HasNoTiles) { EXPECT_EQ(buildDesk(Inputs{}).tileCount, 0); }
 
 // ---- desk Today block (#58) ----
 

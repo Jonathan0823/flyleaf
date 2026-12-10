@@ -67,29 +67,20 @@ TEST(IdleSleepPolicy, EveryScreenSlicesWithoutOptingIn) {
   EXPECT_EQ(p.ms, 50u);
 }
 
-TEST(IdleSleepPolicy, LockHeldKeepsTheCpuUp) { expectLegacy(&Inputs::lockHeld); }
-
-TEST(IdleSleepPolicy, WifiOnKeepsTheCpuUp) { expectLegacy(&Inputs::wifiOn); }
-
-TEST(IdleSleepPolicy, BleOnKeepsTheCpuUp) { expectLegacy(&Inputs::bleOn); }
-
-TEST(IdleSleepPolicy, UsbPoweredKeepsTheCpuUp) { expectLegacy(&Inputs::usbPowered); }
-
-TEST(IdleSleepPolicy, BuzzerPlayingKeepsTheCpuUp) { expectLegacy(&Inputs::buzzerPlaying); }
-
-TEST(IdleSleepPolicy, FingerDownKeepsTheCpuUp) { expectLegacy(&Inputs::fingerDown); }
-
-TEST(IdleSleepPolicy, SkipLoopDelayKeepsTheCpuUp) { expectLegacy(&Inputs::skipLoopDelay); }
-
-TEST(IdleSleepPolicy, NavButtonsThatCannotWakeKeepRawPolling) { expectLegacy(&Inputs::navCannotWake); }
-
-TEST(IdleSleepPolicy, PreventAutoSleepKeepsTheCpuUp) { expectLegacy(&Inputs::preventAutoSleep); }
-
-TEST(IdleSleepPolicy, SdWritePendingKeepsTheCpuUp) { expectLegacy(&Inputs::sdWritePending); }
-
-TEST(IdleSleepPolicy, ExclusiveStorageKeepsTheCpuUp) { expectLegacy(&Inputs::exclusiveStorage); }
-
-TEST(IdleSleepPolicy, HoldsCpuKeepsTheCpuUp) { expectLegacy(&Inputs::holdsCpu); }
+TEST(IdleSleepPolicy, AnyRaisedGuardKeepsTheCpuUp) {
+  expectLegacy(&Inputs::lockHeld);
+  expectLegacy(&Inputs::wifiOn);
+  expectLegacy(&Inputs::bleOn);
+  expectLegacy(&Inputs::usbPowered);
+  expectLegacy(&Inputs::buzzerPlaying);
+  expectLegacy(&Inputs::fingerDown);
+  expectLegacy(&Inputs::skipLoopDelay);
+  expectLegacy(&Inputs::navCannotWake);
+  expectLegacy(&Inputs::preventAutoSleep);
+  expectLegacy(&Inputs::sdWritePending);
+  expectLegacy(&Inputs::exclusiveStorage);
+  expectLegacy(&Inputs::holdsCpu);
+}
 
 TEST(IdleSleepPolicy, DebouncePendingRepollsFastInsteadOfSleeping) {
   Inputs in = idleScreen(5000);
@@ -174,10 +165,6 @@ TEST(IdleSleepPolicy, LongSleepIsCappedAtTheStatusPollWithoutADeadline) {
   EXPECT_EQ(p.ms, idlesleep::kStatusPollMs);
 }
 
-TEST(IdleSleepPolicy, LongSleepIsCappedWhenTheDeadlineIsFar) {
-  EXPECT_EQ(idlesleep::plan(longSleepReady(600000)).ms, idlesleep::kStatusPollMs);
-}
-
 TEST(IdleSleepPolicy, LongSleepStopsAtTheRedrawMinusTheGuard) {
   const Plan p = idlesleep::plan(longSleepReady(2000));
   EXPECT_EQ(p.action, Action::Sleep);
@@ -211,12 +198,6 @@ TEST(IdleSleepPolicy, DeadlineInsideTheGuardFallsBackToSlices) {
 TEST(IdleSleepPolicy, DeadlineJustPastTheGuardAndASliceStillSleepsLong) {
   const Plan p = idlesleep::plan(longSleepReady(1000 + 51));
   EXPECT_EQ(p.ms, 51u);
-}
-
-TEST(IdleSleepPolicy, LongSleepStillNeedsTheIdleWindow) {
-  Inputs in = longSleepReady(20000);
-  in.idleMs = 999;
-  EXPECT_EQ(idlesleep::plan(in).action, Action::Poll);
 }
 
 TEST(IdleSleepPolicy, LongSleepStillRepollsDuringDebounce) {

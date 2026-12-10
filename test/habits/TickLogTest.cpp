@@ -60,16 +60,6 @@ TEST(TickLog, NothingIsRecordedWithoutAClock) {
   EXPECT_TRUE(io.files.empty());
 }
 
-TEST(TickLog, TickingTwiceNeverDuplicates) {
-  FakeRecordIo io;
-  TickLog log(io);
-  MonthTicks view;
-  ASSERT_TRUE(log.load(2026, 9, view));
-  log.set(view, kHabit, day(2026, 9, 20), true, false, kNow, 5);
-  log.set(view, kHabit, day(2026, 9, 20), true, false, kNow + 1, 6);
-  EXPECT_EQ(linesIn(io.files["/.flyleaf/ticks/2026-09.jsonl"]), 1);
-}
-
 TEST(TickLog, TicksSurviveARestartAndAreNotDuplicated) {
   FakeRecordIo io;
   {

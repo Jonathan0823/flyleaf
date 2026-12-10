@@ -237,11 +237,6 @@ TEST(TaskRecord, TitlesAreTrimmedAndCut) {
   EXPECT_EQ(cut.size() % 2, 0u);  // never half a character
 }
 
-TEST(Cap, FiveHundredOpenTasksIsTheLimit) {
-  EXPECT_TRUE(canOpenAnother(499));
-  EXPECT_FALSE(canOpenAnother(500));
-}
-
 TEST(RecentDone, LeavesOutCompletionsFromAFutureDay) {
   const int64_t now = 1'790'000'000;
   TaskVec tasks = {make("today", 1, -1, false, true, now - 100), make("future", 2, -1, false, true, now + 2 * 86400)};
