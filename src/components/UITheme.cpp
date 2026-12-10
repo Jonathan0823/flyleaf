@@ -57,7 +57,8 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type, const bool clampSettin
     if (clampSetting) SETTINGS.uiTheme = CrossPointSettings::LYRA;
   }
 
-  currentDeskMetrics = nullptr;
+  // Committed with the theme below; an allocation failure returns early and keeps the old theme and its metrics.
+  const ThemeMetrics* deskMetrics = nullptr;
   switch (type) {
     case CrossPointSettings::UI_THEME::CLASSIC:
       LOG_DBG("UI", "Using Classic theme");
@@ -86,7 +87,7 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type, const bool clampSettin
       }
       currentTheme = std::move(theme);
       currentMetrics = &FlyleafMetrics::values;
-      currentDeskMetrics = &FlyleafMetrics::deskValues;
+      deskMetrics = &FlyleafMetrics::deskValues;
       LOG_DBG("UI", "Using Flyleaf theme");
       break;
     }
@@ -101,6 +102,7 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type, const bool clampSettin
       currentMetrics = &Lyra3CoversMetrics::values;
       break;
   }
+  currentDeskMetrics = deskMetrics;
   metricsValid = false;
 }
 
