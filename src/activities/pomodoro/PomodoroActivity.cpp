@@ -152,19 +152,23 @@ void PomodoroActivity::editLength(const char* const activityName, const StrId ti
     return;
   }
   startActivityForResult(std::move(selector), [this, work](const ActivityResult& result) {
+    bool duplicate = false;
     if (!result.isCancelled) {
       PomodoroSettings next = FOCUS.settings();
       const uint32_t minutes = std::get<IntervalResult>(result.data).value;
-      if (work) {
-        next.setWorkMinutes(minutes);
-      } else {
-        next.setBreakMinutes(minutes);
-      }
-      FOCUS.updateSettings(next);
+      const auto edited = work ? next.setWorkMinutes(minutes) : next.setBreakMinutes(minutes);
+      if (edited == PomodoroSettings::SetResult::Changed) FOCUS.updateSettings(next);
+      duplicate = edited == PomodoroSettings::SetResult::Duplicate;
     }
     lastRevision = FOCUS.revision();
     lastMinutes = displayMinutes();
     requestUpdate();
+    if (duplicate) {
+      const std::string ok = tr(STR_OK_BUTTON);
+      const char* okOption[] = {ok.c_str()};
+      // showMessage replaces this callback and destroys its captures (`this`): it must be the last thing used.
+      optionPopup.showMessage("", tr(STR_POMODORO_ALREADY_SAVED), okOption, 1, 0, [](int) {});
+    }
   });
 }
 
