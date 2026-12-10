@@ -93,6 +93,9 @@ class UiListActivity : public Activity, protected UiAppHost {
   // SDK resolves fonts, content padding and touch minimum before measuring.
   // selectionOffset reserves leading ring entries such as the tab bar.
   void syncListViewport(UiScreen& screen, freeink::ui::ListProps& props, int selectionOffset = 0);
+  // Flyleaf theme only (no-op otherwise): bold row titles over the SMALL subtitles and a 1 px black rule between rows,
+  // the look of the Expenses Day list. Call before screen.list(props).
+  void applyFlyleafRowStyle(UiScreen& screen, freeink::ui::ListProps& props) const;
   // Move the selection to index and pull the viewport to it.
   void moveSelectionTo(int index);
 

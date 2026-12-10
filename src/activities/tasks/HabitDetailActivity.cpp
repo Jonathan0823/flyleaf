@@ -11,6 +11,8 @@
 
 #include "MappedInputManager.h"
 #include "calendar/MonthCalendar.h"
+#include "components/FlyleafStatCards.h"
+#include "components/FlyleafStyle.h"
 #include "components/MonthNavRow.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -121,9 +123,18 @@ HabitDetailActivity::Layout HabitDetailActivity::layout() {
   l.left = metrics.contentSidePadding;
   l.width = pageWidth - 2 * l.left;
   const habits::Habit* habit = list.find(habitId);
-  const int textLines = (habit != nullptr && habit->link != habits::Link::None) ? 3 : 2;
+  const bool hasLink = habit != nullptr && habit->link != habits::Link::None;
   int y = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing * 2;
-  y += textLines * (lineHeight + metrics.verticalSpacing) + metrics.verticalSpacing;
+  if (UITheme::hasFlyleafHome()) {
+    // Two stat cards (current and best streak), then the link line when the Habit has one.
+    l.cardsY = y;
+    l.cardH = renderer.getLineHeight(SMALL_FONT_ID) + lineHeight + 16;
+    y += l.cardH + metrics.verticalSpacing;
+    if (hasLink) y += lineHeight + metrics.verticalSpacing;
+  } else {
+    y += (hasLink ? 3 : 2) * (lineHeight + metrics.verticalSpacing);
+  }
+  y += metrics.verticalSpacing;
   l.navY = y;
   l.navH = std::max(lineHeight * 2, 52);
   l.arrowW = std::max(l.navH, 72);
@@ -260,10 +271,26 @@ void HabitDetailActivity::render(RenderLock&&) {
       renderer.drawText(UI_10_FONT_ID, l.left, y, fitted.c_str(), true, style);
       y += lineHeight + metrics.verticalSpacing;
     };
-    snprintf(line, sizeof(line), tr(STR_HABITS_CURRENT_STREAK), static_cast<unsigned>(streak));
-    drawLine(line, EpdFontFamily::BOLD);
-    snprintf(line, sizeof(line), tr(STR_HABITS_BEST_STREAK), static_cast<unsigned>(best));
-    drawLine(line, EpdFontFamily::REGULAR);
+    if (l.cardH > 0) {
+      // Flyleaf: one card each for the current and the best streak, label over a bold value.
+      const int smallH = renderer.getLineHeight(SMALL_FONT_ID);
+      const char* const formats[2] = {tr(STR_HABITS_CURRENT_STREAK), tr(STR_HABITS_BEST_STREAK)};
+      const unsigned values[2] = {static_cast<unsigned>(streak), static_cast<unsigned>(best)};
+      for (int i = 0; i < 2; ++i) {
+        const flyleafcards::Column c = flyleafcards::column(l.left, l.width, 12, 2, i);
+        snprintf(line, sizeof(line), formats[i], values[i]);
+        char label[32];
+        const char* value = flyleafcards::splitLabelValue(line, label, sizeof(label));
+        flyleafstyle::card(renderer, c.x, l.cardsY, c.w, l.cardH, false, flyleafstyle::kSmallCardRadius);
+        flyleafstyle::labelValue(renderer, c.x + 8, l.cardsY + 5, l.cardsY + 5 + smallH, label, value);
+      }
+      y = l.cardsY + l.cardH + metrics.verticalSpacing;
+    } else {
+      snprintf(line, sizeof(line), tr(STR_HABITS_CURRENT_STREAK), static_cast<unsigned>(streak));
+      drawLine(line, EpdFontFamily::BOLD);
+      snprintf(line, sizeof(line), tr(STR_HABITS_BEST_STREAK), static_cast<unsigned>(best));
+      drawLine(line, EpdFontFamily::REGULAR);
+    }
     if (habit->link == habits::Link::Reading) {
       snprintf(line, sizeof(line), tr(STR_HABITS_LINKED_READ), static_cast<unsigned>(habit->amount));
       drawLine(line, EpdFontFamily::REGULAR);
@@ -277,7 +304,7 @@ void HabitDetailActivity::render(RenderLock&&) {
     if (today.valid && cal.year() != 0) {
       // Month row: "<"  December 2026  ">"
       monthnav::draw(renderer, {l.left, l.width, l.navY, l.navH, l.arrowW}, cal.year(), cal.month(), true,
-                     /*rounded=*/false);
+                     /*rounded=*/l.cardH > 0);
 
       for (int c = 0; c < 7; ++c) {
         char wd[8];
