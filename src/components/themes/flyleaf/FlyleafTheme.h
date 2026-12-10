@@ -3,7 +3,7 @@
 #include "components/themes/lyra/LyraTheme.h"
 
 // Flyleaf theme metrics: Lyra with the Flyleaf shape language (24 px margins, black-fill
-// selection, radius 10-12). Header metrics stay as Lyra's; the header is unchanged for now.
+// selection, radius 10-12). Handheld header metrics stay as Lyra's; desk uses the slim row (deskValues).
 namespace FlyleafMetrics {
 constexpr ThemeMetrics make() {
   ThemeMetrics m = LyraMetrics::values;
@@ -19,7 +19,23 @@ constexpr ThemeMetrics make() {
   return m;
 }
 constexpr ThemeMetrics values = make();
+
+// Desk (landscape): the header is one 56 px row (back + title left, clock centred, right label and
+// battery right, 2 px rule). Handheld keeps Lyra's 84 px header.
+constexpr ThemeMetrics makeDesk() {
+  ThemeMetrics m = make();
+  m.headerHeight = 56;
+  m.headerUnderlineSize = 2;
+  m.headerClockCentered = true;
+  m.headerSingleRow = true;
+  return m;
+}
+constexpr ThemeMetrics deskValues = makeDesk();
 }  // namespace FlyleafMetrics
 
-// Subclasses LyraTheme and overrides nothing yet: this issue changes metrics only.
-class FlyleafTheme : public LyraTheme {};
+// Subclasses LyraTheme; the desk header's right label is placed by hand so it clears the centred clock.
+class FlyleafTheme : public LyraTheme {
+ public:
+  void drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle = nullptr,
+                  bool backButton = true) const override;
+};

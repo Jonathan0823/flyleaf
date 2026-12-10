@@ -64,6 +64,8 @@ struct ThemeMetrics {
   bool headerShowsClock = true;
   // Clock slot: centered on the band, or on the left after the back arrow.
   bool headerClockCentered = true;
+  // One-row header (Flyleaf desk): status chrome is centred on the whole row, no top strip.
+  bool headerSingleRow = false;
   int menuRowHeight;
   int menuSpacing;
 
