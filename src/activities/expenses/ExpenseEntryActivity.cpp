@@ -58,6 +58,7 @@ void ExpenseEntryActivity::onEnter() {
   app.on(ACTION_NEXT, &ExpenseEntryActivity::onNextEvent, this);
   app.on(ACTION_CATEGORY, &ExpenseEntryActivity::onCategoryEvent, this);
   app.on(ACTION_MORE, &ExpenseEntryActivity::onMoreEvent, this);
+  app.on(ACTION_ADD_CATEGORY, &ExpenseEntryActivity::onAddCategoryEvent, this);
   app.setScreen(&ExpenseEntryActivity::screenTrampoline, this);
   if (!categoriesLoaded) {
     LOG_ERR("EXPE", "Could not read the Categories file");
@@ -94,9 +95,15 @@ void ExpenseEntryActivity::onMoreEvent(const fui::ActionEvent&, void* user) {
   self->openMore();
 }
 
+void ExpenseEntryActivity::onAddCategoryEvent(const fui::ActionEvent&, void* user) {
+  auto* self = static_cast<ExpenseEntryActivity*>(user);
+  self->app.clearTapFlash();
+  self->addCategory();
+}
+
 int ExpenseEntryActivity::stepCount() const {
   if (step == Step::Amount) return kPadKeys + 1;
-  return static_cast<int>(categories.names().size()) + (showsMore() ? 1 : 0);
+  return static_cast<int>(categories.names().size()) + (showsMore() ? 2 : 1);
 }
 
 void ExpenseEntryActivity::moveHighlight(int delta) {
@@ -120,6 +127,10 @@ void ExpenseEntryActivity::activateHighlight() {
   }
   if (showsMore() && highlight == moreIndex()) {
     openMore();
+    return;
+  }
+  if (step == Step::Category && highlight == addIndex()) {
+    addCategory();
     return;
   }
   pickCategory(highlight);
@@ -182,9 +193,13 @@ void ExpenseEntryActivity::goBack() {
 void ExpenseEntryActivity::pickCategory(int index) {
   const auto& names = categories.names();
   if (step != Step::Category || index < 0 || index >= static_cast<int>(names.size())) return;
+  const std::string category(names[index].data(), names[index].size());  // a copy: the list can change
+  saveWithCategory(category);
+}
+
+void ExpenseEntryActivity::saveWithCategory(std::string_view category) {
   const int64_t now = FocusService::now();
   const tasks::DayContext ctx = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
-  const std::string_view category(names[index].data(), names[index].size());
   if (mode == Mode::EditCategory) {
     expenses::ExpenseLog::Edit change;
     change.category = std::string(category);
@@ -196,6 +211,62 @@ void ExpenseEntryActivity::pickCategory(int index) {
   // The first Expense of a Day ticks the Habits linked to Expenses.
   if (result == expenses::ExpenseLog::Result::Ok) habitlinker::onExpenseSaved(day.value_or(ctx.today));
   finishWith(result);
+}
+
+// "+ Add": the keyboard, then the new Category (or the one with that name) saves the Expense like a tap on its tile.
+void ExpenseEntryActivity::addCategory() {
+  if (step != Step::Category) return;
+  if (categories.names().size() >= expenses::kMaxCategories) {
+    showMessage(StrId::STR_EXPENSES_CATEGORY_CAP);
+    return;
+  }
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_EXPENSES_NEW_CATEGORY),
+                                                           std::string(), expenses::kMaxCategoryBytes, InputType::Text);
+  if (!keyboard) {
+    LOG_ERR("EXPE", "OOM: keyboard");
+    showMessage(StrId::STR_EXPENSES_NO_MEMORY);
+    return;
+  }
+  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
+    if (!result.isCancelled) onCategoryNamed(std::get<KeyboardResult>(result.data).text);
+  });
+}
+
+void ExpenseEntryActivity::onCategoryNamed(const std::string& text) {
+  const bool blank = std::all_of(text.begin(), text.end(), [](char c) { return c == ' ' || c == '\t'; });
+  if (blank) return;  // back to the grid quietly, the amount, note and Day are kept
+  using Result = expenses::CategoryList::Result;
+  std::string chosen;
+  const Result result = categories.addOrFind(FocusService::now(), randomBits(), text, chosen);
+  switch (result) {
+    case Result::Ok:
+      break;
+    case Result::Cap:
+      showMessage(StrId::STR_EXPENSES_CATEGORY_CAP);
+      return;
+    case Result::NoClock:
+      showMessage(StrId::STR_TASKS_SET_CLOCK_FIRST);
+      return;
+    case Result::BadName:
+      showMessage(StrId::STR_EXPENSES_CATEGORY_BAD_NAME);
+      return;
+    case Result::OutOfMemory:
+      showMessage(StrId::STR_EXPENSES_NO_MEMORY);
+      return;
+    default:
+      showMessage(StrId::STR_EXPENSES_CATEGORY_SAVE_FAILED);
+      return;
+  }
+  {
+    // The grid has a new tile: highlight it and drop the hit table of the old one. It stays if the save below fails.
+    RenderLock lock(*this);
+    closeRouting();
+    const auto& names = categories.names();
+    for (size_t i = 0; i < names.size(); ++i) {
+      if (chosen == names[i].c_str()) highlight = static_cast<int>(i);
+    }
+  }
+  saveWithCategory(chosen);
 }
 
 void ExpenseEntryActivity::finishWith(expenses::ExpenseLog::Result result) {
@@ -312,11 +383,20 @@ void ExpenseEntryActivity::buildScreen(UiScreen& screen) {
   } else {
     const auto& names = categories.names();
     count = static_cast<int>(std::min(names.size(), expenses::kMaxCategories));
+    uint8_t footerCount = 0;
     if (mode == Mode::Add) {
-      fui::State moreState = fui::StateNormal;
-      if (highlight == moreIndex()) moreState |= fui::StateSelected;
-      screen.button(tr(STR_EXPENSES_MORE), ACTION_MORE, 0, moreState, fui::LayoutAnchor::Bottom);
+      footerActions[footerCount] = fui::FooterAction{};
+      footerActions[footerCount].label = tr(STR_EXPENSES_MORE);
+      footerActions[footerCount].action = ACTION_MORE;
+      if (highlight == moreIndex()) footerActions[footerCount].state |= fui::StateSelected;
+      ++footerCount;
     }
+    footerActions[footerCount] = fui::FooterAction{};
+    footerActions[footerCount].label = tr(STR_EXPENSES_ADD_BUTTON);
+    footerActions[footerCount].action = ACTION_ADD_CATEGORY;
+    if (highlight == addIndex()) footerActions[footerCount].state |= fui::StateSelected;
+    ++footerCount;
+    screen.footer(footerActions, footerCount, fui::LayoutAnchor::Bottom);  // halves of one row; alone, full width
     rows = (count + kGridColumns - 1) / kGridColumns;
     for (int i = 0; i < count; ++i) {
       gridItems[i] = fui::TileGridItem{};

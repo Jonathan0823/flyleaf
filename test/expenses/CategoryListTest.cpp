@@ -81,6 +81,37 @@ TEST(CategoryListEdit, AddPutsTheCategoryBeforeOther) {
   EXPECT_EQ(namesOf(again), names);
 }
 
+TEST(CategoryListEdit, AddOrFindUsesTheExistingCategoryAsSpelledInTheList) {
+  FakeRecordIo io;
+  CategoryList list(io);
+  ASSERT_TRUE(list.load(kNow, 7));
+  std::string chosen;
+  ASSERT_EQ(list.addOrFind(kNow, 100, "  fOOD ", chosen), CategoryList::Result::Ok);
+  EXPECT_EQ(chosen, "Food");
+  ASSERT_EQ(list.addOrFind(kNow, 100, "other", chosen), CategoryList::Result::Ok);
+  EXPECT_EQ(chosen, "Other");
+  EXPECT_EQ(list.names().size(), 7u);  // nothing was added
+}
+
+TEST(CategoryListEdit, AddOrFindAddsANewNameBeforeOtherAndReportsFailures) {
+  FakeRecordIo io;
+  CategoryList list(io);
+  ASSERT_TRUE(list.load(kNow, 7));
+  std::string chosen;
+  ASSERT_EQ(list.addOrFind(kNow, 100, " Coffee ", chosen), CategoryList::Result::Ok);
+  EXPECT_EQ(chosen, "Coffee");
+  EXPECT_EQ(namesOf(list)[6], "Coffee");
+  EXPECT_EQ(list.addOrFind(kNow, 101, "   ", chosen), CategoryList::Result::BadName);
+  EXPECT_EQ(list.addOrFind(0, 101, "Tea", chosen), CategoryList::Result::NoClock);
+  for (uint32_t i = 0; i < 4; ++i) {
+    ASSERT_EQ(list.addOrFind(kNow, 200 + i, "Extra" + std::to_string(i), chosen), CategoryList::Result::Ok);
+  }
+  EXPECT_EQ(list.addOrFind(kNow, 300, "OneTooMany", chosen), CategoryList::Result::Cap);
+  // A name already there still resolves at the cap.
+  ASSERT_EQ(list.addOrFind(kNow, 301, "coffee", chosen), CategoryList::Result::Ok);
+  EXPECT_EQ(chosen, "Coffee");
+}
+
 TEST(CategoryListEdit, AnIdAlreadyOnTheFileIsNeverReused) {
   FakeRecordIo io;
   CategoryList list(io);

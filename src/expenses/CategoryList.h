@@ -8,8 +8,8 @@
 #include "records/EditableStore.h"
 
 // The Expense Categories (GLOSSARY.md: Category), /.flyleaf/expense-categories.jsonl, seeded once when the file is
-// missing. At most 12 (the 3x4 device grid); Other is always last and can't be renamed or deleted. The device reads
-// them, the web page edits them. Saved Expenses keep the name they were saved with. Pure: file access is a RecordIo.
+// missing. At most 12 (the 3x4 device grid); Other is always last and can't be renamed or deleted. The web page edits them; the device
+// only adds (the Category step's "+ Add"). Saved Expenses keep the name they were saved with. Pure: file access is a RecordIo.
 //
 //   {"id","t":"expcat","v":1,"c","u"[,"del"],"name":"Food"[,"o":3]}   "o": place in the list, else file order
 namespace expenses {
@@ -56,6 +56,9 @@ class CategoryList {
   Result rename(int64_t now, std::string_view id, std::string_view name);
   Result remove(int64_t now, std::string_view id);
   // `order`: the ids of every Category except Other, in the new order. One save.
+  // add(), except that a name already in the list (ASCII case ignored, Other included) is not an error: Ok, with
+  // `chosen` set to that Category as it is spelled in the list. On a new name `chosen` is the saved name.
+  Result addOrFind(int64_t now, uint32_t random, std::string_view name, std::string& chosen);
   Result reorder(int64_t now, const std::vector<std::string>& order);
 
  private:

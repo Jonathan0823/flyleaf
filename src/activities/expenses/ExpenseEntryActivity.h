@@ -15,7 +15,9 @@
 
 // Adding an Expense in about three taps: amount on a number pad (with 000), Next, then a Category on the 3x4 grid,
 // which saves it for now. In Add mode "More" sets a note and a Day first. EditAmount / EditCategory reuse the pad /
-// grid for an existing Expense. `initialDay` (Add mode) starts on that absolute Day (see tasks::dayOfCivil), as if
+// grid for an existing Expense. A bottom row on the grid has "More" (Add mode) and "+ Add": a new Category from the
+// keyboard, saved with the Expense at once (a name already in the list is used as spelled there). A Category that was
+// added stays even when the Expense then fails to save. `initialDay` (Add mode) starts on that absolute Day (see tasks::dayOfCivil), as if
 // chosen under "More"; it is kept as a Day, so a save after midnight still lands on it or is refused as out of range.
 // Back from the grid returns to the pad; Back from the pad closes. Allows auto-sleep.
 class ExpenseEntryActivity final : public Activity, private UiAppHost {
@@ -36,6 +38,7 @@ class ExpenseEntryActivity final : public Activity, private UiAppHost {
   static constexpr freeink::ui::ActionId ACTION_NEXT = 2;
   static constexpr freeink::ui::ActionId ACTION_CATEGORY = 3;
   static constexpr freeink::ui::ActionId ACTION_MORE = 4;
+  static constexpr freeink::ui::ActionId ACTION_ADD_CATEGORY = 5;
   static constexpr int kPadKeys = 12;  // 1-9, 000, 0, delete
   static constexpr int kKeyThousands = 100;
   static constexpr int kKeyDelete = 101;
@@ -46,6 +49,7 @@ class ExpenseEntryActivity final : public Activity, private UiAppHost {
   static void onNextEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onCategoryEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onMoreEvent(const freeink::ui::ActionEvent& event, void* user);
+  static void onAddCategoryEvent(const freeink::ui::ActionEvent& event, void* user);
 
   void buildScreen(UiScreen& screen);
   void drawReadout();
@@ -56,12 +60,17 @@ class ExpenseEntryActivity final : public Activity, private UiAppHost {
   void goNext();
   void goBack();
   void pickCategory(int index);
+  void saveWithCategory(std::string_view category);
+  void addCategory();
+  void onCategoryNamed(const std::string& text);
   void showMessage(StrId message);
   void finishWith(expenses::ExpenseLog::Result result);
   void openMore();
   void askNote();
   bool showsMore() const { return mode == Mode::Add && step == Step::Category; }
   int moreIndex() const { return static_cast<int>(categories.names().size()); }
+  // "+ Add" follows "More" (Add mode) or the tiles (EditCategory mode) in the highlight order.
+  int addIndex() const { return moreIndex() + (showsMore() ? 1 : 0); }
 
   Mode mode;
   expenses::Expense editing;
@@ -74,6 +83,7 @@ class ExpenseEntryActivity final : public Activity, private UiAppHost {
   int highlight = 0;
   bool categoriesLoaded = false;
   OptionPopup optionPopup;
+  freeink::ui::FooterAction footerActions[2];  // the Category step's bottom row
   // TileGridProps embeds a StyleSet, so keep it (and the items) off the render stack.
   freeink::ui::TileGridProps gridProps;
   freeink::ui::TileGridItem gridItems[expenses::kMaxCategories > kPadKeys ? expenses::kMaxCategories : kPadKeys];

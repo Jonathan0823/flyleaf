@@ -191,6 +191,21 @@ CategoryList::Result CategoryList::add(int64_t now, uint32_t random, std::string
   return Result::Ok;
 }
 
+CategoryList::Result CategoryList::addOrFind(int64_t now, uint32_t random, std::string_view name,
+                                            std::string& chosen) {
+  const std::string clean = cleanName(name);
+  if (clean.empty()) return Result::BadName;
+  for (const auto& existing : list) {
+    if (sameName(existing.c_str(), clean)) {
+      chosen.assign(existing.c_str());
+      return Result::Ok;
+    }
+  }
+  const Result r = add(now, random, clean);
+  if (r == Result::Ok) chosen = clean;
+  return r;
+}
+
 CategoryList::Result CategoryList::rename(int64_t now, std::string_view id, std::string_view name) {
   if (!records::clockIsSane(now)) return Result::NoClock;
   const records::EditableStore::Entry* e = store.find(std::string(id));
