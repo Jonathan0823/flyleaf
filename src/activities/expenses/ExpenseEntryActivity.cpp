@@ -563,7 +563,7 @@ void ExpenseEntryActivity::drawReadout() {
   const std::string text = entry.display();
   const int y = safe.y + metrics.topPadding + metrics.headerHeight +
                 (kReadoutHeight - renderer.getLineHeight(NOTOSANS_18_FONT_ID)) / 2;
-  renderer.drawCenteredText(NOTOSANS_18_FONT_ID, y, text.c_str(), true, EpdFontFamily::BOLD);
+  renderer.drawCenteredText(NOTOSANS_18_FONT_ID, y, text.c_str(), true, EpdFontFamily::REGULAR);
 }
 
 void ExpenseEntryActivity::render(RenderLock&&) {
