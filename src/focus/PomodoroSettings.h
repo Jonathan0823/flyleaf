@@ -29,6 +29,11 @@ struct PomodoroSettings {
     Full,       // already at kMaxPresets, nothing changed
   };
 
+  enum class DeleteResult : uint8_t {
+    Deleted,  // the selected Preset is gone; the one above (or the new first) is selected
+    LastOne,  // only one Preset left, nothing changed
+  };
+
   struct Preset {
     uint16_t workMinutes;
     uint16_t breakMinutes;
@@ -54,6 +59,9 @@ struct PomodoroSettings {
   // Appends a Preset (lengths clamped) and selects it. If the pair already
   // exists that Preset is selected instead; at kMaxPresets nothing changes.
   AddResult addPreset(uint32_t work, uint32_t rest);
+  // Removes the selected Preset and selects the one above it (the new first if
+  // the first was removed). With one Preset left nothing changes.
+  DeleteResult deleteSelected();
   // Edit the selected Preset only, clamped to the length limits.
   void setWorkMinutes(uint32_t minutes);
   void setBreakMinutes(uint32_t minutes);

@@ -71,6 +71,16 @@ PomodoroSettings::AddResult PomodoroSettings::addPreset(const uint32_t work, con
   return AddResult::Added;
 }
 
+PomodoroSettings::DeleteResult PomodoroSettings::deleteSelected() {
+  if (presetCount <= 1) return DeleteResult::LastOne;
+  const size_t index = std::min<size_t>(selected, presetCount - 1u);
+  std::copy(presets + index + 1, presets + presetCount, presets + index);
+  presets[presetCount - 1] = {0, 0};
+  presetCount--;
+  selected = static_cast<uint8_t>(index > 0 ? index - 1 : 0);
+  return DeleteResult::Deleted;
+}
+
 void PomodoroSettings::setWorkMinutes(const uint32_t minutes) { activePreset().workMinutes = clampWork(minutes); }
 
 void PomodoroSettings::setBreakMinutes(const uint32_t minutes) { activePreset().breakMinutes = clampBreak(minutes); }

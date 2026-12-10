@@ -359,6 +359,62 @@ TEST(PomodoroSettings, SelectClampsToTheCurrentCount) {
   EXPECT_EQ(s.selected, 2);
 }
 
+TEST(PomodoroSettings, DeletingSelectsThePresetAbove) {
+  PomodoroSettings s;
+  s.selectPreset(2);
+  EXPECT_EQ(s.deleteSelected(), PomodoroSettings::DeleteResult::Deleted);
+  EXPECT_EQ(s.presetCount, 2);
+  EXPECT_EQ(s.selected, 1);
+  EXPECT_EQ(s.workMinutes(), 50);
+  EXPECT_EQ(s.breakMinutes(), 10);
+  EXPECT_EQ(s.findPreset(90, 15), -1);
+}
+
+TEST(PomodoroSettings, DeletingTheFirstSelectsTheNewFirst) {
+  PomodoroSettings s;
+  s.selectPreset(0);
+  EXPECT_EQ(s.deleteSelected(), PomodoroSettings::DeleteResult::Deleted);
+  EXPECT_EQ(s.presetCount, 2);
+  EXPECT_EQ(s.selected, 0);
+  EXPECT_EQ(s.workMinutes(), 50);
+  EXPECT_EQ(s.breakMinutes(), 10);
+}
+
+TEST(PomodoroSettings, DeletingAMiddlePresetKeepsTheOrderOfTheRest) {
+  PomodoroSettings s;
+  s.selectPreset(1);
+  EXPECT_EQ(s.deleteSelected(), PomodoroSettings::DeleteResult::Deleted);
+  EXPECT_EQ(s.selected, 0);
+  EXPECT_EQ(s.presets[0].workMinutes, 25);
+  EXPECT_EQ(s.presets[1].workMinutes, 90);
+  EXPECT_EQ(s.presets[2].workMinutes, 0);
+}
+
+TEST(PomodoroSettings, DeletingTheLastOneChangesNothing) {
+  PomodoroSettings s;
+  s.selectPreset(2);
+  EXPECT_EQ(s.deleteSelected(), PomodoroSettings::DeleteResult::Deleted);
+  EXPECT_EQ(s.deleteSelected(), PomodoroSettings::DeleteResult::Deleted);
+  EXPECT_EQ(s.presetCount, 1);
+  EXPECT_EQ(s.deleteSelected(), PomodoroSettings::DeleteResult::LastOne);
+  EXPECT_EQ(s.presetCount, 1);
+  EXPECT_EQ(s.selected, 0);
+  EXPECT_EQ(s.workMinutes(), 25);
+}
+
+TEST(PomodoroSettings, DeleteThenAddWorksAndSurvivesTheRecord) {
+  PomodoroSettings s;
+  s.deleteSelected();
+  EXPECT_EQ(s.addPreset(25, 5), PomodoroSettings::AddResult::Added);
+  uint8_t record[PomodoroSettings::kRecordSize];
+  s.serialise(record);
+  PomodoroSettings loaded;
+  ASSERT_TRUE(PomodoroSettings::restore(record, sizeof(record), loaded));
+  EXPECT_EQ(loaded.presetCount, 3);
+  EXPECT_EQ(loaded.selected, 2);
+  EXPECT_EQ(loaded.workMinutes(), 25);
+}
+
 TEST(PomodoroSettings, FindPresetReturnsTheIndexOrMinusOne) {
   const PomodoroSettings s;
   EXPECT_EQ(s.findPreset(50, 10), 1);

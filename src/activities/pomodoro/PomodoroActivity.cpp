@@ -185,7 +185,8 @@ void PomodoroActivity::editPreset() {
   const bool canAdd = count < PomodoroSettings::kMaxPresets;
   // OptionPopup copies the strings, so these buffers only need to outlive show().
   char optionText[PomodoroSettings::kMaxPresets][16];
-  const char* options[PomodoroSettings::kMaxPresets + 1];
+  char deleteText[32];
+  const char* options[PomodoroSettings::kMaxPresets + 2];
   for (size_t i = 0; i < count; i++) {
     snprintf(optionText[i], sizeof(optionText[i]), tr(STR_POMODORO_PRESET_VALUE),
              static_cast<unsigned int>(current.presets[i].workMinutes),
@@ -194,10 +195,18 @@ void PomodoroActivity::editPreset() {
   }
   int optionCount = static_cast<int>(count);
   if (canAdd) options[optionCount++] = tr(STR_POMODORO_PRESET_ADD);
+  const int deleteRow = optionCount;
+  snprintf(deleteText, sizeof(deleteText), tr(STR_POMODORO_PRESET_DELETE),
+           static_cast<unsigned int>(current.workMinutes()), static_cast<unsigned int>(current.breakMinutes()));
+  options[optionCount++] = deleteText;
   optionPopup.show(tr(STR_POMODORO_PRESET), options, optionCount, static_cast<int>(current.selected),
-                   [this](int choice) {
+                   [this, deleteRow](int choice) {
                      const PomodoroSettings& settings = FOCUS.settings();
                      if (choice < 0) return;
+                     if (choice == deleteRow) {
+                       confirmDeletePreset();  // replaces this callback: last use of its captures
+                       return;
+                     }
                      if (choice == static_cast<int>(settings.presetCount)) {
                        // Only reachable while there is room: the Add row is hidden at the maximum.
                        if (settings.presetCount < PomodoroSettings::kMaxPresets) addPreset();
@@ -212,6 +221,34 @@ void PomodoroActivity::editPreset() {
                      lastMinutes = displayMinutes();
                      requestUpdate();
                    });
+  requestUpdate();
+}
+
+// Delete row: a confirm popup (Cancel first), or a message when only one Preset is left.
+void PomodoroActivity::confirmDeletePreset() {
+  const PomodoroSettings& current = FOCUS.settings();
+  if (current.presetCount <= 1) {
+    const std::string ok = tr(STR_OK_BUTTON);
+    const char* okOption[] = {ok.c_str()};
+    optionPopup.showMessage("", tr(STR_POMODORO_KEEP_ONE), okOption, 1, 0, [](int) {});
+    requestUpdate();
+    return;
+  }
+  char title[32];
+  snprintf(title, sizeof(title), tr(STR_POMODORO_PRESET_DELETE_CONFIRM), static_cast<unsigned int>(current.workMinutes()),
+           static_cast<unsigned int>(current.breakMinutes()));
+  const std::string cancel = tr(STR_CANCEL);
+  const std::string del = tr(STR_DELETE);
+  const char* options[] = {cancel.c_str(), del.c_str()};
+  optionPopup.show(title, options, 2, 0, [this](int choice) {
+    if (choice != 1) return;
+    PomodoroSettings next = FOCUS.settings();
+    if (next.deleteSelected() != PomodoroSettings::DeleteResult::Deleted) return;
+    FOCUS.updateSettings(next);
+    lastRevision = FOCUS.revision();
+    lastMinutes = displayMinutes();
+    requestUpdate();
+  });
   requestUpdate();
 }
 
