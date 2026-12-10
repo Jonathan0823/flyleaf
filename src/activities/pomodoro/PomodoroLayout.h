@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-// Pure geometry of the Pomodoro screen (#122): the open countdown ring, the info lines and the buttons, for the
+// Pure geometry of the Pomodoro screen: the open countdown ring, the info lines and the buttons, for the
 // handheld (ring on top, buttons below) and the desk (ring on the left, a 2 px rule, the buttons on the right).
 // No firmware headers, so it is host-tested.
 namespace pomodorolayout {

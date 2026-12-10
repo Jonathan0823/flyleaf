@@ -7,8 +7,8 @@
 
 class GfxRenderer;
 
-// The Flyleaf look as a few constants and drawing primitives, shared by Home, Expenses and Summary (and the screens
-// that follow) so no screen copies the numbers. Everything draws straight to the renderer and allocates nothing,
+// The Flyleaf look as a few constants and drawing primitives, shared by every Flyleaf screen (Home, Pomodoro, Stats,
+// Tasks, Expenses) so no screen copies the numbers. Everything draws straight to the renderer and allocates nothing,
 // except sectionLabel's rare truncation fallback.
 namespace flyleafstyle {
 

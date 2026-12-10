@@ -353,8 +353,8 @@ void FlyleafHomeUi::draw(UiScreen& screen) {
   drawStatusBand(layout.area, HANDHELD_STATUS);
   flyleafhome::drawIcon(renderer, tileIcon(drawn.modeToggle), layout.modeIcon.x, layout.modeIcon.y, true, 50);
   if (selectedAction == Action::ToggleMode) {
-    const Box ring = layout.modeIcon.grownBy(6);
-    flyleafstyle::card(renderer, ring.x, ring.y, ring.w, ring.h, false, flyleafstyle::kChipRadius);
+    const Box& icon = layout.modeIcon;
+    flyleafstyle::focusRing(renderer, icon.x, icon.y, icon.w, icon.h, 6, flyleafstyle::kChipRadius);
   }
   renderer.fillRect(layout.divider.x, layout.divider.y, layout.divider.w, layout.divider.h, true);
   drawBookCard(layout.bookCard, layout.bookCover, selectedAction == drawn.book.action);
@@ -636,8 +636,8 @@ void FlyleafHomeUi::drawDesk(UiScreen& screen, const Box& area, const Action sel
   // Status line: the Home icon (back to handheld mode) and the handheld battery, 13 px glyph centred on the icon.
   flyleafhome::drawIcon(renderer, flyleafhome::Icon::Home, l.homeIcon.x, l.homeIcon.y, true, 50);
   if (selectedAction == Action::ToggleMode) {
-    const Box ring = l.homeIcon.grownBy(7);
-    flyleafstyle::card(renderer, ring.x, ring.y, ring.w, ring.h, false, flyleafstyle::kChipRadius);
+    flyleafstyle::focusRing(renderer, l.homeIcon.x, l.homeIcon.y, l.homeIcon.w, l.homeIcon.h, 7,
+                            flyleafstyle::kChipRadius);
   }
   drawBatteryStatus(area.x + area.w - L::kMargin, area.y + L::kStatusBaseline, area.y + L::kStatusBaseline - 13);
 
@@ -670,8 +670,8 @@ void FlyleafHomeUi::drawDesk(UiScreen& screen, const Box& area, const Action sel
   } else {
     drawDeskReading(l.reading);
     if (selectedAction == drawn.book.action) {
-      const Box ring = l.reading.grownBy(6);
-      flyleafstyle::card(renderer, ring.x, ring.y, ring.w, ring.h, false, flyleafstyle::kChipRadius);
+      flyleafstyle::focusRing(renderer, l.reading.x, l.reading.y, l.reading.w, l.reading.h, 6,
+                              flyleafstyle::kChipRadius);
     }
   }
 
@@ -807,8 +807,8 @@ void FlyleafHomeUi::drawDeskToday(const DeskLayout& l, const Action selectedActi
     const int boxY = check.y + (check.h - CHECK_SIZE) / 2;
     renderer.drawRect(check.x + CHECK_INSET, boxY, CHECK_SIZE, CHECK_SIZE, 2, true);
     if (selectedAction == task.tick) {
-      const Box ring = Box{check.x + CHECK_INSET, boxY, CHECK_SIZE, CHECK_SIZE}.grownBy(5);
-      flyleafstyle::card(renderer, ring.x, ring.y, ring.w, ring.h, false, flyleafstyle::kChipRadius);
+      flyleafstyle::focusRing(renderer, check.x + CHECK_INSET, boxY, CHECK_SIZE, CHECK_SIZE, 5,
+                              flyleafstyle::kChipRadius);
     }
     const std::string text(task.title);
     const std::string due(task.due);

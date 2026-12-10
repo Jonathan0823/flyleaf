@@ -525,7 +525,7 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   snprintf(completedText, sizeof(completedText), tr(STR_POMODORO_COMPLETED), static_cast<int>(session.completedWork()));
 
   // The open countdown ring with its labels inside, the info lines, and (with touch) the buttons: drawn straight to
-  // the renderer and published as hit boxes, like Expenses. Handheld: ring on top, buttons below. Desk: the ring on
+  // the renderer and published as hit boxes. Handheld: ring on top, buttons below. Desk: the ring on
   // the left, a 2 px rule, the info and buttons on the right.
   const bool desk = renderer.getScreenWidth() > renderer.getScreenHeight();
   const int smallLine = renderer.getLineHeight(SMALL_FONT_ID);

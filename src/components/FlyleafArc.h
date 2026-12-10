@@ -2,7 +2,7 @@
 
 #include <cmath>
 
-// Pure geometry of the open countdown ring (#122): angles, the arc's sweep for whole minutes, and a point-in-arc test.
+// Pure geometry of the open countdown ring: angles, the arc's sweep for whole minutes, and a point-in-arc test.
 // No firmware headers, so it is host-tested. Angles are degrees, clockwise from 12 o'clock, so 0 is the top, 90 the
 // right, 180 the bottom and 270 the left. Screen y grows downwards.
 namespace flyleafarc {
