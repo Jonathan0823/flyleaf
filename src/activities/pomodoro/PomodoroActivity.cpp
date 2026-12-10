@@ -432,12 +432,13 @@ void PomodoroActivity::openSettings() {
       {StrId::STR_POMODORO_SOUND, soundValue, &PomodoroActivity::editSound},
   };
   constexpr int kRows = static_cast<int>(sizeof(table) / sizeof(table[0]));
-  char rows[kRows][64];
+  static_assert(kRows == kSettingRows, "settingRows holds one buffer per setting");
   const char* options[kRows];
   void (PomodoroActivity::* edits[kRows])();
   for (int i = 0; i < kRows; i++) {
-    snprintf(rows[i], sizeof(rows[i]), tr(STR_POMODORO_SETTING_ROW), I18N.get(table[i].name), table[i].value);
-    options[i] = rows[i];
+    snprintf(settingRows[i], sizeof(settingRows[i]), tr(STR_POMODORO_SETTING_ROW), I18N.get(table[i].name),
+             table[i].value);
+    options[i] = settingRows[i];
     edits[i] = table[i].edit;
   }
   // OptionPopup copies the strings; each row closes the popup and opens that setting's existing editor.
@@ -741,13 +742,19 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   }
 }
 
-void PomodoroActivity::render(RenderLock&&) {
-  if (optionPopup.processRender(renderer, mappedInput)) return;
+void PomodoroActivity::renderBase() {
   renderer.clearScreen();
   const auto& metrics = UITheme::getInstance().getMetrics();
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight},
                  tr(STR_POMODORO));
   renderUi();
+}
+
+void PomodoroActivity::render(RenderLock&&) {
+  // A popup that replaced another (Settings -> Preset) may be smaller: repaint the screen under it first.
+  if (optionPopup.isActive() && optionPopup.takeReplaced()) renderBase();
+  if (optionPopup.processRender(renderer, mappedInput)) return;
+  renderBase();
 
   const FocusSession& session = FOCUS.session();
   formatSettingLabels();

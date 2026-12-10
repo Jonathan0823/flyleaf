@@ -65,6 +65,8 @@ class PomodoroActivity final : public Activity, private UiAppHost {
   void showNotice(StrId messageId);
   void editLength(const char* activityName, StrId titleId, int current, int maxValue, bool work);
   void formatSettingLabels();
+  // Clears the screen and draws the header and body, without button hints or a display refresh.
+  void renderBase();
   // Touch: the settings line was tapped; lists Preset, Work, Break and Sound, and opens the picked editor.
   void openSettings();
 
@@ -86,6 +88,9 @@ class PomodoroActivity final : public Activity, private UiAppHost {
   char soundLabel[32] = {};
   char settingsLineText[112] = {};
   char settingsShortText[64] = {};
+  // Settings popup rows (Preset, Work, Break, Sound), kept off the stack.
+  static constexpr int kSettingRows = 4;
+  char settingRows[kSettingRows][64] = {};
   // Screen text lives here, not on the render task's small stack.
   char phaseText[32] = {};
   char bigText[48] = {};
