@@ -38,11 +38,8 @@ namespace {
 constexpr fui::ActionId ACTION_PRIMARY = 1;
 constexpr fui::ActionId ACTION_SECONDARY = 2;
 constexpr fui::ActionId ACTION_SKIP = 3;
-constexpr fui::ActionId ACTION_WORK_LENGTH = 4;
-constexpr fui::ActionId ACTION_BREAK_LENGTH = 5;
-constexpr fui::ActionId ACTION_SOUND = 6;
+constexpr fui::ActionId ACTION_SETTINGS = 4;
 constexpr fui::ActionId ACTION_CONTEXT = 7;
-constexpr fui::ActionId ACTION_PRESET = 8;
 constexpr unsigned long STOP_HOLD_MS = 800;
 
 void formatClock(char* buf, const size_t size, const int64_t epoch) {
@@ -68,10 +65,7 @@ void PomodoroActivity::onEnter() {
   app.on(ACTION_PRIMARY, &PomodoroActivity::onActionEvent<&PomodoroActivity::primaryAction>, this);
   app.on(ACTION_SECONDARY, &PomodoroActivity::onActionEvent<&PomodoroActivity::secondaryAction>, this);
   app.on(ACTION_SKIP, &PomodoroActivity::onActionEvent<&PomodoroActivity::skipAction>, this);
-  app.on(ACTION_WORK_LENGTH, &PomodoroActivity::onActionEvent<&PomodoroActivity::editWorkLength>, this);
-  app.on(ACTION_BREAK_LENGTH, &PomodoroActivity::onActionEvent<&PomodoroActivity::editBreakLength>, this);
-  app.on(ACTION_PRESET, &PomodoroActivity::onActionEvent<&PomodoroActivity::editPreset>, this);
-  app.on(ACTION_SOUND, &PomodoroActivity::onActionEvent<&PomodoroActivity::editSound>, this);
+  app.on(ACTION_SETTINGS, &PomodoroActivity::onActionEvent<&PomodoroActivity::openSettings>, this);
   app.on(ACTION_CONTEXT, &PomodoroActivity::onActionEvent<&PomodoroActivity::contextAction>, this);
   app.setScreen(&PomodoroActivity::screenTrampoline, this);
   requestUpdate();
@@ -402,20 +396,56 @@ void PomodoroActivity::askMarkTaskDone(const std::string& taskId, const std::str
   });
 }
 
+// The one place that formats the setting values; the popup rows and the settings line reuse these strings.
 void PomodoroActivity::formatSettingLabels() {
   const PomodoroSettings& settings = FOCUS.settings();
-  snprintf(presetLabel, sizeof(presetLabel), tr(STR_POMODORO_PRESET_VALUE),
-           static_cast<unsigned int>(settings.workMinutes()), static_cast<unsigned int>(settings.breakMinutes()));
-  snprintf(workLabel, sizeof(workLabel), "%s %d", tr(STR_POMODORO_WORK), static_cast<int>(settings.workMinutes()));
-  snprintf(breakLabel, sizeof(breakLabel), "%s %d", tr(STR_POMODORO_BREAK), static_cast<int>(settings.breakMinutes()));
+  const auto work = static_cast<unsigned int>(settings.workMinutes());
+  const auto brk = static_cast<unsigned int>(settings.breakMinutes());
+  snprintf(presetValue, sizeof(presetValue), tr(STR_POMODORO_PRESET_VALUE), work, brk);
+  snprintf(workValue, sizeof(workValue), tr(STR_POMODORO_MINUTES_VALUE), work);
+  snprintf(breakValue, sizeof(breakValue), tr(STR_POMODORO_MINUTES_VALUE), brk);
   if (settings.soundOn) {
-    char repeats[16];
-    snprintf(repeats, sizeof(repeats), tr(STR_POMODORO_SOUND_REPEATS_VALUE),
+    snprintf(soundValue, sizeof(soundValue), tr(STR_POMODORO_SOUND_REPEATS_VALUE),
              static_cast<unsigned int>(settings.soundRepeats));
-    snprintf(soundLabel, sizeof(soundLabel), "%s %s", tr(STR_POMODORO_SOUND), repeats);
   } else {
-    snprintf(soundLabel, sizeof(soundLabel), "%s %s", tr(STR_POMODORO_SOUND), tr(STR_STATE_OFF));
+    snprintf(soundValue, sizeof(soundValue), "%s", tr(STR_STATE_OFF));
   }
+  snprintf(workLabel, sizeof(workLabel), "%s %u", tr(STR_POMODORO_WORK), work);
+  snprintf(breakLabel, sizeof(breakLabel), "%s %u", tr(STR_POMODORO_BREAK), brk);
+  snprintf(soundLabel, sizeof(soundLabel), "%s %s", tr(STR_POMODORO_SOUND), soundValue);
+  snprintf(settingsLineText, sizeof(settingsLineText), "%s · %s · %s", workLabel, breakLabel, soundLabel);
+  snprintf(settingsShortText, sizeof(settingsShortText), tr(STR_POMODORO_SETTINGS_SHORT), work, brk, soundLabel);
+}
+
+void PomodoroActivity::openSettings() {
+  formatSettingLabels();
+  // One row per setting: its name, its formatted value and the editor the row opens.
+  struct SettingRow {
+    StrId name;
+    const char* value;
+    void (PomodoroActivity::*edit)();
+  };
+  const SettingRow table[] = {
+      {StrId::STR_POMODORO_PRESET, presetValue, &PomodoroActivity::editPreset},
+      {StrId::STR_POMODORO_WORK_LENGTH, workValue, &PomodoroActivity::editWorkLength},
+      {StrId::STR_POMODORO_BREAK_LENGTH, breakValue, &PomodoroActivity::editBreakLength},
+      {StrId::STR_POMODORO_SOUND, soundValue, &PomodoroActivity::editSound},
+  };
+  constexpr int kRows = static_cast<int>(sizeof(table) / sizeof(table[0]));
+  static_assert(kRows == kSettingRows, "settingRows holds one buffer per setting");
+  const char* options[kRows];
+  void (PomodoroActivity::* edits[kRows])();
+  for (int i = 0; i < kRows; i++) {
+    snprintf(settingRows[i], sizeof(settingRows[i]), tr(STR_POMODORO_SETTING_ROW), I18N.get(table[i].name),
+             table[i].value);
+    options[i] = settingRows[i];
+    edits[i] = table[i].edit;
+  }
+  // OptionPopup copies the strings; each row closes the popup and opens that setting's existing editor.
+  optionPopup.show(tr(STR_POMODORO_SETTINGS), options, kRows, 0, [this, edits](const int index) {
+    if (index >= 0 && index < kRows) (this->*edits[index])();
+  });
+  requestUpdate();
 }
 
 void PomodoroActivity::loop() {
@@ -581,19 +611,25 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
     const char* label;
     fui::ActionId action;
   };
-  Secondary secondary[7];
+  Secondary secondary[pomodorolayout::kMaxSessionActions];
   int secondaryCount = 0;
   if (touch) {
-    if (skippable) secondary[secondaryCount++] = {tr(STR_POMODORO_SKIP), ACTION_SKIP};
-    if (!idle) {
-      secondary[secondaryCount++] = {confirmingStop ? tr(STR_POMODORO_STOP_CONFIRM) : tr(STR_POMODORO_STOP),
-                                     ACTION_SECONDARY};
+    pomodorolayout::SessionAction kinds[pomodorolayout::kMaxSessionActions];
+    const int n = pomodorolayout::sessionActions(idle, skippable, contextual, kinds);
+    for (int i = 0; i < n; ++i) {
+      switch (kinds[i]) {
+        case pomodorolayout::SessionAction::Skip:
+          secondary[secondaryCount++] = {tr(STR_POMODORO_SKIP), ACTION_SKIP};
+          break;
+        case pomodorolayout::SessionAction::Stop:
+          secondary[secondaryCount++] = {confirmingStop ? tr(STR_POMODORO_STOP_CONFIRM) : tr(STR_POMODORO_STOP),
+                                         ACTION_SECONDARY};
+          break;
+        case pomodorolayout::SessionAction::Context:
+          secondary[secondaryCount++] = {contextLabel(), ACTION_CONTEXT};
+          break;
+      }
     }
-    if (contextual) secondary[secondaryCount++] = {contextLabel(), ACTION_CONTEXT};
-    secondary[secondaryCount++] = {presetLabel, ACTION_PRESET};
-    secondary[secondaryCount++] = {workLabel, ACTION_WORK_LENGTH};
-    secondary[secondaryCount++] = {breakLabel, ACTION_BREAK_LENGTH};
-    secondary[secondaryCount++] = {soundLabel, ACTION_SOUND};
   }
   const int buttonsH = touch ? pomodorolayout::buttonsHeight(desk, secondaryCount) : 0;
   const pomodorolayout::Layout layout = pomodorolayout::compute(body, desk, metaH, buttonsH);
@@ -666,25 +702,59 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
     if (box.w <= 0 || box.h <= 0) return;
     frame.hit(fui::makeRect(box.x, box.y, box.w, box.h), action, static_cast<int16_t>(0), fui::InputTouch);
   };
-  // One black main button, then the outlined secondary ones.
+  // The settings line on top, then one black main button, then the outlined session actions.
+  const pomodorolayout::Box lineBox = pomodorolayout::settingsLineCell(layout.buttons, desk);
+  if (lineBox.w > 0 && lineBox.h > 0) {
+    flyleafstyle::card(renderer, lineBox.x, lineBox.y, lineBox.w, lineBox.h, false, flyleafstyle::kSmallCardRadius);
+    constexpr int kPad = 12;
+    const int editW = renderer.getTextWidth(SMALL_FONT_ID, tr(STR_POMODORO_EDIT), EpdFontFamily::BOLD);
+    const int textY = lineBox.y + (lineBox.h - smallLine) / 2;
+    const int availW = std::max(0, lineBox.w - 3 * kPad - editW);
+    const int fullW = renderer.getTextWidth(SMALL_FONT_ID, settingsLineText, EpdFontFamily::REGULAR);
+    const int shortW = renderer.getTextWidth(SMALL_FONT_ID, settingsShortText, EpdFontFamily::REGULAR);
+    const char* lineText = settingsLineText;
+    switch (pomodorolayout::settingsTextForm(fullW, shortW, availW)) {
+      case pomodorolayout::SettingsTextForm::Full:
+        break;
+      case pomodorolayout::SettingsTextForm::Short:
+        lineText = settingsShortText;
+        break;
+      case pomodorolayout::SettingsTextForm::Clip:
+        // Even the short form overflows: cut it with an ellipsis.
+        flyleafstyle::fitInPlace(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, settingsShortText,
+                                 sizeof(settingsShortText), availW);
+        lineText = settingsShortText;
+        break;
+    }
+    renderer.drawText(SMALL_FONT_ID, lineBox.x + kPad, textY, lineText, true, EpdFontFamily::REGULAR);
+    renderer.drawText(SMALL_FONT_ID, lineBox.x + lineBox.w - kPad - editW, textY, tr(STR_POMODORO_EDIT), true,
+                      EpdFontFamily::BOLD);
+    publish(lineBox, ACTION_SETTINGS);
+  }
   const pomodorolayout::Box primaryBox = pomodorolayout::primaryCell(layout.buttons, desk);
   flyleafstyle::primaryButton(renderer, primaryBox.x, primaryBox.y, primaryBox.w, primaryBox.h, primaryLabel(session),
                               false);
   publish(primaryBox, ACTION_PRIMARY);
   for (int i = 0; i < secondaryCount; ++i) {
-    const pomodorolayout::Box cell = pomodorolayout::secondaryCell(layout.buttons, desk, i, secondaryCount);
+    const pomodorolayout::Box cell = pomodorolayout::actionCell(layout.buttons, desk, i, secondaryCount);
     flyleafstyle::secondaryButton(renderer, cell.x, cell.y, cell.w, cell.h, secondary[i].label);
     publish(cell, secondary[i].action);
   }
 }
 
-void PomodoroActivity::render(RenderLock&&) {
-  if (optionPopup.processRender(renderer, mappedInput)) return;
+void PomodoroActivity::renderBase() {
   renderer.clearScreen();
   const auto& metrics = UITheme::getInstance().getMetrics();
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight},
                  tr(STR_POMODORO));
   renderUi();
+}
+
+void PomodoroActivity::render(RenderLock&&) {
+  // A popup that replaced another (Settings -> Preset) may be smaller: repaint the screen under it first.
+  if (optionPopup.isActive() && optionPopup.takeReplaced()) renderBase();
+  if (optionPopup.processRender(renderer, mappedInput)) return;
+  renderBase();
 
   const FocusSession& session = FOCUS.session();
   formatSettingLabels();

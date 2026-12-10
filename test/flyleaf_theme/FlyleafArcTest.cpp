@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <cstdlib>
+
 #include "activities/pomodoro/PomodoroLayout.h"
 #include "components/FlyleafArc.h"
 
@@ -135,22 +137,102 @@ TEST(PomodoroLayout, RingFitsItsAreaWithTicksAndEndLabels) {
 
 TEST(PomodoroLayout, TinyAreaGivesNoRing) { EXPECT_EQ(fitRing(Box{0, 0, 20, 20}, 26, 16).outerR, 0); }
 
-TEST(PomodoroLayout, ButtonsHeightCountsRows) {
-  EXPECT_EQ(buttonsHeight(false, 0), kPrimaryH);
-  EXPECT_EQ(buttonsHeight(false, 4), kPrimaryH + kGap + kRowH);
-  EXPECT_EQ(buttonsHeight(false, 7), kPrimaryH + kGap + 2 * kRowH + kGap);
-  EXPECT_EQ(buttonsHeight(true, 7), kPrimaryHDesk + kGap + 3 * kRowHDesk + 2 * kGap);
+TEST(PomodoroLayout, ButtonsHeightAddsOneActionRow) {
+  EXPECT_EQ(buttonsHeight(false, 0), kRowH + kGap + kPrimaryH);
+  for (int count = 1; count <= 3; ++count) {
+    EXPECT_EQ(buttonsHeight(false, count), kRowH + kGap + kPrimaryH + kGap + kRowH) << count;
+    EXPECT_EQ(buttonsHeight(true, count), kRowHDesk + kGap + kPrimaryHDesk + kGap + kRowHDesk) << count;
+  }
+}
+
+TEST(PomodoroLayout, IdleShowsNoSessionActions) {
+  SessionAction out[kMaxSessionActions];
+  EXPECT_EQ(sessionActions(true, false, false, out), 0);
+}
+
+// Idle is when the Intent for the next work phase is set, so it stays reachable on touch boards.
+TEST(PomodoroLayout, IdleKeepsTheIntentAction) {
+  SessionAction out[kMaxSessionActions];
+  ASSERT_EQ(sessionActions(true, false, true, out), 1);
+  EXPECT_EQ(out[0], SessionAction::Context);
+}
+
+TEST(PomodoroLayout, RunningShowsSkipAndStop) {
+  SessionAction out[3];
+  ASSERT_EQ(sessionActions(false, true, false, out), 2);
+  EXPECT_EQ(out[0], SessionAction::Skip);
+  EXPECT_EQ(out[1], SessionAction::Stop);
+}
+
+TEST(PomodoroLayout, RunningWithContextShowsSkipStopThenContext) {
+  SessionAction out[3];
+  ASSERT_EQ(sessionActions(false, true, true, out), 3);
+  EXPECT_EQ(out[0], SessionAction::Skip);
+  EXPECT_EQ(out[1], SessionAction::Stop);
+  EXPECT_EQ(out[2], SessionAction::Context);
+}
+
+TEST(PomodoroLayout, EndedShowsStopOnly) {
+  SessionAction out[3];
+  ASSERT_EQ(sessionActions(false, false, false, out), 1);
+  EXPECT_EQ(out[0], SessionAction::Stop);
+}
+
+TEST(PomodoroLayout, BlockOrderIsSettingsLineThenMainButtonThenActions) {
+  for (const bool desk : {false, true}) {
+    const Box zone{24, 400, 432, buttonsHeight(desk, 3)};
+    const Box line = settingsLineCell(zone, desk);
+    const Box main = primaryCell(zone, desk);
+    const Box action = actionCell(zone, desk, 0, 3);
+    EXPECT_EQ(line.y, zone.y) << desk;
+    EXPECT_EQ(line.x, zone.x);
+    EXPECT_EQ(line.w, zone.w);
+    EXPECT_EQ(line.h, rowHeight(desk));
+    EXPECT_EQ(main.y, line.y + line.h + kGap) << desk;
+    EXPECT_EQ(main.h, primaryHeight(desk));
+    EXPECT_EQ(action.y, main.y + main.h + kGap) << desk;
+    EXPECT_EQ(action.y + action.h, zone.y + zone.h) << desk;
+  }
+}
+
+TEST(PomodoroLayout, WithoutActionsTheMainButtonEndsTheBlock) {
+  for (const bool desk : {false, true}) {
+    const Box zone{24, 400, 432, buttonsHeight(desk, 0)};
+    const Box main = primaryCell(zone, desk);
+    EXPECT_EQ(main.y + main.h, zone.y + zone.h) << desk;
+  }
+}
+
+TEST(PomodoroLayout, ActionsShareOneRowInEqualWidths) {
+  for (const bool desk : {false, true}) {
+    for (int count = 1; count <= 3; ++count) {
+      const Box zone{24, 400, 432, buttonsHeight(desk, count)};
+      const Box first = actionCell(zone, desk, 0, count);
+      const int expectedW = (432 - (count - 1) * kGap) / count;
+      for (int i = 0; i < count; ++i) {
+        const Box c = actionCell(zone, desk, i, count);
+        EXPECT_EQ(c.w, expectedW) << desk << " " << count << " " << i;
+        EXPECT_EQ(c.y, first.y);
+        EXPECT_EQ(c.h, rowHeight(desk));
+        if (i > 0) EXPECT_EQ(c.x, actionCell(zone, desk, i - 1, count).x + expectedW + kGap);
+      }
+      EXPECT_EQ(first.x, zone.x);
+      if (count == 1) EXPECT_EQ(first.w, zone.w);
+    }
+  }
 }
 
 TEST(PomodoroLayout, EveryButtonSitsInTheZoneWithoutOverlap) {
   for (const bool desk : {false, true}) {
-    for (int count = 1; count <= 7; ++count) {
-      const int h = buttonsHeight(desk, count);
-      const Box zone{24, 400, 432, h};
-      Box cells[8];
+    for (int count = 1; count <= 3; ++count) {
+      const Box zone{24, 400, 432, buttonsHeight(desk, count)};
+      Box cells[4];
       cells[0] = primaryCell(zone, desk);
-      for (int i = 0; i < count; ++i) cells[i + 1] = secondaryCell(zone, desk, i, count);
+      for (int i = 0; i < count; ++i) cells[i + 1] = actionCell(zone, desk, i, count);
+      const Box line = settingsLineCell(zone, desk);
+      EXPECT_TRUE(inside(zone, line));
       for (int i = 0; i <= count; ++i) {
+        EXPECT_TRUE(apart(line, cells[i])) << "line vs " << i;
         EXPECT_TRUE(inside(zone, cells[i])) << "desk " << desk << " count " << count << " cell " << i;
         EXPECT_GT(cells[i].w, 0);
         for (int j = i + 1; j <= count; ++j) EXPECT_TRUE(apart(cells[i], cells[j])) << i << " vs " << j;
@@ -161,7 +243,7 @@ TEST(PomodoroLayout, EveryButtonSitsInTheZoneWithoutOverlap) {
 
 TEST(PomodoroLayout, HandheldStacksRingMetaAndButtons) {
   const Box body{24, 110, 432, 600};
-  const int buttonsH = buttonsHeight(false, 7);
+  const int buttonsH = buttonsHeight(false, 3);
   const Layout l = compute(body, false, 56, buttonsH);
   EXPECT_TRUE(inside(body, l.ringArea));
   EXPECT_TRUE(inside(body, l.meta));
@@ -174,7 +256,7 @@ TEST(PomodoroLayout, HandheldStacksRingMetaAndButtons) {
 
 TEST(PomodoroLayout, DeskPutsTheRingLeftAndTheButtonsRightOfARule) {
   const Box body{40, 100, 720, 300};
-  const int buttonsH = buttonsHeight(true, 7);
+  const int buttonsH = buttonsHeight(true, 3);
   const Layout l = compute(body, true, 60, buttonsH);
   EXPECT_EQ(l.rule.w, kRuleWidth);
   EXPECT_EQ(l.rule.h, body.h);
@@ -187,9 +269,38 @@ TEST(PomodoroLayout, DeskPutsTheRingLeftAndTheButtonsRightOfARule) {
   EXPECT_TRUE(apart(l.meta, l.buttons));
 }
 
+TEST(PomodoroLayout, DeskRightColumnIsCentredInTheBody) {
+  const Box body{0, 50, 800, 380};
+  for (const int actionCount : {0, 1, 3}) {
+    const int metaH = 60;
+    const int buttonsH = buttonsHeight(true, actionCount);
+    const Layout l = compute(body, true, metaH, buttonsH);
+    const int topSpace = l.meta.y - body.y;
+    const int bottomSpace = body.y + body.h - (l.buttons.y + l.buttons.h);
+    EXPECT_GE(topSpace, 0);
+    EXPECT_LE(std::abs(topSpace - bottomSpace), 1);
+    EXPECT_EQ(l.buttons.y, l.meta.y + metaH + kMetaGap);
+  }
+}
+
+TEST(PomodoroLayout, SettingsTextUsesTheFullFormWhenItFits) {
+  EXPECT_EQ(settingsTextForm(200, 120, 200), SettingsTextForm::Full);
+  EXPECT_EQ(settingsTextForm(200, 120, 300), SettingsTextForm::Full);
+}
+
+TEST(PomodoroLayout, SettingsTextFallsBackToTheShortForm) {
+  EXPECT_EQ(settingsTextForm(200, 120, 199), SettingsTextForm::Short);
+  EXPECT_EQ(settingsTextForm(200, 120, 120), SettingsTextForm::Short);
+}
+
+TEST(PomodoroLayout, SettingsTextIsClippedWhenEvenTheShortFormOverflows) {
+  EXPECT_EQ(settingsTextForm(200, 120, 119), SettingsTextForm::Clip);
+  EXPECT_EQ(settingsTextForm(200, 120, 0), SettingsTextForm::Clip);
+}
+
 TEST(PomodoroLayout, X3DeskStillFits) {
   const Box body{40, 100, 712, 330};
-  const Layout l = compute(body, true, 60, buttonsHeight(true, 7));
+  const Layout l = compute(body, true, 60, buttonsHeight(true, 3));
   EXPECT_TRUE(inside(body, l.meta));
   EXPECT_TRUE(inside(body, l.buttons));
   EXPECT_GT(fitRing(l.ringArea, 26, kThickDesk).outerR, 80);
