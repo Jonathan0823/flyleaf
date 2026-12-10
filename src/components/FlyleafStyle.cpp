@@ -30,7 +30,7 @@ void focusRing(const GfxRenderer& r, const int x, const int y, const int w, cons
 
 void primaryButton(const GfxRenderer& r, const int x, const int y, const int w, const int h, const char* label,
                    const bool focused) {
-  r.fillRoundedRect(x, y, w, h, kButtonRadius, Color::Black);
+  r.fillRoundedRect(x, y, w, h, kSmallCardRadius, Color::Black);
   monthnav::drawCentered(r, UI_10_FONT_ID, x, y, w, h, label, false, EpdFontFamily::BOLD);
   if (focused) focusRing(r, x, y, w, h, kRingGrow, kCardRadius);
 }
@@ -74,8 +74,17 @@ void fitInPlace(const GfxRenderer& r, const int fontId, const EpdFontFamily::Sty
   }
 }
 
+void fitInto(const GfxRenderer& r, const int fontId, const EpdFontFamily::Style style, const char* text,
+             const int maxWidth, char* out, const size_t size) {
+  if (size == 0) return;
+  out[0] = '\0';
+  if (text == nullptr || maxWidth <= 0) return;
+  snprintf(out, size, "%s", text);
+  fitInPlace(r, fontId, style, out, size, maxWidth);
+}
+
 void secondaryButton(const GfxRenderer& r, const int x, const int y, const int w, const int h, const char* label) {
-  card(r, x, y, w, h, false, kButtonRadius);
+  card(r, x, y, w, h, false, kSmallCardRadius);
   char fitted[48];
   snprintf(fitted, sizeof(fitted), "%s", label != nullptr ? label : "");
   fitInPlace(r, SMALL_FONT_ID, EpdFontFamily::REGULAR, fitted, sizeof(fitted), w - 12);

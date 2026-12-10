@@ -11,7 +11,7 @@
 
 #include "MappedInputManager.h"
 #include "calendar/MonthCalendar.h"
-#include "components/FlyleafStatCards.h"
+#include "components/FlyleafCards.h"
 #include "components/FlyleafStyle.h"
 #include "components/MonthNavRow.h"
 #include "components/UITheme.h"
@@ -22,6 +22,14 @@
 
 using monthnav::drawCentered;
 using monthnav::listItem;
+
+namespace {
+constexpr int kStreakCards = 2;   // current and best streak
+constexpr int kCardGap = 12;      // between the streak cards
+constexpr int kCardPadX = 8;      // card text inset
+constexpr int kCardPadY = 5;      // card text top inset
+constexpr int kCardChromeH = 16;  // card height beyond its two text lines (top and bottom insets)
+}  // namespace
 
 HabitDetailActivity::HabitDetailActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string habitId)
     : Activity("HabitDetail", renderer, mappedInput),
@@ -125,10 +133,10 @@ HabitDetailActivity::Layout HabitDetailActivity::layout() {
   const habits::Habit* habit = list.find(habitId);
   const bool hasLink = habit != nullptr && habit->link != habits::Link::None;
   int y = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing * 2;
-  if (UITheme::hasFlyleafHome()) {
+  if (UITheme::isFlyleaf()) {
     // Two stat cards (current and best streak), then the link line when the Habit has one.
     l.cardsY = y;
-    l.cardH = renderer.getLineHeight(SMALL_FONT_ID) + lineHeight + 16;
+    l.cardH = renderer.getLineHeight(SMALL_FONT_ID) + lineHeight + kCardChromeH;
     y += l.cardH + metrics.verticalSpacing;
     if (hasLink) y += lineHeight + metrics.verticalSpacing;
   } else {
@@ -272,17 +280,24 @@ void HabitDetailActivity::render(RenderLock&&) {
       y += lineHeight + metrics.verticalSpacing;
     };
     if (l.cardH > 0) {
-      // Flyleaf: one card each for the current and the best streak, label over a bold value.
+      // One card each for the current and the best streak, label over a bold value.
       const int smallH = renderer.getLineHeight(SMALL_FONT_ID);
       const char* const formats[2] = {tr(STR_HABITS_CURRENT_STREAK), tr(STR_HABITS_BEST_STREAK)};
       const unsigned values[2] = {static_cast<unsigned>(streak), static_cast<unsigned>(best)};
-      for (int i = 0; i < 2; ++i) {
-        const flyleafcards::Column c = flyleafcards::column(l.left, l.width, 12, 2, i);
+      for (int i = 0; i < kStreakCards; ++i) {
+        const flyleafcards::Column c = flyleafcards::column(l.left, l.width, kCardGap, kStreakCards, i);
         snprintf(line, sizeof(line), formats[i], values[i]);
         char label[32];
         const char* value = flyleafcards::splitLabelValue(line, label, sizeof(label));
         flyleafstyle::card(renderer, c.x, l.cardsY, c.w, l.cardH, false, flyleafstyle::kSmallCardRadius);
-        flyleafstyle::labelValue(renderer, c.x + 8, l.cardsY + 5, l.cardsY + 5 + smallH, label, value);
+        if (label[0] == '\0') {
+          // No "Label:" in this translation: the value alone, centred in the card.
+          renderer.drawText(UI_10_FONT_ID, c.x + kCardPadX, l.cardsY + (l.cardH - lineHeight) / 2, value, true,
+                            EpdFontFamily::BOLD);
+        } else {
+          flyleafstyle::labelValue(renderer, c.x + kCardPadX, l.cardsY + kCardPadY, l.cardsY + kCardPadY + smallH,
+                                   label, value);
+        }
       }
       y = l.cardsY + l.cardH + metrics.verticalSpacing;
     } else {

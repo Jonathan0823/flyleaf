@@ -153,14 +153,6 @@ const char* deskCommandLabel(const PomodoroCommand command) {
 // A redraw waits for the battery to move this many percent (the minute tick refreshes it anyway).
 constexpr int BATTERY_BUCKET_PERCENT = 5;
 
-// ASCII capitals for the desk's small labels; other letters stay as they are.
-std::string upper(const char* text) {
-  std::string out(text);
-  std::transform(out.begin(), out.end(), out.begin(),
-                 [](const char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; });
-  return out;
-}
-
 uint32_t fnv1a(const char* text, uint32_t hash) {
   hash ^= 2166136261u;
   for (; *text != '\0'; ++text) hash = (hash ^ static_cast<uint8_t>(*text)) * 16777619u;
@@ -534,7 +526,7 @@ void FlyleafHomeUi::drawPomodoro(const Box& bar, const Box& button, const bool b
   }
 
   // The button is white in both states: outlined on the white bar, plain on the black one.
-  const int buttonR = flyleafstyle::kButtonRadius;
+  const int buttonR = flyleafstyle::kSmallCardRadius;
   renderer.fillRoundedRect(button.x, button.y, button.w, button.h, buttonR, Color::White);
   if (!p.inverted) flyleafstyle::card(renderer, button.x, button.y, button.w, button.h, false, buttonR);
   const char* command = commandLabel(p.primary);
@@ -660,7 +652,9 @@ void FlyleafHomeUi::drawDesk(UiScreen& screen, const Box& area, const Action sel
     } else {
       snprintf(date, sizeof(date), "%d %s", drawn.clock.day, monthName(drawn.clock.month));
     }
-    flyleafstyle::sectionLabel(renderer, SMALL_FONT_ID, l.left, l.dateBaseline, upper(date).c_str(), leftWidth);
+    char dateCaps[sizeof(date)];
+    flyleafstyle::asciiCapitals(date, dateCaps, sizeof(dateCaps));
+    flyleafstyle::sectionLabel(renderer, SMALL_FONT_ID, l.left, l.dateBaseline, dateCaps, leftWidth);
   }
   textAt(renderer, CLOCK_50_FONT_ID, l.left, l.clockBaseline, drawn.clock.digits);
   if (drawn.clock.suffix[0] != '\0') {

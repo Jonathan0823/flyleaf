@@ -2,9 +2,11 @@
 
 #include <cstddef>
 
-// Pure helpers for the Flyleaf stat cards (label over a bold value), used by Habit detail. No renderer here, so they
+// Pure geometry and text helpers for Flyleaf cards (Stats grid, Habit detail streak cards). No renderer here, so they
 // are host-tested.
 namespace flyleafcards {
+
+constexpr int kTwoColumnMinWidth = 600;  // content width from which a card grid goes two to a row
 
 struct Column {
   int x = 0;
@@ -18,6 +20,27 @@ constexpr Column column(const int left, const int width, const int gap, const in
   const int w = (width - gap * (count - 1)) / count;
   const int x = left + index * (w + gap);
   return {x, index == count - 1 ? left + width - x : w};
+}
+
+// A card grid: one column on a handheld portrait screen, two on a desk (landscape) screen.
+struct Grid {
+  int columns;
+  int cardW;
+  int gap;
+};
+
+constexpr Grid grid(const int contentWidth, const int gap) {
+  const int columns = contentWidth >= kTwoColumnMinWidth ? 2 : 1;
+  return {columns, (contentWidth - (columns - 1) * gap) / columns, gap};
+}
+
+// Left edge of the card in column `col`, given the content's left edge.
+constexpr int cardX(const Grid& g, const int left, const int col) { return left + col * (g.cardW + g.gap); }
+
+// Height of `count` cards laid out in the grid, `cardH` each.
+constexpr int cardsHeight(const Grid& g, const int count, const int cardH) {
+  const int rows = (count + g.columns - 1) / g.columns;
+  return rows <= 0 ? 0 : rows * cardH + (rows - 1) * g.gap;
 }
 
 // Splits a "Label: value" translation at its first ':' into `label` (copied, cut to fit) and the value (the returned

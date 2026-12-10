@@ -238,7 +238,7 @@ void UiListActivity::syncListViewport(UiScreen& screen, fui::ListProps& props, c
 }
 
 void UiListActivity::applyFlyleafRowStyle(UiScreen& screen, fui::ListProps& props) const {
-  if (!UITheme::hasFlyleafHome()) return;
+  if (!UITheme::isFlyleaf()) return;
   props.labelText = screen.theme().bodyText;
   props.labelText.bold = true;
   props.separatorPaint = fui::Paint::solid(fui::Color::Black);

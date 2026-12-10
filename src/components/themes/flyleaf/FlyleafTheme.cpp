@@ -19,7 +19,7 @@
 // Button hints: the positions, sizes and labels are Lyra's (they mark the physical buttons); only the outline changes
 // to the Home button shape (2 px, radius 10).
 namespace {
-constexpr int kRadius = flyleafstyle::kButtonRadius;
+constexpr int kRadius = flyleafstyle::kSmallCardRadius;
 constexpr int kLine = flyleafstyle::kOutline;
 constexpr int topHintButtonY = 345;  // X4 stacked side buttons, as Lyra
 }  // namespace

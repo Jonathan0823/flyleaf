@@ -533,8 +533,7 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   const fui::Rect bodyRect = screen.body();
   const pomodorolayout::Box body{bodyRect.x, bodyRect.y, bodyRect.width, bodyRect.height};
 
-  // The label above the minutes: the phase in capitals, or PAUSED. Capitals are ASCII only; other scripts stay as
-  // typed.
+  // The label above the minutes: the phase in capitals, or PAUSED.
   const char* phaseWord = tr(STR_POMODORO_WORK);
   if (paused) {
     phaseWord = tr(STR_POMODORO_PAUSED);
@@ -562,9 +561,7 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
 
   formatSettingLabels();
   snprintf(lengthHintText, sizeof(lengthHintText), tr(STR_POMODORO_LENGTH_HINT), workLabel, breakLabel);
-  for (char* ch = phaseText; *ch != '\0'; ++ch) {
-    if (*ch >= 'a' && *ch <= 'z') *ch = static_cast<char>(*ch - 'a' + 'A');
-  }
+  flyleafstyle::asciiCapitals(phaseText, phaseText, sizeof(phaseText));
 
   // Info lines (SMALL): the intent, the completed count and, without touch, the button hints.
   const char* metaLines[4];

@@ -15,8 +15,7 @@ namespace flyleafstyle {
 constexpr int kOutline = 2;           // every card, button and tile outline
 constexpr int kSelectedOutline = 5;   // a selected card thickens its own outline
 constexpr int kCardRadius = 12;       // book card, Pomodoro bar, tiles
-constexpr int kSmallCardRadius = 10;  // Summary cards, small buttons
-constexpr int kButtonRadius = 10;
+constexpr int kSmallCardRadius = 10;  // Summary and stat cards, buttons
 constexpr int kChipRadius = 6;  // rings round icons, links and rows; the desk's outlined command
 constexpr int kRuleThickness = 2;
 constexpr int kRingGrow = 3;     // a focus ring sits this far outside its button
@@ -45,9 +44,24 @@ void labelValue(const GfxRenderer& r, int x, int labelY, int valueY, const char*
 // resolves; plain truncated text when the spaced form does not fit. `baseline` is the text baseline.
 void sectionLabel(const GfxRenderer& r, int fontId, int x, int baseline, const char* text, int maxWidth);
 
-// An outlined secondary button: 2 px outline, radius kButtonRadius, a SMALL label centered and cut to fit (no
+// An outlined secondary button: 2 px outline, radius kSmallCardRadius, a SMALL label centered and cut to fit (no
 // allocation).
 void secondaryButton(const GfxRenderer& r, int x, int y, int w, int h, const char* label);
+
+// Copies `text` into `out` (`size` bytes) and cuts it as fitInPlace does; `out` is empty when `maxWidth` <= 0.
+void fitInto(const GfxRenderer& r, int fontId, EpdFontFamily::Style style, const char* text, int maxWidth, char* out,
+             size_t size);
+
+// Upper-cases the ASCII letters of `src` into `dst` (truncating to `cap` bytes); other bytes are copied unchanged.
+inline void asciiCapitals(const char* src, char* dst, const size_t cap) {
+  if (cap == 0) return;
+  size_t i = 0;
+  for (; src != nullptr && src[i] != '\0' && i + 1 < cap; ++i) {
+    const char c = src[i];
+    dst[i] = (c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c;
+  }
+  dst[i] = '\0';
+}
 
 // Cuts `text` (a buffer of `size` bytes) in place, on a UTF-8 boundary with an ellipsis, until it is at most
 // `maxWidth` wide.

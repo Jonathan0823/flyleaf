@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <ctime>
 
-#include "StatsLayout.h"
+#include "components/FlyleafCards.h"
 #include "components/FlyleafStyle.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -76,14 +76,14 @@ void StatsActivity::render(RenderLock&&) {
     renderer.drawText(UI_10_FONT_ID, x, y, fitted.c_str(), true, EpdFontFamily::REGULAR);
   } else {
     const int gap = metrics.verticalSpacing + 4;
-    const auto grid = statslayout::grid(contentWidth, gap);
+    const auto grid = flyleafcards::grid(contentWidth, gap);
     const int cardH = lineHeight + 24;
     const int labelFont = SMALL_FONT_ID;
 
     // A section: its name in spaced capitals over a 2 px rule, then the cards below.
     const auto section = [&](const char* name) {
       char caps[48];
-      statslayout::toCapitals(name, caps, sizeof(caps));
+      flyleafstyle::asciiCapitals(name, caps, sizeof(caps));
       flyleafstyle::sectionLabel(renderer, labelFont, x, y + renderer.getFontAscenderSize(labelFont), caps,
                                  contentWidth);
       y += renderer.getLineHeight(labelFont) + 8;
@@ -93,7 +93,7 @@ void StatsActivity::render(RenderLock&&) {
     // A card holding one bold line, centred in it; `index` places it in the grid, counted from the section's first.
     const auto card = [&](const int index, const char* text) {
       const int col = index % grid.columns;
-      const int cx = statslayout::cardX(grid, x, col);
+      const int cx = flyleafcards::cardX(grid, x, col);
       const int cy = y + (index / grid.columns) * (cardH + gap);
       flyleafstyle::card(renderer, cx, cy, grid.cardW, cardH, false, flyleafstyle::kSmallCardRadius);
       const std::string fitted = renderer.truncatedText(UI_10_FONT_ID, text, grid.cardW - 24, EpdFontFamily::BOLD);
@@ -106,7 +106,7 @@ void StatsActivity::render(RenderLock&&) {
     snprintf(line, sizeof(line), tr(STR_STATS_MIN_PAGES), static_cast<unsigned>(today.minutes()),
              static_cast<unsigned>(today.pages));
     card(0, line);
-    y += statslayout::cardsHeight(grid, 1, cardH) + gap * 2;
+    y += flyleafcards::cardsHeight(grid, 1, cardH) + gap * 2;
 
     section(tr(STR_STATS_THIS_WEEK));
     snprintf(line, sizeof(line), tr(STR_STATS_MIN_PAGES), static_cast<unsigned>(week.minutes()),

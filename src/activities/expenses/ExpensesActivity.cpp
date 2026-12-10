@@ -55,29 +55,6 @@ void formatRupiahTo(char* out, const size_t size, const int64_t amount) {
   out[o] = '\0';
 }
 
-// Copies `text` into `out`, cut with an ellipsis (on a UTF-8 boundary) until it is at most `maxWidth` wide.
-// Like GfxRenderer::truncatedText, but into a caller's buffer.
-void fitText(const GfxRenderer& renderer, const int fontId, const EpdFontFamily::Style style, const char* text,
-             const int maxWidth, char* out, const size_t size) {
-  if (size == 0) return;
-  out[0] = '\0';
-  if (text == nullptr || maxWidth <= 0 || size < 5) return;
-  snprintf(out, size, "%s", text);
-  if (renderer.getTextWidth(fontId, out, style) <= maxWidth) return;
-  size_t len = strlen(out);
-  const auto back = [&] {
-    if (len == 0) return;
-    --len;
-    while (len > 0 && (static_cast<unsigned char>(out[len]) & 0xC0) == 0x80) --len;
-  };
-  while (len + 4 > size) back();
-  for (;;) {
-    memcpy(out + len, "\xe2\x80\xa6", 4);  // U+2026 and the terminator
-    if (len == 0 || renderer.getTextWidth(fontId, out, style) <= maxWidth) return;
-    back();
-  }
-}
-
 }  // namespace
 
 ExpensesActivity::ExpensesActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
@@ -764,7 +741,8 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
   if (!day.valid || viewYear == 0) {
     if (!day.valid) {
       char message[96];
-      fitText(renderer, UI_10_FONT_ID, EpdFontFamily::REGULAR, tr(STR_TASKS_SET_CLOCK_FIRST), l.width, message,
+      flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::REGULAR, tr(STR_TASKS_SET_CLOCK_FIRST), l.width,
+                            message,
               sizeof(message));
       renderer.drawText(UI_10_FONT_ID, l.left, l.navY, message, true, EpdFontFamily::REGULAR);
     }
@@ -803,11 +781,11 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
     const int totalW = renderer.getTextWidth(UI_10_FONT_ID, text.dayTotal, EpdFontFamily::BOLD);
     const int headingW = l.listW - totalW - 8;
     if (!fitted.valid || fitted.monthW != monthW || fitted.todayW != todayW || fitted.headingW != headingW) {
-      fitText(renderer, UI_10_FONT_ID, EpdFontFamily::BOLD, text.monthTotal, monthW, fitted.month,
+      flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::BOLD, text.monthTotal, monthW, fitted.month,
               sizeof(fitted.month));
-      fitText(renderer, UI_10_FONT_ID, EpdFontFamily::BOLD, text.todayTotal, todayW, fitted.today,
+      flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::BOLD, text.todayTotal, todayW, fitted.today,
               sizeof(fitted.today));
-      fitText(renderer, UI_10_FONT_ID, EpdFontFamily::BOLD, text.heading, headingW, fitted.heading,
+      flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::BOLD, text.heading, headingW, fitted.heading,
               sizeof(fitted.heading));
       fitted.monthW = monthW;
       fitted.todayW = todayW;
@@ -943,11 +921,13 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
         formatRupiahTo(amountText, sizeof(amountText), e->amount);
         snprintf(label, sizeof(label), "%s  %.*s", amountText, static_cast<int>(e->category.size()),
                  e->category.data());
-        fitText(renderer, UI_10_FONT_ID, EpdFontFamily::REGULAR, label, l.listW, fittedLabel, sizeof(fittedLabel));
+        flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::REGULAR, label, l.listW, fittedLabel,
+                              sizeof(fittedLabel));
         renderer.drawText(UI_10_FONT_ID, l.listX, rowY + 2, fittedLabel, true, EpdFontFamily::REGULAR);
         if (!e->note.empty()) {
           char note[104];
-          fitText(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, e->note.c_str(), l.listW, note, sizeof(note));
+          flyleafstyle::fitInto(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, e->note.c_str(), l.listW, note,
+                                sizeof(note));
           renderer.drawText(SMALL_FONT_ID, l.listX, rowY + 2 + lh, note, true, EpdFontFamily::REGULAR);
         }
         renderer.drawLine(l.listX, rowY + l.rowH - 1, l.listX + l.listW, rowY + l.rowH - 1, true);
