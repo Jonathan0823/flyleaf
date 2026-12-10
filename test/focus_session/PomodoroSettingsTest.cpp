@@ -174,6 +174,31 @@ TEST(PomodoroSettings, EditingChangesOnlyTheSelectedPreset) {
   EXPECT_EQ(s.workMinutes(), 1);
 }
 
+TEST(PomodoroSettings, EditingIntoAnExistingPairIsRefused) {
+  PomodoroSettings s;  // 25/5, 50/10, 90/15
+  s.selectPreset(1);
+  EXPECT_EQ(s.setWorkMinutes(25), PomodoroSettings::SetResult::Changed);  // 25/10 is new
+  EXPECT_EQ(s.setBreakMinutes(5), PomodoroSettings::SetResult::Duplicate);  // would be 25/5
+  EXPECT_EQ(s.workMinutes(), 25);
+  EXPECT_EQ(s.breakMinutes(), 10);
+  EXPECT_EQ(s.presetCount, 3);
+  EXPECT_EQ(s.presets[0].breakMinutes, 5);
+  EXPECT_EQ(s.setWorkMinutes(90), PomodoroSettings::SetResult::Changed);
+  EXPECT_EQ(s.setBreakMinutes(15), PomodoroSettings::SetResult::Duplicate);  // would be 90/15
+  EXPECT_EQ(s.breakMinutes(), 10);
+}
+
+TEST(PomodoroSettings, EditingToTheSameValueIsUnchanged) {
+  PomodoroSettings s;
+  EXPECT_EQ(s.setWorkMinutes(25), PomodoroSettings::SetResult::Unchanged);
+  EXPECT_EQ(s.setBreakMinutes(5), PomodoroSettings::SetResult::Unchanged);
+  EXPECT_EQ(s.setWorkMinutes(25), PomodoroSettings::SetResult::Unchanged);
+  // Clamped to the current value also counts as no change.
+  s.setWorkMinutes(500);
+  EXPECT_EQ(s.setWorkMinutes(900), PomodoroSettings::SetResult::Unchanged);
+  EXPECT_EQ(s.workMinutes(), 120);
+}
+
 TEST(PomodoroSettings, EditsSurviveSwitchingAwayAndBack) {
   PomodoroSettings s;
   s.setWorkMinutes(30);

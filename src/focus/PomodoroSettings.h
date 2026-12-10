@@ -34,6 +34,12 @@ struct PomodoroSettings {
     LastOne,  // only one Preset left, nothing changed
   };
 
+  enum class SetResult : uint8_t {
+    Changed,    // the selected Preset has the new length
+    Unchanged,  // the (clamped) length equals the current one
+    Duplicate,  // refused: another Preset already has that pair, nothing changed
+  };
+
   struct Preset {
     uint16_t workMinutes;
     uint16_t breakMinutes;
@@ -62,9 +68,10 @@ struct PomodoroSettings {
   // Removes the selected Preset and selects the one above it (the new first if
   // the first was removed). With one Preset left nothing changes.
   DeleteResult deleteSelected();
-  // Edit the selected Preset only, clamped to the length limits.
-  void setWorkMinutes(uint32_t minutes);
-  void setBreakMinutes(uint32_t minutes);
+  // Edit the selected Preset only, clamped to the length limits. An edit that
+  // would match another Preset is refused and the Preset keeps its lengths.
+  SetResult setWorkMinutes(uint32_t minutes);
+  SetResult setBreakMinutes(uint32_t minutes);
 
   // Clamps every field into its valid range: all Preset lengths, the count,
   // the selection and the repeat count. Never drops a Preset (see dropDuplicates).
