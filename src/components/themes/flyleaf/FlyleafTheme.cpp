@@ -1,6 +1,7 @@
 #include "FlyleafTheme.h"
 
 #include <BoardConfig.h>
+#include <FreeInkUIGfxRenderer.h>
 #include <GfxRenderer.h>
 #include <HalGPIO.h>
 
