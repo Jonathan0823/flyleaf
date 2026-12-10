@@ -58,8 +58,9 @@ TEST(CategoryTotals, IgnoresExpensesOutsideTheMonth) {
   EXPECT_STREQ(totals[0].name, "Fun");
 }
 
-TEST(CategoryTotals, AnEmptyMonthHasNone) {
+TEST(CategoryTotals, AnEmptyMonthHasNoneAndNeedsNoMemory) {
   CategoryTotals totals;
+  NoPsram none;
   ASSERT_TRUE(categoryTotals({}, tasks::dayOfCivil(2026, 12, 1), 31, totals));
   EXPECT_TRUE(totals.empty());
 }
@@ -93,12 +94,6 @@ TEST(CategoryTotals, FailsCleanlyWhenPsramIsGone) {
     EXPECT_FALSE(categoryTotals(items, tasks::dayOfCivil(2026, 12, 1), 31, totals));
   }
   EXPECT_TRUE(totals.empty());
-}
-
-TEST(CategoryTotals, AnEmptyMonthNeedsNoMemory) {
-  CategoryTotals totals;
-  NoPsram none;
-  EXPECT_TRUE(categoryTotals({}, tasks::dayOfCivil(2026, 12, 1), 31, totals));
 }
 
 TEST(DaysElapsed, UpToTodayInTheCurrentMonth) {
@@ -158,9 +153,8 @@ TEST(PercentOfLast, HugeRatioStaysWide) {
   const int64_t percent = percentOfLast(30000000, 1);
   static_assert(std::is_same_v<decltype(percentOfLast(1, 1)), int64_t>);
   EXPECT_EQ(percent, 3000000000LL);
+  EXPECT_EQ(percentOfLast(kMaxAmount * 31, kMaxAmount * 31), 100);  // largest amounts do not overflow
 }
-
-TEST(PercentOfLast, LargestAmountsDoNotOverflow) { EXPECT_EQ(percentOfLast(kMaxAmount * 31, kMaxAmount * 31), 100); }
 
 TEST(SharePercent, RoundsAndHandlesAnEmptyTotal) {
   EXPECT_EQ(sharePercent(1, 3), 33);
@@ -197,6 +191,9 @@ TEST(DayBarHeight, ScalesEachDayToTheBiggestDay) {
   EXPECT_EQ(dayBarHeight(100, 100, 120), 120);
   EXPECT_EQ(dayBarHeight(50, 100, 120), 60);
   EXPECT_EQ(dayBarHeight(1, 3, 120), 40);
+  EXPECT_EQ(dayBarHeight(200, 100, 120), 120);                          // never taller than the chart
+  EXPECT_EQ(dayBarHeight(kMaxAmount * 31, kMaxAmount * 31, 120), 120);  // largest amounts do not overflow
+  EXPECT_EQ(dayBarHeight(kMaxAmount, kMaxAmount * 31, 120), 3);
 }
 
 TEST(DayBarHeight, NoSpendOrNoScaleDrawsNothing) {
@@ -207,22 +204,12 @@ TEST(DayBarHeight, NoSpendOrNoScaleDrawsNothing) {
   EXPECT_EQ(dayBarHeight(50, 100, 0), 0);
 }
 
-TEST(DayBarHeight, NeverTallerThanTheChart) { EXPECT_EQ(dayBarHeight(200, 100, 120), 120); }
-
-TEST(DayBarHeight, LargestAmountsDoNotOverflow) {
-  EXPECT_EQ(dayBarHeight(kMaxAmount * 31, kMaxAmount * 31, 120), 120);
-  EXPECT_EQ(dayBarHeight(kMaxAmount, kMaxAmount * 31, 120), 3);
-}
-
 TEST(DayColumnStart, SpansTheWidthForEveryMonthLength) {
   for (const int days : {28, 30, 31}) {
     EXPECT_EQ(dayColumnStart(0, days, 300), 0);
     EXPECT_EQ(dayColumnStart(days, days, 300), 300);
     for (int i = 0; i < days; ++i) EXPECT_GT(dayColumnStart(i + 1, days, 300), dayColumnStart(i, days, 300));
   }
-}
-
-TEST(DayColumnStart, NoDivideByZeroOnAnEmptyChart) {
-  EXPECT_EQ(dayColumnStart(0, 0, 300), 0);
+  EXPECT_EQ(dayColumnStart(0, 0, 300), 0);  // no divide by zero on an empty chart
   EXPECT_EQ(dayColumnStart(3, 31, 0), 0);
 }
