@@ -818,7 +818,8 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
     if (viewingNow) {
       flyleafstyle::labelValue(renderer, l.todayX, l.totalsY, amountY, tr(STR_TASKS_TODAY), fitted.today);
     }
-    flyleafstyle::primaryButton(renderer, l.addX, l.addY, l.addW, l.addH, tr(STR_EXPENSES_ADD_BUTTON), focusAction == 1);
+    flyleafstyle::primaryButton(renderer, l.addX, l.addY, l.addW, l.addH, tr(STR_EXPENSES_ADD_BUTTON),
+                                focusAction == 1);
     publish(l.addX, l.addY, l.addW, l.addH, ACTION_ADD, 0, kTap);
   }
 
@@ -901,7 +902,8 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
     renderer.drawText(SMALL_FONT_ID, x + 4, l.legendY, tr(STR_EXPENSES_LEGEND_MORE), true, EpdFontFamily::REGULAR);
     const char* summary = tr(STR_EXPENSES_SUMMARY);
     if (l.sideBySide) {
-      flyleafstyle::card(renderer, l.summaryX, l.summaryY, l.summaryW, l.summaryH, false, flyleafstyle::kSmallCardRadius);
+      flyleafstyle::card(renderer, l.summaryX, l.summaryY, l.summaryW, l.summaryH, false,
+                         flyleafstyle::kSmallCardRadius);
       drawCentered(renderer, UI_10_FONT_ID, l.summaryX, l.summaryY, l.summaryW, l.summaryH, summary, true,
                    EpdFontFamily::BOLD);
     } else {
@@ -909,7 +911,8 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
       renderer.drawText(UI_10_FONT_ID, l.summaryX + l.summaryW - sw, l.legendY - 2, summary, true, EpdFontFamily::BOLD);
     }
     if (focusAction == 2) {
-      flyleafstyle::focusRing(renderer, l.summaryX, l.summaryY, l.summaryW, l.summaryH, 2, flyleafstyle::kSmallCardRadius);
+      flyleafstyle::focusRing(renderer, l.summaryX, l.summaryY, l.summaryW, l.summaryH, 2,
+                              flyleafstyle::kSmallCardRadius);
     }
   }
   flyleafstyle::sectionRule(renderer, l.listX, l.ruleY, l.listW);
