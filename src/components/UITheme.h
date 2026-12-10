@@ -56,10 +56,13 @@ class UITheme {
  private:
   BaseTheme fallbackTheme;
   const ThemeMetrics* currentMetrics = &BaseMetrics::values;
+  // Landscape variant of currentMetrics (Flyleaf's one-row header); null when the theme has none.
+  const ThemeMetrics* currentDeskMetrics = nullptr;
   std::unique_ptr<BaseTheme> currentTheme;
   mutable ThemeMetrics adjustedMetrics;
   mutable bool metricsValid = false;
   mutable bool metricsForTouch = false;
+  mutable bool metricsForDesk = false;
 };
 
 // Helper macro to access current theme
