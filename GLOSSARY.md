@@ -66,7 +66,7 @@ One Pomodoro work phase, with its optional Intent and the Outcome the owner give
 _Avoid_: pomodoro (for the record), focus block
 
 **Preset**:
-One of three saved pairs of Pomodoro lengths, a work length and a break length, shown by its numbers (such as 25/5). One Preset is always selected and sets the lengths of the next phase started; a phase already running keeps its length.
+One of up to six saved pairs of Pomodoro lengths, no two alike, a work length and a break length, shown by its numbers (such as 25/5). One Preset is always selected and sets the lengths of the next phase started; a phase already running keeps its length.
 _Avoid_: profile, mode, template
 
 **Intent**:
