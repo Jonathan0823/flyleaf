@@ -928,6 +928,8 @@ void TasksActivity::buildScreen(UiScreen& screen) {
   const bool haveHabitRow =
       std::any_of(rows.begin(), rows.end(), [](const Row& r) { return r.kind == RowKind::Habit; });
   if (haveHabitRow) props.valueInset = kChevronZone;
+  // Center the checkbox on the whole row, level with the chevron, not on the title above the subtitle.
+  props.toggleCenterOnRow = true;
 #if FREEINK_CAP_TOUCH
   configureSwipeDelete(screen, props);
 #endif
