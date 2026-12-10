@@ -177,7 +177,7 @@ TEST(PomodoroSettings, EditingChangesOnlyTheSelectedPreset) {
 TEST(PomodoroSettings, EditingIntoAnExistingPairIsRefused) {
   PomodoroSettings s;  // 25/5, 50/10, 90/15
   s.selectPreset(1);
-  EXPECT_EQ(s.setWorkMinutes(25), PomodoroSettings::SetResult::Changed);  // 25/10 is new
+  EXPECT_EQ(s.setWorkMinutes(25), PomodoroSettings::SetResult::Changed);    // 25/10 is new
   EXPECT_EQ(s.setBreakMinutes(5), PomodoroSettings::SetResult::Duplicate);  // would be 25/5
   EXPECT_EQ(s.workMinutes(), 25);
   EXPECT_EQ(s.breakMinutes(), 10);

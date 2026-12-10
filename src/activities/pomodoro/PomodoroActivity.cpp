@@ -239,8 +239,8 @@ void PomodoroActivity::confirmDeletePreset() {
     return;
   }
   char title[32];
-  snprintf(title, sizeof(title), tr(STR_POMODORO_PRESET_DELETE_CONFIRM), static_cast<unsigned int>(current.workMinutes()),
-           static_cast<unsigned int>(current.breakMinutes()));
+  snprintf(title, sizeof(title), tr(STR_POMODORO_PRESET_DELETE_CONFIRM),
+           static_cast<unsigned int>(current.workMinutes()), static_cast<unsigned int>(current.breakMinutes()));
   const std::string cancel = tr(STR_CANCEL);
   const std::string del = tr(STR_DELETE);
   const char* options[] = {cancel.c_str(), del.c_str()};
