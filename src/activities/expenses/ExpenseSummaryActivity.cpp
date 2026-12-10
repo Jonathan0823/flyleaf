@@ -15,6 +15,7 @@
 #include "ExpenseDayChoice.h"
 #include "MappedInputManager.h"
 #include "calendar/MonthCalendar.h"
+#include "components/FlyleafStyle.h"
 #include "components/MonthNavRow.h"
 #include "components/UITheme.h"
 #include "focus/FocusService.h"
@@ -305,7 +306,7 @@ void ExpenseSummaryActivity::drawCards(const Layout& l) const {
     const int y = l.cardsY + row * (l.cardH + l.gap);
     const int inner = l.cardW - 16;
     char fitted[64];
-    renderer.drawRoundedRect(x, y, l.cardW, l.cardH, 2, 10, true);
+    flyleafstyle::card(renderer, x, y, l.cardW, l.cardH, false, flyleafstyle::kSmallCardRadius);
     renderer.drawText(SMALL_FONT_ID, x + 8, y + 5, label, true, EpdFontFamily::REGULAR);
     fitText(renderer, UI_10_FONT_ID, text.value, inner, EpdFontFamily::BOLD, fitted, sizeof(fitted));
     renderer.drawText(UI_10_FONT_ID, x + 8, y + 5 + sh, fitted, true, EpdFontFamily::BOLD);
