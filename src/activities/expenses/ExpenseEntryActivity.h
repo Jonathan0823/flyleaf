@@ -68,6 +68,7 @@ class ExpenseEntryActivity final : public Activity, private UiAppHost {
   void askRename(const std::string& id, const std::string& name);
   void onRenamed(const std::string& id, const std::string& oldName, const std::string& text);
   void askRemove(const std::string& id, const std::string& name, int index);
+  void afterCategoryEdit();
   void removeCategory(const std::string& id, int index);
   static StrId messageFor(expenses::CategoryList::Result result);
   void showCategoryResult(expenses::CategoryList::Result result);

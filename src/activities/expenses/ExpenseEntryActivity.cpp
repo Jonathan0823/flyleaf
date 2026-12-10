@@ -242,19 +242,21 @@ void ExpenseEntryActivity::addCategory() {
 void ExpenseEntryActivity::onCategoryNamed(const std::string& text) {
   if (expenses::CategoryList::isBlank(text)) return;  // back to the grid quietly, the amount, note and Day are kept
   std::string chosen;
-  const auto result = categories.addOrFind(FocusService::now(), randomBits(), text, chosen);
-  if (result != expenses::CategoryList::Result::Ok) {
-    showCategoryResult(result);
-    return;
-  }
+  expenses::CategoryList::Result result;
   {
-    // The grid has a new tile: highlight it and drop the hit table of the old one. It stays if the save below fails.
+    // The edit refills names(), which the render task reads: change it under the lock. The new tile is highlighted
+    // and the old hit table dropped; the tile stays if the save below fails.
     RenderLock lock(*this);
+    result = categories.addOrFind(FocusService::now(), randomBits(), text, chosen);
     closeRouting();
     const auto& names = categories.names();
     for (size_t i = 0; i < names.size(); ++i) {
       if (chosen == names[i].c_str()) highlight = static_cast<int>(i);
     }
+  }
+  if (result != expenses::CategoryList::Result::Ok) {
+    showCategoryResult(result);
+    return;
   }
   saveWithCategory(chosen);
 }
@@ -302,21 +304,22 @@ void ExpenseEntryActivity::askRename(const std::string& id, const std::string& n
 
 void ExpenseEntryActivity::onRenamed(const std::string& id, const std::string& oldName, const std::string& text) {
   if (expenses::CategoryList::isBlank(text) || text == oldName) return;  // nothing changes; the grid stays as it was
-  const auto result = categories.rename(FocusService::now(), id, text);
-  if (result != expenses::CategoryList::Result::Ok) {
-    showCategoryResult(result);
-    return;
-  }
+  expenses::CategoryList::Result result;
   {
-    // Same place in the list, new label: drop the old hit table and keep the highlight on the renamed tile.
+    // Under the lock (see onCategoryNamed). Same place in the list, new label: the highlight stays on that tile.
     RenderLock lock(*this);
+    result = categories.rename(FocusService::now(), id, text);
     closeRouting();
     const auto& ids = categories.ids();
     for (size_t i = 0; i < ids.size(); ++i) {
       if (id == ids[i].c_str()) highlight = static_cast<int>(i);
     }
   }
-  requestUpdate();
+  if (result != expenses::CategoryList::Result::Ok) {
+    showCategoryResult(result);
+    return;
+  }
+  afterCategoryEdit();
 }
 
 void ExpenseEntryActivity::askRemove(const std::string& id, const std::string& name, int index) {
@@ -332,17 +335,28 @@ void ExpenseEntryActivity::askRemove(const std::string& id, const std::string& n
 }
 
 void ExpenseEntryActivity::removeCategory(const std::string& id, int index) {
-  const auto result = categories.remove(FocusService::now(), id);
+  expenses::CategoryList::Result result;
+  {
+    // Under the lock (see onCategoryNamed). The next tile takes its place; at the end the highlight steps back.
+    RenderLock lock(*this);
+    result = categories.remove(FocusService::now(), id);
+    closeRouting();
+    const int tiles = static_cast<int>(categories.names().size());
+    highlight = std::clamp(index, 0, std::max(tiles - 1, 0));
+  }
   if (result != expenses::CategoryList::Result::Ok) {
     showCategoryResult(result);
     return;
   }
-  {
-    // The next tile takes its place; at the end the highlight steps back. The hit table of the old grid is dropped.
-    RenderLock lock(*this);
-    closeRouting();
-    const int tiles = static_cast<int>(categories.names().size());
-    highlight = std::clamp(index, 0, std::max(tiles - 1, 0));
+  afterCategoryEdit();
+}
+
+// The edit is saved, but a refill out of PSRAM leaves names() empty (it always holds Other otherwise): say so rather
+// than show a blank grid. Back to the pad, then Next, reports the list as unreadable.
+void ExpenseEntryActivity::afterCategoryEdit() {
+  if (categories.names().empty()) {
+    showMessage(StrId::STR_EXPENSES_NO_MEMORY);
+    return;
   }
   requestUpdate();
 }
@@ -446,7 +460,13 @@ void ExpenseEntryActivity::showMessage(StrId message) {
 
 void ExpenseEntryActivity::loop() {
   if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
-  const auto touch = routeTouch(mappedInput, /*withLongPress=*/true);
+  auto touch = routeTouch(mappedInput, /*withLongPress=*/true);
+  if (touch.routed && !touch && touch.snap.longPress) {
+    // Only the tiles take a long-press; the footer's buttons can't opt in, so a hold anywhere else acts as a tap.
+    fui::InputSnapshot tap = touch.snap;
+    tap.longPress = false;
+    touch.event = route(tap);
+  }
   if (touch.routed) {
     if (app.invalidated()) requestUpdate();
     if (touch) return;
