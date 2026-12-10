@@ -55,6 +55,7 @@ void ExpenseEntryActivity::onEnter() {
     for (const char c : std::to_string(editing.amount)) entry.digit(c - '0');  // start from the saved amount
   }
   highlight = 0;
+  highlightShown = !mappedInput.hasTouch();  // touch boards: hidden until a button press
   categoriesLoaded = categories.load(FocusService::now(), randomBits());
   resetUi();
   app.on(ACTION_KEY, &ExpenseEntryActivity::onKeyEvent, this);
@@ -118,7 +119,8 @@ void ExpenseEntryActivity::moveHighlight(int delta) {
   if (count <= 0) return;
   {
     RenderLock lock(*this);
-    highlight = std::clamp(highlight + delta, 0, count - 1);
+    if (highlightShown) highlight = std::clamp(highlight + delta, 0, count - 1);
+    highlightShown = true;  // the first press only shows where the highlight is
   }
   requestUpdate();
 }
@@ -468,6 +470,11 @@ void ExpenseEntryActivity::loop() {
     touch.event = route(tap);
   }
   if (touch.routed) {
+    if (highlightShown && mappedInput.hasTouch()) {
+      RenderLock lock(*this);
+      highlightShown = false;  // a tap hides the button highlight again
+      requestUpdate();
+    }
     if (app.invalidated()) requestUpdate();
     if (touch) return;
   }
@@ -477,13 +484,18 @@ void ExpenseEntryActivity::loop() {
   }
   // Holding Confirm on a tile opens its menu; wasLongPressed() also swallows the release that follows. Polled only
   // on a tile, so a hold on "More" / "+ Add" still acts on release.
-  if (step == Step::Category && highlight >= 0 && highlight < static_cast<int>(categories.names().size()) &&
+  if (highlightShown && step == Step::Category && highlight >= 0 &&
+      highlight < static_cast<int>(categories.names().size()) &&
       mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, kHoldConfirmMs)) {
     openCategoryMenu(highlight);
     return;
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-    activateHighlight();
+    if (highlightShown) {
+      activateHighlight();
+    } else {
+      moveHighlight(0);  // shows the highlight, acts on nothing
+    }
     return;
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
@@ -506,7 +518,7 @@ void ExpenseEntryActivity::buildScreen(UiScreen& screen) {
   if (step == Step::Amount) {
     const bool canNext = entry.canContinue();
     fui::State nextState = fui::StateNormal;
-    if (highlight == kNextIndex) nextState |= fui::StateSelected;
+    if (highlightShown && highlight == kNextIndex) nextState |= fui::StateSelected;
     if (!canNext) nextState |= fui::StateDisabled;
     screen.button(tr(STR_EXPENSES_NEXT), ACTION_NEXT, 0, nextState, fui::LayoutAnchor::Bottom);
     count = kPadKeys;
@@ -515,7 +527,7 @@ void ExpenseEntryActivity::buildScreen(UiScreen& screen) {
       gridItems[i] = fui::TileGridItem{};
       gridItems[i].label = kPadLabels[i];
       gridItems[i].value = static_cast<int16_t>(kPadValues[i]);
-      if (highlight == i) gridItems[i].state = fui::StateSelected;
+      if (highlightShown && highlight == i) gridItems[i].state = fui::StateSelected;
     }
   } else {
     const auto& names = categories.names();
@@ -525,13 +537,13 @@ void ExpenseEntryActivity::buildScreen(UiScreen& screen) {
       footerActions[footerCount] = fui::FooterAction{};
       footerActions[footerCount].label = tr(STR_EXPENSES_MORE);
       footerActions[footerCount].action = ACTION_MORE;
-      if (highlight == moreIndex()) footerActions[footerCount].state |= fui::StateSelected;
+      if (highlightShown && highlight == moreIndex()) footerActions[footerCount].state |= fui::StateSelected;
       ++footerCount;
     }
     footerActions[footerCount] = fui::FooterAction{};
     footerActions[footerCount].label = tr(STR_EXPENSES_ADD_BUTTON);
     footerActions[footerCount].action = ACTION_ADD_CATEGORY;
-    if (highlight == addIndex()) footerActions[footerCount].state |= fui::StateSelected;
+    if (highlightShown && highlight == addIndex()) footerActions[footerCount].state |= fui::StateSelected;
     ++footerCount;
     screen.footer(footerActions, footerCount, fui::LayoutAnchor::Bottom);  // halves of one row; alone, full width
     rows = (count + kGridColumns - 1) / kGridColumns;
@@ -539,7 +551,7 @@ void ExpenseEntryActivity::buildScreen(UiScreen& screen) {
       gridItems[i] = fui::TileGridItem{};
       gridItems[i].label = names[i].c_str();
       gridItems[i].value = static_cast<int16_t>(i);
-      if (highlight == i) gridItems[i].state = fui::StateSelected;
+      if (highlightShown && highlight == i) gridItems[i].state = fui::StateSelected;
     }
   }
   if (count == 0 || rows == 0) return;
