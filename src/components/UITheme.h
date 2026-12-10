@@ -43,7 +43,7 @@ class UITheme {
                                       TextVerticalAlignment verticalAlignment = TextVerticalAlignment::CENTER);
   static bool supportsCoverGrid();
   static bool hasCoverGridHome();
-  // The Flyleaf launcher Home (handheld design B); other screens keep Lyra styling.
+  // The Flyleaf launcher Home (handheld design B); other screens use FlyleafTheme (Lyra drawing, Flyleaf metrics).
   static bool hasFlyleafHome();
   static void drawCoverGridHome(CoverGridHomeUi& home);
   void reload();
