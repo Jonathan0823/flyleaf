@@ -65,6 +65,8 @@ class PomodoroActivity final : public Activity, private UiAppHost {
   void showNotice(StrId messageId);
   void editLength(const char* activityName, StrId titleId, int current, int maxValue, bool work);
   void formatSettingLabels();
+  // Touch: the settings line was tapped; lists Preset, Work, Break and Sound, and opens the picked editor.
+  void openSettings();
 
   // Intent before a work phase, Outcome after it (#60). Both are optional: Start alone is one tap.
   bool hasContextAction() const;
@@ -78,6 +80,7 @@ class PomodoroActivity final : public Activity, private UiAppHost {
   char workLabel[32] = {};
   char breakLabel[32] = {};
   char soundLabel[32] = {};
+  char settingsLineText[112] = {};
   // Screen text lives here, not on the render task's small stack.
   char phaseText[32] = {};
   char bigText[48] = {};

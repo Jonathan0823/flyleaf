@@ -38,11 +38,8 @@ namespace {
 constexpr fui::ActionId ACTION_PRIMARY = 1;
 constexpr fui::ActionId ACTION_SECONDARY = 2;
 constexpr fui::ActionId ACTION_SKIP = 3;
-constexpr fui::ActionId ACTION_WORK_LENGTH = 4;
-constexpr fui::ActionId ACTION_BREAK_LENGTH = 5;
-constexpr fui::ActionId ACTION_SOUND = 6;
+constexpr fui::ActionId ACTION_SETTINGS = 4;
 constexpr fui::ActionId ACTION_CONTEXT = 7;
-constexpr fui::ActionId ACTION_PRESET = 8;
 constexpr unsigned long STOP_HOLD_MS = 800;
 
 void formatClock(char* buf, const size_t size, const int64_t epoch) {
@@ -68,10 +65,7 @@ void PomodoroActivity::onEnter() {
   app.on(ACTION_PRIMARY, &PomodoroActivity::onActionEvent<&PomodoroActivity::primaryAction>, this);
   app.on(ACTION_SECONDARY, &PomodoroActivity::onActionEvent<&PomodoroActivity::secondaryAction>, this);
   app.on(ACTION_SKIP, &PomodoroActivity::onActionEvent<&PomodoroActivity::skipAction>, this);
-  app.on(ACTION_WORK_LENGTH, &PomodoroActivity::onActionEvent<&PomodoroActivity::editWorkLength>, this);
-  app.on(ACTION_BREAK_LENGTH, &PomodoroActivity::onActionEvent<&PomodoroActivity::editBreakLength>, this);
-  app.on(ACTION_PRESET, &PomodoroActivity::onActionEvent<&PomodoroActivity::editPreset>, this);
-  app.on(ACTION_SOUND, &PomodoroActivity::onActionEvent<&PomodoroActivity::editSound>, this);
+  app.on(ACTION_SETTINGS, &PomodoroActivity::onActionEvent<&PomodoroActivity::openSettings>, this);
   app.on(ACTION_CONTEXT, &PomodoroActivity::onActionEvent<&PomodoroActivity::contextAction>, this);
   app.setScreen(&PomodoroActivity::screenTrampoline, this);
   requestUpdate();
@@ -418,6 +412,51 @@ void PomodoroActivity::formatSettingLabels() {
   }
 }
 
+void PomodoroActivity::openSettings() {
+  const PomodoroSettings& settings = FOCUS.settings();
+  char values[4][24];
+  snprintf(values[0], sizeof(values[0]), tr(STR_POMODORO_PRESET_VALUE),
+           static_cast<unsigned int>(settings.workMinutes()), static_cast<unsigned int>(settings.breakMinutes()));
+  snprintf(values[1], sizeof(values[1]), tr(STR_POMODORO_MINUTES_VALUE),
+           static_cast<unsigned int>(settings.workMinutes()));
+  snprintf(values[2], sizeof(values[2]), tr(STR_POMODORO_MINUTES_VALUE),
+           static_cast<unsigned int>(settings.breakMinutes()));
+  if (settings.soundOn) {
+    snprintf(values[3], sizeof(values[3]), tr(STR_POMODORO_SOUND_REPEATS_VALUE),
+             static_cast<unsigned int>(settings.soundRepeats));
+  } else {
+    snprintf(values[3], sizeof(values[3]), "%s", tr(STR_STATE_OFF));
+  }
+  const StrId names[4] = {StrId::STR_POMODORO_PRESET, StrId::STR_POMODORO_WORK_LENGTH, StrId::STR_POMODORO_BREAK_LENGTH,
+                          StrId::STR_POMODORO_SOUND};
+  char rows[4][64];
+  const char* options[4];
+  for (int i = 0; i < 4; i++) {
+    snprintf(rows[i], sizeof(rows[i]), tr(STR_POMODORO_SETTING_ROW), I18N.get(names[i]), values[i]);
+    options[i] = rows[i];
+  }
+  // OptionPopup copies the strings; each row closes the popup and opens that setting's existing editor.
+  optionPopup.show(tr(STR_POMODORO_SETTINGS), options, 4, 0, [this](const int index) {
+    switch (index) {
+      case 0:
+        editPreset();
+        break;
+      case 1:
+        editWorkLength();
+        break;
+      case 2:
+        editBreakLength();
+        break;
+      case 3:
+        editSound();
+        break;
+      default:
+        break;
+    }
+  });
+  requestUpdate();
+}
+
 void PomodoroActivity::loop() {
   if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
   const auto route = routeTouch(mappedInput);
@@ -581,7 +620,7 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
     const char* label;
     fui::ActionId action;
   };
-  Secondary secondary[7];
+  Secondary secondary[3];
   int secondaryCount = 0;
   if (touch) {
     if (skippable) secondary[secondaryCount++] = {tr(STR_POMODORO_SKIP), ACTION_SKIP};
@@ -590,10 +629,6 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
                                      ACTION_SECONDARY};
     }
     if (contextual) secondary[secondaryCount++] = {contextLabel(), ACTION_CONTEXT};
-    secondary[secondaryCount++] = {presetLabel, ACTION_PRESET};
-    secondary[secondaryCount++] = {workLabel, ACTION_WORK_LENGTH};
-    secondary[secondaryCount++] = {breakLabel, ACTION_BREAK_LENGTH};
-    secondary[secondaryCount++] = {soundLabel, ACTION_SOUND};
   }
   const int buttonsH = touch ? pomodorolayout::buttonsHeight(desk, secondaryCount) : 0;
   const pomodorolayout::Layout layout = pomodorolayout::compute(body, desk, metaH, buttonsH);
@@ -666,7 +701,21 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
     if (box.w <= 0 || box.h <= 0) return;
     frame.hit(fui::makeRect(box.x, box.y, box.w, box.h), action, static_cast<int16_t>(0), fui::InputTouch);
   };
-  // One black main button, then the outlined secondary ones.
+  // The settings line on top, then one black main button, then the outlined session actions.
+  const pomodorolayout::Box lineBox = pomodorolayout::settingsLineCell(layout.buttons, desk);
+  if (lineBox.w > 0 && lineBox.h > 0) {
+    snprintf(settingsLineText, sizeof(settingsLineText), "%s · %s · %s", workLabel, breakLabel, soundLabel);
+    flyleafstyle::card(renderer, lineBox.x, lineBox.y, lineBox.w, lineBox.h, false, flyleafstyle::kSmallCardRadius);
+    constexpr int kPad = 12;
+    const int editW = renderer.getTextWidth(SMALL_FONT_ID, tr(STR_POMODORO_EDIT), EpdFontFamily::BOLD);
+    const int textY = lineBox.y + (lineBox.h - smallLine) / 2;
+    flyleafstyle::fitInPlace(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, settingsLineText,
+                             sizeof(settingsLineText), std::max(0, lineBox.w - 3 * kPad - editW));
+    renderer.drawText(SMALL_FONT_ID, lineBox.x + kPad, textY, settingsLineText, true, EpdFontFamily::REGULAR);
+    renderer.drawText(SMALL_FONT_ID, lineBox.x + lineBox.w - kPad - editW, textY, tr(STR_POMODORO_EDIT), true,
+                      EpdFontFamily::BOLD);
+    publish(lineBox, ACTION_SETTINGS);
+  }
   const pomodorolayout::Box primaryBox = pomodorolayout::primaryCell(layout.buttons, desk);
   flyleafstyle::primaryButton(renderer, primaryBox.x, primaryBox.y, primaryBox.w, primaryBox.h, primaryLabel(session),
                               false);

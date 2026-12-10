@@ -40,9 +40,10 @@ inline int primaryHeight(const bool desk) { return desk ? kPrimaryHDesk : kPrima
 inline int rowHeight(const bool desk) { return desk ? kRowHDesk : kRowH; }
 inline int columns(const bool desk) { return desk ? kColsDesk : kColsHandheld; }
 
-// The buttons block: the primary button, then the secondary ones in rows of columns(desk).
+// The buttons block, top to bottom: the settings line, the primary button, then the secondary ones in rows of
+// columns(desk).
 inline int buttonsHeight(const bool desk, const int secondaryCount) {
-  int h = primaryHeight(desk);
+  int h = rowHeight(desk) + kGap + primaryHeight(desk);
   if (secondaryCount > 0) {
     const int rows = (secondaryCount + columns(desk) - 1) / columns(desk);
     h += kGap + rows * rowHeight(desk) + (rows - 1) * kGap;
@@ -50,7 +51,13 @@ inline int buttonsHeight(const bool desk, const int secondaryCount) {
   return h;
 }
 
-inline Box primaryCell(const Box& zone, const bool desk) { return Box{zone.x, zone.y, zone.w, primaryHeight(desk)}; }
+// The full-width settings line at the top of the block.
+inline Box settingsLineCell(const Box& zone, const bool desk) { return Box{zone.x, zone.y, zone.w, rowHeight(desk)}; }
+
+// The main button, directly under the settings line.
+inline Box primaryCell(const Box& zone, const bool desk) {
+  return Box{zone.x, zone.y + rowHeight(desk) + kGap, zone.w, primaryHeight(desk)};
+}
 
 // Secondary button `index` of `count`; a short last row stretches to the full width.
 inline Box secondaryCell(const Box& zone, const bool desk, const int index, const int count) {
@@ -59,7 +66,7 @@ inline Box secondaryCell(const Box& zone, const bool desk, const int index, cons
   const int inRow = std::min(cols, count - row * cols);
   const int col = index % cols;
   const int w = (zone.w - (inRow - 1) * kGap) / inRow;
-  const int top = zone.y + primaryHeight(desk) + kGap;
+  const int top = zone.y + rowHeight(desk) + kGap + primaryHeight(desk) + kGap;
   return Box{zone.x + col * (w + kGap), top + row * (rowHeight(desk) + kGap), w, rowHeight(desk)};
 }
 

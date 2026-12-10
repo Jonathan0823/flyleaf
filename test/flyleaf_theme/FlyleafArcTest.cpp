@@ -136,10 +136,36 @@ TEST(PomodoroLayout, RingFitsItsAreaWithTicksAndEndLabels) {
 TEST(PomodoroLayout, TinyAreaGivesNoRing) { EXPECT_EQ(fitRing(Box{0, 0, 20, 20}, 26, 16).outerR, 0); }
 
 TEST(PomodoroLayout, ButtonsHeightCountsRows) {
-  EXPECT_EQ(buttonsHeight(false, 0), kPrimaryH);
-  EXPECT_EQ(buttonsHeight(false, 4), kPrimaryH + kGap + kRowH);
-  EXPECT_EQ(buttonsHeight(false, 7), kPrimaryH + kGap + 2 * kRowH + kGap);
-  EXPECT_EQ(buttonsHeight(true, 7), kPrimaryHDesk + kGap + 3 * kRowHDesk + 2 * kGap);
+  EXPECT_EQ(buttonsHeight(false, 0), kRowH + kGap + kPrimaryH);
+  EXPECT_EQ(buttonsHeight(false, 3), kRowH + kGap + kPrimaryH + kGap + kRowH);
+  EXPECT_EQ(buttonsHeight(false, 7), kRowH + kGap + kPrimaryH + kGap + 2 * kRowH + kGap);
+  EXPECT_EQ(buttonsHeight(true, 3), kRowHDesk + kGap + kPrimaryHDesk + kGap + kRowHDesk);
+  EXPECT_EQ(buttonsHeight(true, 7), kRowHDesk + kGap + kPrimaryHDesk + kGap + 3 * kRowHDesk + 2 * kGap);
+}
+
+TEST(PomodoroLayout, BlockOrderIsSettingsLineThenMainButtonThenActions) {
+  for (const bool desk : {false, true}) {
+    const Box zone{24, 400, 432, buttonsHeight(desk, 3)};
+    const Box line = settingsLineCell(zone, desk);
+    const Box main = primaryCell(zone, desk);
+    const Box action = secondaryCell(zone, desk, 0, 3);
+    EXPECT_EQ(line.y, zone.y) << desk;
+    EXPECT_EQ(line.x, zone.x);
+    EXPECT_EQ(line.w, zone.w);
+    EXPECT_EQ(line.h, rowHeight(desk));
+    EXPECT_EQ(main.y, line.y + line.h + kGap) << desk;
+    EXPECT_EQ(main.h, primaryHeight(desk));
+    EXPECT_EQ(action.y, main.y + main.h + kGap) << desk;
+    EXPECT_EQ(action.y + action.h, zone.y + zone.h) << desk;
+  }
+}
+
+TEST(PomodoroLayout, WithoutActionsTheMainButtonEndsTheBlock) {
+  for (const bool desk : {false, true}) {
+    const Box zone{24, 400, 432, buttonsHeight(desk, 0)};
+    const Box main = primaryCell(zone, desk);
+    EXPECT_EQ(main.y + main.h, zone.y + zone.h) << desk;
+  }
 }
 
 TEST(PomodoroLayout, EveryButtonSitsInTheZoneWithoutOverlap) {
@@ -150,7 +176,10 @@ TEST(PomodoroLayout, EveryButtonSitsInTheZoneWithoutOverlap) {
       Box cells[8];
       cells[0] = primaryCell(zone, desk);
       for (int i = 0; i < count; ++i) cells[i + 1] = secondaryCell(zone, desk, i, count);
+      const Box line = settingsLineCell(zone, desk);
+      EXPECT_TRUE(inside(zone, line));
       for (int i = 0; i <= count; ++i) {
+        EXPECT_TRUE(apart(line, cells[i])) << "line vs " << i;
         EXPECT_TRUE(inside(zone, cells[i])) << "desk " << desk << " count " << count << " cell " << i;
         EXPECT_GT(cells[i].w, 0);
         for (int j = i + 1; j <= count; ++j) EXPECT_TRUE(apart(cells[i], cells[j])) << i << " vs " << j;
