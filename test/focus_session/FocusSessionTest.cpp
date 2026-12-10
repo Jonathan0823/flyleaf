@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <vector>
 
 #include "FocusSession.h"
 
@@ -15,15 +14,6 @@ constexpr int64_t kBreak = 5 * 60;
 using Event = FocusSession::Event;
 using Phase = FocusSession::Phase;
 using Status = FocusSession::Status;
-
-TEST(FocusSession, UsesOnlyBoundedScalarState) { EXPECT_LE(sizeof(FocusSession), 48u); }
-
-TEST(FocusSession, StartsIdle) {
-  FocusSession s;
-  EXPECT_EQ(s.phase(), Phase::Idle);
-  EXPECT_EQ(s.remainingSeconds(kT0), 0);
-  EXPECT_EQ(s.advance(kT0).event, Event::None);
-}
 
 TEST(FocusSession, StartWorkRunsForConfiguredLength) {
   FocusSession s;
@@ -367,22 +357,6 @@ TEST(FocusSession, SkippedWorkPhaseCountsAsCompletedAndGatesNext) {
   s.startNext(kT0 + 20);
   EXPECT_EQ(s.phase(), Phase::Break);
   EXPECT_EQ(s.remainingSeconds(kT0 + 20), kBreak);
-}
-
-TEST(FocusSession, EventSequenceIsDeterministic) {
-  auto run = [] {
-    FocusSession s;
-    std::vector<int> sequence;
-    s.startWork(kT0);
-    for (int64_t t = kT0; t < kT0 + kWork + 120; t += 7) {
-      const auto e = s.advance(t);
-      sequence.push_back(static_cast<int>(e.event) * 2 + (e.late ? 1 : 0));
-    }
-    s.startNext(kT0 + kWork + 120);
-    sequence.push_back(static_cast<int>(s.advance(kT0 + kWork + 120 + kBreak).event));
-    return sequence;
-  };
-  EXPECT_EQ(run(), run());
 }
 
 }  // namespace

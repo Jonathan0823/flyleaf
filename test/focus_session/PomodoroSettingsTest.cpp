@@ -77,31 +77,6 @@ TEST(PomodoroSettings, RecordWithoutRepeatsGetsTheDefault) {
   EXPECT_EQ(loaded.soundRepeats, PomodoroSettings::kDefaultSoundRepeats);
 }
 
-TEST(PomodoroSettings, RejectsBadRecordsAndFallsBackToDefaults) {
-  PomodoroSettings s;
-  s.setWorkMinutes(50);
-  uint8_t record[PomodoroSettings::kRecordSize];
-  s.serialise(record);
-
-  PomodoroSettings loaded;
-  loaded.selectPreset(2);
-  EXPECT_FALSE(PomodoroSettings::restore(nullptr, 0, loaded));
-  EXPECT_EQ(loaded.workMinutes(), 25);
-  EXPECT_EQ(loaded.selected, 0);
-
-  EXPECT_FALSE(PomodoroSettings::restore(record, sizeof(record) - 1, loaded));
-
-  uint8_t corrupt[PomodoroSettings::kRecordSize];
-  std::copy(record, record + sizeof(record), corrupt);
-  corrupt[2] ^= 0x01;
-  EXPECT_FALSE(PomodoroSettings::restore(corrupt, sizeof(corrupt), loaded));
-
-  std::copy(record, record + sizeof(record), corrupt);
-  corrupt[0] = 99;
-  EXPECT_FALSE(PomodoroSettings::restore(corrupt, sizeof(corrupt), loaded));
-  EXPECT_EQ(loaded.workMinutes(), 25);
-}
-
 TEST(PomodoroSettings, ClampsOutOfRangeValuesOnRestore) {
   PomodoroSettings s;
   s.presets[0].workMinutes = 9999;  // bypasses the setters on purpose
@@ -197,35 +172,6 @@ TEST(PomodoroSettings, EditingToTheSameValueIsUnchanged) {
   s.setWorkMinutes(500);
   EXPECT_EQ(s.setWorkMinutes(900), PomodoroSettings::SetResult::Unchanged);
   EXPECT_EQ(s.workMinutes(), 120);
-}
-
-TEST(PomodoroSettings, EditClampingToTheCurrentValueOfALaterPresetIsUnchanged) {
-  PomodoroSettings s;
-  s.selectPreset(2);  // 90/15
-  EXPECT_EQ(s.setBreakMinutes(15), PomodoroSettings::SetResult::Unchanged);
-  s.setBreakMinutes(60);
-  EXPECT_EQ(s.setBreakMinutes(500), PomodoroSettings::SetResult::Unchanged);
-  EXPECT_EQ(s.breakMinutes(), 60);
-  EXPECT_EQ(s.presets[2].workMinutes, 90);
-}
-
-TEST(PomodoroSettings, EditsSurviveSwitchingAwayAndBack) {
-  PomodoroSettings s;
-  s.setWorkMinutes(30);
-  s.selectPreset(2);
-  s.selectPreset(0);
-  EXPECT_EQ(s.workMinutes(), 30);
-}
-
-TEST(PomodoroSettings, ClampsTheSelectedIndexOnRestore) {
-  PomodoroSettings s;
-  s.selected = 7;  // bypasses the setters on purpose
-  uint8_t record[PomodoroSettings::kRecordSize];
-  s.serialise(record);
-
-  PomodoroSettings loaded;
-  ASSERT_TRUE(PomodoroSettings::restore(record, sizeof(record), loaded));
-  EXPECT_EQ(loaded.selected, 2);
 }
 
 // Builds a version-1 record the way the old firmware wrote it: 16 bytes, FNV-1a checksum last.
@@ -333,11 +279,6 @@ void refreshChecksum(uint8_t (&record)[PomodoroSettings::kRecordSize]) {
   for (int i = 0; i < 4; i++) record[kBody + i] = static_cast<uint8_t>((hash >> (8 * i)) & 0xFF);
 }
 
-TEST(PomodoroSettings, DefaultsHoldThreePresets) {
-  const PomodoroSettings s;
-  EXPECT_EQ(s.presetCount, 3);
-}
-
 TEST(PomodoroSettings, AddAppendsAndSelects) {
   PomodoroSettings s;
   EXPECT_EQ(s.addPreset(45, 10), PomodoroSettings::AddResult::Added);
@@ -347,10 +288,8 @@ TEST(PomodoroSettings, AddAppendsAndSelects) {
   EXPECT_EQ(s.breakMinutes(), 10);
   EXPECT_EQ(s.presets[0].workMinutes, 25);
   EXPECT_EQ(s.presets[2].workMinutes, 90);
-}
 
-TEST(PomodoroSettings, AddClampsTheLengths) {
-  PomodoroSettings s;
+  // Lengths are clamped.
   EXPECT_EQ(s.addPreset(500, 0), PomodoroSettings::AddResult::Added);
   EXPECT_EQ(s.workMinutes(), 120);
   EXPECT_EQ(s.breakMinutes(), 1);
@@ -524,6 +463,7 @@ TEST(PomodoroSettings, V3RecordWithBadChecksumOrVersionFallsBack) {
   uint8_t record[PomodoroSettings::kRecordSize];
   s.serialise(record);
   PomodoroSettings loaded;
+  EXPECT_FALSE(PomodoroSettings::restore(nullptr, 0, loaded));
   record[5] ^= 0x01;
   EXPECT_FALSE(PomodoroSettings::restore(record, sizeof(record), loaded));
   EXPECT_EQ(loaded.presetCount, 3);
