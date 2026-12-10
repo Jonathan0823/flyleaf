@@ -73,3 +73,8 @@ TEST(FlyleafSlimHeader, LabelZoneNeverNegative) {
   const auto z = FlyleafHeader::labelZone(0, 300, 22, 200, 120);
   EXPECT_EQ(z.width, 0);
 }
+
+TEST(FlyleafMetrics, ButtonHintSizesMatchLyra) {
+  EXPECT_EQ(FlyleafMetrics::values.buttonHintsHeight, LyraMetrics::values.buttonHintsHeight);
+  EXPECT_EQ(FlyleafMetrics::values.sideButtonHintsWidth, LyraMetrics::values.sideButtonHintsWidth);
+}

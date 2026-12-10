@@ -923,6 +923,7 @@ void TasksActivity::buildScreen(UiScreen& screen) {
   props.action = ACTION_ROW;
   props.inputMask = fui::InputTouch | fui::InputLongPress;  // physical buttons stay in loop()
   syncListViewport(screen, props);
+  applyFlyleafRowStyle(screen, props);
   // Habit rows end in a chevron: the tick switch moves left to make room for it.
   const bool haveHabitRow =
       std::any_of(rows.begin(), rows.end(), [](const Row& r) { return r.kind == RowKind::Habit; });

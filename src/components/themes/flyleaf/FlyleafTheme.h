@@ -33,9 +33,13 @@ constexpr ThemeMetrics makeDesk() {
 constexpr ThemeMetrics deskValues = makeDesk();
 }  // namespace FlyleafMetrics
 
-// Subclasses LyraTheme; the desk header's right label is placed by hand so it clears the centred clock.
+// Subclasses LyraTheme: the button hints in the Home button shape (same positions and labels), and the desk header,
+// whose right label is placed by hand so it clears the centred clock.
 class FlyleafTheme : public LyraTheme {
  public:
+  void drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
+                       const char* btn4) const override;
+  void drawSideButtonHints(const GfxRenderer& renderer, const char* topBtn, const char* bottomBtn) const override;
   void drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle = nullptr,
                   bool backButton = true) const override;
 };
