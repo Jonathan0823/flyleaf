@@ -60,7 +60,7 @@ class CategoryList {
   Result add(int64_t now, uint32_t random, std::string_view name);
   Result rename(int64_t now, std::string_view id, std::string_view name);
   Result remove(int64_t now, std::string_view id);
-  // add(), but a name already in the list (ASCII case ignored) is Ok; `chosen` is the list's spelling, else the saved name.
+  // add(), but a name already in the list (ASCII case ignored) is Ok; `chosen` gets the list's spelling or new name.
   Result addOrFind(int64_t now, uint32_t random, std::string_view name, std::string& chosen);
   // `order`: the ids of every Category except Other, in the new order. One save.
   Result reorder(int64_t now, const std::vector<std::string>& order);

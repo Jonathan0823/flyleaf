@@ -201,15 +201,14 @@ CategoryList::Result CategoryList::add(int64_t now, uint32_t random, std::string
   return Result::Ok;
 }
 
-CategoryList::Result CategoryList::addOrFind(int64_t now, uint32_t random, std::string_view name,
-                                            std::string& chosen) {
+CategoryList::Result CategoryList::addOrFind(int64_t now, uint32_t random, std::string_view name, std::string& chosen) {
   const std::string clean = cleanName(name);
   if (clean.empty()) return Result::BadName;
-  for (const auto& existing : list) {
-    if (sameName(existing.c_str(), clean)) {
-      chosen.assign(existing.c_str());
-      return Result::Ok;
-    }
+  const auto existing =
+      std::find_if(list.begin(), list.end(), [&clean](const auto& n) { return sameName(n.c_str(), clean); });
+  if (existing != list.end()) {
+    chosen.assign(existing->c_str());
+    return Result::Ok;
   }
   const Result r = add(now, random, clean);
   if (r == Result::Ok) chosen = clean;
