@@ -262,8 +262,11 @@ void CrossPointWebServer::begin() {
              [this] { sendStaticContent(server.get(), webCss, sizeof(webCss), webCssETag, "text/css"); });
   server->on("/assets/icons.svg", HTTP_GET,
              [this] { sendStaticContent(server.get(), iconsSvg, sizeof(iconsSvg), iconsSvgETag, "image/svg+xml"); });
-  server->on("/assets/crosspoint-icon.svg", HTTP_GET, [this] {
-    sendStaticContent(server.get(), crosspoint_iconSvg, sizeof(crosspoint_iconSvg), crosspoint_iconSvgETag,
+  server->on("/assets/flyleaf-icon.svg", HTTP_GET, [this] {
+    sendStaticContent(server.get(), flyleaf_iconSvg, sizeof(flyleaf_iconSvg), flyleaf_iconSvgETag, "image/svg+xml");
+  });
+  server->on("/assets/flyleaf-favicon.svg", HTTP_GET, [this] {
+    sendStaticContent(server.get(), flyleaf_faviconSvg, sizeof(flyleaf_faviconSvg), flyleaf_faviconSvgETag,
                       "image/svg+xml");
   });
 
