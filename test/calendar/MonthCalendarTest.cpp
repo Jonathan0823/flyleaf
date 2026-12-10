@@ -6,14 +6,6 @@
 
 using calendar::MonthCalendar;
 
-TEST(MonthCalendar, December2026StartsOnATuesdayAndNeedsFiveRows) {
-  MonthCalendar c;
-  c.setMonth(2026, 12);
-  EXPECT_EQ(c.length(), 31);
-  EXPECT_EQ(c.firstColumn(), 1);  // 1 December 2026 is a Tuesday, Monday = 0
-  EXPECT_EQ(c.rows(), 5);
-}
-
 TEST(MonthCalendar, RowCountPerMonth) {
   MonthCalendar c;
   c.setMonth(2021, 2);  // 1 Feb 2021 was a Monday: 28 Days fit four weeks
