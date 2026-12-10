@@ -5,7 +5,8 @@
 
 // Sleep screen orientation: the user's default, turned over by Up/Down while asleep (On Button Press), or
 // set by the IMU at sleep and on wakes from its orientation interrupt (Automatic). On Button Press starts
-// each sleep from the last facing shown, until the default facing or Auto-Rotate mode changes. The state
+// each sleep from the last facing shown, until the default facing or Auto-Rotate mode changes; Automatic
+// uses it when the IMU reading is unclear or missing. The state
 // lives in RTC memory, so it survives deep sleep but not a power loss or a flash.
 namespace sleeporientation {
 
@@ -13,7 +14,8 @@ namespace sleeporientation {
 // deep sleep alongside an active-low power button.
 bool autoRotateSupported();
 
-// Before the sleep screen renders: picks its facing (reading the IMU in Automatic) and decides
+// Before the sleep screen renders: picks its facing (reading the IMU in Automatic; an unclear reading keeps
+// the last facing) and decides
 // whether this sleep arms the orientation checks. quickResume: the sleep keeps the last page.
 void prepareForSleep(bool quickResume);
 

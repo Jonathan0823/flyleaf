@@ -47,12 +47,14 @@ constexpr bool keepsLastFacing(const Facing rememberedPreferred, const AutoRotat
 
 // The facing a new sleep screen draws in. last is the facing the previous sleep screen showed, valid only
 // when haveLast. Off: always the default. On Button Press: the last facing, else the default (the user turns
-// it from there). Automatic: the default, unless there is a clear reading.
+// it from there). Automatic: a clear reading wins; an unclear (near level) or missing reading uses the last
+// facing, else the default.
 constexpr Facing facingForSleep(const AutoRotate mode, const Facing preferred, const bool haveLast, const Facing last,
                                 const bool haveReading, const float verticalG) {
-  if (mode == AutoRotate::OnButton) return haveLast ? last : preferred;
-  if (mode != AutoRotate::Automatic || !haveReading) return preferred;
-  return decideFacing(verticalG, preferred);
+  const Facing remembered = haveLast ? last : preferred;
+  if (mode == AutoRotate::OnButton) return remembered;
+  if (mode != AutoRotate::Automatic) return preferred;
+  return haveReading ? decideFacing(verticalG, remembered) : remembered;
 }
 
 constexpr Facing flipped(const Facing facing) {

@@ -37,7 +37,7 @@ TEST(SleepOrientationPolicy, AutomaticFollowsAClearReadingAtSleep) {
 }
 
 TEST(SleepOrientationPolicy, AutomaticFallsBackToTheDefaultAtSleep) {
-  // Flat on a desk, or no IMU reading.
+  // Flat on a desk, or no IMU reading, with nothing remembered.
   EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::UpsideDown, false, Facing::Upright, true, 0.1f),
             Facing::UpsideDown);
   EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::UpsideDown, false, Facing::Upright, false, 1.0f),
@@ -67,11 +67,22 @@ TEST(SleepOrientationPolicy, OffIgnoresTheLastFacing) {
   EXPECT_EQ(facingForSleep(AutoRotate::Off, Facing::Upright, true, Facing::UpsideDown, false, 0.0f), Facing::Upright);
 }
 
-TEST(SleepOrientationPolicy, AutomaticIsUnchangedByTheLastFacing) {
+TEST(SleepOrientationPolicy, AutomaticUsesTheLastFacingWhenTheReadingIsUnclear) {
+  // Near level.
+  EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::Upright, true, Facing::UpsideDown, true, 0.1f),
+            Facing::UpsideDown);
+  // No reading, or a failed one.
   EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::Upright, true, Facing::UpsideDown, false, 0.0f),
+            Facing::UpsideDown);
+  EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::UpsideDown, true, Facing::Upright, false, 0.0f),
             Facing::Upright);
+}
+
+TEST(SleepOrientationPolicy, AutomaticClearReadingBeatsTheLastFacing) {
   EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::Upright, true, Facing::Upright, true, -0.9f),
             Facing::UpsideDown);
+  EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::UpsideDown, true, Facing::UpsideDown, true, 0.9f),
+            Facing::Upright);
 }
 
 TEST(SleepOrientationPolicy, LastFacingSurvivesWhileDefaultAndModeMatch) {
