@@ -64,8 +64,7 @@ struct ThemeMetrics {
   bool headerShowsClock = true;
   // Clock slot: centered on the band, or on the left after the back arrow.
   bool headerClockCentered = true;
-  // One-row header (Flyleaf desk): status chrome is centred on the whole row, no top strip.
-  bool headerSingleRow = false;
+  bool headerTitleBold = false;
   int menuRowHeight;
   int menuSpacing;
 
@@ -271,7 +270,7 @@ class BaseTheme {
   // FONT_LABEL slot (bound to the fixed small font by makeUiTarget and
   // drawHeader). The label strings point at internal static buffers refreshed
   // per call (headers draw on the single render task).
-  static void applyHeaderStatus(const GfxRenderer& renderer, freeink::ui::HeaderProps& props);
+  virtual void applyHeaderStatus(const GfxRenderer& renderer, freeink::ui::HeaderProps& props) const;
   // The header band every screen draws in: the caller's full-width rect inset
   // by the board's side insets, its top edge lowered by the board's
   // headerOffsetY (bottom edge fixed, so content below keeps its boundary).

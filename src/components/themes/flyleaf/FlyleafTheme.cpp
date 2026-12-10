@@ -5,9 +5,15 @@
 
 #include <string>
 
+#include <BoardConfig.h>
+
+#include <algorithm>
+
 #include "FlyleafHeader.h"
 #include "components/FlyleafStyle.h"
+#include "components/UIScale.h"
 #include "components/UITheme.h"
+#include "devicemode/DeviceModeUi.h"
 #include "fontIds.h"
 
 // Button hints: the positions, sizes and labels are Lyra's (they mark the physical buttons); only the outline changes
@@ -112,14 +118,55 @@ void FlyleafTheme::drawSideButtonHints(const GfxRenderer& renderer, const char* 
   }
 }
 
+// Desk header: one row. The whole band is the status strip, so the battery and the centred clock sit on the row's
+// midline with the title, and the back button centres in the row (its box stays above the 40 px touch minimum).
+void FlyleafTheme::applyHeaderStatus(const GfxRenderer& renderer, freeink::ui::HeaderProps& props) const {
+  LyraTheme::applyHeaderStatus(renderer, props);
+  if (!devicemodeui::isLandscape(renderer)) return;
+
+  const int16_t row = static_cast<int16_t>(UITheme::getInstance().getMetrics().headerHeight -
+                                           BoardConfig::ACTIVE.headerOffsetY);
+  const int16_t buttonSize = std::min<int16_t>(FlyleafHeader::kSlimButton, static_cast<int16_t>(row - 8));
+  const int titleFontId = uiScaleSpec().titleFontId;
+  const int16_t opticalDrop =
+      static_cast<int16_t>((renderer.getLineHeight(titleFontId) - renderer.getTextHeight(titleFontId)) / 2);
+  props.leadingSize = buttonSize;
+  props.trailingSize = buttonSize;
+  props.actionOffsetY = static_cast<int16_t>((row - buttonSize) / 2 - 4 + opticalDrop);
+  props.titleOffsetY = 0;
+  props.status.stripHeight = row;
+  props.status.clockCentered = true;
+  props.status.battery.text.bold = true;  // the clock shares this style
+}
+
+// Lyra's sub-header on Flyleaf's content margin, so it lines up with the list rows.
+void FlyleafTheme::drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label,
+                                 const char* rightLabel) const {
+  constexpr int padding = FlyleafMetrics::values.contentSidePadding;
+  constexpr int labelGap = 8;
+  const int contentWidth = std::max(0, rect.width - padding * 2);
+
+  int labelWidth = contentWidth;
+  if (rightLabel) {
+    const auto clippedRight = renderer.truncatedText(SMALL_FONT_ID, rightLabel, contentWidth, EpdFontFamily::REGULAR);
+    const int rightWidth = renderer.getTextWidth(SMALL_FONT_ID, clippedRight.c_str());
+    renderer.drawText(SMALL_FONT_ID, rect.x + rect.width - padding - rightWidth, rect.y + 7, clippedRight.c_str());
+    labelWidth = std::max(0, contentWidth - rightWidth - labelGap);
+  }
+  if (labelWidth > 0) {
+    const auto clipped = renderer.truncatedText(UI_10_FONT_ID, label, labelWidth, EpdFontFamily::REGULAR);
+    renderer.drawText(UI_10_FONT_ID, rect.x + padding, rect.y + 6, clipped.c_str(), true, EpdFontFamily::REGULAR);
+  }
+  renderer.drawLine(rect.x, rect.y + rect.height - 1, rect.x + rect.width - 1, rect.y + rect.height - 1, true);
+}
+
 // Desk header with a clock: the SDK header anchors the right label to the (clock-limited) title area, which
 // would put it left of the centred clock. Draw the title row without the label, then place the label between the
 // clock and the battery, clipped with an ellipsis. Everything else defers to the shared header.
 void FlyleafTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle,
                               const bool backButton) const {
   namespace fui = freeink::ui;
-  const ThemeMetrics& metrics = UITheme::getInstance().getMetrics();
-  if (!metrics.headerSingleRow || subtitle == nullptr || subtitle[0] == '\0') {
+  if (!devicemodeui::isLandscape(renderer) || subtitle == nullptr || subtitle[0] == '\0') {
     LyraTheme::drawHeader(renderer, rect, title, subtitle, backButton);
     return;
   }

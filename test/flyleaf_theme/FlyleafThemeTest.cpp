@@ -31,15 +31,15 @@ TEST(FlyleafDeskMetrics, SlimSingleRowHeader) {
   const ThemeMetrics& d = FlyleafMetrics::deskValues;
   EXPECT_EQ(d.headerHeight, 56);
   EXPECT_EQ(d.headerUnderlineSize, 2);
-  EXPECT_TRUE(d.headerSingleRow);
+  EXPECT_TRUE(d.headerTitleBold);
   EXPECT_TRUE(d.headerClockCentered);
   EXPECT_EQ(d.headerSidePadding, FlyleafMetrics::values.headerSidePadding);
 }
 
 TEST(FlyleafDeskMetrics, HandheldKeepsLyraHeader) {
-  EXPECT_FALSE(FlyleafMetrics::values.headerSingleRow);
+  EXPECT_FALSE(FlyleafMetrics::values.headerTitleBold);
   EXPECT_EQ(FlyleafMetrics::values.headerHeight, 84);
-  EXPECT_FALSE(LyraMetrics::values.headerSingleRow);
+  EXPECT_FALSE(LyraMetrics::values.headerTitleBold);
 }
 
 TEST(FlyleafDeskMetrics, OnlyHeaderDiffersFromHandheld) {

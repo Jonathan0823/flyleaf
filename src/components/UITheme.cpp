@@ -20,8 +20,13 @@
 #include "components/themes/roundedraff/RoundedRaffTheme.h"
 #include "devicemode/DeviceModeUi.h"
 
-// The app's renderer (defined in main.cpp); read for the current orientation only.
+// The app's renderer (defined in main.cpp); read only by uiIsLandscape().
 extern GfxRenderer renderer;
+
+namespace {
+// Orientation the desk-metrics variant keys on. getMetrics() has no renderer parameter, so this reads the global one.
+bool uiIsLandscape() { return devicemodeui::isLandscape(renderer); }
+}  // namespace
 
 UITheme UITheme::instance;
 
@@ -103,9 +108,8 @@ const ThemeMetrics& UITheme::getMetrics() const {
   // hasTouch() can flip once touch init completes after static construction, so the
   // cached copy is refreshed when the flag differs instead of copying the struct per call.
   const bool touch = gpio.hasTouch();
-  // A theme with a desk variant (Flyleaf's one-row header) switches with the current orientation, so rotating
-  // changes the metrics on the next redraw.
-  const bool desk = currentDeskMetrics != nullptr && devicemodeui::isLandscape(renderer);
+  // A theme with a desk variant switches with the current orientation; rotating changes the metrics on the next redraw.
+  const bool desk = currentDeskMetrics != nullptr && uiIsLandscape();
   if (!metricsValid || touch != metricsForTouch || desk != metricsForDesk) {
     adjustedMetrics = desk ? *currentDeskMetrics : *currentMetrics;
     metricsForDesk = desk;

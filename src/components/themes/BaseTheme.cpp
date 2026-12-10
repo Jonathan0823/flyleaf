@@ -324,7 +324,7 @@ void BaseTheme::drawSideButtonHints(const GfxRenderer& renderer, const char* top
 // looks like it overhangs the content columns.
 int BaseTheme::headerStatusInset() { return UITheme::getInstance().getMetrics().headerSidePadding + 4; }
 
-void BaseTheme::applyHeaderStatus(const GfxRenderer& renderer, freeink::ui::HeaderProps& props) {
+void BaseTheme::applyHeaderStatus(const GfxRenderer& renderer, freeink::ui::HeaderProps& props) const {
   const ThemeMetrics& metrics = UITheme::getInstance().getMetrics();
   auto& status = props.status;
 
@@ -362,35 +362,21 @@ void BaseTheme::applyHeaderStatus(const GfxRenderer& renderer, freeink::ui::Head
   // the boxes are invisible and minTouchSize pads the tap target.
   constexpr int16_t headerButtonSize = 48;
   const int16_t bandHeight = static_cast<int16_t>(metrics.headerHeight);
+  const int16_t strip = static_cast<int16_t>(metrics.batteryBarHeight);
   const int titleFontId = uiScaleSpec().titleFontId;
   const int16_t opticalDrop =
       static_cast<int16_t>((renderer.getLineHeight(titleFontId) - renderer.getTextHeight(titleFontId)) / 2);
+  props.leadingSize = headerButtonSize;
+  props.trailingSize = headerButtonSize;
   props.leadingStyles = freeink::ui::plainStyles(freeink::ui::Paint::solid(freeink::ui::Color::Black));
-  if (metrics.headerSingleRow) {
-    // One row (Flyleaf desk): the whole band is the status strip, so the battery and the centred clock sit on the
-    // row's midline with the title; the back button centres in the row (box stays above the 40 px touch minimum).
-    const int16_t row = static_cast<int16_t>(bandHeight - BoardConfig::ACTIVE.headerOffsetY);
-    const int16_t buttonSize = std::min<int16_t>(headerButtonSize, static_cast<int16_t>(row - 8));
-    props.leadingSize = buttonSize;
-    props.trailingSize = buttonSize;
-    props.actionOffsetY = static_cast<int16_t>((row - buttonSize) / 2 - 4 + opticalDrop);
-    props.titleOffsetY = 0;
-    status.stripHeight = row;
-    status.clockCentered = true;
-    status.battery.text.bold = true;  // the clock shares this style
-  } else {
-    const int16_t strip = static_cast<int16_t>(metrics.batteryBarHeight);
-    props.leadingSize = headerButtonSize;
-    props.trailingSize = headerButtonSize;
-    props.actionOffsetY = static_cast<int16_t>(strip + (bandHeight - strip - headerButtonSize) / 2 - 4 + opticalDrop);
-    // Shift the title's band-centered box down by half the strip: its center
-    // lands on the below-strip region's midline with the buttons.
-    // headerBand lowers only the band's top edge, which moves a centered title
-    // half as far as the buttons; the second half keeps the title on their line.
-    props.titleOffsetY = static_cast<int16_t>(strip / 2 + BoardConfig::ACTIVE.headerOffsetY / 2);
-    status.stripHeight = strip;
-    status.clockCentered = metrics.headerClockCentered;
-  }
+  props.actionOffsetY = static_cast<int16_t>(strip + (bandHeight - strip - headerButtonSize) / 2 - 4 + opticalDrop);
+  // Shift the title's band-centered box down by half the strip: its center
+  // lands on the below-strip region's midline with the buttons.
+  // headerBand lowers only the band's top edge, which moves a centered title
+  // half as far as the buttons; the second half keeps the title on their line.
+  props.titleOffsetY = static_cast<int16_t>(strip / 2 + BoardConfig::ACTIVE.headerOffsetY / 2);
+  status.stripHeight = strip;
+  status.clockCentered = metrics.headerClockCentered;
 
   // Header clock, opposite the battery, on every screen that draws this band
   // (SETTINGS.clockShowInHeader). Themes whose title layout has no room for
@@ -472,7 +458,6 @@ void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* t
   props.borderEdges = fui::EdgeBottom;
   props.titleText = tokens.titleText;
   props.titleText.align = tokens.headerTitleAlign;
-  if (UITheme::getInstance().getMetrics().headerSingleRow) props.titleText.bold = true;
   props.subtitleText = tokens.smallText;
   props.styles = tokens.popup;
   props.sidePadding = tokens.headerSidePadding;

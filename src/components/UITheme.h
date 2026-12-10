@@ -45,6 +45,8 @@ class UITheme {
   static bool hasCoverGridHome();
   // The Flyleaf launcher Home (handheld design B); other screens use FlyleafTheme (Lyra drawing, Flyleaf metrics).
   static bool hasFlyleafHome();
+  // True when the Flyleaf theme is active; gates Flyleaf styling outside Home.
+  static bool isFlyleaf() { return hasFlyleafHome(); }
   static void drawCoverGridHome(CoverGridHomeUi& home);
   void reload();
   void setTheme(CrossPointSettings::UI_THEME type, bool clampSetting = true);
