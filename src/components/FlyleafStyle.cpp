@@ -2,8 +2,13 @@
 
 #include <GfxRenderer.h>
 
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
 #include <string>
 
+#include "FlyleafArc.h"
 #include "MonthNavRow.h"
 #include "fontIds.h"
 
@@ -49,6 +54,67 @@ void sectionLabel(const GfxRenderer& r, const int fontId, const int x, const int
   }
   r.drawText(fontId, x, baseline - r.getFontAscenderSize(fontId), text, true, EpdFontFamily::REGULAR,
              BidiUtils::BidiBaseDir::AUTO, kTracking);
+}
+
+void fitInPlace(const GfxRenderer& r, const int fontId, const EpdFontFamily::Style style, char* text, const size_t size,
+                 const int maxWidth) {
+  if (text == nullptr || size < 5 || maxWidth <= 0) return;
+  if (r.getTextWidth(fontId, text, style) <= maxWidth) return;
+  size_t len = strnlen(text, size - 1);
+  const auto back = [&] {
+    if (len == 0) return;
+    --len;
+    while (len > 0 && (static_cast<unsigned char>(text[len]) & 0xC0) == 0x80) --len;
+  };
+  while (len + 4 > size) back();
+  for (;;) {
+    memcpy(text + len, "\xe2\x80\xa6", 4);  // U+2026 and the terminator
+    if (len == 0 || r.getTextWidth(fontId, text, style) <= maxWidth) return;
+    back();
+  }
+}
+
+void secondaryButton(const GfxRenderer& r, const int x, const int y, const int w, const int h, const char* label) {
+  card(r, x, y, w, h, false, kButtonRadius);
+  char fitted[48];
+  snprintf(fitted, sizeof(fitted), "%s", label != nullptr ? label : "");
+  fitInPlace(r, SMALL_FONT_ID, EpdFontFamily::REGULAR, fitted, sizeof(fitted), w - 12);
+  monthnav::drawCentered(r, SMALL_FONT_ID, x, y, w, h, fitted, true, EpdFontFamily::REGULAR);
+}
+
+void thickArc(const GfxRenderer& r, const int cx, const int cy, const int outerR, const int thickness,
+              const int startDeg, const int sweepDeg, const bool black) {
+  if (sweepDeg <= 0 || thickness <= 0 || outerR <= 0) return;
+  const int innerR = std::max(0, outerR - thickness);
+  const int outer2 = outerR * outerR;
+  const int inner2 = innerR * innerR;
+  const flyleafarc::Span span(startDeg, sweepDeg);
+  for (int dy = -outerR; dy <= outerR; ++dy) {
+    const int xo = static_cast<int>(std::sqrt(static_cast<float>(outer2 - dy * dy)));
+    // Scans dx in [from, to], filling each run of pixels inside the wedge with one fillRect.
+    const auto scan = [&](const int from, const int to) {
+      int runStart = 0;
+      int runLen = 0;
+      for (int dx = from; dx <= to; ++dx) {
+        if (span.contains(dx, dy)) {
+          if (runLen == 0) runStart = dx;
+          ++runLen;
+        } else if (runLen > 0) {
+          r.fillRect(cx + runStart, cy + dy, runLen, 1, black);
+          runLen = 0;
+        }
+      }
+      if (runLen > 0) r.fillRect(cx + runStart, cy + dy, runLen, 1, black);
+    };
+    if (dy > -innerR && dy < innerR) {
+      // Through the hole: the left piece, then the right piece (the middle is not part of the ring).
+      const int xi = static_cast<int>(std::sqrt(static_cast<float>(inner2 - dy * dy)));
+      scan(-xo, -xi - 1);
+      scan(xi + 1, xo);
+    } else {
+      scan(-xo, xo);
+    }
+  }
 }
 
 }  // namespace flyleafstyle

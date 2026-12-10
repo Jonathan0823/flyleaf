@@ -19,7 +19,10 @@
 #include <SimHalClock.h>
 #endif
 #include "activities/pomodoro/FocusIntentActivity.h"
+#include "activities/pomodoro/PomodoroLayout.h"
 #include "activities/util/IntervalSelectionActivity.h"
+#include "components/FlyleafArc.h"
+#include "components/FlyleafStyle.h"
 #include "components/UITheme.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
@@ -504,9 +507,6 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
       static_cast<int16_t>(renderer.getScreenWidth() - (safe.x + safe.width)),
       static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height)), static_cast<int16_t>(safe.x)});
 
-  // The minutes are the screen's hero: remap the title slot to the large sans.
-  uiTarget.setFont(fui::GfxRendererTarget::FONT_TITLE, NOTOSANS_18_FONT_ID);
-
   const FocusSession session = FOCUS.session();  // small copy: the loop task may advance it meanwhile
   const int64_t now = FOCUS.now();
   const bool idle = session.phase() == FocusSession::Phase::Idle;
@@ -524,32 +524,34 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   const bool showIntent = intentLineText[0] != '\0';
   snprintf(completedText, sizeof(completedText), tr(STR_POMODORO_COMPLETED), static_cast<int>(session.completedWork()));
 
-  const auto& theme = screen.theme();
-  const fui::Rect body = screen.body();
-  const int16_t bodyLine = screen.target().lineHeight(theme.bodyText.font);
-  const int16_t titleLine = screen.target().lineHeight(theme.titleText.font);
-  const int16_t gap = theme.spaceMd;
+  // The open countdown ring with its labels inside, the info lines, and (with touch) the buttons: drawn straight to
+  // the renderer and published as hit boxes, like Expenses. Handheld: ring on top, buttons below. Desk: the ring on
+  // the left, a 2 px rule, the info and buttons on the right.
+  const bool desk = renderer.getScreenWidth() > renderer.getScreenHeight();
+  const int smallLine = renderer.getLineHeight(SMALL_FONT_ID);
+  const int heroLine = renderer.getLineHeight(NOTOSANS_18_FONT_ID);
+  const fui::Rect bodyRect = screen.body();
+  const pomodorolayout::Box body{bodyRect.x, bodyRect.y, bodyRect.width, bodyRect.height};
 
-  phaseText[0] = '\0';
-  statusText[0] = '\0';
-  if (idle) {
-    snprintf(phaseText, sizeof(phaseText), "%s", tr(STR_POMODORO_WORK));
-  } else {
-    snprintf(phaseText, sizeof(phaseText), "%s",
-             session.phase() == FocusSession::Phase::Work ? tr(STR_POMODORO_WORK) : tr(STR_POMODORO_BREAK));
+  // The label above the minutes: the phase in capitals, or PAUSED. Capitals are ASCII only; other scripts stay as typed.
+  const char* phaseWord = tr(STR_POMODORO_WORK);
+  if (paused) {
+    phaseWord = tr(STR_POMODORO_PAUSED);
+  } else if (!idle && session.phase() == FocusSession::Phase::Break) {
+    phaseWord = tr(STR_POMODORO_BREAK);
   }
+  snprintf(phaseText, sizeof(phaseText), "%s", phaseWord);
+  statusText[0] = '\0';
   if (awaiting) {
     snprintf(bigText, sizeof(bigText), "%s", tr(STR_POMODORO_ENDED));
     formatClock(clockText, sizeof(clockText), session.endTime());
     snprintf(statusText, sizeof(statusText), tr(STR_POMODORO_ENDED_AT), clockText);
   } else {
     snprintf(bigText, sizeof(bigText), tr(STR_POMODORO_MINUTES_LEFT), displayMinutes());
-    if (paused) {
-      snprintf(statusText, sizeof(statusText), "%s", tr(STR_POMODORO_PAUSED));
-    } else if (!idle) {
+    if (!idle && !paused) {
       formatClock(clockText, sizeof(clockText), now + session.remainingSeconds(now));
       snprintf(statusText, sizeof(statusText), tr(STR_POMODORO_ENDS_AT), clockText);
-    } else if (now == 0) {
+    } else if (idle && now == 0) {
       snprintf(statusText, sizeof(statusText), "%s", tr(STR_POMODORO_NO_CLOCK));
     }
   }
@@ -558,132 +560,121 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   if (confirmingStop) snprintf(statusText, sizeof(statusText), "%s", tr(STR_POMODORO_STOP_PROMPT));
 
   formatSettingLabels();
-  const int16_t buttonHeight = touch ? theme.rowHeight : 0;
-  // Touch: a row of settings buttons sits above the action buttons.
-  const int16_t settingsRowHeight = touch ? static_cast<int16_t>(theme.rowHeight + gap) : 0;
-  const bool showHoldHint = !touch && !idle;
-  // Without a touch screen the side buttons edit the lengths; say so on screen.
-  const bool showLengthHint = !touch;
   snprintf(lengthHintText, sizeof(lengthHintText), tr(STR_POMODORO_LENGTH_HINT), workLabel, breakLabel);
-  const int16_t blockHeight =
-      static_cast<int16_t>(bodyLine + gap + titleLine + gap + bodyLine + (showIntent ? gap + bodyLine : 0) +
-                           (showCompleted ? gap + bodyLine : 0) + (showHoldHint ? gap + bodyLine : 0) +
-                           (showLengthHint ? gap + bodyLine : 0));
-  const int16_t available = static_cast<int16_t>(body.height - buttonHeight - settingsRowHeight);
-  int16_t y = static_cast<int16_t>(body.y + std::max<int>(0, (available - blockHeight) / 2));
-
-  fui::TextStyle phaseStyle = theme.bodyText;
-  phaseStyle.align = fui::TextAlign::Center;
-  screen.target().text(fui::Rect{body.x, y, body.width, bodyLine}, phaseText, phaseStyle);
-  y = static_cast<int16_t>(y + bodyLine + gap);
-
-  fui::TextStyle bigStyle = theme.titleText;
-  bigStyle.align = fui::TextAlign::Center;
-  bigStyle.bold = true;
-  const fui::Rect bigRect{body.x, y, body.width, titleLine};
-  screen.target().text(bigRect, bigText, bigStyle);
-  if (paused) {
-    // An obvious frame marks the frozen timer.
-    screen.target().stroke(fui::Rect{static_cast<int16_t>(body.x + body.width / 8), static_cast<int16_t>(y - gap / 2),
-                                     static_cast<int16_t>(body.width * 3 / 4), static_cast<int16_t>(titleLine + gap)},
-                           fui::Paint::solid(fui::Color::Black), 3, theme.controlRadius);
-  }
-  y = static_cast<int16_t>(y + titleLine + gap);
-
-  fui::TextStyle statusStyle = theme.bodyText;
-  statusStyle.align = fui::TextAlign::Center;
-  statusStyle.bold = paused;
-  screen.target().text(fui::Rect{body.x, y, body.width, bodyLine}, statusText, statusStyle);
-  y = static_cast<int16_t>(y + bodyLine + gap);
-
-  if (showIntent) {
-    fui::TextStyle intentStyle = theme.bodyText;
-    intentStyle.align = fui::TextAlign::Center;
-    screen.target().text(fui::Rect{body.x, y, body.width, bodyLine}, intentLineText, intentStyle);
-    y = static_cast<int16_t>(y + bodyLine + gap);
+  for (char* ch = phaseText; *ch != '\0'; ++ch) {
+    if (*ch >= 'a' && *ch <= 'z') *ch = static_cast<char>(*ch - 'a' + 'A');
   }
 
-  if (showCompleted) {
-    fui::TextStyle completedStyle = theme.bodyText;
-    completedStyle.align = fui::TextAlign::Center;
-    screen.target().text(fui::Rect{body.x, y, body.width, bodyLine}, completedText, completedStyle);
-    y = static_cast<int16_t>(y + bodyLine + gap);
-  }
+  // Info lines (SMALL): the intent, the completed count and, without touch, the button hints.
+  const char* metaLines[4];
+  int metaCount = 0;
+  if (showIntent) metaLines[metaCount++] = intentLineText;
+  if (showCompleted) metaLines[metaCount++] = completedText;
+  if (!touch && !idle) metaLines[metaCount++] = tr(STR_POMODORO_HOLD_STOP);
+  if (!touch) metaLines[metaCount++] = lengthHintText;
+  const int metaLineH = smallLine + 4;
+  const int metaH = metaCount * metaLineH;
 
-  if (showHoldHint) {
-    fui::TextStyle hintStyle = theme.smallText;
-    hintStyle.align = fui::TextAlign::Center;
-    screen.target().text(fui::Rect{body.x, y, body.width, bodyLine}, tr(STR_POMODORO_HOLD_STOP), hintStyle);
-    y = static_cast<int16_t>(y + bodyLine + gap);
-  }
-
-  if (showLengthHint) {
-    fui::TextStyle lengthStyle = theme.smallText;
-    lengthStyle.align = fui::TextAlign::Center;
-    screen.target().text(fui::Rect{body.x, y, body.width, bodyLine}, lengthHintText, lengthStyle);
-  }
-
+  struct Secondary {
+    const char* label;
+    fui::ActionId action;
+  };
+  Secondary secondary[7];
+  int secondaryCount = 0;
   if (touch) {
-    const int16_t settingsY = static_cast<int16_t>(body.y + body.height - buttonHeight - settingsRowHeight);
-    const int16_t settingGap = theme.spaceMd;
-    const char* const settingLabels[] = {presetLabel, workLabel, breakLabel, soundLabel};
-    const fui::ActionId settingActions[] = {ACTION_PRESET, ACTION_WORK_LENGTH, ACTION_BREAK_LENGTH, ACTION_SOUND};
-    constexpr int settingCount = static_cast<int>(sizeof(settingLabels) / sizeof(settingLabels[0]));
-    static_assert(sizeof(settingActions) / sizeof(settingActions[0]) == settingCount, "one action per setting label");
-    const int16_t settingWidth = static_cast<int16_t>((body.width - settingGap * (settingCount - 1)) / settingCount);
-    for (int i = 0; i < settingCount; i++) {
-      fui::ButtonProps setting;
-      setting.label = settingLabels[i];
-      setting.action = settingActions[i];
-      setting.inputMask = fui::InputTouch;
-      setting.text = theme.smallText;
-      fui::button(screen.frame(),
-                  fui::Rect{static_cast<int16_t>(body.x + i * (settingWidth + settingGap)), settingsY, settingWidth,
-                            buttonHeight},
-                  setting);
-    }
-
-    const int16_t buttonGap = theme.spaceMd;
-    const int buttonCount = (idle ? 1 : (skippable ? 3 : 2)) + (contextual ? 1 : 0);
-    const int16_t buttonWidth = static_cast<int16_t>((body.width - buttonGap * (buttonCount - 1)) / buttonCount);
-    const int16_t buttonY = static_cast<int16_t>(body.y + body.height - buttonHeight);
-
-    fui::ButtonProps primary;
-    primary.label = primaryLabel(session);
-    primary.action = ACTION_PRIMARY;
-    primary.inputMask = fui::InputTouch;
-    primary.text = theme.bodyText;
-    fui::button(screen.frame(), fui::Rect{body.x, buttonY, buttonWidth, buttonHeight}, primary);
-    int16_t nextX = static_cast<int16_t>(body.x + buttonWidth + buttonGap);
-
-    if (contextual) {
-      fui::ButtonProps context;
-      context.label = contextLabel();
-      context.action = ACTION_CONTEXT;
-      context.inputMask = fui::InputTouch;
-      context.text = theme.bodyText;
-      fui::button(screen.frame(), fui::Rect{nextX, buttonY, buttonWidth, buttonHeight}, context);
-      nextX = static_cast<int16_t>(nextX + buttonWidth + buttonGap);
-    }
-
-    if (skippable) {
-      fui::ButtonProps skip;
-      skip.label = tr(STR_POMODORO_SKIP);
-      skip.action = ACTION_SKIP;
-      skip.inputMask = fui::InputTouch;
-      skip.text = theme.bodyText;
-      fui::button(screen.frame(), fui::Rect{nextX, buttonY, buttonWidth, buttonHeight}, skip);
-      nextX = static_cast<int16_t>(nextX + buttonWidth + buttonGap);
-    }
-
+    if (skippable) secondary[secondaryCount++] = {tr(STR_POMODORO_SKIP), ACTION_SKIP};
     if (!idle) {
-      fui::ButtonProps stop;
-      stop.label = confirmingStop ? tr(STR_POMODORO_STOP_CONFIRM) : tr(STR_POMODORO_STOP);
-      stop.action = ACTION_SECONDARY;
-      stop.inputMask = fui::InputTouch;
-      stop.text = theme.bodyText;
-      fui::button(screen.frame(), fui::Rect{nextX, buttonY, buttonWidth, buttonHeight}, stop);
+      secondary[secondaryCount++] = {confirmingStop ? tr(STR_POMODORO_STOP_CONFIRM) : tr(STR_POMODORO_STOP),
+                                     ACTION_SECONDARY};
     }
+    if (contextual) secondary[secondaryCount++] = {contextLabel(), ACTION_CONTEXT};
+    secondary[secondaryCount++] = {presetLabel, ACTION_PRESET};
+    secondary[secondaryCount++] = {workLabel, ACTION_WORK_LENGTH};
+    secondary[secondaryCount++] = {breakLabel, ACTION_BREAK_LENGTH};
+    secondary[secondaryCount++] = {soundLabel, ACTION_SOUND};
+  }
+  const int buttonsH = touch ? pomodorolayout::buttonsHeight(desk, secondaryCount) : 0;
+  const pomodorolayout::Layout layout = pomodorolayout::compute(body, desk, metaH, buttonsH);
+
+  // The ring. Its arc is whole minutes left over the phase's minutes, so it moves only when the number does.
+  const int endLabelH = smallLine + 6;
+  const pomodorolayout::Ring ring =
+      pomodorolayout::fitRing(layout.ringArea, endLabelH, pomodorolayout::thickness(desk));
+  const pomodorolayout::RingState state = pomodorolayout::ringState(
+      idle, awaiting, session.workMinutes(), static_cast<long>(session.phaseLengthSeconds()),
+      static_cast<long>(session.remainingSeconds(now)));
+  if (ring.outerR > 0) {
+    const int trackR = ring.outerR - ring.thickness / 2 + 1;
+    flyleafstyle::thickArc(renderer, ring.cx, ring.cy, trackR, flyleafstyle::kRuleThickness, flyleafarc::kStartDeg,
+                           flyleafarc::kSweepDeg);
+    flyleafstyle::thickArc(renderer, ring.cx, ring.cy, ring.outerR, ring.thickness, flyleafarc::kStartDeg,
+                           flyleafarc::sweepForMinutes(state.minutesLeft, state.phaseMinutes));
+    for (int i = 0; i <= flyleafarc::kTickSegments; ++i) {
+      const int deg = flyleafarc::tickAngle(i);
+      const auto from = flyleafarc::pointAt(ring.cx, ring.cy, ring.outerR + 3, deg);
+      const auto to = flyleafarc::pointAt(ring.cx, ring.cy, ring.outerR + 10, deg);
+      renderer.drawLine(from.x, from.y, to.x, to.y, 2, true);
+    }
+    // "0" and the phase length under the two ends of the gap.
+    char endText[12];
+    const int endY = ring.cy + ring.outerR * 7071 / 10000 + 6;
+    const int midR = ring.outerR - ring.thickness / 2;
+    const auto startEnd = flyleafarc::pointAt(ring.cx, ring.cy, midR, flyleafarc::kStartDeg);
+    const auto stopEnd = flyleafarc::pointAt(ring.cx, ring.cy, midR, flyleafarc::endAngle(flyleafarc::kStartDeg,
+                                                                                       flyleafarc::kSweepDeg));
+    snprintf(endText, sizeof(endText), "0");
+    renderer.drawText(SMALL_FONT_ID, startEnd.x - renderer.getTextWidth(SMALL_FONT_ID, endText) / 2, endY, endText, true,
+                      EpdFontFamily::REGULAR);
+    snprintf(endText, sizeof(endText), "%d", state.phaseMinutes);
+    renderer.drawText(SMALL_FONT_ID, stopEnd.x - renderer.getTextWidth(SMALL_FONT_ID, endText) / 2, endY, endText, true,
+                      EpdFontFamily::REGULAR);
+
+    // Inside: the label, the minutes (the hero) and the status line, centered on the ring.
+    const int innerW = 2 * (ring.outerR - ring.thickness) - 16;
+    flyleafstyle::fitInPlace(renderer, NOTOSANS_18_FONT_ID, EpdFontFamily::BOLD, bigText, sizeof(bigText), innerW);
+    flyleafstyle::fitInPlace(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, statusText, sizeof(statusText), innerW);
+    const int stackH = smallLine + heroLine + (statusText[0] != '\0' ? smallLine : 0);
+    int y = ring.cy - stackH / 2;
+    const int labelW = renderer.getTextAdvanceX(SMALL_FONT_ID, phaseText, EpdFontFamily::REGULAR, flyleafstyle::kTracking);
+    flyleafstyle::sectionLabel(renderer, SMALL_FONT_ID, ring.cx - std::min(labelW, innerW) / 2,
+                               y + renderer.getFontAscenderSize(SMALL_FONT_ID), phaseText, innerW);
+    y += smallLine;
+    const int bigW = renderer.getTextWidth(NOTOSANS_18_FONT_ID, bigText, EpdFontFamily::BOLD);
+    renderer.drawText(NOTOSANS_18_FONT_ID, ring.cx - bigW / 2, y, bigText, true, EpdFontFamily::BOLD);
+    y += heroLine;
+    if (statusText[0] != '\0') {
+      const int statusW = renderer.getTextWidth(SMALL_FONT_ID, statusText, EpdFontFamily::REGULAR);
+      renderer.drawText(SMALL_FONT_ID, ring.cx - statusW / 2, y, statusText, true, EpdFontFamily::REGULAR);
+    }
+  }
+
+  if (desk) renderer.fillRect(layout.rule.x, layout.rule.y, layout.rule.w, layout.rule.h, true);
+
+  // The info lines: centered under the ring on the handheld, left aligned in the desk's right column.
+  for (int i = 0; i < metaCount; ++i) {
+    char fitted[96];
+    snprintf(fitted, sizeof(fitted), "%s", metaLines[i]);
+    flyleafstyle::fitInPlace(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, fitted, sizeof(fitted), layout.meta.w);
+    const int textW = renderer.getTextWidth(SMALL_FONT_ID, fitted, EpdFontFamily::REGULAR);
+    const int x = desk ? layout.meta.x : layout.meta.x + (layout.meta.w - textW) / 2;
+    renderer.drawText(SMALL_FONT_ID, x, layout.meta.y + i * metaLineH, fitted, true, EpdFontFamily::REGULAR);
+  }
+
+  if (!touch) return;
+  auto& frame = screen.frame();
+  const auto publish = [&frame](const pomodorolayout::Box& box, const fui::ActionId action) {
+    if (box.w <= 0 || box.h <= 0) return;
+    frame.hit(fui::makeRect(box.x, box.y, box.w, box.h), action, static_cast<int16_t>(0), fui::InputTouch);
+  };
+  // One black main button, then the outlined secondary ones.
+  const pomodorolayout::Box primaryBox = pomodorolayout::primaryCell(layout.buttons, desk);
+  flyleafstyle::primaryButton(renderer, primaryBox.x, primaryBox.y, primaryBox.w, primaryBox.h, primaryLabel(session),
+                              false);
+  publish(primaryBox, ACTION_PRIMARY);
+  for (int i = 0; i < secondaryCount; ++i) {
+    const pomodorolayout::Box cell = pomodorolayout::secondaryCell(layout.buttons, desk, i, secondaryCount);
+    flyleafstyle::secondaryButton(renderer, cell.x, cell.y, cell.w, cell.h, secondary[i].label);
+    publish(cell, secondary[i].action);
   }
 }
 
