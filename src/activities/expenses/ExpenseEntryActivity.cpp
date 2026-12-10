@@ -6,8 +6,6 @@
 #include <Memory.h>
 #include <esp_random.h>
 
-#include <strings.h>
-
 #include <algorithm>
 #include <cstdio>
 #include <string>
@@ -242,29 +240,12 @@ void ExpenseEntryActivity::addCategory() {
 }
 
 void ExpenseEntryActivity::onCategoryNamed(const std::string& text) {
-  const bool blank = std::all_of(text.begin(), text.end(), [](char c) { return c == ' ' || c == '\t'; });
-  if (blank) return;  // back to the grid quietly, the amount, note and Day are kept
-  using Result = expenses::CategoryList::Result;
+  if (expenses::CategoryList::isBlank(text)) return;  // back to the grid quietly, the amount, note and Day are kept
   std::string chosen;
-  const Result result = categories.addOrFind(FocusService::now(), randomBits(), text, chosen);
-  switch (result) {
-    case Result::Ok:
-      break;
-    case Result::Cap:
-      showMessage(StrId::STR_EXPENSES_CATEGORY_CAP);
-      return;
-    case Result::NoClock:
-      showMessage(StrId::STR_TASKS_SET_CLOCK_FIRST);
-      return;
-    case Result::BadName:
-      showMessage(StrId::STR_EXPENSES_CATEGORY_BAD_NAME);
-      return;
-    case Result::OutOfMemory:
-      showMessage(StrId::STR_EXPENSES_NO_MEMORY);
-      return;
-    default:
-      showMessage(StrId::STR_EXPENSES_CATEGORY_SAVE_FAILED);
-      return;
+  const auto result = categories.addOrFind(FocusService::now(), randomBits(), text, chosen);
+  if (result != expenses::CategoryList::Result::Ok) {
+    showCategoryResult(result);
+    return;
   }
   {
     // The grid has a new tile: highlight it and drop the hit table of the old one. It stays if the save below fails.
@@ -283,21 +264,24 @@ void ExpenseEntryActivity::openCategoryMenu(int index) {
   const auto& names = categories.names();
   const auto& ids = categories.ids();
   if (step != Step::Category || index < 0 || index >= static_cast<int>(names.size())) return;
-  const std::string name = names[index].c_str();
-  if (strcasecmp(name.c_str(), expenses::kOtherCategory) == 0 || index >= static_cast<int>(ids.size()) ||
-      ids[index].empty()) {
+  if (categories.isOther(static_cast<size_t>(index))) {
     showMessage(StrId::STR_EXPENSES_OTHER_LOCKED);
     return;
   }
+  const std::string name = names[index].c_str();
   const std::string id = ids[index].c_str();
+  {
+    RenderLock lock(*this);
+    highlight = index;  // the pressed tile is the target, also after a touch long-press
+  }
   const std::string rename = tr(STR_EXPENSES_RENAME);
   const std::string remove = tr(STR_EXPENSES_REMOVE);
   const char* options[] = {rename.c_str(), remove.c_str()};
-  optionPopup.show(name.c_str(), options, 2, 0, [this, id, name](int choice) {
+  optionPopup.show(name.c_str(), options, 2, 0, [this, id, name, index](int choice) {
     if (choice == 0) {
       askRename(id, name);
     } else {
-      askRemove(id, name);
+      askRemove(id, name, index);
     }
   });
   requestUpdate();
@@ -317,8 +301,7 @@ void ExpenseEntryActivity::askRename(const std::string& id, const std::string& n
 }
 
 void ExpenseEntryActivity::onRenamed(const std::string& id, const std::string& oldName, const std::string& text) {
-  const bool blank = std::all_of(text.begin(), text.end(), [](char c) { return c == ' ' || c == '\t'; });
-  if (blank || text == oldName) return;  // nothing changes; the grid stays as it was
+  if (expenses::CategoryList::isBlank(text) || text == oldName) return;  // nothing changes; the grid stays as it was
   const auto result = categories.rename(FocusService::now(), id, text);
   if (result != expenses::CategoryList::Result::Ok) {
     showCategoryResult(result);
@@ -336,13 +319,12 @@ void ExpenseEntryActivity::onRenamed(const std::string& id, const std::string& o
   requestUpdate();
 }
 
-void ExpenseEntryActivity::askRemove(const std::string& id, const std::string& name) {
+void ExpenseEntryActivity::askRemove(const std::string& id, const std::string& name, int index) {
   char message[96];
   snprintf(message, sizeof(message), tr(STR_EXPENSES_REMOVE_ASK), name.c_str());
   const std::string remove = tr(STR_EXPENSES_REMOVE);
   const std::string cancel = tr(STR_CANCEL);
   const char* options[] = {remove.c_str(), cancel.c_str()};
-  const int index = highlight;
   optionPopup.showMessage("", message, options, 2, 1, [this, id, index](int choice) {
     if (choice == 0) removeCategory(id, index);
   });
@@ -365,36 +347,36 @@ void ExpenseEntryActivity::removeCategory(const std::string& id, int index) {
   requestUpdate();
 }
 
-void ExpenseEntryActivity::showCategoryResult(expenses::CategoryList::Result result) {
+StrId ExpenseEntryActivity::messageFor(expenses::CategoryList::Result result) {
   using Result = expenses::CategoryList::Result;
   switch (result) {
-    case Result::Ok:
-      return;
+    case Result::Ok:  // callers handle Ok first
+    case Result::IoError:
+      return StrId::STR_EXPENSES_CATEGORY_SAVE_FAILED;
     case Result::Duplicate:
-      showMessage(StrId::STR_EXPENSES_CATEGORY_EXISTS);
-      return;
+      return StrId::STR_EXPENSES_CATEGORY_EXISTS;
     case Result::BadName:
-      showMessage(StrId::STR_EXPENSES_CATEGORY_BAD_NAME);
-      return;
+      return StrId::STR_EXPENSES_CATEGORY_BAD_NAME;
     case Result::OtherLocked:
-      showMessage(StrId::STR_EXPENSES_OTHER_LOCKED);
-      return;
+      return StrId::STR_EXPENSES_OTHER_LOCKED;
     case Result::NotFound:
-      showMessage(StrId::STR_EXPENSES_CATEGORY_NOT_FOUND);
-      return;
+      return StrId::STR_EXPENSES_CATEGORY_NOT_FOUND;
     case Result::NoClock:
-      showMessage(StrId::STR_TASKS_SET_CLOCK_FIRST);
-      return;
+      return StrId::STR_TASKS_SET_CLOCK_FIRST;
     case Result::OutOfMemory:
-      showMessage(StrId::STR_EXPENSES_NO_MEMORY);
-      return;
+      return StrId::STR_EXPENSES_NO_MEMORY;
     case Result::Cap:
-      showMessage(StrId::STR_EXPENSES_CATEGORY_CAP);
-      return;
-    default:
-      showMessage(StrId::STR_EXPENSES_CATEGORY_SAVE_FAILED);
-      return;
+      return StrId::STR_EXPENSES_CATEGORY_CAP;
+    case Result::BadOrder:
+    case Result::NewerSchema:
+    case Result::TooLarge:
+      return StrId::STR_EXPENSES_CATEGORY_UNSUPPORTED;
   }
+  return StrId::STR_EXPENSES_CATEGORY_SAVE_FAILED;
+}
+
+void ExpenseEntryActivity::showCategoryResult(expenses::CategoryList::Result result) {
+  if (result != expenses::CategoryList::Result::Ok) showMessage(messageFor(result));
 }
 
 void ExpenseEntryActivity::finishWith(expenses::ExpenseLog::Result result) {

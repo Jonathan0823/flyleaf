@@ -275,3 +275,27 @@ TEST(CategoryListEdit, AHandEditedFileOverTheCapStillShowsTwelveWithOtherLast) {
   EXPECT_EQ(names.back(), "Other");
   EXPECT_EQ(std::count(names.begin(), names.end(), std::string("Other")), 1);
 }
+
+TEST(CategoryListEdit, IsBlankCoversEveryWhitespaceCharacter) {
+  EXPECT_TRUE(CategoryList::isBlank(""));
+  EXPECT_TRUE(CategoryList::isBlank(" \t\r\n\v\f"));
+  EXPECT_FALSE(CategoryList::isBlank(" a "));
+}
+
+TEST(CategoryListEdit, WhitespaceOnlyNamesAreBadAndNamesAreTrimmedOfAnyWhitespace) {
+  FakeRecordIo io;
+  CategoryList list(io);
+  ASSERT_TRUE(list.load(kNow, 1));
+  EXPECT_EQ(list.add(kNow, 2, "\r\n "), CategoryList::Result::BadName);
+  ASSERT_EQ(list.add(kNow, 3, "\n Coffee\r "), CategoryList::Result::Ok);
+  EXPECT_EQ(namesOf(list)[list.names().size() - 2], "Coffee");
+}
+
+TEST(CategoryListEdit, IsOtherIsTrueOnlyForOtherAndOutOfRange) {
+  FakeRecordIo io;
+  CategoryList list(io);
+  ASSERT_TRUE(list.load(kNow, 1));
+  EXPECT_FALSE(list.isOther(0));
+  EXPECT_TRUE(list.isOther(list.names().size() - 1));
+  EXPECT_TRUE(list.isOther(list.names().size()));
+}
