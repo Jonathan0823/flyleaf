@@ -94,10 +94,11 @@ void FocusService::persist() {
   clearPending();  // only once the card holds this record
 }
 
-void FocusService::saveSettings() const {
+void FocusService::saveSettings() {
   uint8_t record[PomodoroSettings::kRecordSize];
   pomodoroSettings.serialise(record);
-  writeAtomic(SETTINGS_FILE, SETTINGS_TMP_FILE, record, sizeof(record));
+  // A failed write (card busy or detached) is retried from tick(), like the session record.
+  settingsPending = !writeAtomic(SETTINGS_FILE, SETTINGS_TMP_FILE, record, sizeof(record));
 }
 
 void FocusService::loadSettings() {
@@ -286,6 +287,10 @@ void FocusService::tick(const bool storageUsable) {
   if (storageUsable && persistPending && millis() - lastPersistRetryMs >= 1000) {
     lastPersistRetryMs = millis();
     persist();
+  }
+  if (storageUsable && settingsPending && millis() - lastSettingsRetryMs >= 1000) {
+    lastSettingsRetryMs = millis();
+    saveSettings();
   }
   if (storageUsable && endPending && millis() - lastEndRetryMs >= 1000) {
     lastEndRetryMs = millis();

@@ -23,8 +23,8 @@ class FocusService {
   // True only while a phase is Running (paused, idle and ended sessions let the device sleep).
   // An unset clock cannot advance the session, so it never holds the device awake.
   bool preventAutoSleep() const { return focus.isRunning() && now() != 0; }
-  // A record or work-end write is still waiting for the card; the device must not light-sleep on it.
-  bool writePending() const { return persistPending || endPending; }
+  // A record, settings or work-end write is still waiting for the card; the device must not light-sleep on it.
+  bool writePending() const { return persistPending || endPending || settingsPending; }
 
   const FocusSession& session() const { return focus; }
   // Bumped on every state change so screens know when to redraw.
@@ -95,6 +95,9 @@ class FocusService {
   bool pendingCompleted = false;
   unsigned long lastEndRetryMs = 0;
   unsigned long lastPersistRetryMs = 0;
+  // The Pomodoro settings file could not be written: tick() retries it.
+  bool settingsPending = false;
+  unsigned long lastSettingsRetryMs = 0;
 
   // Called after every state change (never per tick) so the session survives restarts.
   void changed();
@@ -102,7 +105,7 @@ class FocusService {
   void persist();
   void markPending();
   void loadSettings();
-  void saveSettings() const;
+  void saveSettings();
   // Focus Session log: failures only log, the timer never depends on them.
   void logWorkStarted(int64_t epoch);
   void logWorkEnded(int64_t endedAt, bool completed);

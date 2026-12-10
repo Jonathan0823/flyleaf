@@ -19,6 +19,14 @@ constexpr fui::ActionId ACTION_SLIDER = 1;
 constexpr fui::ActionId ACTION_STEP = 2;
 constexpr fui::ActionId ACTION_OK = 4;
 constexpr fui::ActionId ACTION_CHROME = 5;  // absorbs taps on the dialog body; no handler
+
+constexpr MappedInputManager::Button kStepButtons[] = {
+    MappedInputManager::Button::Left, MappedInputManager::Button::Right, MappedInputManager::Button::Up,
+    MappedInputManager::Button::Down};
+
+uint8_t stepBit(const MappedInputManager::Button button) {
+  return static_cast<uint8_t>(1u << static_cast<uint8_t>(button));
+}
 }  // namespace
 
 IntervalSelectionActivity::IntervalSelectionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
@@ -47,12 +55,25 @@ int IntervalSelectionActivity::clampedValue(const int candidate) const {
 void IntervalSelectionActivity::onEnter() {
   Activity::onEnter();
   value = clampedValue(value);
+  // Called after the parent's frame, so read the held state rather than the press edge.
+  inheritedHeld = 0;
+  for (const auto button : kStepButtons) {
+    if (mappedInput.isPressed(button)) inheritedHeld |= stepBit(button);
+  }
   resetUi();
   app.on(ACTION_SLIDER, &IntervalSelectionActivity::onSliderEvent, this);
   app.on(ACTION_STEP, &IntervalSelectionActivity::onStepEvent, this);
   app.on(ACTION_OK, &IntervalSelectionActivity::onOkEvent, this);
   app.setScreen(&IntervalSelectionActivity::intervalScreen, this);
   requestUpdate();
+}
+
+bool IntervalSelectionActivity::ignoreInheritedHold(const MappedInputManager::Button button) {
+  const uint8_t bit = stepBit(button);
+  if ((inheritedHeld & bit) == 0) return false;
+  // Clear on release (or once the button is up) and consume that frame.
+  if (mappedInput.wasReleased(button) || !mappedInput.isPressed(button)) inheritedHeld &= static_cast<uint8_t>(~bit);
+  return true;
 }
 
 void IntervalSelectionActivity::adjustValue(const int delta) {
@@ -132,17 +153,25 @@ void IntervalSelectionActivity::loop() {
     return;
   }
 
-  buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Left}, [this] { adjustValue(-smallStep); });
-  buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Right}, [this] { adjustValue(smallStep); });
+  using Button = MappedInputManager::Button;
+  if (!ignoreInheritedHold(Button::Left)) {
+    buttonNavigator.onPressAndContinuous({Button::Left}, [this] { adjustValue(-smallStep); });
+  }
+  if (!ignoreInheritedHold(Button::Right)) {
+    buttonNavigator.onPressAndContinuous({Button::Right}, [this] { adjustValue(smallStep); });
+  }
 
   // On edge-button boards (X3, X4 Pro) the side buttons sit on the left/right edges of the screen rather
   // than as a vertical up/down rocker (X4), so BTN_UP is physically the left button and BTN_DOWN the right
   // one. Flip the large-step direction there so the left button decreases and the right button increases.
   const int upDelta = gpio.hasEdgeSideButtons() ? -largeStep : largeStep;
   const int downDelta = gpio.hasEdgeSideButtons() ? largeStep : -largeStep;
-  buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Up}, [this, upDelta] { adjustValue(upDelta); });
-  buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Down},
-                                       [this, downDelta] { adjustValue(downDelta); });
+  if (!ignoreInheritedHold(Button::Up)) {
+    buttonNavigator.onPressAndContinuous({Button::Up}, [this, upDelta] { adjustValue(upDelta); });
+  }
+  if (!ignoreInheritedHold(Button::Down)) {
+    buttonNavigator.onPressAndContinuous({Button::Down}, [this, downDelta] { adjustValue(downDelta); });
+  }
 }
 
 void IntervalSelectionActivity::formatValue(char* buffer, const size_t size, const int forValue) const {
