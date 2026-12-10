@@ -344,8 +344,13 @@ void PomodoroActivity::loop() {
     return;
   }
 
-  if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
+  // Hold Left opens Sound; the long press suppresses the release, so Preset does not also open.
+  if (mappedInput.wasLongPressed(MappedInputManager::Button::Left, STOP_HOLD_MS)) {
     editSound();
+    return;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
+    editPreset();
     return;
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Up)) {
@@ -590,7 +595,7 @@ void PomodoroActivity::render(RenderLock&&) {
   const FocusSession& session = FOCUS.session();
   formatSettingLabels();
   const auto labels =
-      mappedInput.mapLabels(tr(STR_BACK), primaryLabel(session), soundLabel,
+      mappedInput.mapLabels(tr(STR_BACK), primaryLabel(session), tr(STR_POMODORO_PRESET),
                             canSkip(session) ? tr(STR_POMODORO_SKIP) : (hasContextAction() ? contextLabel() : ""));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 
