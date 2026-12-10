@@ -10,7 +10,7 @@ constexpr ThemeMetrics make() {
   ThemeMetrics m = LyraMetrics::values;
   m.contentSidePadding = 24;
   m.listInset = 24;
-  m.listSelectionStyle = static_cast<int>(freeink::ui::SelectionStyle::InvertFill);  // black row, white text
+  m.listSelectionStyle = 0;  // fui::SelectionStyle::InvertFill (BaseTheme.h order): black row, white text
   m.listRowRadius = 10;
   m.popupFrameThickness = 2;
   m.popupCornerRadius = 12;
