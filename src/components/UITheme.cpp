@@ -18,6 +18,10 @@
 #include "components/themes/lyra/Lyra3CoversTheme.h"
 #include "components/themes/lyra/LyraTheme.h"
 #include "components/themes/roundedraff/RoundedRaffTheme.h"
+#include "devicemode/DeviceModeUi.h"
+
+// The app's renderer (defined in main.cpp); read for the current orientation only.
+extern GfxRenderer renderer;
 
 UITheme UITheme::instance;
 
@@ -48,6 +52,7 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type, const bool clampSettin
     if (clampSetting) SETTINGS.uiTheme = CrossPointSettings::LYRA;
   }
 
+  currentDeskMetrics = nullptr;
   switch (type) {
     case CrossPointSettings::UI_THEME::CLASSIC:
       LOG_DBG("UI", "Using Classic theme");
@@ -76,6 +81,7 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type, const bool clampSettin
       }
       currentTheme = std::move(theme);
       currentMetrics = &FlyleafMetrics::values;
+      currentDeskMetrics = &FlyleafMetrics::deskValues;
       LOG_DBG("UI", "Using Flyleaf theme");
       break;
     }
@@ -97,8 +103,12 @@ const ThemeMetrics& UITheme::getMetrics() const {
   // hasTouch() can flip once touch init completes after static construction, so the
   // cached copy is refreshed when the flag differs instead of copying the struct per call.
   const bool touch = gpio.hasTouch();
-  if (!metricsValid || touch != metricsForTouch) {
-    adjustedMetrics = *currentMetrics;
+  // A theme with a desk variant (Flyleaf's one-row header) switches with the current orientation, so rotating
+  // changes the metrics on the next redraw.
+  const bool desk = currentDeskMetrics != nullptr && devicemodeui::isLandscape(renderer);
+  if (!metricsValid || touch != metricsForTouch || desk != metricsForDesk) {
+    adjustedMetrics = desk ? *currentDeskMetrics : *currentMetrics;
+    metricsForDesk = desk;
     if (touch) {
       adjustedMetrics.buttonHintsHeight = 0;
     }

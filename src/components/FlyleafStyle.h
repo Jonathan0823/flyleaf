@@ -12,15 +12,15 @@ class GfxRenderer;
 // except sectionLabel's rare truncation fallback.
 namespace flyleafstyle {
 
-constexpr int kOutline = 2;          // every card, button and tile outline
-constexpr int kSelectedOutline = 5;  // a selected card thickens its own outline
-constexpr int kCardRadius = 12;      // book card, Pomodoro bar, tiles
+constexpr int kOutline = 2;           // every card, button and tile outline
+constexpr int kSelectedOutline = 5;   // a selected card thickens its own outline
+constexpr int kCardRadius = 12;       // book card, Pomodoro bar, tiles
 constexpr int kSmallCardRadius = 10;  // Summary cards, small buttons
 constexpr int kButtonRadius = 10;
-constexpr int kChipRadius = 6;        // rings round icons, links and rows; the desk's outlined command
+constexpr int kChipRadius = 6;  // rings round icons, links and rows; the desk's outlined command
 constexpr int kRuleThickness = 2;
-constexpr int kRingGrow = 3;          // a focus ring sits this far outside its button
-constexpr int8_t kTracking = 2;          // extra space between the letters of a spaced-capitals label
+constexpr int kRingGrow = 3;     // a focus ring sits this far outside its button
+constexpr int8_t kTracking = 2;  // extra space between the letters of a spaced-capitals label
 
 // A card outline, 2 px (5 px when selected). A filled card cannot thicken its outline: use focusRing around it.
 void card(const GfxRenderer& r, int x, int y, int w, int h, bool selected = false, int radius = kCardRadius);

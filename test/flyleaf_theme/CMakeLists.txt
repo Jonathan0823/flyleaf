@@ -1,6 +1,7 @@
 add_executable(FlyleafThemeTest
   FlyleafThemeTest.cpp
   FlyleafArcTest.cpp
+  FlyleafStatCardsTest.cpp
 )
 
 target_include_directories(FlyleafThemeTest PRIVATE
