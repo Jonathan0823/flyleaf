@@ -7,6 +7,7 @@
 #include <esp_random.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <string>
 
 #include "ExpenseDayChoice.h"
@@ -28,6 +29,8 @@ constexpr int16_t kGridGap = 12;
 constexpr int kGridColumns = 3;
 constexpr const char* kPadLabels[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "000", "0", "<"};
 constexpr int kPadValues[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 100, 0, 101};
+
+constexpr unsigned long kHoldConfirmMs = 700;
 
 uint32_t randomBits() { return esp_random() & 0x3FFFFFFFu; }
 }  // namespace
@@ -58,6 +61,7 @@ void ExpenseEntryActivity::onEnter() {
   app.on(ACTION_NEXT, &ExpenseEntryActivity::onNextEvent, this);
   app.on(ACTION_CATEGORY, &ExpenseEntryActivity::onCategoryEvent, this);
   app.on(ACTION_MORE, &ExpenseEntryActivity::onMoreEvent, this);
+  app.on(ACTION_ADD_CATEGORY, &ExpenseEntryActivity::onAddCategoryEvent, this);
   app.setScreen(&ExpenseEntryActivity::screenTrampoline, this);
   if (!categoriesLoaded) {
     LOG_ERR("EXPE", "Could not read the Categories file");
@@ -85,7 +89,11 @@ void ExpenseEntryActivity::onNextEvent(const fui::ActionEvent&, void* user) {
 void ExpenseEntryActivity::onCategoryEvent(const fui::ActionEvent& event, void* user) {
   auto* self = static_cast<ExpenseEntryActivity*>(user);
   self->app.clearTapFlash();
-  self->pickCategory(event.value);
+  if (event.longPress) {
+    self->openCategoryMenu(event.value);
+  } else {
+    self->pickCategory(event.value);
+  }
 }
 
 void ExpenseEntryActivity::onMoreEvent(const fui::ActionEvent&, void* user) {
@@ -94,9 +102,15 @@ void ExpenseEntryActivity::onMoreEvent(const fui::ActionEvent&, void* user) {
   self->openMore();
 }
 
+void ExpenseEntryActivity::onAddCategoryEvent(const fui::ActionEvent&, void* user) {
+  auto* self = static_cast<ExpenseEntryActivity*>(user);
+  self->app.clearTapFlash();
+  self->addCategory();
+}
+
 int ExpenseEntryActivity::stepCount() const {
   if (step == Step::Amount) return kPadKeys + 1;
-  return static_cast<int>(categories.names().size()) + (showsMore() ? 1 : 0);
+  return static_cast<int>(categories.names().size()) + (showsMore() ? 2 : 1);
 }
 
 void ExpenseEntryActivity::moveHighlight(int delta) {
@@ -120,6 +134,10 @@ void ExpenseEntryActivity::activateHighlight() {
   }
   if (showsMore() && highlight == moreIndex()) {
     openMore();
+    return;
+  }
+  if (step == Step::Category && highlight == addIndex()) {
+    addCategory();
     return;
   }
   pickCategory(highlight);
@@ -182,9 +200,13 @@ void ExpenseEntryActivity::goBack() {
 void ExpenseEntryActivity::pickCategory(int index) {
   const auto& names = categories.names();
   if (step != Step::Category || index < 0 || index >= static_cast<int>(names.size())) return;
+  const std::string category(names[index].data(), names[index].size());  // a copy: the list can change
+  saveWithCategory(category);
+}
+
+void ExpenseEntryActivity::saveWithCategory(std::string_view category) {
   const int64_t now = FocusService::now();
   const tasks::DayContext ctx = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
-  const std::string_view category(names[index].data(), names[index].size());
   if (mode == Mode::EditCategory) {
     expenses::ExpenseLog::Edit change;
     change.category = std::string(category);
@@ -196,6 +218,179 @@ void ExpenseEntryActivity::pickCategory(int index) {
   // The first Expense of a Day ticks the Habits linked to Expenses.
   if (result == expenses::ExpenseLog::Result::Ok) habitlinker::onExpenseSaved(day.value_or(ctx.today));
   finishWith(result);
+}
+
+// "+ Add": the keyboard, then the new Category (or the one with that name) saves the Expense like a tap on its tile.
+void ExpenseEntryActivity::addCategory() {
+  if (step != Step::Category) return;
+  if (categories.names().size() >= expenses::kMaxCategories) {
+    showMessage(StrId::STR_EXPENSES_CATEGORY_CAP);
+    return;
+  }
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_EXPENSES_NEW_CATEGORY),
+                                                           std::string(), expenses::kMaxCategoryBytes, InputType::Text);
+  if (!keyboard) {
+    LOG_ERR("EXPE", "OOM: keyboard");
+    showMessage(StrId::STR_EXPENSES_NO_MEMORY);
+    return;
+  }
+  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
+    if (!result.isCancelled) onCategoryNamed(std::get<KeyboardResult>(result.data).text);
+  });
+}
+
+void ExpenseEntryActivity::onCategoryNamed(const std::string& text) {
+  if (expenses::CategoryList::isBlank(text)) return;  // back to the grid quietly, the amount, note and Day are kept
+  std::string chosen;
+  expenses::CategoryList::Result result;
+  {
+    // The edit refills names(), which the render task reads: change it under the lock. The new tile is highlighted
+    // and the old hit table dropped; the tile stays if the save below fails.
+    RenderLock lock(*this);
+    result = categories.addOrFind(FocusService::now(), randomBits(), text, chosen);
+    closeRouting();
+    const auto& names = categories.names();
+    for (size_t i = 0; i < names.size(); ++i) {
+      if (chosen == names[i].c_str()) highlight = static_cast<int>(i);
+    }
+  }
+  if (result != expenses::CategoryList::Result::Ok) {
+    showCategoryResult(result);
+    return;
+  }
+  saveWithCategory(chosen);
+}
+
+// Long-press on a tile: Rename / Remove. Other is locked and opens nothing.
+void ExpenseEntryActivity::openCategoryMenu(int index) {
+  const auto& names = categories.names();
+  const auto& ids = categories.ids();
+  if (step != Step::Category || index < 0 || index >= static_cast<int>(names.size())) return;
+  if (categories.isOther(static_cast<size_t>(index))) {
+    showMessage(StrId::STR_EXPENSES_OTHER_LOCKED);
+    return;
+  }
+  const std::string name = names[index].c_str();
+  const std::string id = ids[index].c_str();
+  {
+    RenderLock lock(*this);
+    highlight = index;  // the pressed tile is the target, also after a touch long-press
+  }
+  const std::string rename = tr(STR_EXPENSES_RENAME);
+  const std::string remove = tr(STR_EXPENSES_REMOVE);
+  const char* options[] = {rename.c_str(), remove.c_str()};
+  optionPopup.show(name.c_str(), options, 2, 0, [this, id, name, index](int choice) {
+    if (choice == 0) {
+      askRename(id, name);
+    } else {
+      askRemove(id, name, index);
+    }
+  });
+  requestUpdate();
+}
+
+void ExpenseEntryActivity::askRename(const std::string& id, const std::string& name) {
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_EXPENSES_RENAME), name,
+                                                           expenses::kMaxCategoryBytes, InputType::Text);
+  if (!keyboard) {
+    LOG_ERR("EXPE", "OOM: keyboard");
+    showMessage(StrId::STR_EXPENSES_NO_MEMORY);
+    return;
+  }
+  startActivityForResult(std::move(keyboard), [this, id, name](const ActivityResult& result) {
+    if (!result.isCancelled) onRenamed(id, name, std::get<KeyboardResult>(result.data).text);
+  });
+}
+
+void ExpenseEntryActivity::onRenamed(const std::string& id, const std::string& oldName, const std::string& text) {
+  if (expenses::CategoryList::isBlank(text) || text == oldName) return;  // nothing changes; the grid stays as it was
+  expenses::CategoryList::Result result;
+  {
+    // Under the lock (see onCategoryNamed). Same place in the list, new label: the highlight stays on that tile.
+    RenderLock lock(*this);
+    result = categories.rename(FocusService::now(), id, text);
+    closeRouting();
+    const auto& ids = categories.ids();
+    for (size_t i = 0; i < ids.size(); ++i) {
+      if (id == ids[i].c_str()) highlight = static_cast<int>(i);
+    }
+  }
+  if (result != expenses::CategoryList::Result::Ok) {
+    showCategoryResult(result);
+    return;
+  }
+  afterCategoryEdit();
+}
+
+void ExpenseEntryActivity::askRemove(const std::string& id, const std::string& name, int index) {
+  char message[96];
+  snprintf(message, sizeof(message), tr(STR_EXPENSES_REMOVE_ASK), name.c_str());
+  const std::string remove = tr(STR_EXPENSES_REMOVE);
+  const std::string cancel = tr(STR_CANCEL);
+  const char* options[] = {remove.c_str(), cancel.c_str()};
+  optionPopup.showMessage("", message, options, 2, 1, [this, id, index](int choice) {
+    if (choice == 0) removeCategory(id, index);
+  });
+  requestUpdate();
+}
+
+void ExpenseEntryActivity::removeCategory(const std::string& id, int index) {
+  expenses::CategoryList::Result result;
+  {
+    // Under the lock (see onCategoryNamed). The next tile takes its place; at the end the highlight steps back.
+    RenderLock lock(*this);
+    result = categories.remove(FocusService::now(), id);
+    closeRouting();
+    const int tiles = static_cast<int>(categories.names().size());
+    highlight = std::clamp(index, 0, std::max(tiles - 1, 0));
+  }
+  if (result != expenses::CategoryList::Result::Ok) {
+    showCategoryResult(result);
+    return;
+  }
+  afterCategoryEdit();
+}
+
+// The edit is saved, but a refill out of PSRAM leaves names() empty (it always holds Other otherwise): say so rather
+// than show a blank grid. Back to the pad, then Next, reports the list as unreadable.
+void ExpenseEntryActivity::afterCategoryEdit() {
+  if (categories.names().empty()) {
+    showMessage(StrId::STR_EXPENSES_NO_MEMORY);
+    return;
+  }
+  requestUpdate();
+}
+
+StrId ExpenseEntryActivity::messageFor(expenses::CategoryList::Result result) {
+  using Result = expenses::CategoryList::Result;
+  switch (result) {
+    case Result::Ok:  // callers handle Ok first
+    case Result::IoError:
+      return StrId::STR_EXPENSES_CATEGORY_SAVE_FAILED;
+    case Result::Duplicate:
+      return StrId::STR_EXPENSES_CATEGORY_EXISTS;
+    case Result::BadName:
+      return StrId::STR_EXPENSES_CATEGORY_BAD_NAME;
+    case Result::OtherLocked:
+      return StrId::STR_EXPENSES_OTHER_LOCKED;
+    case Result::NotFound:
+      return StrId::STR_EXPENSES_CATEGORY_NOT_FOUND;
+    case Result::NoClock:
+      return StrId::STR_TASKS_SET_CLOCK_FIRST;
+    case Result::OutOfMemory:
+      return StrId::STR_EXPENSES_NO_MEMORY;
+    case Result::Cap:
+      return StrId::STR_EXPENSES_CATEGORY_CAP;
+    case Result::BadOrder:
+    case Result::NewerSchema:
+    case Result::TooLarge:
+      return StrId::STR_EXPENSES_CATEGORY_UNSUPPORTED;
+  }
+  return StrId::STR_EXPENSES_CATEGORY_SAVE_FAILED;
+}
+
+void ExpenseEntryActivity::showCategoryResult(expenses::CategoryList::Result result) {
+  if (result != expenses::CategoryList::Result::Ok) showMessage(messageFor(result));
 }
 
 void ExpenseEntryActivity::finishWith(expenses::ExpenseLog::Result result) {
@@ -265,13 +460,26 @@ void ExpenseEntryActivity::showMessage(StrId message) {
 
 void ExpenseEntryActivity::loop() {
   if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
-  const auto touch = routeTouch(mappedInput);
+  auto touch = routeTouch(mappedInput, /*withLongPress=*/true);
+  if (touch.routed && !touch && touch.snap.longPress) {
+    // Only the tiles take a long-press; the footer's buttons can't opt in, so a hold anywhere else acts as a tap.
+    fui::InputSnapshot tap = touch.snap;
+    tap.longPress = false;
+    touch.event = route(tap);
+  }
   if (touch.routed) {
     if (app.invalidated()) requestUpdate();
     if (touch) return;
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     goBack();
+    return;
+  }
+  // Holding Confirm on a tile opens its menu; wasLongPressed() also swallows the release that follows. Polled only
+  // on a tile, so a hold on "More" / "+ Add" still acts on release.
+  if (step == Step::Category && highlight >= 0 && highlight < static_cast<int>(categories.names().size()) &&
+      mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, kHoldConfirmMs)) {
+    openCategoryMenu(highlight);
     return;
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
@@ -312,11 +520,20 @@ void ExpenseEntryActivity::buildScreen(UiScreen& screen) {
   } else {
     const auto& names = categories.names();
     count = static_cast<int>(std::min(names.size(), expenses::kMaxCategories));
+    uint8_t footerCount = 0;
     if (mode == Mode::Add) {
-      fui::State moreState = fui::StateNormal;
-      if (highlight == moreIndex()) moreState |= fui::StateSelected;
-      screen.button(tr(STR_EXPENSES_MORE), ACTION_MORE, 0, moreState, fui::LayoutAnchor::Bottom);
+      footerActions[footerCount] = fui::FooterAction{};
+      footerActions[footerCount].label = tr(STR_EXPENSES_MORE);
+      footerActions[footerCount].action = ACTION_MORE;
+      if (highlight == moreIndex()) footerActions[footerCount].state |= fui::StateSelected;
+      ++footerCount;
     }
+    footerActions[footerCount] = fui::FooterAction{};
+    footerActions[footerCount].label = tr(STR_EXPENSES_ADD_BUTTON);
+    footerActions[footerCount].action = ACTION_ADD_CATEGORY;
+    if (highlight == addIndex()) footerActions[footerCount].state |= fui::StateSelected;
+    ++footerCount;
+    screen.footer(footerActions, footerCount, fui::LayoutAnchor::Bottom);  // halves of one row; alone, full width
     rows = (count + kGridColumns - 1) / kGridColumns;
     for (int i = 0; i < count; ++i) {
       gridItems[i] = fui::TileGridItem{};
@@ -333,6 +550,7 @@ void ExpenseEntryActivity::buildScreen(UiScreen& screen) {
   gridProps.items = gridItems;
   gridProps.count = static_cast<uint16_t>(count);
   gridProps.action = step == Step::Amount ? ACTION_KEY : ACTION_CATEGORY;
+  if (step == Step::Category) gridProps.inputMask = static_cast<uint16_t>(fui::InputTouch | fui::InputLongPress);
   gridProps.columns = kGridColumns;
   gridProps.gap = kGridGap;
   gridProps.tileHeight = static_cast<int16_t>(tileHeight);

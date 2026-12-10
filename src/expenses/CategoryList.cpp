@@ -1,6 +1,7 @@
 #include "CategoryList.h"
 
 #include <algorithm>
+#include <cctype>
 #include <string>
 
 #include "ExpenseRules.h"
@@ -39,9 +40,11 @@ Result fromStore(records::EditableStore::Result r) {
   return Result::IoError;
 }
 
+bool isSpace(char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; }
+
 std::string_view trim(std::string_view s) {
-  while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.remove_prefix(1);
-  while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) s.remove_suffix(1);
+  while (!s.empty() && isSpace(s.front())) s.remove_prefix(1);
+  while (!s.empty() && isSpace(s.back())) s.remove_suffix(1);
   return s;
 }
 
@@ -67,6 +70,13 @@ bool sameName(std::string_view a, std::string_view b) {
   return true;
 }
 }  // namespace
+
+bool CategoryList::isBlank(std::string_view text) { return trim(text).empty(); }
+
+bool CategoryList::isOther(size_t index) const {
+  if (index >= list.size()) return true;
+  return index >= idList.size() || idList[index].empty() || sameName(list[index].c_str(), kOtherCategory);
+}
 
 CategoryList::CategoryList(records::RecordIo& io, const char* path)
     : store(io, path, kCategorySchemaVersion, kMaxCategories), io(io), path(path) {}
@@ -189,6 +199,20 @@ CategoryList::Result CategoryList::add(int64_t now, uint32_t random, std::string
   // Saved: a refill that runs out of memory leaves the lists empty until the next load(), but the change stands.
   fill();
   return Result::Ok;
+}
+
+CategoryList::Result CategoryList::addOrFind(int64_t now, uint32_t random, std::string_view name, std::string& chosen) {
+  const std::string clean = cleanName(name);
+  if (clean.empty()) return Result::BadName;
+  const auto existing =
+      std::find_if(list.begin(), list.end(), [&clean](const auto& n) { return sameName(n.c_str(), clean); });
+  if (existing != list.end()) {
+    chosen.assign(existing->c_str());
+    return Result::Ok;
+  }
+  const Result r = add(now, random, clean);
+  if (r == Result::Ok) chosen = clean;
+  return r;
 }
 
 CategoryList::Result CategoryList::rename(int64_t now, std::string_view id, std::string_view name) {
