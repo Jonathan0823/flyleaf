@@ -38,6 +38,8 @@ class HabitDetailActivity final : public Activity {
     int navH = 0;
     int arrowW = 0;  // width of each arrow button
     int weekdayY = 0;
+    int cardsY = 0;  // Flyleaf stat cards; cardH is 0 under the other themes
+    int cardH = 0;
   };
 
   Layout layout();  // also places the shared calendar grid

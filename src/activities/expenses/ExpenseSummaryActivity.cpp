@@ -15,6 +15,7 @@
 #include "ExpenseDayChoice.h"
 #include "MappedInputManager.h"
 #include "calendar/MonthCalendar.h"
+#include "components/FlyleafStyle.h"
 #include "components/MonthNavRow.h"
 #include "components/UITheme.h"
 #include "focus/FocusService.h"
@@ -36,24 +37,6 @@ tasks::DayContext readClock() {
   // FocusService::now() is the trusted clock (0 until it is set); localtime_r applies the timezone.
   const int64_t now = FocusService::now();
   return tasks::makeDayContext(now, localUtcOffsetSeconds(now));
-}
-
-// Copies `text` into `out`, cut with "..." to fit `maxWidth`. Unlike GfxRenderer::truncatedText it builds no
-// std::string, so a repaint allocates nothing. `cap` is at least 8.
-void fitText(const GfxRenderer& renderer, const int fontId, const char* text, const int maxWidth,
-             const EpdFontFamily::Style style, char* out, const size_t cap) {
-  const size_t full = strlen(text);
-  size_t len = std::min(full, cap - 4);
-  memcpy(out, text, len);
-  out[len] = '\0';
-  if (len == full && renderer.getTextWidth(fontId, out, style) <= maxWidth) return;
-  while (len > 0) {
-    --len;
-    while (len > 0 && (static_cast<unsigned char>(out[len]) & 0xC0) == 0x80) --len;  // not inside a UTF-8 sequence
-    memcpy(out + len, "...", 4);
-    if (renderer.getTextWidth(fontId, out, style) <= maxWidth) return;
-  }
-  memcpy(out, "...", 4);
 }
 
 }  // namespace
@@ -305,11 +288,11 @@ void ExpenseSummaryActivity::drawCards(const Layout& l) const {
     const int y = l.cardsY + row * (l.cardH + l.gap);
     const int inner = l.cardW - 16;
     char fitted[64];
-    renderer.drawRoundedRect(x, y, l.cardW, l.cardH, 2, 10, true);
+    flyleafstyle::card(renderer, x, y, l.cardW, l.cardH, false, flyleafstyle::kSmallCardRadius);
     renderer.drawText(SMALL_FONT_ID, x + 8, y + 5, label, true, EpdFontFamily::REGULAR);
-    fitText(renderer, UI_10_FONT_ID, text.value, inner, EpdFontFamily::BOLD, fitted, sizeof(fitted));
+    flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::BOLD, text.value, inner, fitted, sizeof(fitted));
     renderer.drawText(UI_10_FONT_ID, x + 8, y + 5 + sh, fitted, true, EpdFontFamily::BOLD);
-    fitText(renderer, SMALL_FONT_ID, text.sub, inner, EpdFontFamily::REGULAR, fitted, sizeof(fitted));
+    flyleafstyle::fitInto(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, text.sub, inner, fitted, sizeof(fitted));
     renderer.drawText(SMALL_FONT_ID, x + 8, y + 7 + sh + lh, fitted, true, EpdFontFamily::REGULAR);
   };
   card(0, 0, tr(STR_EXPENSES_TOTAL_SO_FAR), cardText[0]);
@@ -337,7 +320,7 @@ void ExpenseSummaryActivity::drawCategories(const Layout& l) const {
     const expenses::CategoryTotal& c = categories[static_cast<size_t>(first + i)];
     const int rowY = l.barsY + i * l.rowH;
     char name[64];
-    fitText(renderer, UI_10_FONT_ID, c.name, nameW - 8, EpdFontFamily::REGULAR, name, sizeof(name));
+    flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::REGULAR, c.name, nameW - 8, name, sizeof(name));
     renderer.drawText(UI_10_FONT_ID, l.catX, rowY, name, true, EpdFontFamily::REGULAR);
     const int barY = rowY + (lh - barH) / 2;
     const int filled = std::max(4, static_cast<int>(static_cast<int64_t>(barW) * c.amount / std::max<int64_t>(top, 1)));
@@ -408,8 +391,8 @@ void ExpenseSummaryActivity::render(RenderLock&&) {
 
   if (!day.valid) {
     char fitted[96];
-    fitText(renderer, UI_10_FONT_ID, tr(STR_TASKS_SET_CLOCK_FIRST), l.width, EpdFontFamily::REGULAR, fitted,
-            sizeof(fitted));
+    flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::REGULAR, tr(STR_TASKS_SET_CLOCK_FIRST), l.width,
+                          fitted, sizeof(fitted));
     renderer.drawText(UI_10_FONT_ID, l.left, l.navY, fitted, true, EpdFontFamily::REGULAR);
     renderUi();
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
@@ -429,8 +412,8 @@ void ExpenseSummaryActivity::render(RenderLock&&) {
                         EpdFontFamily::REGULAR);
     } else {
       char fitted[96];
-      fitText(renderer, UI_10_FONT_ID, tr(STR_EXPENSES_LOAD_FAILED), l.width, EpdFontFamily::REGULAR, fitted,
-              sizeof(fitted));
+      flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::REGULAR, tr(STR_EXPENSES_LOAD_FAILED), l.width,
+                            fitted, sizeof(fitted));
       renderer.drawText(UI_10_FONT_ID, l.left, l.cardsY + 4, fitted, true, EpdFontFamily::REGULAR);
     }
     renderUi();

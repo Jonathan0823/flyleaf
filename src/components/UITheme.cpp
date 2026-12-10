@@ -14,9 +14,19 @@
 #include "RecentBooksStore.h"
 #include "components/CoverGridHomeUi.h"
 #include "components/themes/BaseTheme.h"
+#include "components/themes/flyleaf/FlyleafTheme.h"
 #include "components/themes/lyra/Lyra3CoversTheme.h"
 #include "components/themes/lyra/LyraTheme.h"
 #include "components/themes/roundedraff/RoundedRaffTheme.h"
+#include "devicemode/DeviceModeUi.h"
+
+// The app's renderer (defined in main.cpp); read only by uiIsLandscape().
+extern GfxRenderer renderer;
+
+namespace {
+// Orientation the desk-metrics variant keys on. getMetrics() has no renderer parameter, so this reads the global one.
+bool uiIsLandscape() { return devicemodeui::isLandscape(renderer); }
+}  // namespace
 
 UITheme UITheme::instance;
 
@@ -47,6 +57,8 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type, const bool clampSettin
     if (clampSetting) SETTINGS.uiTheme = CrossPointSettings::LYRA;
   }
 
+  // Committed with the theme below; an allocation failure returns early and keeps the old theme and its metrics.
+  const ThemeMetrics* deskMetrics = nullptr;
   switch (type) {
     case CrossPointSettings::UI_THEME::CLASSIC:
       LOG_DBG("UI", "Using Classic theme");
@@ -54,9 +66,8 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type, const bool clampSettin
       currentMetrics = &BaseMetrics::values;
       break;
     case CrossPointSettings::UI_THEME::COVER_GRID:
-    case CrossPointSettings::UI_THEME::FLYLEAF:
     case CrossPointSettings::UI_THEME::LYRA: {
-      // The cover and Flyleaf homes own their screen-lifetime UI state; other screens retain Lyra styling.
+      // The cover home owns its screen-lifetime UI state; other screens retain Lyra styling.
       auto theme = makeUniqueNoThrow<LyraTheme>();
       if (!theme) {
         LOG_ERR("UI", "OOM: Lyra theme");
@@ -65,6 +76,19 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type, const bool clampSettin
       currentTheme = std::move(theme);
       currentMetrics = &LyraMetrics::values;
       LOG_DBG("UI", "Using Lyra theme");
+      break;
+    }
+    case CrossPointSettings::UI_THEME::FLYLEAF: {
+      // Flyleaf home plus Lyra drawing with Flyleaf metrics (margins, black-fill selection, radii).
+      auto theme = makeUniqueNoThrow<FlyleafTheme>();
+      if (!theme) {
+        LOG_ERR("UI", "OOM: Flyleaf theme");
+        return;
+      }
+      currentTheme = std::move(theme);
+      currentMetrics = &FlyleafMetrics::values;
+      deskMetrics = &FlyleafMetrics::deskValues;
+      LOG_DBG("UI", "Using Flyleaf theme");
       break;
     }
     case CrossPointSettings::UI_THEME::ROUNDEDRAFF:
@@ -78,6 +102,7 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type, const bool clampSettin
       currentMetrics = &Lyra3CoversMetrics::values;
       break;
   }
+  currentDeskMetrics = deskMetrics;
   metricsValid = false;
 }
 
@@ -85,8 +110,11 @@ const ThemeMetrics& UITheme::getMetrics() const {
   // hasTouch() can flip once touch init completes after static construction, so the
   // cached copy is refreshed when the flag differs instead of copying the struct per call.
   const bool touch = gpio.hasTouch();
-  if (!metricsValid || touch != metricsForTouch) {
-    adjustedMetrics = *currentMetrics;
+  // A theme with a desk variant switches with the current orientation; rotating changes the metrics on the next redraw.
+  const bool desk = currentDeskMetrics != nullptr && uiIsLandscape();
+  if (!metricsValid || touch != metricsForTouch || desk != metricsForDesk) {
+    adjustedMetrics = desk ? *currentDeskMetrics : *currentMetrics;
+    metricsForDesk = desk;
     if (touch) {
       adjustedMetrics.buttonHintsHeight = 0;
     }

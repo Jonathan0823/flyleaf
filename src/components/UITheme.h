@@ -43,8 +43,10 @@ class UITheme {
                                       TextVerticalAlignment verticalAlignment = TextVerticalAlignment::CENTER);
   static bool supportsCoverGrid();
   static bool hasCoverGridHome();
-  // The Flyleaf launcher Home (handheld design B); other screens keep Lyra styling.
+  // The Flyleaf launcher Home (handheld design B); other screens use FlyleafTheme (Lyra drawing, Flyleaf metrics).
   static bool hasFlyleafHome();
+  // True when the Flyleaf theme is active; gates Flyleaf styling outside Home.
+  static bool isFlyleaf() { return hasFlyleafHome(); }
   static void drawCoverGridHome(CoverGridHomeUi& home);
   void reload();
   void setTheme(CrossPointSettings::UI_THEME type, bool clampSetting = true);
@@ -56,10 +58,13 @@ class UITheme {
  private:
   BaseTheme fallbackTheme;
   const ThemeMetrics* currentMetrics = &BaseMetrics::values;
+  // Landscape variant of currentMetrics (Flyleaf's one-row header); null when the theme has none.
+  const ThemeMetrics* currentDeskMetrics = nullptr;
   std::unique_ptr<BaseTheme> currentTheme;
   mutable ThemeMetrics adjustedMetrics;
   mutable bool metricsValid = false;
   mutable bool metricsForTouch = false;
+  mutable bool metricsForDesk = false;
 };
 
 // Helper macro to access current theme

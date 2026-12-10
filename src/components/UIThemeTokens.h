@@ -37,6 +37,7 @@ inline freeink::ui::ThemeTokens uiThemeTokens(const freeink::ui::GfxRendererTarg
   tokens.headerSidePadding = static_cast<int16_t>(metrics.headerSidePadding);
   tokens.headerUnderline = static_cast<uint8_t>(metrics.headerUnderlineSize);
   tokens.headerTitleAlign = static_cast<fui::TextAlign>(metrics.headerTitleAlign);
+  if (metrics.headerTitleBold) tokens.titleText.bold = true;
   // Control-panel shape (sheet corners, tiles, step buttons, capsule slider),
   // so the control center follows the theme like every list and header does.
   tokens.controlRadius = static_cast<uint8_t>(metrics.controlRadius);

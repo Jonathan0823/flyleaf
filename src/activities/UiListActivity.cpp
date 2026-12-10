@@ -212,6 +212,13 @@ void UiListActivity::navigateButtons() {
   });
 }
 
+void UiListActivity::applyFlyleafRowStyle(UiScreen& screen, fui::ListProps& props) const {
+  if (!UITheme::isFlyleaf()) return;
+  props.labelText = screen.theme().bodyText;
+  props.labelText.bold = true;
+  props.separatorPaint = fui::Paint::solid(fui::Color::Black);
+}
+
 void UiListActivity::syncListViewport(UiScreen& screen, fui::ListProps& props, const int selectionOffset) {
   props.toggleCheckbox = true;
   props.toggleWidth = 28;

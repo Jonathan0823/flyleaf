@@ -7,6 +7,8 @@
 #include <cstdio>
 #include <ctime>
 
+#include "components/FlyleafCards.h"
+#include "components/FlyleafStyle.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "records/Record.h"
@@ -67,30 +69,51 @@ void StatsActivity::render(RenderLock&&) {
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_STATS_TITLE), nullptr);
 
   int y = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing * 2;
-  const auto drawLine = [&](const char* text, const EpdFontFamily::Style style) {
-    const std::string fitted = renderer.truncatedText(UI_10_FONT_ID, text, contentWidth, style);
-    renderer.drawText(UI_10_FONT_ID, x, y, fitted.c_str(), true, style);
-    y += lineHeight + metrics.verticalSpacing;
-  };
 
-  if (!clockSet) {
-    drawLine(tr(STR_SET_CLOCK_HINT), EpdFontFamily::REGULAR);
-  } else if (readFailed) {
-    drawLine(tr(STR_STATS_UNAVAILABLE), EpdFontFamily::REGULAR);
+  if (!clockSet || readFailed) {
+    const char* message = !clockSet ? tr(STR_SET_CLOCK_HINT) : tr(STR_STATS_UNAVAILABLE);
+    const std::string fitted = renderer.truncatedText(UI_10_FONT_ID, message, contentWidth, EpdFontFamily::REGULAR);
+    renderer.drawText(UI_10_FONT_ID, x, y, fitted.c_str(), true, EpdFontFamily::REGULAR);
   } else {
+    const int gap = metrics.verticalSpacing + 4;
+    const auto grid = flyleafcards::grid(contentWidth, gap);
+    const int cardH = lineHeight + 24;
+    const int labelFont = SMALL_FONT_ID;
+
+    // A section: its name in spaced capitals over a 2 px rule, then the cards below.
+    const auto section = [&](const char* name) {
+      char caps[48];
+      flyleafstyle::asciiCapitals(name, caps, sizeof(caps));
+      flyleafstyle::sectionLabel(renderer, labelFont, x, y + renderer.getFontAscenderSize(labelFont), caps,
+                                 contentWidth);
+      y += renderer.getLineHeight(labelFont) + 8;
+      flyleafstyle::sectionRule(renderer, x, y, contentWidth);
+      y += 8;
+    };
+    // A card holding one bold line, centred in it; `index` places it in the grid, counted from the section's first.
+    const auto card = [&](const int index, const char* text) {
+      const int col = index % grid.columns;
+      const int cx = flyleafcards::cardX(grid, x, col);
+      const int cy = y + (index / grid.columns) * (cardH + gap);
+      flyleafstyle::card(renderer, cx, cy, grid.cardW, cardH, false, flyleafstyle::kSmallCardRadius);
+      const std::string fitted = renderer.truncatedText(UI_10_FONT_ID, text, grid.cardW - 24, EpdFontFamily::BOLD);
+      renderer.drawText(UI_10_FONT_ID, cx + 12, cy + (cardH - lineHeight) / 2, fitted.c_str(), true,
+                        EpdFontFamily::BOLD);
+    };
+
     char line[64];
-    drawLine(tr(STR_STATS_TODAY), EpdFontFamily::BOLD);
+    section(tr(STR_STATS_TODAY));
     snprintf(line, sizeof(line), tr(STR_STATS_MIN_PAGES), static_cast<unsigned>(today.minutes()),
              static_cast<unsigned>(today.pages));
-    drawLine(line, EpdFontFamily::REGULAR);
-    y += metrics.verticalSpacing;
+    card(0, line);
+    y += flyleafcards::cardsHeight(grid, 1, cardH) + gap * 2;
 
-    drawLine(tr(STR_STATS_THIS_WEEK), EpdFontFamily::BOLD);
+    section(tr(STR_STATS_THIS_WEEK));
     snprintf(line, sizeof(line), tr(STR_STATS_MIN_PAGES), static_cast<unsigned>(week.minutes()),
              static_cast<unsigned>(week.pages));
-    drawLine(line, EpdFontFamily::REGULAR);
+    card(0, line);
     snprintf(line, sizeof(line), tr(STR_STATS_BOOKS_FINISHED), static_cast<unsigned>(week.booksFinished));
-    drawLine(line, EpdFontFamily::REGULAR);
+    card(1, line);
   }
 
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");

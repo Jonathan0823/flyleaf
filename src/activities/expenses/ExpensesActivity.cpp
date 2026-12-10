@@ -16,6 +16,7 @@
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
+#include "components/FlyleafStyle.h"
 #include "components/MonthNavRow.h"
 #include "components/UITheme.h"
 #include "focus/FocusService.h"
@@ -52,29 +53,6 @@ void formatRupiahTo(char* out, const size_t size, const int64_t amount) {
     if (o + 1 < size) out[o++] = digits[i];
   }
   out[o] = '\0';
-}
-
-// Copies `text` into `out`, cut with an ellipsis (on a UTF-8 boundary) until it is at most `maxWidth` wide.
-// Like GfxRenderer::truncatedText, but into a caller's buffer.
-void fitText(const GfxRenderer& renderer, const int fontId, const EpdFontFamily::Style style, const char* text,
-             const int maxWidth, char* out, const size_t size) {
-  if (size == 0) return;
-  out[0] = '\0';
-  if (text == nullptr || maxWidth <= 0 || size < 5) return;
-  snprintf(out, size, "%s", text);
-  if (renderer.getTextWidth(fontId, out, style) <= maxWidth) return;
-  size_t len = strlen(out);
-  const auto back = [&] {
-    if (len == 0) return;
-    --len;
-    while (len > 0 && (static_cast<unsigned char>(out[len]) & 0xC0) == 0x80) --len;
-  };
-  while (len + 4 > size) back();
-  for (;;) {
-    memcpy(out + len, "\xe2\x80\xa6", 4);  // U+2026 and the terminator
-    if (len == 0 || renderer.getTextWidth(fontId, out, style) <= maxWidth) return;
-    back();
-  }
 }
 
 }  // namespace
@@ -763,8 +741,8 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
   if (!day.valid || viewYear == 0) {
     if (!day.valid) {
       char message[96];
-      fitText(renderer, UI_10_FONT_ID, EpdFontFamily::REGULAR, tr(STR_TASKS_SET_CLOCK_FIRST), l.width, message,
-              sizeof(message));
+      flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::REGULAR, tr(STR_TASKS_SET_CLOCK_FIRST), l.width,
+                            message, sizeof(message));
       renderer.drawText(UI_10_FONT_ID, l.left, l.navY, message, true, EpdFontFamily::REGULAR);
     }
     return;
@@ -802,27 +780,23 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
     const int totalW = renderer.getTextWidth(UI_10_FONT_ID, text.dayTotal, EpdFontFamily::BOLD);
     const int headingW = l.listW - totalW - 8;
     if (!fitted.valid || fitted.monthW != monthW || fitted.todayW != todayW || fitted.headingW != headingW) {
-      fitText(renderer, UI_10_FONT_ID, EpdFontFamily::BOLD, text.monthTotal, monthW, fitted.month,
-              sizeof(fitted.month));
-      fitText(renderer, UI_10_FONT_ID, EpdFontFamily::BOLD, text.todayTotal, todayW, fitted.today,
-              sizeof(fitted.today));
-      fitText(renderer, UI_10_FONT_ID, EpdFontFamily::BOLD, text.heading, headingW, fitted.heading,
-              sizeof(fitted.heading));
+      flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::BOLD, text.monthTotal, monthW, fitted.month,
+                            sizeof(fitted.month));
+      flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::BOLD, text.todayTotal, todayW, fitted.today,
+                            sizeof(fitted.today));
+      flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::BOLD, text.heading, headingW, fitted.heading,
+                            sizeof(fitted.heading));
       fitted.monthW = monthW;
       fitted.todayW = todayW;
       fitted.headingW = headingW;
       fitted.valid = true;
     }
-    renderer.drawText(SMALL_FONT_ID, l.totalsX, l.totalsY, tr(STR_EXPENSES_MONTH), true, EpdFontFamily::REGULAR);
-    renderer.drawText(UI_10_FONT_ID, l.totalsX, amountY, fitted.month, true, EpdFontFamily::BOLD);
+    flyleafstyle::labelValue(renderer, l.totalsX, l.totalsY, amountY, tr(STR_EXPENSES_MONTH), fitted.month);
     if (viewingNow) {
-      renderer.drawText(SMALL_FONT_ID, l.todayX, l.totalsY, tr(STR_TASKS_TODAY), true, EpdFontFamily::REGULAR);
-      renderer.drawText(UI_10_FONT_ID, l.todayX, amountY, fitted.today, true, EpdFontFamily::BOLD);
+      flyleafstyle::labelValue(renderer, l.todayX, l.totalsY, amountY, tr(STR_TASKS_TODAY), fitted.today);
     }
-    renderer.fillRoundedRect(l.addX, l.addY, l.addW, l.addH, 10, Color::Black);
-    drawCentered(renderer, UI_10_FONT_ID, l.addX, l.addY, l.addW, l.addH, tr(STR_EXPENSES_ADD_BUTTON), false,
-                 EpdFontFamily::BOLD);
-    if (focusAction == 1) renderer.drawRoundedRect(l.addX - 3, l.addY - 3, l.addW + 6, l.addH + 6, 2, 12, true);
+    flyleafstyle::primaryButton(renderer, l.addX, l.addY, l.addW, l.addH, tr(STR_EXPENSES_ADD_BUTTON),
+                                focusAction == 1);
     publish(l.addX, l.addY, l.addW, l.addH, ACTION_ADD, 0, kTap);
   }
 
@@ -905,7 +879,8 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
     renderer.drawText(SMALL_FONT_ID, x + 4, l.legendY, tr(STR_EXPENSES_LEGEND_MORE), true, EpdFontFamily::REGULAR);
     const char* summary = tr(STR_EXPENSES_SUMMARY);
     if (l.sideBySide) {
-      renderer.drawRoundedRect(l.summaryX, l.summaryY, l.summaryW, l.summaryH, 2, 10, true);
+      flyleafstyle::card(renderer, l.summaryX, l.summaryY, l.summaryW, l.summaryH, false,
+                         flyleafstyle::kSmallCardRadius);
       drawCentered(renderer, UI_10_FONT_ID, l.summaryX, l.summaryY, l.summaryW, l.summaryH, summary, true,
                    EpdFontFamily::BOLD);
     } else {
@@ -913,10 +888,11 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
       renderer.drawText(UI_10_FONT_ID, l.summaryX + l.summaryW - sw, l.legendY - 2, summary, true, EpdFontFamily::BOLD);
     }
     if (focusAction == 2) {
-      renderer.drawRoundedRect(l.summaryX - 2, l.summaryY - 2, l.summaryW + 4, l.summaryH + 4, 2, 10, true);
+      flyleafstyle::focusRing(renderer, l.summaryX, l.summaryY, l.summaryW, l.summaryH, 2,
+                              flyleafstyle::kSmallCardRadius);
     }
   }
-  renderer.drawLine(l.listX, l.ruleY, l.listX + l.listW, l.ruleY, 2, true);
+  flyleafstyle::sectionRule(renderer, l.listX, l.ruleY, l.listW);
 
   publish(l.summaryX, l.summaryY, l.summaryW, l.summaryH, ACTION_SUMMARY, 0, kTap);
 
@@ -944,11 +920,13 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
         formatRupiahTo(amountText, sizeof(amountText), e->amount);
         snprintf(label, sizeof(label), "%s  %.*s", amountText, static_cast<int>(e->category.size()),
                  e->category.data());
-        fitText(renderer, UI_10_FONT_ID, EpdFontFamily::REGULAR, label, l.listW, fittedLabel, sizeof(fittedLabel));
+        flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::REGULAR, label, l.listW, fittedLabel,
+                              sizeof(fittedLabel));
         renderer.drawText(UI_10_FONT_ID, l.listX, rowY + 2, fittedLabel, true, EpdFontFamily::REGULAR);
         if (!e->note.empty()) {
           char note[104];
-          fitText(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, e->note.c_str(), l.listW, note, sizeof(note));
+          flyleafstyle::fitInto(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, e->note.c_str(), l.listW, note,
+                                sizeof(note));
           renderer.drawText(SMALL_FONT_ID, l.listX, rowY + 2 + lh, note, true, EpdFontFamily::REGULAR);
         }
         renderer.drawLine(l.listX, rowY + l.rowH - 1, l.listX + l.listW, rowY + l.rowH - 1, true);
