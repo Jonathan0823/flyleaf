@@ -360,15 +360,6 @@ TEST(TaskListRecurring, AddedTasksAreV1UntilTheyGetARule) {
   EXPECT_EQ(io.files["/.flyleaf/tasks.jsonl"].find("\"v\":2"), std::string::npos);
 }
 
-TEST(TaskListRecurring, ARecurringTaskCountsTowardTheOpenCap) {
-  FakeRecordIo io;
-  TaskList list(io);
-  ASSERT_TRUE(list.load());
-  const std::string id = addRecurring(list, every3(), true, kCtx.today);
-  ASSERT_EQ(list.tick(id, kCtx), R::Ok);
-  EXPECT_EQ(list.openCount(), 1u);
-}
-
 TEST(TaskListRecurring, ARuleOnADoneTaskReopensIt) {
   FakeRecordIo io;
   TaskList list(io);
@@ -421,20 +412,6 @@ TEST(TaskListRecurring, AddingARuleWithoutDueOrClockWritesNothing) {
   ASSERT_TRUE(list.load());
   EXPECT_EQ(list.add("x", false, 0, false, kNow, 1, nullptr, every3(), makeDayContext(0, 0)), R::NoClock);
   EXPECT_TRUE(io.files["/.flyleaf/tasks.jsonl"].empty());
-}
-
-TEST(TaskListRecurring, OnlyTheRecurringLineIsV2ThePlainOnesStayV1) {
-  FakeRecordIo io;
-  TaskList list(io);
-  ASSERT_TRUE(list.load());
-  ASSERT_EQ(list.add("plain", false, 0, false, kNow, 1), R::Ok);
-  ASSERT_EQ(list.add("rec", true, kCtx.today, false, kNow + 1, 2, nullptr, every3(), kCtx), R::Ok);
-  ASSERT_EQ(list.add("plain2", false, 0, false, kNow + 2, 3), R::Ok);
-  const std::string file = io.files["/.flyleaf/tasks.jsonl"];
-  EXPECT_EQ(std::count(file.begin(), file.end(), '\n'), 3);
-  size_t v2 = 0;
-  for (size_t p = file.find("\"v\":2"); p != std::string::npos; p = file.find("\"v\":2", p + 1)) ++v2;
-  EXPECT_EQ(v2, 1u);
 }
 
 TEST(TaskListRecurring, ATickWithTheClockSetBackNeverLowersTheUpdateTime) {

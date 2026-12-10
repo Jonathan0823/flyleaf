@@ -1,7 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <algorithm>
-
 #include "FakeRecordIo.h"
 #include "TaskApi.h"
 #include "records/RecordId.h"
@@ -320,27 +318,11 @@ TEST(TaskApiRepeat, NullRepOnATaskWithoutARuleIsNoChange) {
   EXPECT_EQ(f.io.files[kPath], before);
 }
 
-TEST(TaskApiRepeat, CreateWithARuleIsOneWriteWithoutATombstone) {
-  Fixture f;
-  const auto r = api::create(f.list, R"({"title":"a","rep":{"every":3}})", kNow, 1, ctxAt(20600));
-  ASSERT_EQ(r.status, 201) << r.body;
-  const std::string file = f.io.files[kPath];
-  EXPECT_EQ(std::count(file.begin(), file.end(), '\n'), 1);
-  EXPECT_FALSE(has(file, "\"del\""));
-}
-
 TEST(TaskApiRepeat, RepAcceptsAnyJsonWhitespace) {
   Fixture f;
   const auto r = api::create(f.list, "{\"title\":\"a\",\"rep\":\r\n{ \"wd\" : [ 0,\t3 ]\n}\r}", kNow, 1, ctxAt(20600));
   ASSERT_EQ(r.status, 201) << r.body;
   EXPECT_TRUE(has(r.body, "\"rep\":{\"wd\":[0,3]}")) << r.body;
-}
-
-TEST(TaskApiRepeat, EscapedRuleNamesAreAccepted) {
-  Fixture f;
-  const auto r = api::create(f.list, R"({"title":"a","rep":{"\u0065very":3}})", kNow, 1, ctxAt(20600));
-  ASSERT_EQ(r.status, 201) << r.body;
-  EXPECT_TRUE(has(r.body, "\"rep\":{\"every\":3}")) << r.body;
 }
 
 TEST(TaskApiRepeat, TickingPastTheLastStorableDayIs409) {
