@@ -1,13 +1,11 @@
 #include "FlyleafTheme.h"
 
+#include <BoardConfig.h>
 #include <GfxRenderer.h>
 #include <HalGPIO.h>
 
-#include <string>
-
-#include <BoardConfig.h>
-
 #include <algorithm>
+#include <string>
 
 #include "FlyleafHeader.h"
 #include "components/FlyleafStyle.h"
@@ -124,8 +122,8 @@ void FlyleafTheme::applyHeaderStatus(const GfxRenderer& renderer, freeink::ui::H
   LyraTheme::applyHeaderStatus(renderer, props);
   if (!devicemodeui::isLandscape(renderer)) return;
 
-  const int16_t row = static_cast<int16_t>(UITheme::getInstance().getMetrics().headerHeight -
-                                           BoardConfig::ACTIVE.headerOffsetY);
+  const int16_t row =
+      static_cast<int16_t>(UITheme::getInstance().getMetrics().headerHeight - BoardConfig::ACTIVE.headerOffsetY);
   const int16_t buttonSize = std::min<int16_t>(FlyleafHeader::kSlimButton, static_cast<int16_t>(row - 8));
   const int titleFontId = uiScaleSpec().titleFontId;
   const int16_t opticalDrop =

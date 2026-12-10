@@ -742,8 +742,7 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
     if (!day.valid) {
       char message[96];
       flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::REGULAR, tr(STR_TASKS_SET_CLOCK_FIRST), l.width,
-                            message,
-              sizeof(message));
+                            message, sizeof(message));
       renderer.drawText(UI_10_FONT_ID, l.left, l.navY, message, true, EpdFontFamily::REGULAR);
     }
     return;
@@ -782,11 +781,11 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
     const int headingW = l.listW - totalW - 8;
     if (!fitted.valid || fitted.monthW != monthW || fitted.todayW != todayW || fitted.headingW != headingW) {
       flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::BOLD, text.monthTotal, monthW, fitted.month,
-              sizeof(fitted.month));
+                            sizeof(fitted.month));
       flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::BOLD, text.todayTotal, todayW, fitted.today,
-              sizeof(fitted.today));
+                            sizeof(fitted.today));
       flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::BOLD, text.heading, headingW, fitted.heading,
-              sizeof(fitted.heading));
+                            sizeof(fitted.heading));
       fitted.monthW = monthW;
       fitted.todayW = todayW;
       fitted.headingW = headingW;
