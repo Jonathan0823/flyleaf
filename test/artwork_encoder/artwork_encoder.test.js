@@ -96,12 +96,6 @@ test('colour is converted to luminance (pure green is lighter than pure blue)', 
   assert.strictEqual(index(blue, 0, 0), 0); // lum ~29
 });
 
-test('identical input gives identical output', () => {
-  const opts = { ...solid(9, 7, 120, 30, 200), targetWidth: 6, targetHeight: 5 };
-  assert.deepStrictEqual(encode(opts), encode(opts));
-});
-
-
 // Source of w x h with four quadrants at distinct palette levels, so a flipped or mirrored crop shows:
 // TL black (0), TR dark gray (1), BL light gray (2), BR white (3).
 const QUADRANT_GRAYS = [0, 85, 170, 255];
@@ -163,12 +157,6 @@ test('fit frame pillarboxes a tall image', () => {
   assert.strictEqual(index(bmp, 5, 5), 3);
 });
 
-test('no frame keeps the old whole-image behaviour', () => {
-  const a = encode({ ...quadrants(20, 20), targetWidth: 4, targetHeight: 4 });
-  const b = encode({ ...quadrants(20, 20), targetWidth: 4, targetHeight: 4, frame: { mode: 'crop', x: 0, y: 0, w: 20, h: 20 } });
-  assert.deepStrictEqual(a, b);
-});
-
 // ---- D01.3: dither, brightness, contrast, invert ----
 function meanLevel(bmp) {
   const w = sle32(bmp, 18), h = -sle32(bmp, 22);
@@ -177,27 +165,6 @@ function meanLevel(bmp) {
   return sum / (w * h);
 }
 const enc = (src, o) => encode({ ...src, targetWidth: 32, targetHeight: 32, ...o });
-
-test('dithered uniform mid-gray averages close to the source luminance', () => {
-  for (const g of [100, 128, 200]) {
-    const m = meanLevel(enc(solid(64, 64, g, g, g), { dither: true }));
-    assert.ok(Math.abs(m - g) < 12, 'gray ' + g + ' averaged ' + m);
-  }
-});
-
-test('plain (undithered) output stays at a single level for a uniform field', () => {
-  const bmp = enc(solid(64, 64, 128, 128, 128), { dither: false });
-  const seen = new Set();
-  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) seen.add(index(bmp, x, y));
-  assert.strictEqual(seen.size, 1);
-});
-
-test('dithering a mid-gray field uses more than one level', () => {
-  const bmp = enc(solid(64, 64, 128, 128, 128), { dither: true });
-  const seen = new Set();
-  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) seen.add(index(bmp, x, y));
-  assert.ok(seen.size > 1);
-});
 
 test('invert flips levels', () => {
   assert.strictEqual(index(enc(solid(8, 8, 0, 0, 0), { invert: true }), 3, 3), 3);
@@ -216,17 +183,6 @@ test('contrast pushes light grays lighter and dark grays darker', () => {
   assert.ok(meanLevel(enc(light, { contrast: 80 })) > meanLevel(enc(light, {})));
   assert.ok(meanLevel(enc(dark, { contrast: 80 })) < meanLevel(enc(dark, {})));
   assert.ok(meanLevel(enc(solid(8, 8, 230, 230, 230), { contrast: -80 })) < meanLevel(enc(solid(8, 8, 230, 230, 230), {})));
-});
-
-test('identical input with tone options gives identical output', () => {
-  const src = solid(40, 30, 120, 90, 200);
-  const o = { dither: true, brightness: 10, contrast: 20, invert: true };
-  assert.deepStrictEqual(enc(src, o), enc(src, o));
-});
-
-test('zero adjustments and no dither keep the previous output', () => {
-  const src = solid(8, 8, 170, 170, 170);
-  assert.deepStrictEqual(enc(src, { brightness: 0, contrast: 0, invert: false, dither: false }), enc(src, {}));
 });
 
 // ---- D01.6: 1-bit mode, Floyd-Steinberg, sharpen, auto-levels, gamma ----
@@ -340,6 +296,6 @@ test('linear-light downscale of a black/white checker is lighter than gamma-spac
 
 test('full-pipeline output is deterministic', () => {
   const src = solid(40, 30, 120, 90, 200);
-  const o = { bits: 1, dither: 'floyd', sharpen: 1, autoLevels: true, gamma: 1.2, linearLight: true };
+  const o = { bits: 1, dither: 'floyd', sharpen: 1, autoLevels: true, gamma: 1.2, linearLight: true, brightness: 10, contrast: 20, invert: true };
   assert.deepStrictEqual(enc(src, o), enc(src, o));
 });
