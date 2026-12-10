@@ -3,10 +3,8 @@
 #include <cstddef>
 #include <cstdint>
 
-// Pure Pomodoro settings: one to six Presets (a work and a break length each,
-// no two alike) with one selected, the sound switch and how many times the phase-end cue repeats.
-// Sound is shared by all Presets. Owned by Flyleaf and stored in their own
-// small file, apart from the inherited settings.
+// Pure Pomodoro settings: one to six Presets (no two alike) with one selected,
+// plus the sound settings shared by all Presets. Stored in Flyleaf's own file.
 // No I/O here; FocusService reads and writes the record.
 struct PomodoroSettings {
   static constexpr uint16_t kDefaultWorkMinutes = 25;
@@ -43,6 +41,7 @@ struct PomodoroSettings {
   struct Preset {
     uint16_t workMinutes;
     uint16_t breakMinutes;
+    bool operator==(const Preset&) const = default;
   };
 
   // Defaults: 25/5, 50/10 and 90/15, with the first selected. Only the first
@@ -61,10 +60,10 @@ struct PomodoroSettings {
   // An out-of-range index selects the last Preset.
   void selectPreset(uint32_t index);
   // Index of the Preset with exactly these lengths, or -1.
-  int findPreset(uint16_t work, uint16_t rest) const;
+  int findPreset(uint16_t work, uint16_t breakMinutes) const;
   // Appends a Preset (lengths clamped) and selects it. If the pair already
   // exists that Preset is selected instead; at kMaxPresets nothing changes.
-  AddResult addPreset(uint32_t work, uint32_t rest);
+  AddResult addPreset(uint32_t work, uint32_t breakMinutes);
   // Removes the selected Preset and selects the one above it (the new first if
   // the first was removed). With one Preset left nothing changes.
   DeleteResult deleteSelected();
@@ -96,4 +95,6 @@ struct PomodoroSettings {
   // The selected Preset; an out-of-range index reads as the last one.
   const Preset& activePreset() const { return presets[selected < presetCount ? selected : presetCount - 1]; }
   Preset& activePreset() { return presets[selected < presetCount ? selected : presetCount - 1]; }
+  // Replaces the selected Preset with the (already clamped) candidate unless it is the same or another Preset has it.
+  SetResult applyEdit(const Preset& candidate);
 };

@@ -199,6 +199,16 @@ TEST(PomodoroSettings, EditingToTheSameValueIsUnchanged) {
   EXPECT_EQ(s.workMinutes(), 120);
 }
 
+TEST(PomodoroSettings, EditClampingToTheCurrentValueOfALaterPresetIsUnchanged) {
+  PomodoroSettings s;
+  s.selectPreset(2);  // 90/15
+  EXPECT_EQ(s.setBreakMinutes(15), PomodoroSettings::SetResult::Unchanged);
+  s.setBreakMinutes(60);
+  EXPECT_EQ(s.setBreakMinutes(500), PomodoroSettings::SetResult::Unchanged);
+  EXPECT_EQ(s.breakMinutes(), 60);
+  EXPECT_EQ(s.presets[2].workMinutes, 90);
+}
+
 TEST(PomodoroSettings, EditsSurviveSwitchingAwayAndBack) {
   PomodoroSettings s;
   s.setWorkMinutes(30);

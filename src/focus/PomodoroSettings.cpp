@@ -49,23 +49,21 @@ void PomodoroSettings::selectPreset(const uint32_t index) {
   selected = static_cast<uint8_t>(std::min<uint32_t>(index, presetCount - 1u));
 }
 
-int PomodoroSettings::findPreset(const uint16_t work, const uint16_t rest) const {
+int PomodoroSettings::findPreset(const uint16_t work, const uint16_t breakMinutes) const {
   const Preset* const end = presets + presetCount;
-  const Preset* const found =
-      std::find_if(presets, end, [&](const Preset& p) { return p.workMinutes == work && p.breakMinutes == rest; });
+  const Preset* const found = std::find(presets, end, Preset{work, breakMinutes});
   return found == end ? -1 : static_cast<int>(found - presets);
 }
 
-PomodoroSettings::AddResult PomodoroSettings::addPreset(const uint32_t work, const uint32_t rest) {
+PomodoroSettings::AddResult PomodoroSettings::addPreset(const uint32_t work, const uint32_t breakMinutes) {
   if (presetCount >= kMaxPresets) return AddResult::Full;
-  const uint16_t w = clampWork(work);
-  const uint16_t r = clampBreak(rest);
-  const int existing = findPreset(w, r);
+  const Preset added{clampWork(work), clampBreak(breakMinutes)};
+  const int existing = findPreset(added.workMinutes, added.breakMinutes);
   if (existing >= 0) {
     selected = static_cast<uint8_t>(existing);
     return AddResult::Duplicate;
   }
-  presets[presetCount] = {w, r};
+  presets[presetCount] = added;
   selected = presetCount;
   presetCount++;
   return AddResult::Added;
@@ -81,22 +79,20 @@ PomodoroSettings::DeleteResult PomodoroSettings::deleteSelected() {
   return DeleteResult::Deleted;
 }
 
-PomodoroSettings::SetResult PomodoroSettings::setWorkMinutes(const uint32_t minutes) {
+PomodoroSettings::SetResult PomodoroSettings::applyEdit(const Preset& candidate) {
   Preset& active = activePreset();
-  const uint16_t work = clampWork(minutes);
-  if (work == active.workMinutes) return SetResult::Unchanged;
-  if (findPreset(work, active.breakMinutes) >= 0) return SetResult::Duplicate;
-  active.workMinutes = work;
+  if (candidate == active) return SetResult::Unchanged;
+  if (findPreset(candidate.workMinutes, candidate.breakMinutes) >= 0) return SetResult::Duplicate;
+  active = candidate;
   return SetResult::Changed;
 }
 
+PomodoroSettings::SetResult PomodoroSettings::setWorkMinutes(const uint32_t minutes) {
+  return applyEdit({clampWork(minutes), activePreset().breakMinutes});
+}
+
 PomodoroSettings::SetResult PomodoroSettings::setBreakMinutes(const uint32_t minutes) {
-  Preset& active = activePreset();
-  const uint16_t rest = clampBreak(minutes);
-  if (rest == active.breakMinutes) return SetResult::Unchanged;
-  if (findPreset(active.workMinutes, rest) >= 0) return SetResult::Duplicate;
-  active.breakMinutes = rest;
-  return SetResult::Changed;
+  return applyEdit({activePreset().workMinutes, clampBreak(minutes)});
 }
 
 void PomodoroSettings::clampAll() {
@@ -119,9 +115,7 @@ void PomodoroSettings::dropDuplicates() {
   for (size_t i = 0; i < presetCount; i++) {
     const Preset current = presets[i];
     const Preset* const keptEnd = presets + kept;
-    const Preset* const same = std::find_if(static_cast<const Preset*>(presets), keptEnd, [&](const Preset& p) {
-      return p.workMinutes == current.workMinutes && p.breakMinutes == current.breakMinutes;
-    });
+    const Preset* const same = std::find(static_cast<const Preset*>(presets), keptEnd, current);
     const size_t target = same == keptEnd ? kept : static_cast<size_t>(same - presets);
     if (i == selected) newSelected = target;
     if (same == keptEnd) presets[kept++] = current;

@@ -3,6 +3,7 @@
 #include <I18n.h>
 
 #include <cstdint>
+#include <memory>
 
 #include "MappedInputManager.h"
 #include "activities/Activity.h"
@@ -11,6 +12,7 @@
 #include "focus/FocusSession.h"
 
 class GfxRenderer;
+class IntervalSelectionActivity;
 
 // Pomodoro screen over the firmware-wide focus service. It only presents and
 // commands the session; leaving the screen never touches the running timer.
@@ -56,6 +58,11 @@ class PomodoroActivity final : public Activity, private UiAppHost {
   // Delete row of the Preset popup: confirm, then remove the selected Preset.
   void confirmDeletePreset();
   void addPresetBreak(uint32_t workMinutes);
+  // Null (after logging, and a redraw) when out of memory.
+  std::unique_ptr<IntervalSelectionActivity> makeLengthSelector(const char* activityName, StrId titleId, int current,
+                                                                int maxValue);
+  // A one-button message over the popup layer.
+  void showNotice(StrId messageId);
   void editLength(const char* activityName, StrId titleId, int current, int minValue, int maxValue, bool work);
   void formatSettingLabels();
 
