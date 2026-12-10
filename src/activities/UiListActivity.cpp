@@ -237,6 +237,13 @@ void UiListActivity::syncListViewport(UiScreen& screen, fui::ListProps& props, c
   }
 }
 
+void UiListActivity::applyFlyleafRowStyle(UiScreen& screen, fui::ListProps& props) const {
+  if (!UITheme::hasFlyleafHome()) return;
+  props.labelText = screen.theme().bodyText;
+  props.labelText.bold = true;
+  props.separatorPaint = fui::Paint::solid(fui::Color::Black);
+}
+
 void UiListActivity::drawChrome() {
   const char* title = headerTitle();
   if (!title) return;
