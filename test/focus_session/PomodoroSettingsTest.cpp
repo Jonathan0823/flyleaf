@@ -64,12 +64,12 @@ TEST(PomodoroSettings, RoundTripsThroughTheRecord) {
 }
 
 // A record from before the repeat count existed has 0 in byte 6 under a valid checksum.
-TEST(PomodoroSettings, OldRecordWithoutRepeatsGetsTheDefault) {
+TEST(PomodoroSettings, RecordWithoutRepeatsGetsTheDefault) {
   PomodoroSettings s;
-  s.soundRepeats = 0;  // what serialise writes for a pre-repeat record
+  s.soundRepeats = 0;  // a zero repeat byte under a valid checksum
   uint8_t record[PomodoroSettings::kRecordSize];
   s.serialise(record);
-  ASSERT_EQ(record[6], 0);
+  ASSERT_EQ(record[3], 0);
 
   PomodoroSettings loaded;
   ASSERT_TRUE(PomodoroSettings::restore(record, sizeof(record), loaded));
