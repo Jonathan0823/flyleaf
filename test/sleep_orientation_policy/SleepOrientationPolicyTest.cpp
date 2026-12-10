@@ -36,7 +36,7 @@ TEST(SleepOrientationPolicy, AutomaticFollowsAClearReadingAtSleep) {
             Facing::Upright);
 }
 
-TEST(SleepOrientationPolicy, AutomaticFallsBackToTheDefaultAtSleep) {
+TEST(SleepOrientationPolicy, AutomaticFallsBackToTheDefaultWithNothingRemembered) {
   // Flat on a desk, or no IMU reading, with nothing remembered.
   EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::UpsideDown, false, Facing::Upright, true, 0.1f),
             Facing::UpsideDown);
@@ -44,10 +44,12 @@ TEST(SleepOrientationPolicy, AutomaticFallsBackToTheDefaultAtSleep) {
             Facing::UpsideDown);
 }
 
-TEST(SleepOrientationPolicy, OnButtonStartsFromTheDefaultWhateverTheReading) {
+TEST(SleepOrientationPolicy, OnButtonStartsFromTheDefaultWithNothingRemembered) {
   EXPECT_EQ(facingForSleep(AutoRotate::OnButton, Facing::Upright, false, Facing::Upright, true, -0.9f),
             Facing::Upright);
   EXPECT_EQ(facingForSleep(AutoRotate::OnButton, Facing::UpsideDown, false, Facing::Upright, true, 0.9f),
+            Facing::UpsideDown);
+  EXPECT_EQ(facingForSleep(AutoRotate::OnButton, Facing::UpsideDown, false, Facing::Upright, false, 0.0f),
             Facing::UpsideDown);
 }
 
@@ -56,11 +58,6 @@ TEST(SleepOrientationPolicy, OnButtonStartsFromTheLastFacing) {
             Facing::UpsideDown);
   EXPECT_EQ(facingForSleep(AutoRotate::OnButton, Facing::UpsideDown, true, Facing::Upright, true, -0.9f),
             Facing::Upright);
-}
-
-TEST(SleepOrientationPolicy, OnButtonFallsBackToTheDefaultWithoutALastFacing) {
-  EXPECT_EQ(facingForSleep(AutoRotate::OnButton, Facing::UpsideDown, false, Facing::Upright, false, 0.0f),
-            Facing::UpsideDown);
 }
 
 TEST(SleepOrientationPolicy, OffIgnoresTheLastFacing) {

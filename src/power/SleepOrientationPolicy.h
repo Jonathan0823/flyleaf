@@ -39,7 +39,8 @@ constexpr Facing decideFacing(const float verticalG, const Facing current) {
 
 // True when the last facing shown still counts: the default facing and Auto-Rotate mode are the ones it was
 // remembered under. A change of either (device, web page or a Follow Reader flip) makes the user's choice
-// start over.
+// start over. Every sleep checks this; only redrawable sleep screens record a new last facing, so Quick
+// Resume and transparent screens draw in the last facing but leave it untouched.
 constexpr bool keepsLastFacing(const Facing rememberedPreferred, const AutoRotate rememberedMode,
                                const Facing preferred, const AutoRotate mode) {
   return rememberedPreferred == preferred && rememberedMode == mode;
