@@ -21,5 +21,10 @@ constexpr ThemeMetrics make() {
 constexpr ThemeMetrics values = make();
 }  // namespace FlyleafMetrics
 
-// Subclasses LyraTheme and overrides nothing yet: this issue changes metrics only.
-class FlyleafTheme : public LyraTheme {};
+// Subclasses LyraTheme: metrics above, plus the button hints drawn in the Home button shape (same positions and labels).
+class FlyleafTheme : public LyraTheme {
+ public:
+  void drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
+                       const char* btn4) const override;
+  void drawSideButtonHints(const GfxRenderer& renderer, const char* topBtn, const char* bottomBtn) const override;
+};
