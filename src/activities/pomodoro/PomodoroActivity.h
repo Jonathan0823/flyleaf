@@ -51,6 +51,9 @@ class PomodoroActivity final : public Activity, private UiAppHost {
   void editSound();
   // Opens the Preset popup; picking one selects it, backing out changes nothing.
   void editPreset();
+  // Add flow from the Preset popup: Work slider, then Break slider, then add (or select the duplicate).
+  void addPreset();
+  void addPresetBreak(uint32_t workMinutes);
   void editLength(const char* activityName, StrId titleId, int current, int minValue, int maxValue, bool work);
   void formatSettingLabels();
 

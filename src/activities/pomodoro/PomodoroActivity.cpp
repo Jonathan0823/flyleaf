@@ -181,20 +181,31 @@ void PomodoroActivity::editBreakLength() {
 // Switching goes through the settings update path, so a running or paused phase keeps its length.
 void PomodoroActivity::editPreset() {
   const PomodoroSettings& current = FOCUS.settings();
+  const size_t count = current.presetCount;
+  const bool canAdd = count < PomodoroSettings::kMaxPresets;
   // OptionPopup copies the strings, so these buffers only need to outlive show().
-  char optionText[PomodoroSettings::kPresetCount][16];
-  const char* options[PomodoroSettings::kPresetCount];
-  for (size_t i = 0; i < PomodoroSettings::kPresetCount; i++) {
+  char optionText[PomodoroSettings::kMaxPresets][16];
+  const char* options[PomodoroSettings::kMaxPresets + 1];
+  for (size_t i = 0; i < count; i++) {
     snprintf(optionText[i], sizeof(optionText[i]), tr(STR_POMODORO_PRESET_VALUE),
              static_cast<unsigned int>(current.presets[i].workMinutes),
              static_cast<unsigned int>(current.presets[i].breakMinutes));
     options[i] = optionText[i];
   }
-  optionPopup.show(tr(STR_POMODORO_PRESET), options, static_cast<int>(PomodoroSettings::kPresetCount),
-                   static_cast<int>(current.selected), [this](int choice) {
-                     if (choice < 0 || choice >= static_cast<int>(PomodoroSettings::kPresetCount)) return;
-                     if (static_cast<uint8_t>(choice) == FOCUS.settings().selected) return;  // already selected
-                     PomodoroSettings next = FOCUS.settings();
+  int optionCount = static_cast<int>(count);
+  if (canAdd) options[optionCount++] = tr(STR_POMODORO_PRESET_ADD);
+  optionPopup.show(tr(STR_POMODORO_PRESET), options, optionCount, static_cast<int>(current.selected),
+                   [this](int choice) {
+                     const PomodoroSettings& settings = FOCUS.settings();
+                     if (choice < 0) return;
+                     if (choice == static_cast<int>(settings.presetCount)) {
+                       // Only reachable while there is room: the Add row is hidden at the maximum.
+                       if (settings.presetCount < PomodoroSettings::kMaxPresets) addPreset();
+                       return;
+                     }
+                     if (choice > static_cast<int>(settings.presetCount)) return;
+                     if (static_cast<uint8_t>(choice) == settings.selected) return;  // already selected
+                     PomodoroSettings next = settings;
                      next.selectPreset(static_cast<uint32_t>(choice));
                      FOCUS.updateSettings(next);
                      lastRevision = FOCUS.revision();
@@ -202,6 +213,53 @@ void PomodoroActivity::editPreset() {
                      requestUpdate();
                    });
   requestUpdate();
+}
+
+// Work slider, then Break slider, both starting at the selected Preset. Cancelling either creates nothing.
+void PomodoroActivity::addPreset() {
+  const PomodoroSettings& current = FOCUS.settings();
+  auto selector = makeUniqueNoThrow<IntervalSelectionActivity>(
+      renderer, mappedInput, "PomodoroAddWork", StrId::STR_POMODORO_WORK_LENGTH, current.workMinutes(),
+      PomodoroSettings::kMinMinutes, PomodoroSettings::kMaxWorkMinutes, 1, 5, StrId::STR_POMODORO_MINUTES_VALUE);
+  if (!selector) {
+    LOG_ERR("POM", "OOM: length selector (%u bytes)", static_cast<unsigned>(sizeof(IntervalSelectionActivity)));
+    return;
+  }
+  startActivityForResult(std::move(selector), [this](const ActivityResult& result) {
+    if (result.isCancelled) {
+      requestUpdate();
+      return;
+    }
+    addPresetBreak(std::get<IntervalResult>(result.data).value);
+  });
+}
+
+void PomodoroActivity::addPresetBreak(const uint32_t workMinutes) {
+  const PomodoroSettings& current = FOCUS.settings();
+  auto selector = makeUniqueNoThrow<IntervalSelectionActivity>(
+      renderer, mappedInput, "PomodoroAddBreak", StrId::STR_POMODORO_BREAK_LENGTH, current.breakMinutes(),
+      PomodoroSettings::kMinMinutes, PomodoroSettings::kMaxBreakMinutes, 1, 5, StrId::STR_POMODORO_MINUTES_VALUE);
+  if (!selector) {
+    LOG_ERR("POM", "OOM: length selector (%u bytes)", static_cast<unsigned>(sizeof(IntervalSelectionActivity)));
+    return;
+  }
+  startActivityForResult(std::move(selector), [this, workMinutes](const ActivityResult& result) {
+    if (result.isCancelled) {
+      requestUpdate();
+      return;
+    }
+    PomodoroSettings next = FOCUS.settings();
+    const auto added = next.addPreset(workMinutes, std::get<IntervalResult>(result.data).value);
+    if (added != PomodoroSettings::AddResult::Full) FOCUS.updateSettings(next);
+    lastRevision = FOCUS.revision();
+    lastMinutes = displayMinutes();
+    requestUpdate();
+    if (added == PomodoroSettings::AddResult::Duplicate) {
+      const std::string ok = tr(STR_OK_BUTTON);
+      const char* okOption[] = {ok.c_str()};
+      optionPopup.showMessage("", tr(STR_POMODORO_ALREADY_SAVED), okOption, 1, 0, [](int) {});
+    }
+  });
 }
 
 void PomodoroActivity::editSound() {
