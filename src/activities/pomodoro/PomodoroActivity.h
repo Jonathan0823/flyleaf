@@ -63,7 +63,7 @@ class PomodoroActivity final : public Activity, private UiAppHost {
                                                                 int maxValue);
   // A one-button message over the popup layer.
   void showNotice(StrId messageId);
-  void editLength(const char* activityName, StrId titleId, int current, int minValue, int maxValue, bool work);
+  void editLength(const char* activityName, StrId titleId, int current, int maxValue, bool work);
   void formatSettingLabels();
 
   // Intent before a work phase, Outcome after it (#60). Both are optional: Start alone is one tap.

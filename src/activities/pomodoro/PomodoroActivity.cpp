@@ -297,7 +297,7 @@ std::unique_ptr<IntervalSelectionActivity> PomodoroActivity::makeLengthSelector(
 void PomodoroActivity::showNotice(const StrId messageId) {
   const std::string ok = tr(STR_OK_BUTTON);
   const char* okOption[] = {ok.c_str()};
-  optionPopup.showMessage("", I18n::getInstance().get(messageId), okOption, 1, 0, [](int) {});
+  optionPopup.showMessage("", I18N.get(messageId), okOption, 1, 0, [](int) {});
 }
 
 void PomodoroActivity::editSound() {
