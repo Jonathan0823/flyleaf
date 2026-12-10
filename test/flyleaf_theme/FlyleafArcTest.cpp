@@ -146,9 +146,15 @@ TEST(PomodoroLayout, ButtonsHeightAddsOneActionRow) {
 }
 
 TEST(PomodoroLayout, IdleShowsNoSessionActions) {
-  SessionAction out[3];
+  SessionAction out[kMaxSessionActions];
   EXPECT_EQ(sessionActions(true, false, false, out), 0);
-  EXPECT_EQ(sessionActions(true, false, true, out), 0);
+}
+
+// Idle is when the Intent for the next work phase is set, so it stays reachable on touch boards.
+TEST(PomodoroLayout, IdleKeepsTheIntentAction) {
+  SessionAction out[kMaxSessionActions];
+  ASSERT_EQ(sessionActions(true, false, true, out), 1);
+  EXPECT_EQ(out[0], SessionAction::Context);
 }
 
 TEST(PomodoroLayout, RunningShowsSkipAndStop) {
