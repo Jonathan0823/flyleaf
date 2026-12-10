@@ -7,6 +7,7 @@ using sleeporientation::decideFacing;
 using sleeporientation::Facing;
 using sleeporientation::facingAfterCheck;
 using sleeporientation::facingForSleep;
+using sleeporientation::keepsLastFacing;
 
 TEST(SleepOrientationPolicy, ClearReadingsPickTheFacing) {
   EXPECT_EQ(decideFacing(0.98f, Facing::UpsideDown), Facing::Upright);
@@ -23,24 +24,64 @@ TEST(SleepOrientationPolicy, NearLevelKeepsTheCurrentFacing) {
 }
 
 TEST(SleepOrientationPolicy, OffAlwaysUsesTheDefault) {
-  EXPECT_EQ(facingForSleep(AutoRotate::Off, Facing::UpsideDown, true, 1.0f), Facing::UpsideDown);
-  EXPECT_EQ(facingForSleep(AutoRotate::Off, Facing::Upright, true, -1.0f), Facing::Upright);
+  EXPECT_EQ(facingForSleep(AutoRotate::Off, Facing::UpsideDown, false, Facing::Upright, true, 1.0f),
+            Facing::UpsideDown);
+  EXPECT_EQ(facingForSleep(AutoRotate::Off, Facing::Upright, false, Facing::Upright, true, -1.0f), Facing::Upright);
 }
 
 TEST(SleepOrientationPolicy, AutomaticFollowsAClearReadingAtSleep) {
-  EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::Upright, true, -0.9f), Facing::UpsideDown);
-  EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::UpsideDown, true, 0.9f), Facing::Upright);
+  EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::Upright, false, Facing::Upright, true, -0.9f),
+            Facing::UpsideDown);
+  EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::UpsideDown, false, Facing::Upright, true, 0.9f),
+            Facing::Upright);
 }
 
 TEST(SleepOrientationPolicy, AutomaticFallsBackToTheDefaultAtSleep) {
   // Flat on a desk, or no IMU reading.
-  EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::UpsideDown, true, 0.1f), Facing::UpsideDown);
-  EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::UpsideDown, false, 1.0f), Facing::UpsideDown);
+  EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::UpsideDown, false, Facing::Upright, true, 0.1f),
+            Facing::UpsideDown);
+  EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::UpsideDown, false, Facing::Upright, false, 1.0f),
+            Facing::UpsideDown);
 }
 
 TEST(SleepOrientationPolicy, OnButtonStartsFromTheDefaultWhateverTheReading) {
-  EXPECT_EQ(facingForSleep(AutoRotate::OnButton, Facing::Upright, true, -0.9f), Facing::Upright);
-  EXPECT_EQ(facingForSleep(AutoRotate::OnButton, Facing::UpsideDown, true, 0.9f), Facing::UpsideDown);
+  EXPECT_EQ(facingForSleep(AutoRotate::OnButton, Facing::Upright, false, Facing::Upright, true, -0.9f),
+            Facing::Upright);
+  EXPECT_EQ(facingForSleep(AutoRotate::OnButton, Facing::UpsideDown, false, Facing::Upright, true, 0.9f),
+            Facing::UpsideDown);
+}
+
+TEST(SleepOrientationPolicy, OnButtonStartsFromTheLastFacing) {
+  EXPECT_EQ(facingForSleep(AutoRotate::OnButton, Facing::Upright, true, Facing::UpsideDown, false, 0.0f),
+            Facing::UpsideDown);
+  EXPECT_EQ(facingForSleep(AutoRotate::OnButton, Facing::UpsideDown, true, Facing::Upright, true, -0.9f),
+            Facing::Upright);
+}
+
+TEST(SleepOrientationPolicy, OnButtonFallsBackToTheDefaultWithoutALastFacing) {
+  EXPECT_EQ(facingForSleep(AutoRotate::OnButton, Facing::UpsideDown, false, Facing::Upright, false, 0.0f),
+            Facing::UpsideDown);
+}
+
+TEST(SleepOrientationPolicy, OffIgnoresTheLastFacing) {
+  EXPECT_EQ(facingForSleep(AutoRotate::Off, Facing::Upright, true, Facing::UpsideDown, false, 0.0f), Facing::Upright);
+}
+
+TEST(SleepOrientationPolicy, AutomaticIsUnchangedByTheLastFacing) {
+  EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::Upright, true, Facing::UpsideDown, false, 0.0f),
+            Facing::Upright);
+  EXPECT_EQ(facingForSleep(AutoRotate::Automatic, Facing::Upright, true, Facing::Upright, true, -0.9f),
+            Facing::UpsideDown);
+}
+
+TEST(SleepOrientationPolicy, LastFacingSurvivesWhileDefaultAndModeMatch) {
+  EXPECT_TRUE(keepsLastFacing(Facing::Upright, AutoRotate::OnButton, Facing::Upright, AutoRotate::OnButton));
+}
+
+TEST(SleepOrientationPolicy, ChangedDefaultOrModeForgetsTheLastFacing) {
+  EXPECT_FALSE(keepsLastFacing(Facing::Upright, AutoRotate::OnButton, Facing::UpsideDown, AutoRotate::OnButton));
+  EXPECT_FALSE(keepsLastFacing(Facing::Upright, AutoRotate::OnButton, Facing::Upright, AutoRotate::Automatic));
+  EXPECT_FALSE(keepsLastFacing(Facing::Upright, AutoRotate::Off, Facing::Upright, AutoRotate::OnButton));
 }
 
 TEST(SleepOrientationPolicy, OnButtonPressTurnsTheScreenOver) {

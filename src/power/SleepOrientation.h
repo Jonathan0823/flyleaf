@@ -4,8 +4,9 @@
 #include <string>
 
 // Sleep screen orientation: the user's default, turned over by Up/Down while asleep (On Button Press), or
-// set by the IMU at sleep and on wakes from its orientation interrupt (Automatic). The state lives in RTC
-// memory, so it survives deep sleep but not a power loss.
+// set by the IMU at sleep and on wakes from its orientation interrupt (Automatic). On Button Press starts
+// each sleep from the last facing shown, until the default facing or Auto-Rotate mode changes. The state
+// lives in RTC memory, so it survives deep sleep but not a power loss or a flash.
 namespace sleeporientation {
 
 // True when this board can check its orientation while asleep: an IMU, and Up/Down keys that can wake
