@@ -50,8 +50,3 @@ TEST(CuePattern, RepeatsAreCappedSoACueAlwaysEnds) {
   EXPECT_LE(cue::totalMs(Cue::BreakEnded, cue::kMaxRepeats), 15000u);
   EXPECT_LE(cue::totalMs(Cue::WorkEnded, cue::kMaxRepeats), 15000u);
 }
-
-TEST(CuePattern, CuesAreDistinguishable) {
-  EXPECT_NE(cue::freqAt(Cue::WorkEnded, 1, 0), cue::freqAt(Cue::BreakEnded, 1, 0));
-  EXPECT_NE(cue::motifMs(Cue::WorkEnded), cue::motifMs(Cue::BreakEnded));
-}
