@@ -14,6 +14,7 @@
 #include "RecentBooksStore.h"
 #include "components/CoverGridHomeUi.h"
 #include "components/themes/BaseTheme.h"
+#include "components/themes/flyleaf/FlyleafTheme.h"
 #include "components/themes/lyra/Lyra3CoversTheme.h"
 #include "components/themes/lyra/LyraTheme.h"
 #include "components/themes/roundedraff/RoundedRaffTheme.h"
@@ -54,9 +55,8 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type, const bool clampSettin
       currentMetrics = &BaseMetrics::values;
       break;
     case CrossPointSettings::UI_THEME::COVER_GRID:
-    case CrossPointSettings::UI_THEME::FLYLEAF:
     case CrossPointSettings::UI_THEME::LYRA: {
-      // The cover and Flyleaf homes own their screen-lifetime UI state; other screens retain Lyra styling.
+      // The cover home owns its screen-lifetime UI state; other screens retain Lyra styling.
       auto theme = makeUniqueNoThrow<LyraTheme>();
       if (!theme) {
         LOG_ERR("UI", "OOM: Lyra theme");
@@ -65,6 +65,18 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type, const bool clampSettin
       currentTheme = std::move(theme);
       currentMetrics = &LyraMetrics::values;
       LOG_DBG("UI", "Using Lyra theme");
+      break;
+    }
+    case CrossPointSettings::UI_THEME::FLYLEAF: {
+      // Flyleaf home plus Lyra drawing with Flyleaf metrics (margins, black-fill selection, radii).
+      auto theme = makeUniqueNoThrow<FlyleafTheme>();
+      if (!theme) {
+        LOG_ERR("UI", "OOM: Flyleaf theme");
+        return;
+      }
+      currentTheme = std::move(theme);
+      currentMetrics = &FlyleafMetrics::values;
+      LOG_DBG("UI", "Using Flyleaf theme");
       break;
     }
     case CrossPointSettings::UI_THEME::ROUNDEDRAFF:
