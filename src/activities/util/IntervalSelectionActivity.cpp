@@ -20,10 +20,6 @@ constexpr fui::ActionId ACTION_STEP = 2;
 constexpr fui::ActionId ACTION_OK = 4;
 constexpr fui::ActionId ACTION_CHROME = 5;  // absorbs taps on the dialog body; no handler
 
-constexpr MappedInputManager::Button kStepButtons[] = {
-    MappedInputManager::Button::Left, MappedInputManager::Button::Right, MappedInputManager::Button::Up,
-    MappedInputManager::Button::Down};
-
 uint8_t stepBit(const MappedInputManager::Button button) {
   return static_cast<uint8_t>(1u << static_cast<uint8_t>(button));
 }
@@ -56,10 +52,10 @@ void IntervalSelectionActivity::onEnter() {
   Activity::onEnter();
   value = clampedValue(value);
   // Called after the parent's frame, so read the held state rather than the press edge.
-  inheritedHeld = 0;
-  for (const auto button : kStepButtons) {
-    if (mappedInput.isPressed(button)) inheritedHeld |= stepBit(button);
-  }
+  using Button = MappedInputManager::Button;
+  const auto heldBit = [this](const Button button) { return mappedInput.isPressed(button) ? stepBit(button) : 0; };
+  inheritedHeld = static_cast<uint8_t>(heldBit(Button::Left) | heldBit(Button::Right) | heldBit(Button::Up) |
+                                       heldBit(Button::Down));
   resetUi();
   app.on(ACTION_SLIDER, &IntervalSelectionActivity::onSliderEvent, this);
   app.on(ACTION_STEP, &IntervalSelectionActivity::onStepEvent, this);
