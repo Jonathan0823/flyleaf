@@ -623,12 +623,22 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   Secondary secondary[3];
   int secondaryCount = 0;
   if (touch) {
-    if (skippable) secondary[secondaryCount++] = {tr(STR_POMODORO_SKIP), ACTION_SKIP};
-    if (!idle) {
-      secondary[secondaryCount++] = {confirmingStop ? tr(STR_POMODORO_STOP_CONFIRM) : tr(STR_POMODORO_STOP),
-                                     ACTION_SECONDARY};
+    pomodorolayout::SessionAction kinds[3];
+    const int n = pomodorolayout::sessionActions(idle, skippable, contextual, kinds);
+    for (int i = 0; i < n; ++i) {
+      switch (kinds[i]) {
+        case pomodorolayout::SessionAction::Skip:
+          secondary[secondaryCount++] = {tr(STR_POMODORO_SKIP), ACTION_SKIP};
+          break;
+        case pomodorolayout::SessionAction::Stop:
+          secondary[secondaryCount++] = {confirmingStop ? tr(STR_POMODORO_STOP_CONFIRM) : tr(STR_POMODORO_STOP),
+                                         ACTION_SECONDARY};
+          break;
+        case pomodorolayout::SessionAction::Context:
+          secondary[secondaryCount++] = {contextLabel(), ACTION_CONTEXT};
+          break;
+      }
     }
-    if (contextual) secondary[secondaryCount++] = {contextLabel(), ACTION_CONTEXT};
   }
   const int buttonsH = touch ? pomodorolayout::buttonsHeight(desk, secondaryCount) : 0;
   const pomodorolayout::Layout layout = pomodorolayout::compute(body, desk, metaH, buttonsH);
@@ -721,7 +731,7 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
                               false);
   publish(primaryBox, ACTION_PRIMARY);
   for (int i = 0; i < secondaryCount; ++i) {
-    const pomodorolayout::Box cell = pomodorolayout::secondaryCell(layout.buttons, desk, i, secondaryCount);
+    const pomodorolayout::Box cell = pomodorolayout::actionCell(layout.buttons, desk, i, secondaryCount);
     flyleafstyle::secondaryButton(renderer, cell.x, cell.y, cell.w, cell.h, secondary[i].label);
     publish(cell, secondary[i].action);
   }
