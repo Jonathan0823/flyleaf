@@ -396,63 +396,53 @@ void PomodoroActivity::askMarkTaskDone(const std::string& taskId, const std::str
   });
 }
 
+// The one place that formats the setting values; the popup rows and the settings line reuse these strings.
 void PomodoroActivity::formatSettingLabels() {
   const PomodoroSettings& settings = FOCUS.settings();
-  snprintf(presetLabel, sizeof(presetLabel), tr(STR_POMODORO_PRESET_VALUE),
-           static_cast<unsigned int>(settings.workMinutes()), static_cast<unsigned int>(settings.breakMinutes()));
-  snprintf(workLabel, sizeof(workLabel), "%s %d", tr(STR_POMODORO_WORK), static_cast<int>(settings.workMinutes()));
-  snprintf(breakLabel, sizeof(breakLabel), "%s %d", tr(STR_POMODORO_BREAK), static_cast<int>(settings.breakMinutes()));
+  const auto work = static_cast<unsigned int>(settings.workMinutes());
+  const auto brk = static_cast<unsigned int>(settings.breakMinutes());
+  snprintf(presetValue, sizeof(presetValue), tr(STR_POMODORO_PRESET_VALUE), work, brk);
+  snprintf(workValue, sizeof(workValue), tr(STR_POMODORO_MINUTES_VALUE), work);
+  snprintf(breakValue, sizeof(breakValue), tr(STR_POMODORO_MINUTES_VALUE), brk);
   if (settings.soundOn) {
-    char repeats[16];
-    snprintf(repeats, sizeof(repeats), tr(STR_POMODORO_SOUND_REPEATS_VALUE),
+    snprintf(soundValue, sizeof(soundValue), tr(STR_POMODORO_SOUND_REPEATS_VALUE),
              static_cast<unsigned int>(settings.soundRepeats));
-    snprintf(soundLabel, sizeof(soundLabel), "%s %s", tr(STR_POMODORO_SOUND), repeats);
   } else {
-    snprintf(soundLabel, sizeof(soundLabel), "%s %s", tr(STR_POMODORO_SOUND), tr(STR_STATE_OFF));
+    snprintf(soundValue, sizeof(soundValue), "%s", tr(STR_STATE_OFF));
   }
+  snprintf(workLabel, sizeof(workLabel), "%s %u", tr(STR_POMODORO_WORK), work);
+  snprintf(breakLabel, sizeof(breakLabel), "%s %u", tr(STR_POMODORO_BREAK), brk);
+  snprintf(soundLabel, sizeof(soundLabel), "%s %s", tr(STR_POMODORO_SOUND), soundValue);
+  snprintf(settingsLineText, sizeof(settingsLineText), "%s · %s · %s", workLabel, breakLabel, soundLabel);
+  snprintf(settingsShortText, sizeof(settingsShortText), tr(STR_POMODORO_SETTINGS_SHORT), work, brk, soundLabel);
 }
 
 void PomodoroActivity::openSettings() {
-  const PomodoroSettings& settings = FOCUS.settings();
-  char values[4][24];
-  snprintf(values[0], sizeof(values[0]), tr(STR_POMODORO_PRESET_VALUE),
-           static_cast<unsigned int>(settings.workMinutes()), static_cast<unsigned int>(settings.breakMinutes()));
-  snprintf(values[1], sizeof(values[1]), tr(STR_POMODORO_MINUTES_VALUE),
-           static_cast<unsigned int>(settings.workMinutes()));
-  snprintf(values[2], sizeof(values[2]), tr(STR_POMODORO_MINUTES_VALUE),
-           static_cast<unsigned int>(settings.breakMinutes()));
-  if (settings.soundOn) {
-    snprintf(values[3], sizeof(values[3]), tr(STR_POMODORO_SOUND_REPEATS_VALUE),
-             static_cast<unsigned int>(settings.soundRepeats));
-  } else {
-    snprintf(values[3], sizeof(values[3]), "%s", tr(STR_STATE_OFF));
-  }
-  const StrId names[4] = {StrId::STR_POMODORO_PRESET, StrId::STR_POMODORO_WORK_LENGTH, StrId::STR_POMODORO_BREAK_LENGTH,
-                          StrId::STR_POMODORO_SOUND};
-  char rows[4][64];
-  const char* options[4];
-  for (int i = 0; i < 4; i++) {
-    snprintf(rows[i], sizeof(rows[i]), tr(STR_POMODORO_SETTING_ROW), I18N.get(names[i]), values[i]);
+  formatSettingLabels();
+  // One row per setting: its name, its formatted value and the editor the row opens.
+  struct SettingRow {
+    StrId name;
+    const char* value;
+    void (PomodoroActivity::*edit)();
+  };
+  const SettingRow table[] = {
+      {StrId::STR_POMODORO_PRESET, presetValue, &PomodoroActivity::editPreset},
+      {StrId::STR_POMODORO_WORK_LENGTH, workValue, &PomodoroActivity::editWorkLength},
+      {StrId::STR_POMODORO_BREAK_LENGTH, breakValue, &PomodoroActivity::editBreakLength},
+      {StrId::STR_POMODORO_SOUND, soundValue, &PomodoroActivity::editSound},
+  };
+  constexpr int kRows = static_cast<int>(sizeof(table) / sizeof(table[0]));
+  char rows[kRows][64];
+  const char* options[kRows];
+  void (PomodoroActivity::* edits[kRows])();
+  for (int i = 0; i < kRows; i++) {
+    snprintf(rows[i], sizeof(rows[i]), tr(STR_POMODORO_SETTING_ROW), I18N.get(table[i].name), table[i].value);
     options[i] = rows[i];
+    edits[i] = table[i].edit;
   }
   // OptionPopup copies the strings; each row closes the popup and opens that setting's existing editor.
-  optionPopup.show(tr(STR_POMODORO_SETTINGS), options, 4, 0, [this](const int index) {
-    switch (index) {
-      case 0:
-        editPreset();
-        break;
-      case 1:
-        editWorkLength();
-        break;
-      case 2:
-        editBreakLength();
-        break;
-      case 3:
-        editSound();
-        break;
-      default:
-        break;
-    }
+  optionPopup.show(tr(STR_POMODORO_SETTINGS), options, kRows, 0, [this, edits](const int index) {
+    if (index >= 0 && index < kRows) (this->*edits[index])();
   });
   requestUpdate();
 }
@@ -620,10 +610,10 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
     const char* label;
     fui::ActionId action;
   };
-  Secondary secondary[3];
+  Secondary secondary[pomodorolayout::kMaxSessionActions];
   int secondaryCount = 0;
   if (touch) {
-    pomodorolayout::SessionAction kinds[3];
+    pomodorolayout::SessionAction kinds[pomodorolayout::kMaxSessionActions];
     const int n = pomodorolayout::sessionActions(idle, skippable, contextual, kinds);
     for (int i = 0; i < n; ++i) {
       switch (kinds[i]) {
@@ -719,21 +709,23 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
     const int editW = renderer.getTextWidth(SMALL_FONT_ID, tr(STR_POMODORO_EDIT), EpdFontFamily::BOLD);
     const int textY = lineBox.y + (lineBox.h - smallLine) / 2;
     const int availW = std::max(0, lineBox.w - 3 * kPad - editW);
-    snprintf(settingsLineText, sizeof(settingsLineText), "%s · %s · %s", workLabel, breakLabel, soundLabel);
     const int fullW = renderer.getTextWidth(SMALL_FONT_ID, settingsLineText, EpdFontFamily::REGULAR);
-    char shortText[64];
-    const PomodoroSettings& current = FOCUS.settings();
-    snprintf(shortText, sizeof(shortText), tr(STR_POMODORO_SETTINGS_SHORT),
-             static_cast<unsigned int>(current.workMinutes()), static_cast<unsigned int>(current.breakMinutes()),
-             soundLabel);
-    const int shortW = renderer.getTextWidth(SMALL_FONT_ID, shortText, EpdFontFamily::REGULAR);
-    if (pomodorolayout::settingsTextForm(fullW, shortW, availW) != pomodorolayout::SettingsTextForm::Full) {
-      snprintf(settingsLineText, sizeof(settingsLineText), "%s", shortText);
+    const int shortW = renderer.getTextWidth(SMALL_FONT_ID, settingsShortText, EpdFontFamily::REGULAR);
+    const char* lineText = settingsLineText;
+    switch (pomodorolayout::settingsTextForm(fullW, shortW, availW)) {
+      case pomodorolayout::SettingsTextForm::Full:
+        break;
+      case pomodorolayout::SettingsTextForm::Short:
+        lineText = settingsShortText;
+        break;
+      case pomodorolayout::SettingsTextForm::Clip:
+        // Even the short form overflows: cut it with an ellipsis.
+        flyleafstyle::fitInPlace(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, settingsShortText,
+                                 sizeof(settingsShortText), availW);
+        lineText = settingsShortText;
+        break;
     }
-    // Short form that still overflows is cut with an ellipsis; a no-op when it fits.
-    flyleafstyle::fitInPlace(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, settingsLineText,
-                             sizeof(settingsLineText), availW);
-    renderer.drawText(SMALL_FONT_ID, lineBox.x + kPad, textY, settingsLineText, true, EpdFontFamily::REGULAR);
+    renderer.drawText(SMALL_FONT_ID, lineBox.x + kPad, textY, lineText, true, EpdFontFamily::REGULAR);
     renderer.drawText(SMALL_FONT_ID, lineBox.x + lineBox.w - kPad - editW, textY, tr(STR_POMODORO_EDIT), true,
                       EpdFontFamily::BOLD);
     publish(lineBox, ACTION_SETTINGS);

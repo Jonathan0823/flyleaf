@@ -76,11 +76,16 @@ class PomodoroActivity final : public Activity, private UiAppHost {
   void showOutcomePopup();
   void askMarkTaskDone(const std::string& taskId, const std::string& title);
 
-  char presetLabel[16] = {};
+  // Set only by formatSettingLabels(): the values (settings popup rows) and the labels built from them.
+  char presetValue[24] = {};
+  char workValue[24] = {};
+  char breakValue[24] = {};
+  char soundValue[24] = {};
   char workLabel[32] = {};
   char breakLabel[32] = {};
   char soundLabel[32] = {};
   char settingsLineText[112] = {};
+  char settingsShortText[64] = {};
   // Screen text lives here, not on the render task's small stack.
   char phaseText[32] = {};
   char bigText[48] = {};

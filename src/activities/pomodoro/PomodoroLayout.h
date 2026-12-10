@@ -40,9 +40,13 @@ inline int rowHeight(const bool desk) { return desk ? kRowHDesk : kRowH; }
 // The session actions under the main button, in display order.
 enum class SessionAction { Skip, Stop, Context };
 
-// Fills `out` (room for 3) with the actions to show and returns how many: Skip when skippable, Stop when not idle
-// (also during a stop confirmation, in the same slot), then the context action (Intent or Outcome) when there is one.
-inline int sessionActions(const bool idle, const bool skippable, const bool contextual, SessionAction out[3]) {
+constexpr int kMaxSessionActions = 3;
+
+// Fills `out` (room for kMaxSessionActions) with the actions to show and returns how many: Skip when skippable, Stop
+// when not idle (also during a stop confirmation, in the same slot), then the context action (Intent or Outcome) when
+// there is one.
+inline int sessionActions(const bool idle, const bool skippable, const bool contextual,
+                          SessionAction out[kMaxSessionActions]) {
   int n = 0;
   if (skippable) out[n++] = SessionAction::Skip;
   if (!idle) out[n++] = SessionAction::Stop;

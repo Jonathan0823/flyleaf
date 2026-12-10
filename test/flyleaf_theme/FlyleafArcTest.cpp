@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <cstdlib>
+
 #include "activities/pomodoro/PomodoroLayout.h"
 #include "components/FlyleafArc.h"
 
@@ -259,6 +261,20 @@ TEST(PomodoroLayout, DeskPutsTheRingLeftAndTheButtonsRightOfARule) {
   EXPECT_TRUE(inside(body, l.meta));
   EXPECT_TRUE(inside(body, l.buttons));
   EXPECT_TRUE(apart(l.meta, l.buttons));
+}
+
+TEST(PomodoroLayout, DeskRightColumnIsCentredInTheBody) {
+  const Box body{0, 50, 800, 380};
+  for (const int actionCount : {0, 1, 3}) {
+    const int metaH = 60;
+    const int buttonsH = buttonsHeight(true, actionCount);
+    const Layout l = compute(body, true, metaH, buttonsH);
+    const int topSpace = l.meta.y - body.y;
+    const int bottomSpace = body.y + body.h - (l.buttons.y + l.buttons.h);
+    EXPECT_GE(topSpace, 0);
+    EXPECT_LE(std::abs(topSpace - bottomSpace), 1);
+    EXPECT_EQ(l.buttons.y, l.meta.y + metaH + kMetaGap);
+  }
 }
 
 TEST(PomodoroLayout, SettingsTextUsesTheFullFormWhenItFits) {
