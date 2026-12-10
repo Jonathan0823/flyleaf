@@ -1,5 +1,6 @@
 add_executable(FlyleafThemeTest
   FlyleafThemeTest.cpp
+  FlyleafArcTest.cpp
   FlyleafStatCardsTest.cpp
 )
 
