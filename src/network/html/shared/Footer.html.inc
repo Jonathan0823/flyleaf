@@ -1,7 +1,7 @@
 <footer class="site-footer">
   <div class="footer-inner">
     <div class="footer-main">
-      <div class="footer-brand"><a class="brand-link" href="/"><img class="brand-logo" src="/assets/flyleaf-icon.svg" alt="" width="28" height="28" /><span class="brand-word">flyleaf</span></a><p>Flyleaf — personal firmware for the reTerminal Sticky</p></div>
+      <div class="footer-brand"><a class="brand-link" href="/"><img class="brand-logo" src="/assets/flyleaf-icon.svg" alt="" width="28" height="28" /><span class="brand-word">flyleaf</span></a><p>Flyleaf — personal firmware for the reTerminal Sticky.</p></div>
       <nav class="footer-project"><span class="footer-label">Project</span><a href="https://github.com/Jonathan0823/flyleaf" target="_blank" rel="noopener noreferrer">GitHub</a><a href="https://github.com/Jonathan0823/flyleaf/releases" target="_blank" rel="noopener noreferrer">Releases</a></nav>
     </div>
     <div class="footer-bottom"><span>Based on <a href="https://github.com/crosspoint-reader/crosspoint-reader" target="_blank" rel="noopener noreferrer">CrossPoint Reader</a> · MIT License</span></div>
