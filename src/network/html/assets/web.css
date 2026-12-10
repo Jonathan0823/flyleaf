@@ -976,6 +976,10 @@ body.web-ui  {
 
 /* Dark theme: kept last so it overrides the light rules above at equal specificity. */
 @media (prefers-color-scheme: dark)  {
+  .brand-logo  {
+    filter: invert(1);
+  }
+
   :root  {
     color-scheme: dark;
     --font-color: #fafaf9;
