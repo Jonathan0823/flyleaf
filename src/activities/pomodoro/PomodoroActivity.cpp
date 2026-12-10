@@ -305,8 +305,8 @@ void PomodoroActivity::askMarkTaskDone(const std::string& taskId, const std::str
 
 void PomodoroActivity::formatSettingLabels() {
   const PomodoroSettings& settings = FOCUS.settings();
-  snprintf(presetLabel, sizeof(presetLabel), tr(STR_POMODORO_PRESET_VALUE), static_cast<unsigned int>(settings.workMinutes()),
-           static_cast<unsigned int>(settings.breakMinutes()));
+  snprintf(presetLabel, sizeof(presetLabel), tr(STR_POMODORO_PRESET_VALUE),
+           static_cast<unsigned int>(settings.workMinutes()), static_cast<unsigned int>(settings.breakMinutes()));
   snprintf(workLabel, sizeof(workLabel), "%s %d", tr(STR_POMODORO_WORK), static_cast<int>(settings.workMinutes()));
   snprintf(breakLabel, sizeof(breakLabel), "%s %d", tr(STR_POMODORO_BREAK), static_cast<int>(settings.breakMinutes()));
   if (settings.soundOn) {
@@ -534,8 +534,7 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
     const fui::ActionId settingActions[] = {ACTION_PRESET, ACTION_WORK_LENGTH, ACTION_BREAK_LENGTH, ACTION_SOUND};
     constexpr int settingCount = static_cast<int>(sizeof(settingLabels) / sizeof(settingLabels[0]));
     static_assert(sizeof(settingActions) / sizeof(settingActions[0]) == settingCount, "one action per setting label");
-    const int16_t settingWidth =
-        static_cast<int16_t>((body.width - settingGap * (settingCount - 1)) / settingCount);
+    const int16_t settingWidth = static_cast<int16_t>((body.width - settingGap * (settingCount - 1)) / settingCount);
     for (int i = 0; i < settingCount; i++) {
       fui::ButtonProps setting;
       setting.label = settingLabels[i];

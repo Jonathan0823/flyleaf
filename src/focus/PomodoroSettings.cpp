@@ -44,13 +44,9 @@ void PomodoroSettings::selectPreset(const uint32_t index) {
   selected = static_cast<uint8_t>(std::min<uint32_t>(index, kPresetCount - 1));
 }
 
-void PomodoroSettings::setWorkMinutes(const uint32_t minutes) {
-  activePreset().workMinutes = clampWork(minutes);
-}
+void PomodoroSettings::setWorkMinutes(const uint32_t minutes) { activePreset().workMinutes = clampWork(minutes); }
 
-void PomodoroSettings::setBreakMinutes(const uint32_t minutes) {
-  activePreset().breakMinutes = clampBreak(minutes);
-}
+void PomodoroSettings::setBreakMinutes(const uint32_t minutes) { activePreset().breakMinutes = clampBreak(minutes); }
 
 void PomodoroSettings::clampAll() {
   for (Preset& preset : presets) {
