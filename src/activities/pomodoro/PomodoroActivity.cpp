@@ -39,6 +39,7 @@ constexpr fui::ActionId ACTION_WORK_LENGTH = 4;
 constexpr fui::ActionId ACTION_BREAK_LENGTH = 5;
 constexpr fui::ActionId ACTION_SOUND = 6;
 constexpr fui::ActionId ACTION_CONTEXT = 7;
+constexpr fui::ActionId ACTION_PRESET = 8;
 constexpr unsigned long STOP_HOLD_MS = 800;
 
 void formatClock(char* buf, const size_t size, const int64_t epoch) {
@@ -66,6 +67,7 @@ void PomodoroActivity::onEnter() {
   app.on(ACTION_SKIP, &PomodoroActivity::onActionEvent<&PomodoroActivity::skipAction>, this);
   app.on(ACTION_WORK_LENGTH, &PomodoroActivity::onActionEvent<&PomodoroActivity::editWorkLength>, this);
   app.on(ACTION_BREAK_LENGTH, &PomodoroActivity::onActionEvent<&PomodoroActivity::editBreakLength>, this);
+  app.on(ACTION_PRESET, &PomodoroActivity::onActionEvent<&PomodoroActivity::editPreset>, this);
   app.on(ACTION_SOUND, &PomodoroActivity::onActionEvent<&PomodoroActivity::editSound>, this);
   app.on(ACTION_CONTEXT, &PomodoroActivity::onActionEvent<&PomodoroActivity::contextAction>, this);
   app.setScreen(&PomodoroActivity::screenTrampoline, this);
@@ -154,9 +156,9 @@ void PomodoroActivity::editLength(const char* const activityName, const StrId ti
       PomodoroSettings next = FOCUS.settings();
       const uint32_t minutes = std::get<IntervalResult>(result.data).value;
       if (work) {
-        next.workMinutes = PomodoroSettings::clampWork(minutes);
+        next.setWorkMinutes(minutes);
       } else {
-        next.breakMinutes = PomodoroSettings::clampBreak(minutes);
+        next.setBreakMinutes(minutes);
       }
       FOCUS.updateSettings(next);
     }
@@ -167,13 +169,39 @@ void PomodoroActivity::editLength(const char* const activityName, const StrId ti
 }
 
 void PomodoroActivity::editWorkLength() {
-  editLength("PomodoroWorkLength", StrId::STR_POMODORO_WORK_LENGTH, FOCUS.settings().workMinutes,
+  editLength("PomodoroWorkLength", StrId::STR_POMODORO_WORK_LENGTH, FOCUS.settings().workMinutes(),
              PomodoroSettings::kMinMinutes, PomodoroSettings::kMaxWorkMinutes, true);
 }
 
 void PomodoroActivity::editBreakLength() {
-  editLength("PomodoroBreakLength", StrId::STR_POMODORO_BREAK_LENGTH, FOCUS.settings().breakMinutes,
+  editLength("PomodoroBreakLength", StrId::STR_POMODORO_BREAK_LENGTH, FOCUS.settings().breakMinutes(),
              PomodoroSettings::kMinMinutes, PomodoroSettings::kMaxBreakMinutes, false);
+}
+
+// Switching goes through the settings update path, so a running or paused phase keeps its length.
+void PomodoroActivity::editPreset() {
+  const PomodoroSettings& current = FOCUS.settings();
+  // OptionPopup copies the strings, so these buffers only need to outlive show().
+  char optionText[PomodoroSettings::kPresetCount][16];
+  const char* options[PomodoroSettings::kPresetCount];
+  for (size_t i = 0; i < PomodoroSettings::kPresetCount; i++) {
+    snprintf(optionText[i], sizeof(optionText[i]), tr(STR_POMODORO_PRESET_VALUE),
+             static_cast<unsigned int>(current.presets[i].workMinutes),
+             static_cast<unsigned int>(current.presets[i].breakMinutes));
+    options[i] = optionText[i];
+  }
+  optionPopup.show(tr(STR_POMODORO_PRESET), options, static_cast<int>(PomodoroSettings::kPresetCount),
+                   static_cast<int>(current.selected), [this](int choice) {
+                     if (choice < 0 || choice >= static_cast<int>(PomodoroSettings::kPresetCount)) return;
+                     if (static_cast<uint8_t>(choice) == FOCUS.settings().selected) return;  // already selected
+                     PomodoroSettings next = FOCUS.settings();
+                     next.selectPreset(static_cast<uint32_t>(choice));
+                     FOCUS.updateSettings(next);
+                     lastRevision = FOCUS.revision();
+                     lastMinutes = displayMinutes();
+                     requestUpdate();
+                   });
+  requestUpdate();
 }
 
 void PomodoroActivity::editSound() {
@@ -277,8 +305,10 @@ void PomodoroActivity::askMarkTaskDone(const std::string& taskId, const std::str
 
 void PomodoroActivity::formatSettingLabels() {
   const PomodoroSettings& settings = FOCUS.settings();
-  snprintf(workLabel, sizeof(workLabel), "%s %d", tr(STR_POMODORO_WORK), static_cast<int>(settings.workMinutes));
-  snprintf(breakLabel, sizeof(breakLabel), "%s %d", tr(STR_POMODORO_BREAK), static_cast<int>(settings.breakMinutes));
+  snprintf(presetLabel, sizeof(presetLabel), tr(STR_POMODORO_PRESET_VALUE),
+           static_cast<unsigned int>(settings.workMinutes()), static_cast<unsigned int>(settings.breakMinutes()));
+  snprintf(workLabel, sizeof(workLabel), "%s %d", tr(STR_POMODORO_WORK), static_cast<int>(settings.workMinutes()));
+  snprintf(breakLabel, sizeof(breakLabel), "%s %d", tr(STR_POMODORO_BREAK), static_cast<int>(settings.breakMinutes()));
   if (settings.soundOn) {
     char repeats[16];
     snprintf(repeats, sizeof(repeats), tr(STR_POMODORO_SOUND_REPEATS_VALUE),
@@ -319,8 +349,13 @@ void PomodoroActivity::loop() {
     return;
   }
 
-  if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
+  // Hold Left opens Sound; the long press suppresses the release, so Preset does not also open.
+  if (mappedInput.wasLongPressed(MappedInputManager::Button::Left, STOP_HOLD_MS)) {
     editSound();
+    return;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
+    editPreset();
     return;
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Up)) {
@@ -495,10 +530,12 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   if (touch) {
     const int16_t settingsY = static_cast<int16_t>(body.y + body.height - buttonHeight - settingsRowHeight);
     const int16_t settingGap = theme.spaceMd;
-    const int16_t settingWidth = static_cast<int16_t>((body.width - settingGap * 2) / 3);
-    const char* const settingLabels[3] = {workLabel, breakLabel, soundLabel};
-    const fui::ActionId settingActions[3] = {ACTION_WORK_LENGTH, ACTION_BREAK_LENGTH, ACTION_SOUND};
-    for (int i = 0; i < 3; i++) {
+    const char* const settingLabels[] = {presetLabel, workLabel, breakLabel, soundLabel};
+    const fui::ActionId settingActions[] = {ACTION_PRESET, ACTION_WORK_LENGTH, ACTION_BREAK_LENGTH, ACTION_SOUND};
+    constexpr int settingCount = static_cast<int>(sizeof(settingLabels) / sizeof(settingLabels[0]));
+    static_assert(sizeof(settingActions) / sizeof(settingActions[0]) == settingCount, "one action per setting label");
+    const int16_t settingWidth = static_cast<int16_t>((body.width - settingGap * (settingCount - 1)) / settingCount);
+    for (int i = 0; i < settingCount; i++) {
       fui::ButtonProps setting;
       setting.label = settingLabels[i];
       setting.action = settingActions[i];
@@ -565,7 +602,7 @@ void PomodoroActivity::render(RenderLock&&) {
   const FocusSession& session = FOCUS.session();
   formatSettingLabels();
   const auto labels =
-      mappedInput.mapLabels(tr(STR_BACK), primaryLabel(session), soundLabel,
+      mappedInput.mapLabels(tr(STR_BACK), primaryLabel(session), tr(STR_POMODORO_PRESET),
                             canSkip(session) ? tr(STR_POMODORO_SKIP) : (hasContextAction() ? contextLabel() : ""));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 

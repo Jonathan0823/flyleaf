@@ -52,6 +52,11 @@ class IntervalSelectionActivity final : public Activity, private UiAppHost {
   // the back gesture and cancel the dialog.
   bool draggingSlider = false;
 
+  // Step buttons already held when the dialog opened (a parent's long press can
+  // open it): they don't step until released, and that release is swallowed.
+  uint8_t inheritedHeld = 0;
+  bool ignoreInheritedHold(MappedInputManager::Button button);
+
   void adjustValue(int delta);
   // Absolute value (clamped), from slider drag/tap positions.
   void setValue(int candidate);
