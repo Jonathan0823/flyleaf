@@ -978,6 +978,176 @@ body.web-ui  {
     padding: 10px 12px;
     font-size: 1em;
   }
+
+  /* Mobile pass (#154): no sideways scroll, 44 px targets, 16 px fields, one-column forms. */
+  body.web-ui  {
+    overflow-x: clip;
+  }
+  .web-ui .page-content,
+  .web-ui .card  {
+    min-width: 0;
+  }
+  .web-ui .card  {
+    padding: 16px;
+  }
+  .web-ui img, .web-ui canvas, .web-ui video  {
+    max-width: 100%;
+  }
+  .mobile-nav summary  {
+    width: 44px;
+    height: 44px;
+  }
+  .web-ui h1  {
+    min-height: 44px;
+  }
+
+  /* Tap targets: 44 px high. Same specificity as the base rules and later, so these win. */
+  .web-ui button,
+  .web-ui .btn, .web-ui .btn-small, .web-ui .action-btn, .web-ui .save-btn,
+  .web-ui .folder-btn, .web-ui .upload-btn, .web-ui .folder-action-btn,
+  .web-ui .delete-btn-confirm, .web-ui .delete-btn-cancel,
+  .web-ui .rename-btn-confirm, .web-ui .move-btn-confirm,
+  .web-ui .retry-btn, .web-ui .retry-all-btn,
+  .web-ui .quality-preset, .web-ui .overlap-btn, .web-ui .rotation-btn,
+  .web-ui .web-dialog-actions button, .web-ui .modal-close  {
+    min-height: 44px;
+  }
+  .web-ui .modal-close  {
+    min-width: 44px;
+  }
+  .web-ui input[type="file"]::file-selector-button  {
+    min-height: 44px;
+    padding: 10px 14px;
+  }
+  .web-ui input[type="file"]  {
+    font-size: 16px;
+    max-width: 100%;
+  }
+  .web-ui input[type="range"]  {
+    min-height: 44px;
+    max-width: 100%;
+  }
+  .web-ui input[type="checkbox"], .web-ui input[type="radio"]  {
+    width: 22px;
+    height: 22px;
+  }
+  .web-ui label:has(> input[type="checkbox"], > input[type="radio"])  {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+  }
+  .web-ui .toggle-switch::after  {
+    content: "";
+    position: absolute;
+    inset: -9px -4px;
+  }
+  .web-ui input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  .web-ui select, .web-ui textarea  {
+    min-height: 44px;
+    max-width: 100%;
+  }
+  .web-ui .setting-row, .web-ui .family  {
+    min-height: 44px;
+    padding: 12px 0;
+  }
+  .web-ui .setting-control:has(select, input[type="text"], input[type="password"], input[type="number"])  {
+    flex: 1 1 100%;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .web-ui .setting-control input[type="text"],
+  .web-ui .setting-control input[type="password"],
+  .web-ui .setting-control input[type="number"],
+  .web-ui .setting-control select  {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+  }
+
+  /* Add forms and list rows: one column, no fixed widths (inline widths need !important). */
+  .web-ui .t-add  {
+    flex-direction: column;
+    align-items: stretch;
+    margin-top: 12px;
+  }
+  .web-ui .t-add input:not([type="checkbox"]),
+  .web-ui .t-add select,
+  .web-ui .t-add .btn,
+  .web-ui .t-row input:not([type="checkbox"]),
+  .web-ui .t-row select  {
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+  }
+  .web-ui .t-add #t-rep-slot, .web-ui .t-rep  {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .web-ui .t-row  {
+    min-height: 44px;
+    padding: 12px 0;
+  }
+  .web-ui .t-row .t-title, .web-ui .t-row .t-note  {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .web-ui .t-row .btn  {
+    flex: 1 1 auto;
+  }
+  .art-row, .font-upload-form  {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .web-ui .art-row input[type="file"], .web-ui .font-upload-form input[type="file"]  {
+    min-width: 0;
+  }
+  .art-ctl input[type="range"]  {
+    width: 100%;
+  }
+  .art-ctl label  {
+    flex: 1 1 100%;
+  }
+
+  /* Expenses month row: arrows, month and total on one line; the device Day wraps below. */
+  .web-ui .e-nav  {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .web-ui .e-nav #e-prev, .web-ui .e-nav #e-next  {
+    font-size: 0;
+    min-width: 44px;
+    padding: 0;
+  }
+  .web-ui .e-nav #e-prev::before  {
+    content: "\2039";
+    font-size: 24px;
+  }
+  .web-ui .e-nav #e-next::before  {
+    content: "\203A";
+    font-size: 24px;
+  }
+  .web-ui .e-nav #e-month  {
+    flex: 1 1 0;
+    min-width: 0;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .web-ui .e-nav #e-total  {
+    flex: 0 1 auto;
+    min-width: 0;
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .web-ui .e-nav #e-today  {
+    flex: 1 1 100%;
+  }
 }
 
 /* Dark theme: kept last so it overrides the light rules above at equal specificity. */
