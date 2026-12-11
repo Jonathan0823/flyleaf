@@ -37,13 +37,13 @@
           <button type="button" id="k-seg-task" aria-pressed="true">Task</button>
           <button type="button" id="k-seg-habit" aria-pressed="false">Habit</button>
         </div>
-        <div class="tk-fields" id="k-task-fields">
+        <fieldset class="tk-fields" id="k-task-fields">
           <input type="text" id="k-title" maxlength="200" placeholder="What needs doing?" aria-label="Task title" />
           <label class="tk-field">Due <input type="date" id="k-due" /></label>
           <div id="k-rep-slot"></div>
           <label class="tk-check"><input type="checkbox" id="k-pin" /> Pin for today</label>
-        </div>
-        <div class="tk-fields" id="k-habit-fields" hidden>
+        </fieldset>
+        <fieldset class="tk-fields" id="k-habit-fields" hidden disabled>
           <input type="text" id="k-hname" maxlength="200" placeholder="Habit name" aria-label="Habit name" />
           <label class="tk-field">Ticked by
             <select id="k-hlink">
@@ -54,7 +54,7 @@
             </select>
           </label>
           <label class="tk-field" id="k-hamount-wrap">Amount <input type="number" id="k-hamount" min="1" max="600" value="20" inputmode="numeric" /></label>
-        </div>
+        </fieldset>
         <p id="k-sheet-status" role="status" class="ledger-status"></p>
         <div class="ledger-sheet-actions">
           <button type="button" class="btn" id="k-cancel">Cancel</button>
@@ -90,10 +90,11 @@
       return p ? Math.round(Date.UTC(+p[1], +p[2] - 1, +p[3]) / 864e5) : null;
     }
     function dayOfEpoch(secs, offsetSecs) { return Math.floor((secs + offsetSecs) / 86400); }
-    // Ticked today and still open: a recurring Task (done never set) whose last tick was today.
-    // The device also checks undoTick, which the API does not send.
+    // Ticked today and still open: a recurring Task (done never set) whose last tick still stands (tickUndoable: no
+    // edit to its due date or rule since) and fell today. Firmware without tickUndoable never counts as ticked.
     function tickedToday(t, today, offsetOf) {
-      return today !== null && !!t.rep && !t.done && t.doneAt > 0 && dayOfEpoch(t.doneAt, offsetOf(t.doneAt)) === today;
+      return today !== null && !!t.rep && !t.done && t.tickUndoable === true && t.doneAt > 0 &&
+        dayOfEpoch(t.doneAt, offsetOf(t.doneAt)) === today;
     }
     function byDue(a, b) {
       if (a.dueN !== b.dueN) return a.dueN < b.dueN ? -1 : 1;
@@ -106,7 +107,7 @@
     }
     // offsetOf(secs): the UTC offset in seconds to read a timestamp's Day with.
     function groupTasks(tasks, today, offsetOf) {
-      var g = { overdue: [], today: [], week: [], later: [], someday: [], done: [] };
+      var g = { overdue: [], today: [], week: [], later: [], someday: [], done: [], earlier: [] };
       var dueToday = [], pinned = [], doneRecurring = [], doneOthers = [];
       tasks.forEach(function (raw) {
         var t = Object.assign({}, raw);
@@ -114,10 +115,9 @@
         t.ticked = tickedToday(t, today, offsetOf);
         if (t.ticked) { doneRecurring.push(t); return; }
         if (t.done) {
-          if (today !== null && t.doneAt > 0) {
-            var d = dayOfEpoch(t.doneAt, offsetOf(t.doneAt));
-            if (d === today) doneOthers.push(t);
-          }
+          // Done on another Day (or on an unknown one): web only, so older Tasks can still be reopened or deleted.
+          if (today !== null && t.doneAt > 0 && dayOfEpoch(t.doneAt, offsetOf(t.doneAt)) === today) doneOthers.push(t);
+          else g.earlier.push(t);
           return;
         }
         var hasDue = t.dueN !== null;
@@ -137,6 +137,7 @@
       g.someday.sort(byCreated);
       var done = doneRecurring.concat(doneOthers.sort(byDoneNewest).slice(0, MAX_DONE_SHOWN));
       g.done = done.sort(byDoneNewest);
+      g.earlier.sort(byDoneNewest);
       return g;
     }
     function plannerCounts(g, today) {
@@ -175,8 +176,10 @@
     function phoneOffset(secs) { return -new Date(secs * 1000).getTimezoneOffset() * 60; }
     function offsetOf() { return state.offset === null ? phoneOffset : function () { return state.offset; }; }
 
-    var state = { tasks: [], habits: [], day: '', today: null, offset: null, totals: null, habitsOk: true };
+    var state = { tasks: [], habits: [], day: '', today: null, offset: null, totals: null, tasksOk: true, habitsOk: true };
     var openRow = '';
+    var ticking = {};          // Task id -> true while its tick is being saved: a second tap must not tick it again
+    var earlierOpen = false;   // whether "Done earlier" is unfolded
     var status = $('k-status');
     function say(text, isError) { Fl.say(status, text, isError); }
 
@@ -191,26 +194,31 @@
       if (res.status === 409) return what === 'Habit' ? 'Too many Habits (20).' : 'Too many open Tasks (500).';
       return (res.data && res.data.message) || 'Could not save (' + res.status + ').';
     }
+    // Resolves { ok, msg }: msg is the save's error, kept apart from any error of the reload after it.
     function save(api, what, method, query, body) {
       say('Saving...');
       return call(api, method, query, body).then(function (res) {
         var ok = res.status >= 200 && res.status < 300;
-        say(ok ? '' : problem(res, what), !ok);
-        return load().then(function () { return ok; });
-      }).catch(function () { say('Device not reachable.', true); return false; });
+        var msg = ok ? '' : problem(res, what);
+        say(msg, !ok);
+        return load().then(function () { return { ok: ok, msg: msg }; });
+      }).catch(function () { say('Device not reachable.', true); return { ok: false, msg: 'Device not reachable.' }; });
     }
     function saveTask(method, query, body) { return save('/api/tasks', 'Task', method, query, body); }
     function saveHabit(method, query, body) { return save('/api/habits', 'Habit', method, query, body); }
 
+    // A request that could not reach the device, as a response: each list then shows as unavailable on its own.
+    function unreachable() { return { status: 0, data: {}, day: '', offset: null }; }
     function load() {
-      // One request at a time: the device serves them in turn.
+      // One request at a time: the device serves them in turn. Each list is shown or marked unavailable on its own.
       var t;
-      return call('/api/tasks', 'GET').then(function (res) {
+      return call('/api/tasks', 'GET').catch(unreachable).then(function (res) {
         t = res;
-        return call('/api/habits', 'GET');
+        return call('/api/habits', 'GET').catch(unreachable);
       }).then(function (h) {
-        if (t.status !== 200) { say(problem(t, 'Task'), true); return; }
-        state.tasks = t.data.tasks || [];
+        state.tasksOk = t.status === 200;
+        state.tasks = state.tasksOk ? (t.data.tasks || []) : [];
+        if (!state.tasksOk) say(t.status ? problem(t, 'Task') : 'Device not reachable.', true);
         state.habitsOk = h.status === 200;
         state.habits = state.habitsOk ? (h.data.habits || []) : [];
         // Today's Reading minutes and Focus Sessions ({read, focus}, each null when unreadable), or null.
@@ -220,7 +228,7 @@
         state.today = dayNum(state.day);
         state.offset = t.offset !== null ? t.offset : h.offset;
         render();
-      }).catch(function () { say('Device not reachable.', true); });
+      });
     }
 
     // --- Render
@@ -306,7 +314,8 @@
             dot.disabled = h.readOnly || h.week === null || state.today === null;
             dot.setAttribute('aria-pressed', v ? 'true' : 'false');
             dot.setAttribute('aria-label', (v ? 'Untick ' : 'Tick ') + h.title + ' today');
-            dot.onclick = function () { saveHabit('POST', '/tick?id=' + encodeURIComponent(h.id), { on: !v }); };
+            // The Day this dot stands for: a page left open past midnight is refused instead of ticking the new Day.
+            dot.onclick = function () { saveHabit('POST', '/tick?id=' + encodeURIComponent(h.id), { on: !v, day: state.day }); };
             td.appendChild(dot);
           } else {
             td.appendChild(el('span', 'tk-dot' + (v ? ' on' : '') + (v === null ? ' unknown' : '')));
@@ -360,8 +369,12 @@
       tick.setAttribute('aria-label', t.done || t.ticked ? 'Done' : 'Mark done');
       tick.setAttribute('aria-pressed', t.done || t.ticked ? 'true' : 'false');
       // The API has no untick for a recurring Task ticked today: that is done on the device.
-      tick.disabled = t.readOnly || t.ticked;
-      tick.onclick = function () { saveTask('PUT', q, { done: !t.done, u: nowSecs() }); };
+      tick.disabled = t.readOnly || t.ticked || !!ticking[t.id];
+      tick.onclick = function () {
+        ticking[t.id] = true;
+        tick.disabled = true;
+        saveTask('PUT', q, { done: !t.done, u: nowSecs() }).then(function () { delete ticking[t.id]; render(); });
+      };
       var main = el('button', 'tk-main');
       main.type = 'button';
       main.setAttribute('aria-expanded', openRow === t.id ? 'true' : 'false');
@@ -413,7 +426,20 @@
         box.appendChild(heading(s[0], s[1].length, s[2]));
         s[1].forEach(function (t) { box.appendChild(taskItem(t)); });
       });
-      if (!any) box.appendChild(el('p', 'ledger-empty', 'No Tasks yet.'));
+      if (g.earlier.length) {
+        any = true;
+        var more = el('details', 'tk-earlier');
+        more.open = earlierOpen;
+        more.ontoggle = function () { earlierOpen = more.open; };
+        var sum = el('summary', 'ledger-day');
+        sum.appendChild(el('span', '', 'Done earlier'));
+        sum.appendChild(el('small', '', String(g.earlier.length)));
+        more.appendChild(sum);
+        g.earlier.forEach(function (t) { more.appendChild(taskItem(t)); });
+        box.appendChild(more);
+      }
+      if (!state.tasksOk) box.appendChild(el('p', 'ledger-empty', 'Tasks are not available.'));
+      else if (!any) box.appendChild(el('p', 'ledger-empty', 'No Tasks yet.'));
     }
 
     // --- Repeats picker: none / every N days / weekdays / monthly on a date.
@@ -507,13 +533,16 @@
       $('k-seg-habit').setAttribute('aria-pressed', kind === 'habit' ? 'true' : 'false');
       $('k-task-fields').hidden = kind !== 'task';
       $('k-habit-fields').hidden = kind !== 'habit';
-      // Only the shown fields take part in form validation.
+      // Only the shown fields take part in form validation: a disabled fieldset's controls are skipped.
+      $('k-task-fields').disabled = kind !== 'task';
+      $('k-habit-fields').disabled = kind !== 'habit';
       $('k-title').required = kind === 'task';
       $('k-hname').required = kind === 'habit';
     }
     $('k-seg-task').onclick = function () { pickKind('task'); };
     $('k-seg-habit').onclick = function () { pickKind('habit'); };
     function openSheet(kind, item, focusRepeat) {
+      sheetGen++;
       sheetMode.edit = item || null;
       $('k-segs').hidden = !!item;
       $('k-sheet-status').textContent = '';
@@ -542,10 +571,19 @@
       s.textContent = msg;
       s.className = 'ledger-status error';
     }
-    function finish(ok) { sending = false; if (ok) sheet.close(); }
+    var sheetGen = 0;  // which opening of the sheet a pending save belongs to
+    // A save's result goes to the sheet that sent it, and only while that sheet is still open.
+    function finisher() {
+      var gen = sheetGen;
+      return function (r) {
+        sending = false;
+        if (gen !== sheetGen || !sheet.open) return;
+        if (r.ok) sheet.close(); else sheetFail(r.msg || 'Could not save.');
+      };
+    }
     $('k-form').onsubmit = function (ev) {
       ev.preventDefault();
-      if (sending) return;  // a save is still pending: don't send it twice
+      if (sending) { sheetFail('Still saving the last change...'); return; }  // don't send it twice
       var item = sheetMode.edit, body, q;
       if (sheetMode.kind === 'task') {
         var rule = picker.get();
@@ -556,7 +594,7 @@
           if (due) body.due = due;
           if (rule) body.rep = rule;
           sending = true;
-          saveTask('POST', '', body).then(finish);
+          saveTask('POST', '', body).then(finisher());
           return;
         }
         // An edit sends only what changed (a PUT that changes nothing is refused).
@@ -568,7 +606,7 @@
         if (!Object.keys(body).length) { sheet.close(); return; }
         body.u = nowSecs();
         sending = true;
-        saveTask('PUT', '?id=' + encodeURIComponent(item.id), body).then(finish);
+        saveTask('PUT', '?id=' + encodeURIComponent(item.id), body).then(finisher());
       } else {
         var name = $('k-hname').value, link = linkSel.value;
         var amount = linkInfo(link) && !hasAmount(link) ? maxFor(link) : parseInt(amountIn.value, 10);
@@ -577,7 +615,7 @@
           body = { title: name };
           if (link) { body.link = link; body.amount = amount; }
           sending = true;
-          saveHabit('POST', '', body).then(finish);
+          saveHabit('POST', '', body).then(finisher());
           return;
         }
         body = {};
@@ -591,7 +629,7 @@
         if (!Object.keys(body).length) { sheet.close(); return; }
         body.u = nowSecs();
         sending = true;
-        saveHabit('PUT', '?id=' + encodeURIComponent(item.id), body).then(finish);
+        saveHabit('PUT', '?id=' + encodeURIComponent(item.id), body).then(finisher());
       }
     };
 

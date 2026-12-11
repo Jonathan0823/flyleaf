@@ -194,10 +194,12 @@
     function noteDay(res) {
       if (/^\d{4}-\d{2}-\d{2}$/.test(res.day) && res.day !== deviceToday) { deviceToday = res.day; setLimits(); }
     }
-    // The Day can be today or up to 12 months back, counted from the device's Day.
+    // The Day can be today or up to 12 months back, counted from the device's Day. An older Expense being edited keeps
+    // its own Day as the lowest choice, so other changes can still be saved; a new Day is checked on submit.
     function setLimits() {
+      var lo = yearBefore(today());
       $('e-day').max = today();
-      $('e-day').min = yearBefore(today());
+      $('e-day').min = editing && editing.day < lo ? editing.day : lo;
     }
     setLimits();
 
@@ -209,10 +211,14 @@
         var key = res.data.month || m;
         var items = res.data.expenses || [];
         var total = items.reduce(function (s, x) { return s + x.amount; }, 0);
-        cache[key] = { items: items, total: total };
+        cache[key] = { items: items, total: total, at: Date.now() };
         return { res: res, key: key, data: cache[key] };
       });
     }
+
+    // A cached month read within the last minute, else null: another tab or the device may have changed it since.
+    var FRESH_MS = 60000;
+    function fresh(m) { var c = cache[m]; return c && Date.now() - c.at < FRESH_MS ? c : null; }
 
     function today3() { var t = today(); return [+t.slice(0, 4), +t.slice(5, 7), +t.slice(8, 10)]; }
 
@@ -241,8 +247,8 @@
         else if (want !== month) return;  // the user has left this month meanwhile
         if (r.res.status !== 200) { say(problem(r.res), true); return; }
         var prev = shifted(month, -1);
-        // A month already loaded is not asked for again; one that was edited was dropped from the cache.
-        var known = cache[prev] ? Promise.resolve({ res: { status: 200 }, data: cache[prev] }) : fetchMonth(prev);
+        // A month read within the last minute is not asked for again; one that was edited was dropped from the cache.
+        var known = fresh(prev) ? Promise.resolve({ res: { status: 200 }, data: fresh(prev) }) : fetchMonth(prev);
         return known.catch(function () { return { res: { status: 0 } }; }).then(function (p) {
           if (want !== month) return;
           // null: last month could not be read (unknown), unlike a month with no Expenses (total 0)
@@ -273,7 +279,7 @@
       $('e-count').textContent = String(s.count);
       showCategoryBar(s);
       showEachDay(s, p);
-      showLedger(data.items);
+      showLedger(data.items, month);
       if (!$('e-pop').hidden) showPicker();
     }
     function showCategoryBar(s) {
@@ -299,7 +305,8 @@
     }
 
     // ---- Ledger: Days newest first, each with its Expenses ----
-    function showLedger(items) {
+    // m is the month the items came from: a row's Edit and Delete name it even after the page moves to another month.
+    function showLedger(items, m) {
       var list = $('e-list');
       list.textContent = '';
       if (!items.length) { list.appendChild(el('p', 'ledger-empty', 'No Expenses this month.')); return; }
@@ -316,10 +323,10 @@
         head.appendChild(left);
         head.appendChild(el('span', 'num', rupiah(byDay[d].reduce(function (a, x) { return a + x.amount; }, 0))));
         list.appendChild(head);
-        byDay[d].forEach(function (x) { addRow(list, x); });
+        byDay[d].forEach(function (x) { addRow(list, x, m); });
       });
     }
-    function addRow(list, x) {
+    function addRow(list, x, m) {
       var row = el('button', 'ledger-row');
       row.type = 'button';
       row.setAttribute('aria-expanded', openRow === x.id ? 'true' : 'false');
@@ -339,11 +346,11 @@
       } else {
         var edit = el('button', 'btn', 'Edit');
         edit.type = 'button';
-        edit.onclick = function () { openSheet(x); };
+        edit.onclick = function () { openSheet(x, m); };
         var del = el('button', 'btn btn-danger', 'Delete');
         del.type = 'button';
         del.onclick = function () {
-          if (confirm('Delete this Expense (' + rupiah(x.amount) + ')?')) save('DELETE', '?id=' + encodeURIComponent(x.id) + '&month=' + month + '&u=' + nowSecs(), undefined, undefined, [month]);
+          if (confirm('Delete this Expense (' + rupiah(x.amount) + ')?')) save('DELETE', '?id=' + encodeURIComponent(x.id) + '&month=' + m + '&u=' + nowSecs(), undefined, undefined, [m]);
         };
         acts.appendChild(edit); acts.appendChild(del);
       }
@@ -357,11 +364,12 @@
       say('Saving...');
       return serial(function () { return call(method, query, body); }).then(function (res) {
         var ok = res.status >= 200 && res.status < 300;
-        say(ok ? '' : problem(res), !ok);
+        var msg = ok ? '' : problem(res);
+        say(msg, !ok);
         if (ok && onSaved) onSaved(res);
         (touched || []).concat(/^\d{4}-\d{2}-\d{2}$/.test(res.data.day) ? [res.data.day.slice(0, 7)] : []).forEach(function (m) { delete cache[m]; });
-        return load().then(function () { return { ok: ok, res: res }; });
-      }).catch(function () { say('Device not reachable.', true); return { ok: false, res: { data: {} } }; });
+        return load().then(function () { return { ok: ok, res: res, msg: msg }; });
+      }).catch(function () { say('Device not reachable.', true); return { ok: false, res: { data: {} }, msg: 'Device not reachable.' }; });
     }
 
     // ---- Month control: arrows, picker ----
@@ -402,10 +410,10 @@
       fillTotals();
     }
     // The picker's totals come from the month API, one month at a time (the device serves one request at a time);
-    // months already loaded are not asked for again.
+    // months read within the last minute are not asked for again.
     function fillTotals() {
       var token = ++pickToken, year = pickYear, maxM = maxMonth(), todo = [];
-      for (var mm = 1; mm <= 12; mm++) { var key = monthOf(year, mm); if (key <= maxM && !cache[key]) todo.push(key); }
+      for (var mm = 1; mm <= 12; mm++) { var key = monthOf(year, mm); if (key <= maxM && !fresh(key)) todo.push(key); }
       (function next() {
         if (!todo.length || token !== pickToken) return;
         var key = todo.shift();
@@ -437,8 +445,15 @@
       names.forEach(function (n) { var o = el('option', '', n); o.value = n; sel.appendChild(o); });
       if (selected) sel.value = selected;
     }
-    function openSheet(x) {
+    var editMonth = '';   // the month the edited Expense came from
+    var sheetGen = 0;     // which opening of the sheet a pending save belongs to
+    var dayTouched = false;
+    function openSheet(x, m) {
       editing = x || null;
+      editMonth = m || month;
+      sheetGen++;
+      dayTouched = false;
+      setLimits();
       $('e-sheet-title').textContent = x ? 'Edit Expense' : 'Add an Expense';
       $('e-save').textContent = x ? 'Save' : 'Add';
       fillCategoryOptions(x ? x.cat : '');
@@ -448,19 +463,24 @@
       sheetSay('');
       sheet.showModal();
     }
+    $('e-day').addEventListener('input', function () { dayTouched = true; });
     $('e-fab').onclick = function () { openSheet(null); };
     $('e-cancel').onclick = function () { sheet.close(); };
     sheet.addEventListener('click', function (e) { if (e.target === sheet) sheet.close(); });  // the backdrop
     var busy = false;
     $('e-form').onsubmit = function (ev) {
       ev.preventDefault();
-      if (busy) return;  // a save is still pending: don't send it twice
+      if (busy) { sheetSay('Still saving the last change...'); return; }  // don't send it twice
       var n = Number($('e-amount').value);
       if (!Number.isInteger(n) || n < 1 || n > 999999999) { sheetSay('Amount must be a whole number from 1 to 999999999.'); return; }
-      var cat = $('e-cat').value, note = $('e-note').value, day = $('e-day').value, x = editing;
+      var cat = $('e-cat').value, note = $('e-note').value, day = $('e-day').value, x = editing, from = editMonth;
+      if (day && (!x || day !== x.day) && (day < yearBefore(today()) || day > today())) {
+        sheetSay('The Day must be within the last 12 months.');
+        return;
+      }
       var body, method, query;
       if (x) {
-        method = 'PUT'; query = '?id=' + encodeURIComponent(x.id) + '&month=' + month;
+        method = 'PUT'; query = '?id=' + encodeURIComponent(x.id) + '&month=' + from;
         body = { u: nowSecs() };
         if (n !== x.amount) body.amount = n;
         if (cat !== x.cat) body.cat = cat;
@@ -471,10 +491,11 @@
         method = 'POST'; query = '';
         body = { amount: n, cat: cat };
         if (note) body.note = note;
-        if (day) body.day = day;
+        if (day && dayTouched) body.day = day;  // untouched, the device files it under its own Day
       }
       busy = true;
-      var touched = [month];
+      var gen = sheetGen;
+      var touched = [x ? from : month];
       if (x) { if (body.day) touched.push(body.day.slice(0, 7)); } else touched.push((body.day || today()).slice(0, 7));
       save(method, query, body, function (res) {
         // Show the month it landed in: the saved Day, else the one sent, else the device's Today.
@@ -482,7 +503,8 @@
         month = saved.slice(0, 7);
       }, touched).then(function (r) {
         busy = false;
-        if (r.ok) sheet.close(); else sheetSay(statusEl.textContent || 'Could not save.');
+        if (gen !== sheetGen || !sheet.open) return;  // the sheet was closed or reopened for another Expense
+        if (r.ok) sheet.close(); else sheetSay(r.msg || 'Could not save.');
       });
     };
 
