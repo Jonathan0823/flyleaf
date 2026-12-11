@@ -20,6 +20,7 @@
 #include "activities/ActivityManager.h"
 #include "activities/util/IntervalSelectionActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
+#include "components/FlyleafStyle.h"
 #include "components/UITheme.h"
 #include "devicemode/DeviceModeUi.h"
 #include "fontIds.h"
@@ -40,7 +41,7 @@ constexpr std::string_view kRepeatMarker = "~ ";
 constexpr size_t kMaxTitleChars = 120;
 // Right-hand zone of a Habit row: holds the chevron that opens the calendar; the tick switch sits left of it.
 constexpr int kChevronZone = 44;
-// Habit row (#158): the 7-Day dots then the streak, left of the chevron. A dot is a small circle; today's gets a ring.
+// Habit row: the 7-Day dots then the streak, left of the chevron. A dot is a small circle; today's gets a ring.
 constexpr int kWeekDot = 12;
 constexpr int kWeekDotGap = 8;
 constexpr int kWeekStripWidth = habits::kWeekDays * kWeekDot + (habits::kWeekDays - 1) * kWeekDotGap;
@@ -77,12 +78,11 @@ void drawChevron(const GfxRenderer& renderer, const int cx, const int cy, const 
     }
   }
 }
-// Planner header (#157): the slim 56 px header, then the date block and the stat strip.
+// Planner header: the slim 56 px header, then the date block and the stat strip.
 constexpr int kPlannerHeader = 56;
 constexpr int kDateBlockHeight = 92;
 constexpr int kStripHeight = 76;
 constexpr int kPlannerHeight = kDateBlockHeight + kStripHeight;
-constexpr int kStripColumns = 3;
 
 constexpr StrId kWeekdayNames[] = {StrId::STR_WEEKDAY_MONDAY, StrId::STR_WEEKDAY_TUESDAY,
                                    StrId::STR_WEEKDAY_WEDNESDAY, StrId::STR_WEEKDAY_THURSDAY,
@@ -92,6 +92,8 @@ constexpr StrId kMonthNames[] = {StrId::STR_MONTH_JANUARY,   StrId::STR_MONTH_FE
                                  StrId::STR_MONTH_APRIL,     StrId::STR_MONTH_MAY,      StrId::STR_MONTH_JUNE,
                                  StrId::STR_MONTH_JULY,      StrId::STR_MONTH_AUGUST,   StrId::STR_MONTH_SEPTEMBER,
                                  StrId::STR_MONTH_OCTOBER,   StrId::STR_MONTH_NOVEMBER, StrId::STR_MONTH_DECEMBER};
+
+enum SectionTitle : size_t { kOverdueTitle, kTodayTitle, kDoneTitle };
 
 // Room for `count` elements in `v`, probed first: a failed allocation inside the vector would abort.
 template <typename V>
@@ -183,47 +185,30 @@ void TasksActivity::drawPlanner(const int top) const {
   }
 
   // Stat strip: Tasks, Overdue, Habits.
-  const int stripTop = top + kDateBlockHeight;
-  renderer.drawLine(left, stripTop, right, stripTop);
-  renderer.drawLine(left, stripTop + kStripHeight, right, stripTop + kStripHeight);
   const size_t habitTotal = std::min<size_t>(habitList.habits().size(), habits::kMaxHabits);
   unsigned habitTicked = 0;
   for (size_t i = 0; i < habitTotal; ++i) habitTicked += habitInfo[i].ticked ? 1 : 0;
 
-  char big[3][16];
-  char small[3][40];
-  snprintf(big[0], sizeof(big[0]), "%u/%u", static_cast<unsigned>(counts.done), static_cast<unsigned>(counts.total));
-  snprintf(small[0], sizeof(small[0]), "%s", tr(STR_PLANNER_DONE));
-  snprintf(big[1], sizeof(big[1]), "%u", static_cast<unsigned>(counts.overdue));
+  char values[flyleafstyle::kStatColumns][16];
+  char captions[flyleafstyle::kStatColumns][40];
+  snprintf(values[0], sizeof(values[0]), "%u/%u", static_cast<unsigned>(counts.done), static_cast<unsigned>(counts.total));
+  snprintf(captions[0], sizeof(captions[0]), "%s", tr(STR_TASKS_PLANNER_DONE));
+  snprintf(values[1], sizeof(values[1]), "%u", static_cast<unsigned>(counts.overdue));
   if (counts.overdue == 0) {
-    snprintf(small[1], sizeof(small[1]), "%s", tr(STR_PLANNER_NONE));
+    snprintf(captions[1], sizeof(captions[1]), "%s", tr(STR_TASKS_PLANNER_NONE));
   } else if (counts.oldestOverdueDays == 1) {
-    snprintf(small[1], sizeof(small[1]), "%s", tr(STR_PLANNER_OLDEST_ONE));
+    snprintf(captions[1], sizeof(captions[1]), "%s", tr(STR_TASKS_PLANNER_OLDEST_ONE));
   } else {
-    snprintf(small[1], sizeof(small[1]), tr(STR_PLANNER_OLDEST), static_cast<unsigned>(counts.oldestOverdueDays));
+    snprintf(captions[1], sizeof(captions[1]), tr(STR_TASKS_PLANNER_OLDEST),
+             static_cast<unsigned>(counts.oldestOverdueDays));
   }
-  snprintf(big[2], sizeof(big[2]), "%u/%u", habitTicked, static_cast<unsigned>(habitTotal));
-  snprintf(small[2], sizeof(small[2]), tr(STR_PLANNER_MIN_READ), static_cast<unsigned>(readMinutesToday));
-  const char* labels[3] = {tr(STR_HOME_TASKS), tr(STR_TASKS_OVERDUE), tr(STR_HABITS_TITLE)};
-
-  const int columnWidth = (right - left) / kStripColumns;
-  const int labelHeight = renderer.getLineHeight(SMALL_FONT_ID);
-  const int bigHeight = renderer.getLineHeight(UI_12_FONT_ID);
-  const int blockHeight = labelHeight * 2 + bigHeight;
-  const int blockTop = stripTop + (kStripHeight - blockHeight) / 2;
-  for (int c = 0; c < kStripColumns; ++c) {
-    const int x = left + c * columnWidth;
-    if (c > 0) renderer.drawLine(x, stripTop + 8, x, stripTop + kStripHeight - 8);
-    const int inner = columnWidth - 8;
-    auto centered = [&](int fontId, const char* text, int y, EpdFontFamily::Style style) {
-      const std::string fitted = renderer.truncatedText(fontId, text, inner, style);
-      const int w = renderer.getTextWidth(fontId, fitted.c_str(), style);
-      renderer.drawText(fontId, x + (columnWidth - w) / 2, y, fitted.c_str(), true, style);
-    };
-    centered(SMALL_FONT_ID, labels[c], blockTop, EpdFontFamily::REGULAR);
-    centered(UI_12_FONT_ID, big[c], blockTop + labelHeight, EpdFontFamily::BOLD);
-    centered(SMALL_FONT_ID, small[c], blockTop + labelHeight + bigHeight, EpdFontFamily::REGULAR);
-  }
+  snprintf(values[2], sizeof(values[2]), "%u/%u", habitTicked, static_cast<unsigned>(habitTotal));
+  snprintf(captions[2], sizeof(captions[2]), tr(STR_TASKS_PLANNER_MIN_READ), static_cast<unsigned>(readMinutesToday));
+  const flyleafstyle::StatCell cells[flyleafstyle::kStatColumns] = {
+      {tr(STR_HOME_TASKS), values[0], captions[0]},
+      {tr(STR_TASKS_OVERDUE), values[1], captions[1]},
+      {tr(STR_HABITS_TITLE), values[2], captions[2]}};
+  flyleafstyle::statStrip(renderer, left, top + kDateBlockHeight, right - left, kStripHeight, cells, UI_12_FONT_ID);
 }
 
 void TasksActivity::refreshClock() {
@@ -261,7 +246,8 @@ void TasksActivity::rebuildRowsLocked() {
   closeRouting();  // the old table maps row positions that no longer mean the same rows; the next render reopens it
   const auto& all = list.tasks();
   const auto& habitRows = habitList.habits();
-  counts = tasks::plannerCounts(all, day);
+  const tasks::LedgerSections ledger = tasks::ledgerSections(all, day);
+  counts = tasks::plannerCounts(all, day, ledger);
 
   rows.clear();
   subtitles.clear();
@@ -289,46 +275,41 @@ void TasksActivity::rebuildRowsLocked() {
   const bool habitsFolded = SETTINGS.habitsFolded != 0;
   foldDots = 0;
   if (view == View::Today) {
-    // Habits first (#158): the heading row folds the section; open, a row per Habit then "Add a habit"; folded, one line.
+    // Habits first: the heading row folds the section; open, a row per Habit then "Add a habit"; folded, one line.
     addPlainRow(RowKind::HabitsHeader, -1);
-    if (habitsFolded) {
-      if (!habitRows.empty()) {
-        addPlainRow(RowKind::HabitsFolded, -1);
-        foldDots = std::min<size_t>(habitRows.size(), habits::kMaxHabits);
-      }
-    } else {
+    if (habitsFolded && !habitRows.empty()) {
+      addPlainRow(RowKind::HabitsFolded, -1);
+      foldDots = std::min<size_t>(habitRows.size(), habits::kMaxHabits);
+    } else {  // open, or folded with no Habits yet: the first one must still be addable
       for (size_t i = 0; i < habitRows.size() && i < habits::kMaxHabits; ++i) {
         addPlainRow(RowKind::Habit, static_cast<int16_t>(i));
       }
       if (habitRows.size() < habits::kMaxHabits) addPlainRow(RowKind::AddHabit, -1);
     }
   }
-  if (view != View::Today) addPlainRow(RowKind::Add, -1);
-
   if (view == View::Today) {
-    // Ledger sections (#159): Overdue, Today (Pinned included, ending in "Add a task"), Done today. Each heading
+    // Ledger sections: Overdue, Today (Pinned included, ending in "Add a task"), Done today. Each heading
     // carries its count; Overdue and Done today appear only when they have rows.
-    const tasks::LedgerSections ledger = tasks::ledgerSections(all, day);
-    snprintf(sectionTitles[0], sizeof(sectionTitles[0]), "%s (%u)", tr(STR_TASKS_OVERDUE),
+    snprintf(sectionTitles[kOverdueTitle], sizeof(sectionTitles[kOverdueTitle]), "%s (%u)", tr(STR_TASKS_OVERDUE),
              static_cast<unsigned>(ledger.overdue.size()));
-    snprintf(sectionTitles[1], sizeof(sectionTitles[1]), "%s (%u)", tr(STR_TASKS_TODAY),
+    snprintf(sectionTitles[kTodayTitle], sizeof(sectionTitles[kTodayTitle]), "%s (%u)", tr(STR_TASKS_TODAY),
              static_cast<unsigned>(ledger.today.size()));
-    snprintf(sectionTitles[2], sizeof(sectionTitles[2]), "%s (%u)", tr(STR_TASKS_DONE_TODAY),
+    snprintf(sectionTitles[kDoneTitle], sizeof(sectionTitles[kDoneTitle]), "%s (%u)", tr(STR_TASKS_DONE_TODAY),
              static_cast<unsigned>(ledger.done.size()));
     bool first = true;
     for (size_t index : ledger.overdue) {
-      addTaskRow(index, first ? sectionTitles[0] : nullptr);
+      addTaskRow(index, first ? sectionTitles[kOverdueTitle] : nullptr);
       first = false;
     }
     first = true;
     for (size_t index : ledger.today) {
-      addTaskRow(index, first ? sectionTitles[1] : nullptr);
+      addTaskRow(index, first ? sectionTitles[kTodayTitle] : nullptr);
       first = false;
     }
-    addPlainRow(RowKind::Add, -1, first ? sectionTitles[1] : nullptr);  // an empty Today still gets its heading
+    addPlainRow(RowKind::Add, -1, first ? sectionTitles[kTodayTitle] : nullptr);  // an empty Today still gets its heading
     first = true;
     for (size_t index : ledger.done) {
-      addTaskRow(index, first ? sectionTitles[2] : nullptr);
+      addTaskRow(index, first ? sectionTitles[kDoneTitle] : nullptr);
       first = false;
     }
     rows.push_back({RowKind::OpenAll, -1});
@@ -336,6 +317,7 @@ void TasksActivity::rebuildRowsLocked() {
     rows.push_back({RowKind::Stats, -1});
     headings.push_back(nullptr);
   } else {
+    addPlainRow(RowKind::Add, -1);
     for (size_t index : tasks::allOpenRows(all, day)) addTaskRow(index, nullptr);
     bool firstDone = true;
     for (size_t index : tasks::recentDoneRows(all, day, tasks::kDoneVisibleDays)) {
@@ -480,13 +462,11 @@ void TasksActivity::switchView(View next) {
 void TasksActivity::refreshHabitInfo() {
   std::fill(std::begin(habitInfo), std::end(habitInfo), HabitInfo{});
   readMinutesToday = 0;
-  if (day.valid) {
-    int64_t from = 0;
-    int64_t to = 0;
-    tasks::dayBoundsUtc(day, from, to);
+  if (day.valid && plannerShown()) {  // only the Planner header shows it
+    const tasks::DayBounds bounds = tasks::dayBoundsUtc(day);
     uint32_t minutes = 0;
     reading::ReadingLog log(records::SdRecordIo::instance());
-    if (log.minutesRead(from, to, minutes)) readMinutesToday = minutes;
+    if (log.minutesRead(bounds.from, bounds.to, minutes)) readMinutesToday = minutes;
   }
   if (!habitsLoaded || !day.valid) return;
   tickBook.resetFailure();
@@ -1122,7 +1102,7 @@ void TasksActivity::drawOverlay() {
 
 void TasksActivity::toggleHabitsFold() {
   SETTINGS.habitsFolded = SETTINGS.habitsFolded != 0 ? 0 : 1;
-  SETTINGS.saveToFile();
+  if (!SETTINGS.saveToFile()) LOG_ERR("TASKS", "Could not save the fold state");
   {
     // Only the rows change: the Habit info is already read, so no Tick file is touched.
     RenderLock lock(*this);
@@ -1162,10 +1142,13 @@ void TasksActivity::buildScreen(UiScreen& screen) {
   // reserves that room so the title stops before it.
   const bool haveHabitRow =
       std::any_of(rows.begin(), rows.end(), [](const Row& r) { return r.kind == RowKind::Habit; });
-  if (haveHabitRow) props.valueInset = kChevronZone + kStreakSlot + kWeekStripWidth;
   const bool haveFoldLine =
       std::any_of(rows.begin(), rows.end(), [](const Row& r) { return r.kind == RowKind::HabitsFolded; });
-  if (haveFoldLine) props.valueInset = foldStripWidth(foldDots) + kFoldMargin;
+  if (haveHabitRow) {
+    props.valueInset = kChevronZone + kStreakSlot + kWeekStripWidth;
+  } else if (haveFoldLine) {
+    props.valueInset = foldStripWidth(foldDots) + kFoldMargin;
+  }
   props.toggleCenterOnRow = true;
 #if FREEINK_CAP_TOUCH
   configureSwipeDelete(screen, props);

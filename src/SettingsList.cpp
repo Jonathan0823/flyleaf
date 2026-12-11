@@ -238,8 +238,8 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   emit(SettingInfo::Value(StrId::STR_WARMTH, &CrossPointSettings::frontlightWarmth, {0, 100, 5}, "frontlightWarmth"));
 #endif
   emit(SettingInfo::Toggle(StrId::STR_FRONTLIGHT, &CrossPointSettings::frontlightOn, "frontlightOn"));
-  // Today screen: whether the Habits section is folded (persisted, no Settings row: the screen owns it).
-  emit(SettingInfo::Toggle(StrId::STR_HABITS_TITLE, &CrossPointSettings::habitsFolded, "habitsFolded"));
+  // Today screen: whether the Habits section is folded. Persisted only: no Settings row, hidden from the web.
+  emit(SettingInfo::Toggle(StrId::STR_HABITS_TITLE, &CrossPointSettings::habitsFolded, "habitsFolded").withWebHidden());
 
   // --- KOReader Sync (web-only, uses KOReaderCredentialStore) ---
   emit(SettingInfo::DynamicString(

@@ -80,17 +80,15 @@ TEST(PlannerStats, WithoutAClockOnlyPinnedTasksCount) {
 }
 
 TEST(PlannerStats, DayBoundsFollowTheTimeZone) {
-  int64_t from = 0;
-  int64_t to = 0;
   const DayContext utc = makeDayContext(kNow, 0);
-  dayBoundsUtc(utc, from, to);
-  EXPECT_EQ(kToday * 86400, from);
-  EXPECT_EQ(kToday * 86400 + 86400, to);
+  DayBounds b = dayBoundsUtc(utc);
+  EXPECT_EQ(kToday * 86400, b.from);
+  EXPECT_EQ(kToday * 86400 + 86400, b.to);
 
   const DayContext plus2 = makeDayContext(kNow, 2 * 3600);
-  dayBoundsUtc(plus2, from, to);
-  EXPECT_EQ(plus2.today * 86400 - 2 * 3600, from);
-  EXPECT_EQ(86400, to - from);
-  EXPECT_LE(from, kNow);
-  EXPECT_GT(to, kNow);
+  b = dayBoundsUtc(plus2);
+  EXPECT_EQ(plus2.today * 86400 - 2 * 3600, b.from);
+  EXPECT_EQ(86400, b.to - b.from);
+  EXPECT_LE(b.from, kNow);
+  EXPECT_GT(b.to, kNow);
 }

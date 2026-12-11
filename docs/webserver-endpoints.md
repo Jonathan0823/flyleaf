@@ -363,6 +363,29 @@ Errors are `{"error":"<code>","message":"..."}`.
 
 Plain Tasks can still be ticked without a clock.
 
+## Habits API
+
+`/api/habits` follows the Tasks API (one route, the method chooses the action, `?id=` and `?u=` in the query). Every
+response carries the device's Day in an `X-Device-Day` header while its clock is set.
+
+### `GET /api/habits`
+
+Returns `{"day":"YYYY-MM-DD"|null,"habits":[...]}`, streamed. `day` is the device's Day (`null` while the clock is
+unset). Each Habit also carries `week` (the last 7 Days, oldest first, ending today; `true` = Ticked) and `streak`
+(the current streak, counted like the device's Habit calendar); `best` is the stored best streak. Without a date
+`week` is all `false` and `streak` is 0.
+
+### `POST /api/habits/tick?id=<id>`
+
+Body `{"on":true|false[,"day":"YYYY-MM-DD"]}`. Ticks or unticks today only: any other `day` answers `400 bad_day`.
+Answers `200` with the Habit's JSON including `week` and `streak`.
+
+| Status | `error` | When |
+|--------|---------|------|
+| 400 | `bad_on`, `bad_day` | `on` is not a boolean, or `day` is not today |
+| 404 | `not_found` | No such Habit |
+| 409 | `no_clock`, `clock_behind` | The device clock is unset, or behind its newest Tick |
+
 ## Expenses API
 
 One route, `/api/expenses`, with the method choosing the action. Expenses live in one file per month of their Day, so
