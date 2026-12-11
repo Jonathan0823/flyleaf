@@ -38,8 +38,8 @@ std::string taskDetail(const Task& task, const DayContext& ctx, const std::strin
   const bool open = !task.done && !tickedToday(task, ctx);
   if (open && ctx.valid && task.hasDue && task.due < ctx.today) {
     const int64_t late = ctx.today - task.due;
-    append(out,
-           late == 1 ? std::string(labels[kLateOne]) : formatCount(labels[kLate], "%d days late", static_cast<int>(late)));
+    append(out, late == 1 ? std::string(labels[kLateOne])
+                          : formatCount(labels[kLate], "%d days late", static_cast<int>(late)));
   } else if (task.hasDue) {
     append(out, dueText);
   }

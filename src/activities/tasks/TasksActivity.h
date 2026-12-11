@@ -124,11 +124,11 @@ class TasksActivity final : public UiListActivity {
   int64_t newestTick = habits::kNoDay;  // newest Tick Day on file, for the "clock is behind" check
   int64_t newestTickFor = INT64_MIN;    // the Day newestTick was read for (read again only on a new Day)
   bool habitsLoaded = false;
-  size_t foldDots = 0;             // Habit dots on the folded line, set with the rows
+  size_t foldDots = 0;                         // Habit dots on the folded line, set with the rows
   char sectionTitles[kSectionCount][40] = {};  // "Overdue", "Today", "Done today": the Task section headings
   char sectionCounts[kSectionCount][12] = {};  // "2", "3", "1": each heading's count, drawn at its right
-  tasks::PlannerCounts counts;     // the stat strip; set with the rows
-  uint32_t readMinutesToday = 0;   // read with the Habit info, outside the render lock
+  tasks::PlannerCounts counts;                 // the stat strip; set with the rows
+  uint32_t readMinutesToday = 0;               // read with the Habit info, outside the render lock
   tasks::DayContext day;
   View view = View::Today;
   OptionPopup optionPopup;

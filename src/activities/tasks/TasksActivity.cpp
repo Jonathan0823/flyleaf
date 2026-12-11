@@ -85,7 +85,6 @@ constexpr int kPlannerHeader = FlyleafHeader::kSlimHeight;
 constexpr int kDateBlockHeight = flyleafstyle::kDateBlockHeight;
 constexpr int kPlannerHeight = kDateBlockHeight + flyleafstyle::kStatStripHeight;
 
-
 // Room for `count` elements in `v`, probed first: a failed allocation inside the vector would abort.
 template <typename V>
 bool reserveChecked(V& v, size_t count) {
@@ -199,7 +198,8 @@ void TasksActivity::drawPlanner(const int top) const {
   const flyleafstyle::StatCell cells[flyleafstyle::kStatColumns] = {{tr(STR_HOME_TASKS), values[0], captions[0]},
                                                                     {tr(STR_TASKS_OVERDUE), values[1], captions[1]},
                                                                     {tr(STR_HABITS_TITLE), values[2], captions[2]}};
-  flyleafstyle::statStrip(renderer, left, top + kDateBlockHeight, right - left, flyleafstyle::kStatStripHeight, cells, UI_12_FONT_ID);
+  flyleafstyle::statStrip(renderer, left, top + kDateBlockHeight, right - left, flyleafstyle::kStatStripHeight, cells,
+                          UI_12_FONT_ID);
 }
 
 void TasksActivity::refreshClock() {
@@ -1006,8 +1006,7 @@ void TasksActivity::onRowLongPress(int index) {
 
 #if FREEINK_CAP_TOUCH
 bool TasksActivity::canSwipeDelete(int index) const {
-  return index >= 0 && index < static_cast<int>(rows.size()) &&
-         hasMenu(rows[index].kind);
+  return index >= 0 && index < static_cast<int>(rows.size()) && hasMenu(rows[index].kind);
 }
 
 void TasksActivity::swipeDelete(int index) { onRowLongPress(index); }
