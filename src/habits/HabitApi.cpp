@@ -1,5 +1,7 @@
 #include "HabitApi.h"
 
+#include <algorithm>
+
 #include "HabitWeek.h"
 
 namespace habits::api {
@@ -113,7 +115,8 @@ bool readLink(std::string_view body, LinkRequest& req, Response& out) {
 
 }  // namespace
 
-std::string habitJson(const Habit& h) {
+namespace {
+std::string habitJsonWithBest(const Habit& h, uint32_t best) {
   records::LineWriter w;
   w.str("id", std::string_view(h.id)).str("title", std::string_view(h.title));
   if (h.link == Link::None) {
@@ -124,13 +127,16 @@ std::string habitJson(const Habit& h) {
                                           : "expense")
         .num("amount", h.amount);
   }
-  w.num("best", h.best)
+  w.num("best", best)
       .num("created", h.created)
       .num("updated", h.updated)
       .num("version", h.version)
       .boolean("readOnly", h.version > kSchemaVersion);
   return w.finish();
 }
+}  // namespace
+
+std::string habitJson(const Habit& h) { return habitJsonWithBest(h, h.best); }
 
 std::string habitHistoryJson(const Habit& h, TickBook& book, const tasks::DayContext& ctx) {
   // The same strip and streak the Today screen shows (HabitWeek); all false / 0 while the clock is unset.
@@ -146,8 +152,8 @@ std::string habitHistoryJson(const Habit& h, TickBook& book, const tasks::DayCon
     week += strip.ticked[i] ? "true" : "false";
   }
   week += "]";
-  // habitJson ends with "}": reopen it and add the two history members.
-  std::string json = habitJson(h);
+  // Best as the Habit calendar shows it: the stored best, or the current streak when that is longer.
+  std::string json = habitJsonWithBest(h, std::max<uint32_t>(h.best, streak));
   json.pop_back();
   json += ",\"week\":" + week + ",\"streak\":" + std::to_string(streak) + "}";
   return json;
@@ -184,7 +190,8 @@ Response tick(HabitList& list, TickBook& book, std::string_view idView, std::str
   const Habit* h = list.find(id);
   if (!h) return error(404, "not_found", "No such Habit");
   if (h->version > kSchemaVersion) return failure(R::NewerSchema);
-  const TickResult r = setTick(list, book, id, ctx.today, on, /*automatic=*/false, ctx, book.newestDay(ctx.today), random);
+  const TickResult r =
+      setTick(list, book, id, ctx.today, on, /*automatic=*/false, ctx, book.newestDay(ctx.today), random);
   switch (r) {
     case TickResult::Ok:
       break;
