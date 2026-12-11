@@ -8,18 +8,21 @@
 #include <vector>
 
 #include "TaskRules.h"
+#include "records/PsramAllocator.h"
 
 // The Task sections of the Today screen (Overdue, Today with Pinned, Done today) and the detail line under a row.
 // Pure and host-tested; the sections use the same rules as the stat strip, so the counts match the rows.
 namespace tasks {
 
 struct LedgerSections {
-  std::vector<size_t> overdue;  // indexes into the Task vector, oldest due first
-  std::vector<size_t> today;    // due today, then Pinned
-  std::vector<size_t> done;     // done today, newest first
+  using Indexes = std::vector<size_t, records::PsramAllocator<size_t>>;
+  Indexes overdue;  // indexes into the Task vector, oldest due first
+  Indexes today;    // due today, then Pinned
+  Indexes done;     // done today, newest first
 };
 
-LedgerSections ledgerSections(std::span<const Task> tasks, const DayContext& ctx);
+// Fills `out` (in PSRAM, sized with a probe first). False = out of memory, and `out` is left empty.
+bool ledgerSections(std::span<const Task> tasks, const DayContext& ctx, LedgerSections& out);
 
 // Translated texts for the detail line. `late`, `repeatsEvery` take one %d; a format with any other conversion falls
 // back to the English text (undefined behaviour in snprintf otherwise).

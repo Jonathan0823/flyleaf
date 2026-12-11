@@ -38,7 +38,7 @@ class HabitDetailActivity final : public Activity {
 
   Layout layout();                               // also places the shared calendar grid
   habits::MonthArrow arrowFor(int delta) const;  // the neighbouring month an arrow leads to
-  void drawStrip(const Layout& l);
+  bool drawStrip(const Layout& l);               // false when the shown month could not be read
   void drawMonthRow(const Layout& l);
   bool dayRolledOver();
   void refreshToday();  // the clock, the Day, the newest Tick

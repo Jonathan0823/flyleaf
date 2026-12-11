@@ -40,6 +40,10 @@ int shadeLevel(int64_t spend, int64_t biggest);
 // The amount in a calendar cell: "999", "49k" (thousands, cut), "1.2M" (millions, one decimal). Empty for 0.
 std::string shortAmount(int64_t amount);
 
+// shortAmount in whole millions ("1M" for 1,200,000; rounded half up) for cells too narrow for "1.2M". Below a
+// million it equals shortAmount.
+std::string compactAmount(int64_t amount);
+
 // The Day one step from `selected` (delta -1 or +1), crossing months. Stays put at the first Day of 1970 and at
 // `today` (a future Day cannot be selected).
 int64_t stepDay(int64_t selected, int delta, int64_t today);

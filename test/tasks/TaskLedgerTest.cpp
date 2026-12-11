@@ -32,7 +32,8 @@ Task make(const char* id, int64_t due = -1, bool pinned = false, bool done = fal
 
 TEST(TaskLedger, EmptyListHasEmptySections) {
   const TaskVec tasks;
-  const LedgerSections s = ledgerSections(tasks, makeDayContext(kNow, 0));
+  LedgerSections s;
+  ASSERT_TRUE(ledgerSections(tasks, makeDayContext(kNow, 0), s));
   EXPECT_TRUE(s.overdue.empty());
   EXPECT_TRUE(s.today.empty());
   EXPECT_TRUE(s.done.empty());
@@ -44,7 +45,8 @@ TEST(TaskLedger, SplitsOverdueTodayAndDoneToday) {
   tasks.push_back(make("due", kToday));
   tasks.push_back(make("later", kToday + 5));  // not on Today
   tasks.push_back(make("finished", kToday, false, true, kNow - 60));
-  const LedgerSections s = ledgerSections(tasks, makeDayContext(kNow, 0));
+  LedgerSections s;
+  ASSERT_TRUE(ledgerSections(tasks, makeDayContext(kNow, 0), s));
   ASSERT_EQ(1u, s.overdue.size());
   EXPECT_EQ(0u, s.overdue[0]);
   ASSERT_EQ(1u, s.today.size());
@@ -57,7 +59,8 @@ TEST(TaskLedger, PinnedTasksJoinTheTodaySectionAfterTheDueOnes) {
   TaskVec tasks;
   tasks.push_back(make("pin", -1, true));
   tasks.push_back(make("due", kToday));
-  const LedgerSections s = ledgerSections(tasks, makeDayContext(kNow, 0));
+  LedgerSections s;
+  ASSERT_TRUE(ledgerSections(tasks, makeDayContext(kNow, 0), s));
   ASSERT_EQ(2u, s.today.size());
   EXPECT_EQ(1u, s.today[0]);
   EXPECT_EQ(0u, s.today[1]);
@@ -67,10 +70,25 @@ TEST(TaskLedger, WithoutAClockOnlyPinnedTasksShowAndNothingIsOverdue) {
   TaskVec tasks;
   tasks.push_back(make("late", 100));
   tasks.push_back(make("pin", -1, true));
-  const LedgerSections s = ledgerSections(tasks, DayContext{});
+  LedgerSections s;
+  ASSERT_TRUE(ledgerSections(tasks, DayContext{}, s));
   EXPECT_TRUE(s.overdue.empty());
   ASSERT_EQ(1u, s.today.size());
   EXPECT_EQ(1u, s.today[0]);
+}
+
+TEST(TaskLedger, OutOfMemoryLeavesTheSectionsEmpty) {
+  TaskVec tasks;
+  tasks.push_back(make("late", kToday - 3));
+  tasks.push_back(make("due", kToday));
+  records::psram::hostAllocBudget() = 0;
+  LedgerSections s;
+  const bool ok = ledgerSections(tasks, makeDayContext(kNow, 0), s);
+  records::psram::hostAllocBudget() = -1;
+  EXPECT_FALSE(ok);
+  EXPECT_TRUE(s.overdue.empty());
+  EXPECT_TRUE(s.today.empty());
+  EXPECT_TRUE(s.done.empty());
 }
 
 TEST(TaskLedger, DetailNamesHowLateAnOverdueTaskIs) {

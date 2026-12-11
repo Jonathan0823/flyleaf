@@ -23,7 +23,9 @@ struct WeekStrip {
 WeekStrip weekStrip(const TickedFn& ticked, int64_t today);
 
 // The Habits still left today for the folded Today section: the titles of the unticked ones, in order, joined with
-// ", ". Empty when every Habit is ticked (or there are none). `titles` and `tickedToday` have the same length.
-std::string leftToday(std::span<const std::string_view> titles, std::span<const bool> tickedToday);
+// ", ", written NUL-terminated into `out` (no allocation). A list longer than `out` is cut at a character boundary
+// and ends in "\xE2\x80\xA6". Empty when every Habit is ticked (or there are none). `titles` and `tickedToday` have
+// the same length.
+void leftToday(std::span<const std::string_view> titles, std::span<const bool> tickedToday, std::span<char> out);
 
 }  // namespace habits

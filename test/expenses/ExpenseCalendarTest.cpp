@@ -87,6 +87,11 @@ TEST(ShortAmount, ThousandsAreKAndMillionsAreM) {
   EXPECT_EQ(shortAmount(1249999), "1.2M");
   EXPECT_EQ(shortAmount(1250000), "1.3M");
   EXPECT_EQ(shortAmount(kMaxAmount), "1000.0M");
+  // Whole millions for the narrowest calendar cells; below a million the same as shortAmount.
+  EXPECT_EQ(compactAmount(999999), "999k");
+  EXPECT_EQ(compactAmount(1200000), "1M");
+  EXPECT_EQ(compactAmount(1499999), "1M");
+  EXPECT_EQ(compactAmount(1500000), "2M");
 }
 
 TEST(StepDay, MovesOneDayAndCrossesIntoOtherMonths) {

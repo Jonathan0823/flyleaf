@@ -15,7 +15,9 @@ PlannerCounts plannerCounts(std::span<const Task> tasks, const DayContext& ctx, 
 }
 
 PlannerCounts plannerCounts(std::span<const Task> tasks, const DayContext& ctx) {
-  return plannerCounts(tasks, ctx, ledgerSections(tasks, ctx));
+  LedgerSections sections;
+  ledgerSections(tasks, ctx, sections);  // out of memory: empty sections, so zero counts
+  return plannerCounts(tasks, ctx, sections);
 }
 
 DayBounds dayBoundsUtc(const DayContext& ctx) {

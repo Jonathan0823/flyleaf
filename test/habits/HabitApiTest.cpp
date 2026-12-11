@@ -322,6 +322,26 @@ TEST(HabitApiHistory, BadRequestsGet4xx) {
   EXPECT_EQ(api::tick(f.list, f.book, records::makeId(kNow * 1000, 999), R"({"on":true})", f.ctx, 9).status, 404);
 }
 
+TEST(HabitApiHistory, AnUnreadableTickMonthIsUnknownHistoryNotUnticked) {
+  HistoryFixture f;
+  f.tickDay(-1);
+  f.tickDay(0);
+  f.io.failReads = true;
+  TickBook fresh{f.ticks};  // nothing cached: the month must be read now
+  std::string out;
+  api::listJson(f.list, fresh, f.ctx, [&](std::string_view piece) { out.append(piece); });
+  EXPECT_TRUE(records::isCompleteObject(out)) << out;
+  EXPECT_TRUE(has(out, "\"week\":null,\"streak\":null")) << out;
+  EXPECT_FALSE(has(out, "\"week\":[")) << out;
+}
+
+TEST(HabitApiHistory, MissingTickFilesAreAnEmptyHistory) {
+  HistoryFixture f;
+  const std::string out = f.listed();
+  EXPECT_TRUE(has(out, "\"week\":[false,false,false,false,false,false,false]")) << out;
+  EXPECT_TRUE(has(out, "\"streak\":0")) << out;
+}
+
 TEST(HabitApiHistory, WithoutADateNothingIsRecorded) {
   HistoryFixture f;
   const tasks::DayContext none = tasks::makeDayContext(0, 0);

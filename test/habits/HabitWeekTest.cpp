@@ -52,13 +52,33 @@ TEST(HabitWeek, StreakReachesBeyondTheSevenDotsOfTheStrip) {
 TEST(HabitWeek, LeftTodayListsTheUntickedTitlesInOrder) {
   const std::vector<std::string_view> titles = {"Read", "Run", "Stretch"};
   const bool ticked[3] = {false, true, false};
-  EXPECT_EQ("Read, Stretch", habits::leftToday(titles, ticked));
+  char out[64];
+  habits::leftToday(titles, ticked, out);
+  EXPECT_STREQ("Read, Stretch", out);
 }
 
 TEST(HabitWeek, LeftTodayIsEmptyWhenAllAreTicked) {
   const std::vector<std::string_view> titles = {"Read", "Run"};
   const bool ticked[2] = {true, true};
-  EXPECT_EQ("", habits::leftToday(titles, ticked));
+  char out[64];
+  habits::leftToday(titles, ticked, out);
+  EXPECT_STREQ("", out);
 }
 
-TEST(HabitWeek, LeftTodayIsEmptyWithoutHabits) { EXPECT_EQ("", habits::leftToday({}, {})); }
+TEST(HabitWeek, LeftTodayIsEmptyWithoutHabits) {
+  char out[8] = "x";
+  habits::leftToday({}, {}, out);
+  EXPECT_STREQ("", out);
+}
+
+TEST(HabitWeek, LeftTodayIsCutWithAnEllipsisAtACharacterBoundary) {
+  // "Read, Caf\xC3\xA9 time" in 13 bytes: 10 fit before the 3-byte ellipsis, but the 10th would split "\xC3\xA9".
+  const std::vector<std::string_view> titles = {"Read", "Caf\xC3\xA9 time"};
+  const bool ticked[2] = {false, false};
+  char out[14];
+  habits::leftToday(titles, ticked, out);
+  EXPECT_STREQ("Read, Caf\xE2\x80\xA6", out);
+  char roomy[64];
+  habits::leftToday(titles, ticked, roomy);
+  EXPECT_STREQ("Read, Caf\xC3\xA9 time", roomy);
+}

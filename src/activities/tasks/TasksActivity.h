@@ -130,6 +130,8 @@ class TasksActivity final : public UiListActivity {
   tasks::PlannerCounts counts;                 // the stat strip; set with the rows
   uint32_t readMinutesToday = 0;               // read with the Habit info, outside the render lock
   tasks::DayContext day;
+  tasks::DayContext infoFor;  // the Day habitInfo and readMinutesToday were read for
+  bool infoStale = false;     // the rows were built for a later Day than infoFor: finishEdit() reads it again
   View view = View::Today;
   OptionPopup optionPopup;
   bool outOfMemoryShown = false;

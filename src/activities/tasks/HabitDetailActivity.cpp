@@ -166,21 +166,30 @@ habits::MonthArrow HabitDetailActivity::arrowFor(const int delta) const {
 }
 
 // The stat strip: Streak, Best and the shown month's Days ticked, from the same cached Tick file as the grid.
-void HabitDetailActivity::drawStrip(const Layout& l) {
+// False when that month's file could not be read: the count shows "-" and the grid must not show Ticks either.
+bool HabitDetailActivity::drawStrip(const Layout& l) {
   char monthName[24];
   listItem(tr(STR_HABITS_MONTHS), cal.month() - 1, monthName, sizeof(monthName));
+  book.resetFailure();
   const habits::MonthStats ms =
       habits::monthStats(cal.year(), cal.month(), today.today, [&](int64_t day) { return book.ticked(habitId, day); });
+  const bool monthRead = !book.readFailed();
+  if (!monthRead) LOG_ERR("HABIT", "Could not read the Ticks of %d-%02d", cal.year(), cal.month());
   char values[3][16];
   snprintf(values[0], sizeof(values[0]), "%u", static_cast<unsigned>(streak));
   snprintf(values[1], sizeof(values[1]), "%u", static_cast<unsigned>(best));
-  snprintf(values[2], sizeof(values[2]), "%u/%u", static_cast<unsigned>(ms.ticked),
-           static_cast<unsigned>(ms.daysSoFar));
+  if (monthRead) {
+    snprintf(values[2], sizeof(values[2]), "%u/%u", static_cast<unsigned>(ms.ticked),
+             static_cast<unsigned>(ms.daysSoFar));
+  } else {
+    snprintf(values[2], sizeof(values[2]), "-");
+  }
   const flyleafstyle::StatCell cells[flyleafstyle::kStatColumns] = {
       {tr(STR_HABITS_STREAK_LABEL), values[0], tr(STR_HABITS_DAYS_NOW)},
       {tr(STR_HABITS_BEST_LABEL), values[1], tr(STR_HABITS_DAYS)},
       {monthName, values[2], tr(STR_HABITS_DAYS_TICKED)}};
   flyleafstyle::statStrip(renderer, l.left, l.stripY, l.width, l.stripH, cells, UI_10_FONT_ID);
+  return monthRead;
 }
 
 // "<  Nov"   December 2026   "Jan  >": framed arrows naming the neighbouring months. The next-month arrow is dashed
@@ -336,7 +345,8 @@ void HabitDetailActivity::render(RenderLock&&) {
   const Layout l = layout();
   if (habit != nullptr) {
     if (today.valid && cal.year() != 0) {
-      drawStrip(l);
+      // One read of the month for both: a failed read is not cached, so the grid could otherwise disagree.
+      const bool monthRead = drawStrip(l);
       drawMonthRow(l);
 
       for (int c = 0; c < 7; ++c) {
@@ -347,7 +357,7 @@ void HabitDetailActivity::render(RenderLock&&) {
       }
 
       cal.forEachCell([&](const int dom, const int64_t d, const calendar::CellRect& r) {
-        const bool ticked = book.ticked(habitId, d);
+        const bool ticked = monthRead && book.ticked(habitId, d);
         if (ticked) renderer.fillRect(r.x + 4, r.y + 4, r.w - 8, r.h - 8, true);
         if (d == today.today) renderer.drawRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 2, true);
         char number[8];
