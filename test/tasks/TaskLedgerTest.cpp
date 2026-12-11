@@ -91,6 +91,19 @@ TEST(TaskLedger, OutOfMemoryLeavesTheSectionsEmpty) {
   EXPECT_TRUE(s.done.empty());
 }
 
+TEST(TaskLedger, TasksThatCannotShowNeedNoMemory) {
+  TaskVec tasks;
+  for (int i = 0; i < 500; ++i) tasks.push_back(make("later", kToday + 5));  // future, unpinned: no rows
+  records::psram::hostAllocBudget() = 0;
+  LedgerSections s;
+  const bool ok = ledgerSections(tasks, makeDayContext(kNow, 0), s);
+  records::psram::hostAllocBudget() = -1;
+  EXPECT_TRUE(ok);
+  EXPECT_TRUE(s.overdue.empty());
+  EXPECT_TRUE(s.today.empty());
+  EXPECT_TRUE(s.done.empty());
+}
+
 TEST(TaskLedger, DetailNamesHowLateAnOverdueTaskIs) {
   const DayContext ctx = makeDayContext(kNow, 0);
   EXPECT_EQ("3 days late", taskDetail(make("a", kToday - 3), ctx, "Mon 7 Dec", kEnglish));

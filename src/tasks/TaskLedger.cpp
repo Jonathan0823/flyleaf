@@ -21,8 +21,15 @@ bool reserveExact(V& v, const size_t count) {
 
 bool ledgerSections(std::span<const Task> tasks, const DayContext& ctx, LedgerSections& out) {
   out = LedgerSections{};
-  // todayRows and recentDoneRows build their own lists first (at most one entry per Task): probe for those too.
-  if (!records::psram::canAllocate(tasks.size() * (sizeof(TodayRow) + sizeof(size_t)))) return false;
+  // todayRows and recentDoneRows build their own lists first. Probe for those only as far as rows can exist: open
+  // Tasks that are Pinned or due by today, and Tasks done today (a superset of both lists).
+  size_t candidates = 0;
+  for (const Task& t : tasks) {
+    const bool onToday = !t.done && (t.pinned || (ctx.valid && t.hasDue && t.due <= ctx.today));
+    const bool doneToday = ctx.valid && t.doneAt > 0 && dayOf(t.doneAt, ctx.utcOffset) == ctx.today;
+    if (onToday || doneToday) ++candidates;
+  }
+  if (candidates > 0 && !records::psram::canAllocate(candidates * (sizeof(TodayRow) + sizeof(size_t)))) return false;
   const std::vector<TodayRow> rows = todayRows(tasks, ctx);
   const std::vector<size_t> done = recentDoneRows(tasks, ctx, 0);
   const auto overdue = static_cast<size_t>(

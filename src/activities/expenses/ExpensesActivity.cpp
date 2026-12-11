@@ -858,12 +858,12 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
       renderer.drawText(numberFont, nx, ty, number, ink, numberStyle);
       if (d == day.today) renderer.drawLine(nx, ty + sh - 1, nx + tw, ty + sh - 1, 2, ink);
       // "1.2M" can be too wide beside the number: fall back to whole millions ("1M") before dropping the amount.
-      std::string compact;
+      char compact[12];
       const char* shown = label;
       int sw = lw;
       if (hasLabel && tw + sw + 12 > bw) {
-        compact = expenses::compactAmount(amount);
-        shown = compact.c_str();
+        expenses::compactAmount(amount, compact);
+        shown = compact;
         sw = renderer.getTextWidth(SMALL_FONT_ID, shown, EpdFontFamily::REGULAR);
       }
       if (hasLabel && tw + sw + 12 <= bw) {

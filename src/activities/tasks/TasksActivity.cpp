@@ -85,8 +85,6 @@ constexpr int kPlannerHeader = FlyleafHeader::kSlimHeight;
 constexpr int kDateBlockHeight = flyleafstyle::kDateBlockHeight;
 constexpr int kPlannerHeight = kDateBlockHeight + flyleafstyle::kStatStripHeight;
 
-constexpr size_t kFoldedLeftBytes = 128;  // the folded Habits line: the names still left today
-
 // Room for `count` elements in `v`, probed first: a failed allocation inside the vector would abort.
 template <typename V>
 bool reserveChecked(V& v, size_t count) {
@@ -349,23 +347,20 @@ void TasksActivity::rebuildRowsLocked() {
   for (size_t i = 0; i < rows.size(); ++i) {
     if (rows[i].kind == RowKind::HabitsFolded) {
       // The names still left today (cut with an ellipsis on screen); the dots are drawn over the right end of the row.
-      std::array<std::string_view, habits::kMaxHabits> titles{};
-      std::array<bool, habits::kMaxHabits> tickedToday{};
+      // Bounded, in the activity's own workspace (not the stack): the row is cut on screen anyway.
+      FoldedSummary& w = foldedSummary;
       for (size_t h = 0; h < foldDots; ++h) {
-        titles[h] = std::string_view(habitRows[h].title.data(), habitRows[h].title.size());
-        tickedToday[h] = habitInfo[h].ticked;
+        w.titles[h] = std::string_view(habitRows[h].title.data(), habitRows[h].title.size());
+        w.tickedToday[h] = habitInfo[h].ticked;
       }
-      // Bounded, on the stack: the row is cut with an ellipsis on screen anyway.
-      char left[kFoldedLeftBytes];
-      habits::leftToday(std::span<const std::string_view>(titles.data(), foldDots),
-                        std::span<const bool>(tickedToday.data(), foldDots), left);
-      char text[kFoldedLeftBytes + 64];
-      if (left[0] == '\0') {
-        snprintf(text, sizeof(text), "%s", tr(STR_HABITS_ALL_DONE));
+      habits::leftToday(std::span<const std::string_view>(w.titles.data(), foldDots),
+                        std::span<const bool>(w.tickedToday.data(), foldDots), w.left);
+      if (w.left[0] == '\0') {
+        snprintf(w.text, sizeof(w.text), "%s", tr(STR_HABITS_ALL_DONE));
       } else {
-        snprintf(text, sizeof(text), tr(STR_HABITS_LEFT), left);
+        snprintf(w.text, sizeof(w.text), tr(STR_HABITS_LEFT), w.left);
       }
-      records::assignChecked(labels[i], text);  // on failure the row shows no names
+      records::assignChecked(labels[i], w.text);  // on failure the row shows no names
       continue;
     }
     if (rows[i].kind != RowKind::Task) continue;

@@ -53,11 +53,18 @@ std::string shortAmount(const int64_t amount) {
   return text;
 }
 
-std::string compactAmount(const int64_t amount) {
-  if (amount < 1'000'000) return shortAmount(amount);
-  char text[24];
-  snprintf(text, sizeof(text), "%lldM", static_cast<long long>((amount + 500'000) / 1'000'000));
-  return text;
+void compactAmount(const int64_t amount, const std::span<char> out) {
+  if (out.empty()) return;
+  const auto n = static_cast<long long>(amount);
+  if (amount <= 0) {
+    out[0] = '\0';
+  } else if (amount < 1000) {
+    snprintf(out.data(), out.size(), "%lld", n);
+  } else if (amount < 1'000'000) {
+    snprintf(out.data(), out.size(), "%lldk", n / 1000);
+  } else {
+    snprintf(out.data(), out.size(), "%lldM", (n + 500'000) / 1'000'000);
+  }
 }
 
 int64_t stepDay(const int64_t selected, const int delta, const int64_t today) {
