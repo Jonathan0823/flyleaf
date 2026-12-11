@@ -1144,14 +1144,19 @@ void TasksActivity::drawOverlay() {
     snprintf(streakText, sizeof(streakText), "%u", static_cast<unsigned>(info.streak));
     const int numberHeight = renderer.getLineHeight(UI_10_FONT_ID);
     const int unitHeight = renderer.getLineHeight(SMALL_FONT_ID);
-    const int streakTop = cy - (numberHeight + unitHeight) / 2;
+    // "days" goes under the number only when both lines fit the row (button-only rows are too short); the heading's
+    // "Streak" label still names the column.
+    const bool showUnit = numberHeight + unitHeight <= hit.rect.height;
+    const int streakTop = cy - (showUnit ? numberHeight + unitHeight : numberHeight) / 2;
     const int streakRight = hit.rect.right() - kChevronZone;
     renderer.drawText(UI_10_FONT_ID,
                       streakRight - renderer.getTextWidth(UI_10_FONT_ID, streakText, EpdFontFamily::BOLD), streakTop,
                       streakText, ink, EpdFontFamily::BOLD);
-    const char* unit = tr(STR_HABITS_DAYS);
-    renderer.drawText(SMALL_FONT_ID, streakRight - renderer.getTextWidth(SMALL_FONT_ID, unit), streakTop + numberHeight,
-                      unit, ink);
+    if (showUnit) {
+      const char* unit = tr(STR_HABITS_DAYS);
+      renderer.drawText(SMALL_FONT_ID, streakRight - renderer.getTextWidth(SMALL_FONT_ID, unit),
+                        streakTop + numberHeight, unit, ink);
+    }
     int x = hit.rect.right() - kChevronZone - kStreakSlot - kWeekStripWidth;
     for (int d = 0; d < habits::kWeekDays; ++d) {
       const int top = cy - kWeekDot / 2;

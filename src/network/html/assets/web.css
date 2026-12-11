@@ -1787,6 +1787,17 @@ body.web-ui  {
   opacity: .6;
 }
 
+/* The Habit tick is the row's only control: keep the 28px box but give it a 44px hit area. */
+.web-ui .tk-hrow .tk-tick  {
+  position: relative;
+}
+
+.web-ui .tk-hrow .tk-tick::after  {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
 .web-ui .tk-main  {
   flex: 1;
   min-width: 0;
