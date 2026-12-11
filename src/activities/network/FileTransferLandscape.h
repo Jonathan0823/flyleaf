@@ -13,8 +13,6 @@ struct FileTransferLandscapeView {
   std::string_view ssid;          // AP mode: the network to join (also the Wi-Fi QR payload)
   std::string_view primaryUrl;    // the address the QR code opens
   std::string_view secondaryUrl;  // fallback address, already prefixed ("or http://...")
-  std::string_view tasksUrl;      // the Tasks page
-  std::string_view expensesUrl;   // the Expenses page
 };
 
 void drawFileTransferLandscape(GfxRenderer& renderer, const FileTransferLandscapeView& view);
