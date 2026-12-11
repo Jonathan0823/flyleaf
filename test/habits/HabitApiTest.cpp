@@ -2,6 +2,7 @@
 
 #include "FakeRecordIo.h"
 #include "HabitApi.h"
+#include "HabitTicker.h"
 #include "records/RecordId.h"
 
 using namespace habits;
@@ -162,7 +163,9 @@ TEST(HabitApi, ANewerSchemaHabitIs403) {
   EXPECT_EQ(api::remove(list, id, 0, kNow).status, 403);
   EXPECT_EQ(f.io.files[kPath], text);
   std::string out;
-  api::listJson(list, [&](std::string_view piece) { out.append(piece); });
+  TickLog ticks(f.io);
+  TickBook book(ticks);
+  api::listJson(list, book, tasks::makeDayContext(kNow, 0), [&](std::string_view piece) { out.append(piece); });
   EXPECT_TRUE(has(out, "\"readOnly\":true"));
 }
 
@@ -181,7 +184,147 @@ TEST(HabitApi, ListIsStreamedAsOneJsonObject) {
   f.created(R"({"title":"a"})", 1);
   f.created(R"({"title":"b"})", 2);
   std::string out;
-  api::listJson(f.list, [&](std::string_view piece) { out.append(piece); });
+  TickLog ticks(f.io);
+  TickBook book(ticks);
+  api::listJson(f.list, book, tasks::makeDayContext(kNow, 0), [&](std::string_view piece) { out.append(piece); });
   EXPECT_TRUE(records::isCompleteObject(out)) << out;
   EXPECT_TRUE(has(out, "\"habits\":["));
+}
+
+// --- History and today's Tick (#152) -----------------------------------------------------------------
+
+namespace {
+constexpr int64_t kDayLen = 86400;
+
+// Today is 2026-03-02 (offset 0), so the last 7 Days (Feb 24 .. Mar 2) cross a month boundary.
+struct HistoryFixture {
+  FakeRecordIo io;
+  HabitList list{io};
+  TickLog ticks{io};
+  TickBook book{ticks};
+  int64_t today = tasks::dayOfCivil(2026, 3, 2);
+  int64_t now = today * kDayLen + 43200;
+  tasks::DayContext ctx = tasks::makeDayContext(now, 0);
+  std::string id;
+  HistoryFixture() {
+    list.load();
+    list.add("Floss", Link::None, 0, now - 40 * kDayLen, 1, &id);
+  }
+  void tickDay(int64_t offset, bool automatic = false) {
+    ASSERT_EQ(setTick(list, book, id, today + offset, true, automatic, ctx, book.newestDay(today), 5), TickResult::Ok);
+  }
+  std::string listed() {
+    std::string out;
+    api::listJson(list, book, ctx, [&](std::string_view piece) { out.append(piece); });
+    return out;
+  }
+  api::Response tick(const std::string& body) { return api::tick(list, book, id, body, ctx, 9); }
+};
+}  // namespace
+
+TEST(HabitApiHistory, ListCarriesTheDevicesDay) {
+  HistoryFixture f;
+  const std::string out = f.listed();
+  EXPECT_TRUE(records::isCompleteObject(out)) << out;
+  EXPECT_TRUE(has(out, "\"day\":\"2026-03-02\"")) << out;
+}
+
+TEST(HabitApiHistory, WeekIsOldestFirstEndingTodayAcrossAMonthBoundary) {
+  HistoryFixture f;
+  f.tickDay(-6);  // Feb 24
+  f.tickDay(-3);  // Feb 27
+  f.tickDay(-2);  // Feb 28
+  f.tickDay(-1);  // Mar 1
+  const std::string out = f.listed();
+  EXPECT_TRUE(has(out, "\"week\":[true,false,false,true,true,true,false]")) << out;
+}
+
+TEST(HabitApiHistory, StreaksStayAliveWhileTodayIsPendingAndStopAtAMissedDay) {
+  HistoryFixture f;
+  f.tickDay(-3);
+  f.tickDay(-2);
+  f.tickDay(-1);
+  std::string out = f.listed();
+  EXPECT_TRUE(has(out, "\"streak\":3")) << out;
+  EXPECT_TRUE(has(out, "\"best\":3")) << out;
+
+  HistoryFixture g;
+  g.tickDay(-5);
+  g.tickDay(-4);
+  g.tickDay(-3);  // Today and yesterday missed
+  out = g.listed();
+  EXPECT_TRUE(has(out, "\"streak\":0")) << out;
+  EXPECT_TRUE(has(out, "\"best\":3")) << out;
+}
+
+TEST(HabitApiHistory, StreakCountsBackAcrossTheMonthBoundary) {
+  HistoryFixture f;
+  f.tickDay(-3);  // Feb 27
+  f.tickDay(-2);
+  f.tickDay(-1);
+  f.tickDay(0);
+  EXPECT_TRUE(has(f.listed(), "\"streak\":4"));
+}
+
+TEST(HabitApiHistory, TickingTodayShowsOnTheDeviceAndInTheResponse) {
+  HistoryFixture f;
+  const auto r = f.tick(R"({"on":true})");
+  ASSERT_EQ(r.status, 200) << r.body;
+  EXPECT_TRUE(has(r.body, "\"week\":[false,false,false,false,false,false,true]")) << r.body;
+  EXPECT_TRUE(has(r.body, "\"streak\":1")) << r.body;
+  EXPECT_TRUE(f.book.ticked(f.id, f.today));
+  // Ticking again is a no-op, never a second Tick.
+  EXPECT_EQ(f.tick(R"({"on":true})").status, 200);
+  EXPECT_EQ(f.book.state(f.id, f.today), TickState::Live);
+}
+
+TEST(HabitApiHistory, UntickingTodayTakesTheTickBack) {
+  HistoryFixture f;
+  ASSERT_EQ(f.tick(R"({"on":true})").status, 200);
+  const auto r = f.tick(R"({"on":false})");
+  ASSERT_EQ(r.status, 200) << r.body;
+  EXPECT_TRUE(has(r.body, "\"week\":[false,false,false,false,false,false,false]")) << r.body;
+  EXPECT_FALSE(f.book.ticked(f.id, f.today));
+}
+
+TEST(HabitApiHistory, UntickingAnAutomaticTickHoldsForTheRestOfTheDay) {
+  HistoryFixture f;
+  f.tickDay(0, /*automatic=*/true);
+  ASSERT_EQ(f.tick(R"({"on":false})").status, 200);
+  EXPECT_EQ(f.book.state(f.id, f.today), TickState::UndoneAuto);
+}
+
+TEST(HabitApiHistory, AnotherDayThanTodayIsRejectedAndNothingIsWritten) {
+  HistoryFixture f;
+  const std::string before = f.io.files.count("/.flyleaf/ticks/2026-03.jsonl") ? f.io.files["/.flyleaf/ticks/2026-03.jsonl"] : "";
+  for (const char* body : {R"({"on":true,"day":"2026-03-01"})", R"({"on":true,"day":"2026-03-03"})"}) {
+    const auto r = f.tick(body);
+    EXPECT_EQ(r.status, 400) << body;
+    EXPECT_TRUE(has(r.body, "bad_day")) << r.body;
+  }
+  EXPECT_FALSE(f.book.ticked(f.id, f.today - 1));
+  EXPECT_EQ(f.io.files.count("/.flyleaf/ticks/2026-03.jsonl") ? f.io.files["/.flyleaf/ticks/2026-03.jsonl"] : "", before);
+  // Today spelled out is fine.
+  EXPECT_EQ(f.tick(R"({"on":true,"day":"2026-03-02"})").status, 200);
+}
+
+TEST(HabitApiHistory, BadRequestsGet4xx) {
+  HistoryFixture f;
+  EXPECT_EQ(f.tick("not json").status, 400);
+  EXPECT_EQ(f.tick(R"({})").status, 400);
+  EXPECT_EQ(f.tick(R"({"on":"yes"})").status, 400);
+  EXPECT_EQ(f.tick(R"({"on":true,"day":5})").status, 400);
+  EXPECT_EQ(api::tick(f.list, f.book, records::makeId(kNow * 1000, 999), R"({"on":true})", f.ctx, 9).status, 404);
+}
+
+TEST(HabitApiHistory, WithoutADateNothingIsRecorded) {
+  HistoryFixture f;
+  const tasks::DayContext none = tasks::makeDayContext(0, 0);
+  const auto r = api::tick(f.list, f.book, f.id, R"({"on":true})", none, 9);
+  EXPECT_EQ(r.status, 409);
+  EXPECT_TRUE(has(r.body, "no_clock"));
+  std::string out;
+  api::listJson(f.list, f.book, none, [&](std::string_view piece) { out.append(piece); });
+  EXPECT_TRUE(records::isCompleteObject(out)) << out;
+  EXPECT_TRUE(has(out, "\"day\":null")) << out;
 }

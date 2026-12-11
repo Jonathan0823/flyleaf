@@ -308,6 +308,7 @@ void CrossPointWebServer::begin() {
   server->on("/tasks", HTTP_GET, [this] { handleTasksPage(); });
   server->on("/api/tasks", HTTP_ANY, [this] { handleTasksApi(); });
   server->on("/api/habits", HTTP_ANY, [this] { handleHabitsApi(); });
+  server->on("/api/habits/tick", HTTP_ANY, [this] { handleHabitTickApi(); });
   server->on("/expenses", HTTP_GET, [this] { handleExpensesPage(); });
   server->on("/api/expenses", HTTP_ANY, [this] { handleExpensesApi(); });
   server->on("/api/expense-categories", HTTP_ANY, [this] { handleExpenseCategoriesApi(); });
@@ -1708,7 +1709,11 @@ struct HabitsApiOps {
   using List = habits::HabitList;
   static constexpr const char* kName = "Habits";
   static void listJson(const List& list, const std::function<void(std::string_view)>& sink) {
-    habits::api::listJson(list, sink);
+    // Each Habit also carries its last 7 Days and streak: Ticks load one month at a time (PSRAM).
+    const int64_t now = FocusService::now();
+    habits::TickLog ticks(records::SdRecordIo::instance());
+    habits::TickBook book(ticks);
+    habits::api::listJson(list, book, tasks::makeDayContext(now, localUtcOffsetSeconds(now)), sink);
   }
   static records::api::Response create(List& list, std::string_view body, int64_t now, uint32_t random) {
     return habits::api::create(list, body, now, random);
@@ -1806,8 +1811,43 @@ void CrossPointWebServer::handleRecordApi() const {
 
 void CrossPointWebServer::handleTasksApi() const { handleRecordApi<TasksApiOps>(); }
 
-// Habits are set up here and ticked on the device, so there is no Tick endpoint.
 void CrossPointWebServer::handleHabitsApi() const { handleRecordApi<HabitsApiOps>(); }
+
+// POST /api/habits/tick?id=<Habit id>, body {"on":true|false}: tick or untick a Habit for today only. Logic in
+// habits/HabitApi (it goes through habits::setTick, the same path as the device).
+void CrossPointWebServer::handleHabitTickApi() const {
+  const HTTPMethod method = server->method();
+  if (method == HTTP_OPTIONS) {
+    server->send(204, "text/plain", "");
+    return;
+  }
+  if (method != HTTP_POST) {
+    sendApiResponse(405, records::api::error(405, "method_not_allowed", "Use POST").body);
+    return;
+  }
+  if (!server->hasArg("id") || !server->hasArg("plain")) {
+    const auto r = records::api::error(400, "bad_json", "POST needs ?id= and a JSON body");
+    sendApiResponse(r.status, r.body);
+    return;
+  }
+  habits::HabitList list(records::SdRecordIo::instance());
+  if (!list.load()) {
+    LOG_ERR("WEB", "Habit tick API: could not read the file");
+    const auto r = records::api::error(500, "io_error", "Could not read the file");
+    sendApiResponse(r.status, r.body);
+    return;
+  }
+  const int64_t now = FocusService::now();
+  const tasks::DayContext ctx = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+  habits::TickLog ticks(records::SdRecordIo::instance());
+  habits::TickBook book(ticks);
+  const std::string id(server->arg("id").c_str());
+  const String body = server->arg("plain");
+  const auto r = habits::api::tick(list, book, id, std::string_view(body.c_str(), body.length()), ctx,
+                                   esp_random() & kRandomMask);
+  if (r.status >= 400) LOG_ERR("WEB", "Habit tick API: %d", r.status);
+  sendApiResponse(r.status, r.body);
+}
 
 // ---- Expenses ----
 
