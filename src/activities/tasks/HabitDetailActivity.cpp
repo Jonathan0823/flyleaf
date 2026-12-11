@@ -143,7 +143,7 @@ HabitDetailActivity::Layout HabitDetailActivity::layout() {
   Layout l;
   l.left = metrics.contentSidePadding;
   l.width = pageWidth - 2 * l.left;
-  // The stat strip: Streak, Best and this month's Days ticked, split by 1 px rules. 
+  // The stat strip: Streak, Best and this month's Days ticked, split by 1 px rules.
   l.stripY = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing * 2;
   l.stripH = renderer.getLineHeight(SMALL_FONT_ID) * (kStripRows - 1) + lineHeight + kStripPadY * 2;
   l.navY = l.stripY + l.stripH + metrics.verticalSpacing * 2;
