@@ -1736,7 +1736,8 @@ struct HabitsApiOps {
 // <Type>Api module (validation, last-write-wins, JSON). The id and save time travel in the query (?id=, ?u=).
 template <typename Ops>
 void CrossPointWebServer::handleRecordApi() const {
-  const auto method = static_cast<HTTPMethod>(server->method());  // the simulator returns int
+  // Cast: the simulator's WebServer::method() returns int.
+  const auto method = static_cast<HTTPMethod>(server->method());
   if (method == HTTP_OPTIONS) {  // CORS preflight; enableCORS() adds the Allow headers
     server->send(204, "text/plain", "");
     return;
@@ -1821,7 +1822,8 @@ void CrossPointWebServer::handleHabitsApi() const { handleRecordApi<HabitsApiOps
 // POST /api/habits/tick?id=<Habit id>, body {"on":true|false}: tick or untick a Habit for today only. Logic in
 // habits/HabitApi (it goes through habits::setTick, the same path as the device).
 void CrossPointWebServer::handleHabitTickApi() const {
-  const auto method = static_cast<HTTPMethod>(server->method());  // the simulator returns int
+  // Cast: the simulator's WebServer::method() returns int.
+  const auto method = static_cast<HTTPMethod>(server->method());
   if (method == HTTP_OPTIONS) {
     server->send(204, "text/plain", "");
     return;
@@ -1875,7 +1877,8 @@ void tickExpenseHabits(const std::string& expenseJson) {
 // /api/expenses: one month at a time (?month=YYYY-MM, default this month). Expenses live in one file per month,
 // so PUT and DELETE also take the month the Expense is in now (?month=). Logic in expenses/ExpenseApi.
 void CrossPointWebServer::handleExpensesApi() const {
-  const auto method = static_cast<HTTPMethod>(server->method());  // the simulator returns int
+  // Cast: the simulator's WebServer::method() returns int.
+  const auto method = static_cast<HTTPMethod>(server->method());
   if (method == HTTP_OPTIONS) {
     server->send(204, "text/plain", "");
     return;
@@ -1984,7 +1987,8 @@ void CrossPointWebServer::handleExpensesApi() const {
 // /api/expense-categories: GET the list, POST add, PUT ?id= rename, PUT (no id) reorder, DELETE ?id=. Logic in
 // expenses/CategoryApi.
 void CrossPointWebServer::handleExpenseCategoriesApi() const {
-  const auto method = static_cast<HTTPMethod>(server->method());  // the simulator returns int
+  // Cast: the simulator's WebServer::method() returns int.
+  const auto method = static_cast<HTTPMethod>(server->method());
   if (method == HTTP_OPTIONS) {
     server->send(204, "text/plain", "");
     return;
