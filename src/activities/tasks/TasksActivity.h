@@ -14,6 +14,7 @@
 #include "habits/TickLog.h"
 #include "records/PsramAllocator.h"
 #include "tasks/PlannerStats.h"
+#include "tasks/TaskLedger.h"
 #include "tasks/TaskList.h"
 
 // The Today screen (#56): Today's Tasks with one-tap ticking, "+" quick add (title only, on-screen
@@ -21,8 +22,8 @@
 // only presents them. The screen allows auto-sleep (no preventAutoSleep override).
 //
 // Rows, top to bottom (see rebuildRows):
-//   Habits (Today view only) | Add a task | Overdue / Today / Pinned Tasks | Done today | All open Tasks
-//   | Reading stats
+//   Habits (Today view only) | Overdue | Today (Pinned included) ending in Add a task | Done today | All open Tasks
+//   | Reading stats  (#159: ledger sections, each heading with its count, a detail line under each Task)
 // Tap a Task to tick it; long-press or swipe left (then tap the icon) for Pin / Repeat / Delete. Tap a recurring Task
 // under Done to undo today's tick. Tap a Habit to tick today; tap the chevron at its right end for its calendar
 // (HabitDetailActivity); long-press it or swipe it left and tap the icon for Calendar / Delete (Delete asks first).
@@ -135,6 +136,7 @@ class TasksActivity final : public UiListActivity {
   int64_t newestTickFor = INT64_MIN;    // the Day newestTick was read for (read again only on a new Day)
   bool habitsLoaded = false;
   size_t foldDots = 0;  // Habit dots on the folded line, set with the rows
+  char sectionTitles[3][40] = {};  // "Overdue (2)", "Today (3)", "Done today (1)": the Task section headings
   tasks::PlannerCounts counts;  // the stat strip; set with the rows
   uint32_t readMinutesToday = 0;  // read with the Habit info, outside the render lock
   tasks::DayContext day;
