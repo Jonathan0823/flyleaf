@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/images/banner.svg" alt="Flyleaf: personal firmware for the reTerminal Sticky" width="720"></p>
+
 # Flyleaf
 
 Flyleaf is e-reader firmware for the **Seeed reTerminal Sticky**. It keeps the CrossPoint reader and adds a focus timer, tasks, habits and reading stats.
