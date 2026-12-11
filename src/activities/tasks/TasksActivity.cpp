@@ -286,12 +286,15 @@ void TasksActivity::rebuildRowsLocked() {
   }
   if (view == View::Today) {
     // Ledger sections: Overdue, Today (Pinned included, ending in "Add a task"), Done today. Each heading
-    // carries its count; Overdue and Done today appear only when they have rows.
-    snprintf(sectionTitles[kOverdueTitle], sizeof(sectionTitles[kOverdueTitle]), "%s (%u)", tr(STR_TASKS_OVERDUE),
+    // carries its count, right-aligned; Overdue and Done today appear only when they have rows.
+    snprintf(sectionTitles[kOverdueTitle], sizeof(sectionTitles[kOverdueTitle]), "%s", tr(STR_TASKS_OVERDUE));
+    snprintf(sectionTitles[kTodayTitle], sizeof(sectionTitles[kTodayTitle]), "%s", tr(STR_TASKS_TODAY));
+    snprintf(sectionTitles[kDoneTitle], sizeof(sectionTitles[kDoneTitle]), "%s", tr(STR_TASKS_DONE_TODAY));
+    snprintf(sectionCounts[kOverdueTitle], sizeof(sectionCounts[kOverdueTitle]), "%u",
              static_cast<unsigned>(ledger.overdue.size()));
-    snprintf(sectionTitles[kTodayTitle], sizeof(sectionTitles[kTodayTitle]), "%s (%u)", tr(STR_TASKS_TODAY),
+    snprintf(sectionCounts[kTodayTitle], sizeof(sectionCounts[kTodayTitle]), "%u",
              static_cast<unsigned>(ledger.today.size()));
-    snprintf(sectionTitles[kDoneTitle], sizeof(sectionTitles[kDoneTitle]), "%s (%u)", tr(STR_TASKS_DONE_TODAY),
+    snprintf(sectionCounts[kDoneTitle], sizeof(sectionCounts[kDoneTitle]), "%u",
              static_cast<unsigned>(ledger.done.size()));
     bool first = true;
     for (size_t index : ledger.overdue) {
@@ -365,6 +368,11 @@ void TasksActivity::rebuildRowsLocked() {
     fui::ListItem& item = items[i];
     item.actionValue = static_cast<int16_t>(i);
     item.sectionHeading = headings[i];
+    if (view == View::Today && headings[i]) {
+      for (size_t s = 0; s < 3; ++s) {
+        if (headings[i] == sectionTitles[s]) item.sectionValue = sectionCounts[s];
+      }
+    }
     switch (rows[i].kind) {
       case RowKind::Add:
         item.label = tr(STR_TASKS_ADD);
@@ -384,6 +392,9 @@ void TasksActivity::rebuildRowsLocked() {
           }
         }
         if (!subtitles[i].empty()) item.subtitle = subtitles[i].c_str();
+        // An overdue Task's detail line ("3 days late") is bold.
+        item.subtitleBold = view == View::Today && std::find(ledger.overdue.begin(), ledger.overdue.end(),
+                                                             rows[i].task) != ledger.overdue.end();
         item.toggle = true;
         item.toggleChecked = t.done || tasks::tickedToday(t, day);  // a recurring Task ticked today shows as done
         break;
