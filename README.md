@@ -1,4 +1,9 @@
-<p align="center"><img src="docs/images/banner.svg" alt="Flyleaf: personal firmware for the reTerminal Sticky" width="720"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.svg">
+    <img alt="Flyleaf: personal firmware for the reTerminal Sticky" src="docs/images/banner-light.svg" width="100%">
+  </picture>
+</p>
 
 # Flyleaf
 

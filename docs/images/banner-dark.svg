@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-label="Flyleaf">
+  <g transform="translate(580 30) scale(1)">
+    <path d="M60 6 C30 26 20 60 28 84 C36 98 50 100 60 98 Z" fill="#e58a98"/>
+    <path d="M60 6 C90 26 100 60 92 84 C84 98 70 100 60 98 Z" fill="none" stroke="#e58a98" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M60 6 V116" stroke="#e58a98" stroke-width="7" stroke-linecap="square"/>
+  </g>
+  <text x="640" y="272" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="120" fill="#ece6dc">flyleaf</text>
+  <text x="640" y="336" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="30" font-style="italic" fill="#e58a98">personal firmware for the reTerminal Sticky</text>
+</svg>
