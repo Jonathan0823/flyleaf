@@ -23,7 +23,6 @@
 #include "components/FlyleafStyle.h"
 #include "components/MonthNavRow.h"
 #include "components/UITheme.h"
-#include "components/themes/flyleaf/FlyleafHeader.h"
 #include "devicemode/DeviceModeUi.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
@@ -101,8 +100,7 @@ void drawChevron(const GfxRenderer& renderer, const int cx, const int cy, const 
     }
   }
 }
-// Planner header: the slim header, then the date block and the stat strip.
-constexpr int kPlannerHeader = FlyleafHeader::kSlimHeight;
+// Planner (handheld only): the theme header, then the date block and the stat strip.
 constexpr int kDateBlockHeight = flyleafstyle::kDateBlockHeight;
 constexpr int kPlannerHeight = kDateBlockHeight + flyleafstyle::kStatStripHeight;
 
@@ -156,8 +154,8 @@ void TasksActivity::drawChrome() {
     return;
   }
   const auto& metrics = UITheme::getInstance().getMetrics();
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), kPlannerHeader}, headerTitle());
-  drawPlanner(metrics.topPadding + kPlannerHeader);
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight}, headerTitle());
+  drawPlanner(metrics.topPadding + metrics.headerHeight);
 }
 
 // The date block and the stat strip, black on white. Numbers are plain bold; the strip is split by 1 px rules.
@@ -1223,7 +1221,7 @@ void TasksActivity::onBackButton() {
 void TasksActivity::buildScreen(UiScreen& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  const int headerBand = plannerShown() ? kPlannerHeader + kPlannerHeight : metrics.headerHeight;
+  const int headerBand = metrics.headerHeight + (plannerShown() ? kPlannerHeight : 0);
   screen.setContentMarginFromScreen(
       fui::Insets{static_cast<int16_t>(safe.y + metrics.topPadding + headerBand),
                   static_cast<int16_t>(renderer.getScreenWidth() - (safe.x + safe.width)),
