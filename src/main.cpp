@@ -481,6 +481,16 @@ static bool holdSleepWhileUsbPowered() {
 }
 #endif
 
+// The simulator's HalPowerManager has no extra-wake-pin parameter; it relaunches the process instead of sleeping.
+static void startDeepSleep(const bool wakeOnHeldButton, const uint64_t extraWakePins) {
+#ifdef SIMULATOR
+  (void)extraWakePins;
+  powerManager.startDeepSleep(gpio, wakeOnHeldButton);
+#else
+  powerManager.startDeepSleep(gpio, wakeOnHeldButton, extraWakePins);
+#endif
+}
+
 // Enter deep sleep mode
 void enterDeepSleep(bool fromTimeout = false) {
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
@@ -537,7 +547,7 @@ void enterDeepSleep(bool fromTimeout = false) {
   Storage.prepareForDeepSleep();
   LOG_DBG("MAIN", "Entering deep sleep");
 
-  powerManager.startDeepSleep(gpio, wakeOnHeldButton, wakeOnHeldButton ? 0 : sleeporientation::wakePinsForSleep());
+  startDeepSleep(wakeOnHeldButton, wakeOnHeldButton ? 0 : sleeporientation::wakePinsForSleep());
 }
 
 void setupDisplayAndFonts(bool seamless = false) {
@@ -589,7 +599,7 @@ void setupDisplayAndFonts(bool seamless = false) {
 void sleepAfterOrientationCheck() {
   const bool powerHeld = sleeporientation::powerButtonHeld();
   if (powerHeld) LOG_INF("SLO", "Power pressed during the orientation check; waking");
-  powerManager.startDeepSleep(gpio, powerHeld, powerHeld ? 0 : sleeporientation::wakePinsForSleep());
+  startDeepSleep(powerHeld, powerHeld ? 0 : sleeporientation::wakePinsForSleep());
 }
 
 // The sleeping device turned over: draw the sleep screen in the new facing and sleep again.
@@ -635,7 +645,9 @@ void setup() {
 
   // The GT911 INT asserts low; this must be set before gpio.begin() arms the INT wake.
   // TODO: move into the SDK Sticky profile.
+#ifndef SIMULATOR  // the simulator has no GT911 INT line
   if (BoardConfig::isSticky()) BoardConfig::ACTIVE.touch.irqActiveLow = true;
+#endif
   gpio.begin();
   powerManager.begin();
 
@@ -765,7 +777,7 @@ void setup() {
         LOG_DBG("MAIN", "Power-button wake not held through verification, sleeping");
         Storage.prepareForDeepSleep();
         // The sleep screen is still on the panel, so its orientation checks stay armed.
-        powerManager.startDeepSleep(gpio, false, sleeporientation::wakePinsForSleep());
+        startDeepSleep(false, sleeporientation::wakePinsForSleep());
       }
       wakePowerReleasePending = true;
       break;

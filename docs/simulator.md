@@ -44,6 +44,8 @@ For scripted screenshots set `CROSSPOINT_SIM_INPUT_SCRIPT`, `CROSSPOINT_SIM_SCRE
     `simflyleaf::formatEpoch` under `#ifdef SIMULATOR`.
   - `HalDisplay::getControllerName`: the simulator's `HalDisplay` lacks it, so `AboutActivity.cpp`
     shows the board profile's controller under `#ifdef SIMULATOR`.
+- `simulator_sticky` sets `BOARD_HAS_PSRAM` (the Sticky has 8 MB). Without it the simulator reports no PSRAM
+  and the Flyleaf and Cover Grid home themes fall back to Lyra.
 - OTA, firmware flashing and the S3 platform files are excluded, as in the simulator sample; the
   simulator stubs the update path.
 
