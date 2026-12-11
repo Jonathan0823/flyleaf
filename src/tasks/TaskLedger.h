@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -21,15 +23,17 @@ LedgerSections ledgerSections(std::span<const Task> tasks, const DayContext& ctx
 
 // Translated texts for the detail line. `late`, `repeatsEvery` take one %d; a format with any other conversion falls
 // back to the English text (undefined behaviour in snprintf otherwise).
-struct DetailLabels {
-  const char* lateOne;       // "1 day late"
-  const char* late;          // "%d days late"
-  const char* repeatsDaily;  // "repeats every day"
-  const char* repeatsEvery;  // "repeats every %d days"
-  const char* repeatsWeekly;
-  const char* repeatsMonthly;
-  const char* pinned;
+enum DetailLabel : size_t {
+  kLateOne,        // "1 day late"
+  kLate,           // "%d days late"
+  kRepeatsDaily,   // "repeats every day"
+  kRepeatsEvery,   // "repeats every %d days"
+  kRepeatsWeekly,  // "repeats weekly"
+  kRepeatsMonthly, // "repeats monthly"
+  kPinnedDetail,   // "pinned"
+  kDetailLabelCount
 };
+using DetailLabels = std::array<const char*, kDetailLabelCount>;
 
 // "3 days late \xC2\xB7 repeats every 3 days \xC2\xB7 pinned". The first part is "N days late" for an open overdue
 // Task, otherwise `dueText` (the caller's formatted due Day; empty for none). A done Task is never late or pinned.

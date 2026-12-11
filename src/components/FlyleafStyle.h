@@ -76,6 +76,8 @@ struct StatCell {
   const char* caption;
 };
 constexpr int kStatColumns = 3;
+constexpr int kStatStripHeight = 76;  // a strip with a 12 pt value, as on the Today planner
+constexpr int kDateBlockHeight = 92;  // the Today planner's date block above its strip
 void statStrip(const GfxRenderer& r, int x, int y, int w, int h, const StatCell (&cells)[kStatColumns],
                int valueFontId);
 

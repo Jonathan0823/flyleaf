@@ -13,6 +13,9 @@ class WeekdayPickerActivity final : public UiListActivity {
 
   void onEnter() override;
 
+  // The name of a weekday, 0 = Monday.
+  static const char* dayName(int mondayFirst);
+
  private:
   static constexpr int kDays = 7;
   static constexpr int kDoneRow = kDays;

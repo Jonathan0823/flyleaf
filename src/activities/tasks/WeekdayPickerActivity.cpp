@@ -13,6 +13,10 @@ constexpr StrId kDayNames[] = {StrId::STR_WEEKDAY_MONDAY,   StrId::STR_WEEKDAY_T
                                StrId::STR_WEEKDAY_SUNDAY};
 }  // namespace
 
+const char* WeekdayPickerActivity::dayName(const int mondayFirst) {
+  return I18N.get(kDayNames[mondayFirst < 0 ? 0 : (mondayFirst > 6 ? 6 : mondayFirst)]);
+}
+
 WeekdayPickerActivity::WeekdayPickerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                              const uint8_t initialMask)
     : UiListActivity("WeekdayPicker", renderer, mappedInput), mask(static_cast<uint8_t>(initialMask & 0x7f)) {}
@@ -20,7 +24,7 @@ WeekdayPickerActivity::WeekdayPickerActivity(GfxRenderer& renderer, MappedInputM
 void WeekdayPickerActivity::onEnter() {
   UiListActivity::onEnter();
   for (int i = 0; i < kDays; ++i) {
-    rowItems[i].label = I18N.get(kDayNames[i]);
+    rowItems[i].label = dayName(i);
     rowItems[i].actionValue = static_cast<int16_t>(i);
   }
   rowItems[kDoneRow].label = tr(STR_DONE);

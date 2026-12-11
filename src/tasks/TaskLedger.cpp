@@ -39,25 +39,25 @@ std::string taskDetail(const Task& task, const DayContext& ctx, const std::strin
   if (open && ctx.valid && task.hasDue && task.due < ctx.today) {
     const int64_t late = ctx.today - task.due;
     append(out,
-           late == 1 ? std::string(labels.lateOne) : formatCount(labels.late, "%d days late", static_cast<int>(late)));
+           late == 1 ? std::string(labels[kLateOne]) : formatCount(labels[kLate], "%d days late", static_cast<int>(late)));
   } else if (task.hasDue) {
     append(out, dueText);
   }
   switch (task.rep.kind) {
     case RepeatRule::Kind::Every:
-      append(out, task.rep.every == 1 ? std::string(labels.repeatsDaily)
-                                      : formatCount(labels.repeatsEvery, "repeats every %d days", task.rep.every));
+      append(out, task.rep.every == 1 ? std::string(labels[kRepeatsDaily])
+                                      : formatCount(labels[kRepeatsEvery], "repeats every %d days", task.rep.every));
       break;
     case RepeatRule::Kind::Weekdays:
-      append(out, labels.repeatsWeekly);
+      append(out, labels[kRepeatsWeekly]);
       break;
     case RepeatRule::Kind::MonthDay:
-      append(out, labels.repeatsMonthly);
+      append(out, labels[kRepeatsMonthly]);
       break;
     case RepeatRule::Kind::None:
       break;
   }
-  if (task.pinned && !task.done) append(out, labels.pinned);
+  if (task.pinned && !task.done) append(out, labels[kPinnedDetail]);
   return out;
 }
 
