@@ -85,6 +85,8 @@ constexpr int kPlannerHeader = FlyleafHeader::kSlimHeight;
 constexpr int kDateBlockHeight = flyleafstyle::kDateBlockHeight;
 constexpr int kPlannerHeight = kDateBlockHeight + flyleafstyle::kStatStripHeight;
 
+constexpr size_t kFoldedLeftBytes = 128;  // the folded Habits line: the names still left today
+
 // Room for `count` elements in `v`, probed first: a failed allocation inside the vector would abort.
 template <typename V>
 bool reserveChecked(V& v, size_t count) {
@@ -233,17 +235,27 @@ void TasksActivity::rebuildRows() {
 // must happen under one lock or the render task could draw from freed titles.
 void TasksActivity::rebuildRowsLocked() {
   refreshClock();
+  // Midnight passed since the Habit info and reading minutes were read: finishEdit() reads them again.
+  infoStale = tasks::dayChanged(infoFor, day);
   rowsOutOfMemory = false;
   closeRouting();  // the old table maps row positions that no longer mean the same rows; the next render reopens it
   const auto& all = list.tasks();
   const auto& habitRows = habitList.habits();
-  const tasks::LedgerSections ledger = tasks::ledgerSections(all, day);
-  counts = tasks::plannerCounts(all, day, ledger);
-
   rows.clear();
   subtitles.clear();
   labels.clear();
   items.clear();
+  // The Task sections and the stat strip belong to the Today view only.
+  tasks::LedgerSections ledger;
+  counts = tasks::PlannerCounts{};
+  if (view == View::Today) {
+    if (!tasks::ledgerSections(all, day, ledger)) {
+      LOG_ERR("TASKS", "Out of memory for the Today sections (%u Tasks)", static_cast<unsigned>(all.size()));
+      rowsOutOfMemory = true;
+      return;
+    }
+    counts = tasks::plannerCounts(all, day, ledger);
+  }
   const size_t capacity = all.size() + habitRows.size() + 8;
   // Heading text for the first row of each section; null elsewhere. Sized for every row up front.
   std::vector<const char*, records::PsramAllocator<const char*>> headings;
@@ -343,18 +355,17 @@ void TasksActivity::rebuildRowsLocked() {
         titles[h] = std::string_view(habitRows[h].title.data(), habitRows[h].title.size());
         tickedToday[h] = habitInfo[h].ticked;
       }
-      const std::string left = habits::leftToday(std::span<const std::string_view>(titles.data(), foldDots),
-                                                 std::span<const bool>(tickedToday.data(), foldDots));
-      std::string text = tr(STR_HABITS_ALL_DONE);
-      if (!left.empty()) {
-        const int size = snprintf(nullptr, 0, tr(STR_HABITS_LEFT), left.c_str());
-        if (size > 0) {
-          text.resize(static_cast<size_t>(size) + 1);
-          snprintf(text.data(), text.size(), tr(STR_HABITS_LEFT), left.c_str());
-          text.resize(static_cast<size_t>(size));
-        }
+      // Bounded, on the stack: the row is cut with an ellipsis on screen anyway.
+      char left[kFoldedLeftBytes];
+      habits::leftToday(std::span<const std::string_view>(titles.data(), foldDots),
+                        std::span<const bool>(tickedToday.data(), foldDots), left);
+      char text[kFoldedLeftBytes + 64];
+      if (left[0] == '\0') {
+        snprintf(text, sizeof(text), "%s", tr(STR_HABITS_ALL_DONE));
+      } else {
+        snprintf(text, sizeof(text), tr(STR_HABITS_LEFT), left);
       }
-      records::assignChecked(labels[i], text);
+      records::assignChecked(labels[i], text);  // on failure the row shows no names
       continue;
     }
     if (rows[i].kind != RowKind::Task) continue;
@@ -453,6 +464,13 @@ void TasksActivity::dropRowsLocked() {
 
 // After the rebuild under the lock: the one-time out-of-memory message.
 void TasksActivity::finishEdit() {
+  if (infoStale) {
+    // The rows moved to a new Day after the Habit info was read: read it for that Day and rebuild (which ends here
+    // again, with the info and the rows on one Day).
+    infoStale = false;
+    rebuildRows();
+    return;
+  }
   if (rowsOutOfMemory && !outOfMemoryShown) {
     outOfMemoryShown = true;
     showMessage(StrId::STR_TASKS_NO_MEMORY);
@@ -470,6 +488,7 @@ void TasksActivity::switchView(View next) {
 // previous one when a streak reaches back past the 1st. The newest Tick Day (for the clock check) is read
 // once per Day.
 void TasksActivity::refreshHabitInfo() {
+  infoFor = day;
   std::fill(std::begin(habitInfo), std::end(habitInfo), HabitInfo{});
   readMinutesToday = 0;
   if (day.valid && plannerShown()) {  // only the Planner header shows it
@@ -1110,7 +1129,8 @@ void TasksActivity::toggleHabitsFold() {
   SETTINGS.habitsFolded = SETTINGS.habitsFolded != 0 ? 0 : 1;
   if (!SETTINGS.saveToFile()) LOG_ERR("TASKS", "Could not save the fold state");
   {
-    // Only the rows change: the Habit info is already read, so no Tick file is touched.
+    // Only the rows change: the Habit info is already read, so no Tick file is touched (unless the save crossed
+    // midnight: then finishEdit() reads it for the new Day).
     RenderLock lock(*this);
     rebuildRowsLocked();
   }

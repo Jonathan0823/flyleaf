@@ -141,9 +141,17 @@ std::string habitJson(const Habit& h) { return habitJsonWithBest(h, h.best); }
 std::string habitHistoryJson(const Habit& h, TickBook& book, const tasks::DayContext& ctx) {
   // The same strip and streak the Today screen shows (HabitWeek); all false / 0 while the clock is unset.
   WeekStrip strip;
+  book.resetFailure();
   if (ctx.valid) {
     const std::string id(h.id.data(), h.id.size());
     strip = weekStrip([&](int64_t d) { return book.ticked(id, d); }, ctx.today);
+  }
+  if (book.readFailed()) {
+    // A Tick month could not be read (a missing file is just empty): the history is unknown, not unticked.
+    std::string json = habitJson(h);
+    json.pop_back();
+    json += ",\"week\":null,\"streak\":null}";
+    return json;
   }
   const uint32_t streak = strip.streak;
   std::string week = "[";

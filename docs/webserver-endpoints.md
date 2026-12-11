@@ -365,15 +365,20 @@ Plain Tasks can still be ticked without a clock.
 
 ## Habits API
 
-`/api/habits` follows the Tasks API (one route, the method chooses the action, `?id=` and `?u=` in the query). Every
-response carries the device's Day in an `X-Device-Day` header while its clock is set.
+`/api/habits` follows the Tasks API (one route, the method chooses the action, `?id=` and `?u=` in the query). Once a
+request has passed the method check (and, for `/api/habits/tick`, has `?id=` and a body) and the Habits file has
+been read, the response carries the device's Day in an `X-Device-Day` header while its clock is set. Earlier
+errors (`405`, `400 bad_json`, `500 io_error`) have no header.
 
 ### `GET /api/habits`
 
 Returns `{"day":"YYYY-MM-DD"|null,"habits":[...]}`, streamed. `day` is the device's Day (`null` while the clock is
 unset). Each Habit also carries `week` (the last 7 Days, oldest first, ending today; `true` = Ticked) and `streak`
-(the current streak, counted like the device's Habit calendar); `best` is the stored best streak. Without a date
-`week` is all `false` and `streak` is 0.
+(the current streak, counted like the device's Habit calendar). `best` is the best streak as the Habit calendar
+shows it: the stored best, or the current streak when that is longer (reading never changes the stored value).
+Without a date `week` is all `false` and `streak` is 0. When a month of Ticks cannot be read, `week` and
+`streak` are `null` (unknown, not unticked) and `best` is the stored best; a month with no Ticks file is just
+empty.
 
 ### `POST /api/habits/tick?id=<id>`
 

@@ -1,18 +1,40 @@
 #include "TaskLedger.h"
 
+#include <algorithm>
 #include <cstdio>
 
 #include "DueDateFormat.h"
 
 namespace tasks {
 
-LedgerSections ledgerSections(std::span<const Task> tasks, const DayContext& ctx) {
-  LedgerSections out;
-  for (const TodayRow& row : todayRows(tasks, ctx)) {
-    (row.group == Group::Overdue ? out.overdue : out.today).push_back(row.index);
+namespace {
+
+template <typename V>
+bool reserveExact(V& v, const size_t count) {
+  if (count == 0) return true;
+  if (!records::psram::canAllocate(count * sizeof(typename V::value_type))) return false;
+  v.reserve(count);
+  return true;
+}
+
+}  // namespace
+
+bool ledgerSections(std::span<const Task> tasks, const DayContext& ctx, LedgerSections& out) {
+  out = LedgerSections{};
+  // todayRows and recentDoneRows build their own lists first (at most one entry per Task): probe for those too.
+  if (!records::psram::canAllocate(tasks.size() * (sizeof(TodayRow) + sizeof(size_t)))) return false;
+  const std::vector<TodayRow> rows = todayRows(tasks, ctx);
+  const std::vector<size_t> done = recentDoneRows(tasks, ctx, 0);
+  const auto overdue = static_cast<size_t>(
+      std::count_if(rows.begin(), rows.end(), [](const TodayRow& r) { return r.group == Group::Overdue; }));
+  if (!reserveExact(out.overdue, overdue) || !reserveExact(out.today, rows.size() - overdue) ||
+      !reserveExact(out.done, done.size())) {
+    out = LedgerSections{};
+    return false;
   }
-  out.done = recentDoneRows(tasks, ctx, 0);
-  return out;
+  for (const TodayRow& row : rows) (row.group == Group::Overdue ? out.overdue : out.today).push_back(row.index);
+  out.done.assign(done.begin(), done.end());
+  return true;
 }
 
 namespace {

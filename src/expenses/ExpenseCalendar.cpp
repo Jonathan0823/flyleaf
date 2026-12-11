@@ -53,6 +53,13 @@ std::string shortAmount(const int64_t amount) {
   return text;
 }
 
+std::string compactAmount(const int64_t amount) {
+  if (amount < 1'000'000) return shortAmount(amount);
+  char text[24];
+  snprintf(text, sizeof(text), "%lldM", static_cast<long long>((amount + 500'000) / 1'000'000));
+  return text;
+}
+
 int64_t stepDay(const int64_t selected, const int delta, const int64_t today) {
   const int64_t next = selected + delta;
   if (next > today || next < tasks::dayOfCivil(1970, 1, 1)) return selected;

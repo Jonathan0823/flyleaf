@@ -1697,7 +1697,7 @@ constexpr uint32_t kRandomMask = 0x3FFFFFFFu;  // the 30 random bits records::ma
 struct TasksApiOps {
   using List = tasks::TaskList;
   static constexpr const char* kName = "Tasks";
-  static void listJson(const List& list, const std::function<void(std::string_view)>& sink) {
+  static void listJson(const List& list, int64_t /*now*/, const std::function<void(std::string_view)>& sink) {
     tasks::api::listJson(list, sink);
   }
   static records::api::Response create(List& list, std::string_view body, int64_t now, uint32_t random) {
@@ -1714,9 +1714,9 @@ struct TasksApiOps {
 struct HabitsApiOps {
   using List = habits::HabitList;
   static constexpr const char* kName = "Habits";
-  static void listJson(const List& list, const std::function<void(std::string_view)>& sink) {
+  // `now` is the request's clock read, the same one behind its X-Device-Day header, so both name one Day.
+  static void listJson(const List& list, const int64_t now, const std::function<void(std::string_view)>& sink) {
     // Each Habit also carries its last 7 Days and streak: Ticks load one month at a time (PSRAM).
-    const int64_t now = FocusService::now();
     habits::TickLog ticks(records::SdRecordIo::instance());
     habits::TickBook book(ticks);
     habits::api::listJson(list, book, tasks::makeDayContext(now, localUtcOffsetSeconds(now)), sink);
@@ -1762,7 +1762,7 @@ void CrossPointWebServer::handleRecordApi() const {
     server->sendHeader("Cache-Control", "no-store");
     server->setContentLength(CONTENT_LENGTH_UNKNOWN);
     server->send(200, "application/json", "");
-    Ops::listJson(list, [this](std::string_view piece) {
+    Ops::listJson(list, now, [this](std::string_view piece) {
       server->sendContent(piece.data(), piece.size());
       yield();
       resetTaskWatchdogIfSubscribed();
