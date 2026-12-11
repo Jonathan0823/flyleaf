@@ -37,8 +37,12 @@ class MonthSpend {
 // biggest Day: below about a third is 1, below about two thirds is 2, the rest 3.
 int shadeLevel(int64_t spend, int64_t biggest);
 
-// The amount in a calendar cell: "999", "49k" (thousands, cut), "1.2jt" (millions, one decimal). Empty for 0.
+// The amount in a calendar cell: "999", "49k" (thousands, cut), "1.2M" (millions, one decimal). Empty for 0.
 std::string shortAmount(int64_t amount);
+
+// shortAmount in whole millions ("1M" for 1,200,000; rounded half up) for cells too narrow for "1.2M". Below a
+// million it equals shortAmount. Written NUL-terminated into `out` (no allocation: it runs while drawing).
+void compactAmount(int64_t amount, std::span<char> out);
 
 // The Day one step from `selected` (delta -1 or +1), crossing months. Stays put at the first Day of 1970 and at
 // `today` (a future Day cannot be selected).

@@ -857,10 +857,19 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
       if (level == 2) renderer.fillRect(nx - 2, ty, tw + 4, sh, false);
       renderer.drawText(numberFont, nx, ty, number, ink, numberStyle);
       if (d == day.today) renderer.drawLine(nx, ty + sh - 1, nx + tw, ty + sh - 1, 2, ink);
-      if (hasLabel && tw + lw + 12 <= bw) {
-        const int lx = bx + bw - 4 - lw;
-        if (level == 2) renderer.fillRect(lx - 2, ty, lw + 4, sh, false);
-        renderer.drawText(SMALL_FONT_ID, lx, ty, label, ink, EpdFontFamily::REGULAR);
+      // "1.2M" can be too wide beside the number: fall back to whole millions ("1M") before dropping the amount.
+      char compact[12];
+      const char* shown = label;
+      int sw = lw;
+      if (hasLabel && tw + sw + 12 > bw) {
+        expenses::compactAmount(amount, compact);
+        shown = compact;
+        sw = renderer.getTextWidth(SMALL_FONT_ID, shown, EpdFontFamily::REGULAR);
+      }
+      if (hasLabel && tw + sw + 12 <= bw) {
+        const int lx = bx + bw - 4 - sw;
+        if (level == 2) renderer.fillRect(lx - 2, ty, sw + 4, sh, false);
+        renderer.drawText(SMALL_FONT_ID, lx, ty, shown, ink, EpdFontFamily::REGULAR);
       }
     }
     if (dom == cal.selected()) renderer.drawRoundedRect(r.x, r.y, r.w, r.h, 3, 8, true);

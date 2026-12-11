@@ -4,8 +4,12 @@ add_executable(TasksTest
   TaskListTest.cpp
   TaskApiTest.cpp
   DueDateFormatTest.cpp
+  PlannerStatsTest.cpp
+  TaskLedgerTest.cpp
   ${REPO_ROOT}/src/tasks/TaskApi.cpp
   ${REPO_ROOT}/src/tasks/DueDateFormat.cpp
+  ${REPO_ROOT}/src/tasks/PlannerStats.cpp
+  ${REPO_ROOT}/src/tasks/TaskLedger.cpp
   ${REPO_ROOT}/src/records/RecordApi.cpp
   ${REPO_ROOT}/src/tasks/TaskRules.cpp
   ${REPO_ROOT}/src/tasks/TaskList.cpp

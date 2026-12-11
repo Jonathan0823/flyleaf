@@ -5,21 +5,15 @@
 
 #include "activities/Activity.h"
 #include "calendar/MonthCalendar.h"
+#include "habits/HabitCalendarView.h"
 #include "habits/HabitList.h"
 #include "habits/HabitTicker.h"
 #include "habits/TickLog.h"
 #include "tasks/TaskRules.h"
 
-// One Habit's calendar (#61), opened by holding a Habit on the Today screen: the current and best streak and
-// a one-month calendar. Ticked Days are filled, today has an outline. Tap a past Day (back to the Day the
-// Habit was created) to add or remove its Tick; future Days can't be edited. Previous / next month by the
-// on-screen arrows (or the Left / Right buttons). The grid and its hit-testing are the shared
-// calendar::MonthCalendar (#99); this screen only draws each Day cell and ticks the tapped Day.
-//
-// Battery: nothing runs on a timer. The calendar reads only the shown month's Tick file (cached, so a month is
-// read once); the streak is read when the screen opens and after an edit, not when paging months. The Day is
-// re-checked on entry and before each tap: when it changed the screen redraws and ignores that tap. A tap
-// redraws once (a partial refresh) and writes one Tick line.
+// One Habit's calendar: a stat strip, a month row with the neighbouring months, and a one-month grid
+// (calendar::MonthCalendar). Tap a past Day to add or remove its Tick. Reads only the shown month's Tick file; nothing
+// runs on a timer.
 class HabitDetailActivity final : public Activity {
  public:
   // No timers or background work while idle: long idle light sleep is safe.
@@ -38,11 +32,14 @@ class HabitDetailActivity final : public Activity {
     int navH = 0;
     int arrowW = 0;  // width of each arrow button
     int weekdayY = 0;
-    int cardsY = 0;  // Flyleaf stat cards; cardH is 0 under the other themes
-    int cardH = 0;
+    int stripY = 0;  // the stat strip: Streak, Best, this month's Days ticked
+    int stripH = 0;
   };
 
-  Layout layout();  // also places the shared calendar grid
+  Layout layout();                               // also places the shared calendar grid
+  habits::MonthArrow arrowFor(int delta) const;  // the neighbouring month an arrow leads to
+  bool drawStrip(const Layout& l);               // false when the shown month could not be read
+  void drawMonthRow(const Layout& l);
   bool dayRolledOver();
   void refreshToday();  // the clock, the Day, the newest Tick
   struct Streaks {

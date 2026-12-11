@@ -178,9 +178,11 @@ class CrossPointWebServer {
 
   // Tasks & Habits page and the Tasks API (logic in tasks/TaskApi, host-tested). New Record types
   // (/api/habits) follow the same pattern: see handleRecordApi.
-  void handleTasksPage() const;  // GET /tasks -> "Tasks & Habits" page
-  void handleTasksApi() const;   // /api/tasks: GET list, POST create, PUT update, DELETE (?id=, ?u=)
-  void handleHabitsApi() const;  // /api/habits: same shape (logic in habits/HabitApi)
+  void handleTasksPage() const;           // GET /tasks -> "Tasks & Habits" page
+  void handleTasksApi() const;            // /api/tasks: GET list, POST create, PUT update, DELETE (?id=, ?u=)
+  void handleHabitsApi() const;           // /api/habits: same shape (logic in habits/HabitApi)
+  void handleHabitTickApi() const;        // /api/habits/tick: tick or untick today
+  void sendDeviceDay(int64_t now) const;  // X-Device-Day header, when the clock is set
   // Expenses page and API (logic in expenses/ExpenseApi, host-tested). Month-scoped, so it has its own handler.
   void handleExpensesPage() const;          // GET /expenses
   void handleExpenseCategoriesApi() const;  // /api/expense-categories: GET, POST, PUT [?id=], DELETE ?id=

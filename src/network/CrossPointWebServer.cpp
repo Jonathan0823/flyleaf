@@ -308,6 +308,7 @@ void CrossPointWebServer::begin() {
   server->on("/tasks", HTTP_GET, [this] { handleTasksPage(); });
   server->on("/api/tasks", HTTP_ANY, [this] { handleTasksApi(); });
   server->on("/api/habits", HTTP_ANY, [this] { handleHabitsApi(); });
+  server->on("/api/habits/tick", HTTP_ANY, [this] { handleHabitTickApi(); });
   server->on("/expenses", HTTP_GET, [this] { handleExpensesPage(); });
   server->on("/api/expenses", HTTP_ANY, [this] { handleExpensesApi(); });
   server->on("/api/expense-categories", HTTP_ANY, [this] { handleExpenseCategoriesApi(); });
@@ -1676,6 +1677,12 @@ void CrossPointWebServer::handleTasksPage() const {
   sendStaticContent(server.get(), TasksPageHtml, sizeof(TasksPageHtml), TasksPageHtmlETag, "text/html");
 }
 
+// The device's own Day, so a page limits dates and Today to it, not to the browser's clock. Sent before the body.
+void CrossPointWebServer::sendDeviceDay(const int64_t now) const {
+  const tasks::DayContext ctx = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+  if (ctx.valid) server->sendHeader("X-Device-Day", tasks::formatDay(ctx.today).c_str());
+}
+
 void CrossPointWebServer::sendApiResponse(int status, const std::string& body) const {
   server->sendHeader("Cache-Control", "no-store");
   server->send(status, "application/json", body.c_str());
@@ -1690,7 +1697,7 @@ constexpr uint32_t kRandomMask = 0x3FFFFFFFu;  // the 30 random bits records::ma
 struct TasksApiOps {
   using List = tasks::TaskList;
   static constexpr const char* kName = "Tasks";
-  static void listJson(const List& list, const std::function<void(std::string_view)>& sink) {
+  static void listJson(const List& list, int64_t /*now*/, const std::function<void(std::string_view)>& sink) {
     tasks::api::listJson(list, sink);
   }
   static records::api::Response create(List& list, std::string_view body, int64_t now, uint32_t random) {
@@ -1707,8 +1714,12 @@ struct TasksApiOps {
 struct HabitsApiOps {
   using List = habits::HabitList;
   static constexpr const char* kName = "Habits";
-  static void listJson(const List& list, const std::function<void(std::string_view)>& sink) {
-    habits::api::listJson(list, sink);
+  // `now` is the request's clock read, the same one behind its X-Device-Day header, so both name one Day.
+  static void listJson(const List& list, const int64_t now, const std::function<void(std::string_view)>& sink) {
+    // Each Habit also carries its last 7 Days and streak: Ticks load one month at a time (PSRAM).
+    habits::TickLog ticks(records::SdRecordIo::instance());
+    habits::TickBook book(ticks);
+    habits::api::listJson(list, book, tasks::makeDayContext(now, localUtcOffsetSeconds(now)), sink);
   }
   static records::api::Response create(List& list, std::string_view body, int64_t now, uint32_t random) {
     return habits::api::create(list, body, now, random);
@@ -1721,10 +1732,8 @@ struct HabitsApiOps {
   }
 };
 
-// /api/tasks and /api/habits. Pattern for every editable Record type: one route on HTTP_ANY, a fresh list
-// loaded from the SD card per request (so the device and the browser never disagree and nothing is cached),
-// then one call into the pure <Type>Api module, which owns validation, last-write-wins and the JSON.
-// The id and the optional save time travel in the query (?id=, ?u=) so DELETE needs no body.
+// /api/tasks and /api/habits: one route on HTTP_ANY, a fresh list per request, then one call into the pure
+// <Type>Api module (validation, last-write-wins, JSON). The id and save time travel in the query (?id=, ?u=).
 template <typename Ops>
 void CrossPointWebServer::handleRecordApi() const {
   const HTTPMethod method = server->method();
@@ -1746,13 +1755,14 @@ void CrossPointWebServer::handleRecordApi() const {
   }
 
   const int64_t now = FocusService::now();
+  sendDeviceDay(now);
   const std::string id = server->hasArg("id") ? std::string(server->arg("id").c_str()) : std::string();
 
   if (method == HTTP_GET) {
     server->sendHeader("Cache-Control", "no-store");
     server->setContentLength(CONTENT_LENGTH_UNKNOWN);
     server->send(200, "application/json", "");
-    Ops::listJson(list, [this](std::string_view piece) {
+    Ops::listJson(list, now, [this](std::string_view piece) {
       server->sendContent(piece.data(), piece.size());
       yield();
       resetTaskWatchdogIfSubscribed();
@@ -1806,8 +1816,44 @@ void CrossPointWebServer::handleRecordApi() const {
 
 void CrossPointWebServer::handleTasksApi() const { handleRecordApi<TasksApiOps>(); }
 
-// Habits are set up here and ticked on the device, so there is no Tick endpoint.
 void CrossPointWebServer::handleHabitsApi() const { handleRecordApi<HabitsApiOps>(); }
+
+// POST /api/habits/tick?id=<Habit id>, body {"on":true|false}: tick or untick a Habit for today only. Logic in
+// habits/HabitApi (it goes through habits::setTick, the same path as the device).
+void CrossPointWebServer::handleHabitTickApi() const {
+  const HTTPMethod method = server->method();
+  if (method == HTTP_OPTIONS) {
+    server->send(204, "text/plain", "");
+    return;
+  }
+  if (method != HTTP_POST) {
+    sendApiResponse(405, records::api::error(405, "method_not_allowed", "Use POST").body);
+    return;
+  }
+  if (!server->hasArg("id") || !server->hasArg("plain")) {
+    const auto r = records::api::error(400, "bad_json", "POST needs ?id= and a JSON body");
+    sendApiResponse(r.status, r.body);
+    return;
+  }
+  habits::HabitList list(records::SdRecordIo::instance());
+  if (!list.load()) {
+    LOG_ERR("WEB", "Habit tick API: could not read the file");
+    const auto r = records::api::error(500, "io_error", "Could not read the file");
+    sendApiResponse(r.status, r.body);
+    return;
+  }
+  const int64_t now = FocusService::now();
+  const tasks::DayContext ctx = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+  sendDeviceDay(now);
+  habits::TickLog ticks(records::SdRecordIo::instance());
+  habits::TickBook book(ticks);
+  const std::string id(server->arg("id").c_str());
+  const String body = server->arg("plain");
+  const auto r =
+      habits::api::tick(list, book, id, std::string_view(body.c_str(), body.length()), ctx, esp_random() & kRandomMask);
+  if (r.status >= 400) LOG_ERR("WEB", "Habit tick API: %d", r.status);
+  sendApiResponse(r.status, r.body);
+}
 
 // ---- Expenses ----
 
@@ -1877,8 +1923,7 @@ void CrossPointWebServer::handleExpensesApi() const {
       return;
     }
     server->sendHeader("Cache-Control", "no-store");
-    // The device's own Day, so the Expenses page limits dates and Today to it, not to the browser's clock.
-    if (ctx.valid) server->sendHeader("X-Device-Day", tasks::formatDay(ctx.today).c_str());
+    sendDeviceDay(now);
     server->setContentLength(CONTENT_LENGTH_UNKNOWN);
     server->send(200, "application/json", "");
     expenses::api::listJson(
