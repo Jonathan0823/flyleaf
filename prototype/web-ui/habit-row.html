@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE: the Habit rows on the device Today screen (TasksActivity), 480x800 portrait, pure black and white.
+     Question: how does a Habit row show (1) that a tap ticks today, (2) which Day each week dot is, (3) what the
+     number is, (4) that the chevron opens the calendar? ?variant=0|A|B|C|D (0 = what ships now). Throwaway; type and
+     spacing are approximate. Tap a row's tick target to tick today; tap what opens the calendar to see where it goes. -->
+<html>
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Habit row (PROTOTYPE)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #9ca3af; }
+  body { display: grid; place-items: center; overflow: hidden; }
+  #bezel { background: #1f2937; padding: 22px 18px 34px; border-radius: 18px; transform-origin: center; }
+  #panel { width: 480px; height: 800px; background: #fff; color: #000; position: relative; overflow: hidden;
+    font-family: "Noto Sans", system-ui, sans-serif; font-size: 18px; -webkit-font-smoothing: none; user-select: none; }
+  .head { height: 56px; border-bottom: 3px solid #000; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 18px; }
+  .head b { font-size: 21px; } .head .back { font-size: 24px; width: 24px; }
+  .head .rt { margin-left: auto; font-size: 14px; }
+  .date { display: flex; align-items: flex-end; gap: 14px; margin: 14px 24px 0; }
+  .date .n { font-size: 64px; font-weight: 800; line-height: .82; letter-spacing: -.04em; }
+  .date .w { font-weight: 700; font-size: 19px; } .date .m { font-size: 15px; }
+  .strip { display: grid; grid-template-columns: repeat(3, 1fr); margin: 12px 24px 0; border-top: 1px solid #000; border-bottom: 1px solid #000; }
+  .strip > div { padding: 5px 4px 6px; text-align: center; } .strip > div + div { border-left: 1px solid #000; }
+  .strip .l { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+  .strip .v { font-size: 21px; font-weight: 800; line-height: 1.15; } .strip .v small { font-size: 14px; font-weight: 600; }
+  .sec { margin: 14px 24px 0; min-height: 38px; display: flex; align-items: center; font-weight: 700; font-size: 17px; gap: 8px; }
+  .sec .chev { margin-left: auto; font-size: 18px; width: 20px; text-align: center; }
+  .row { display: flex; align-items: center; gap: 10px; margin: 0 24px; min-height: 52px; border-top: 1px solid #000; }
+  .ttl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 17px; }
+  .sub { font-size: 12px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .box { width: 24px; height: 24px; border: 2px solid #000; border-radius: 6px; flex: none; display: grid; place-items: center;
+    font-weight: 900; font-size: 16px; box-sizing: border-box; cursor: pointer; }
+  .box.on { background: #000; color: #fff; } .box.on::after { content: "✓"; }
+  .chev { width: 24px; text-align: center; font-size: 20px; flex: none; cursor: pointer; }
+  .tap { cursor: pointer; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #000; box-sizing: border-box; display: inline-block; }
+  .dot.on { background: #000; } .dot.t { outline: 1.5px solid #000; outline-offset: 2px; }
+  .dots { display: flex; gap: 8px; align-items: center; flex: none; }
+  .add { color: #000; font-size: 16px; } .add .p { display: inline-block; width: 24px; text-align: center; font-size: 22px; }
+  .tasks .row { min-height: 46px; }
+  .hints { position: absolute; left: 0; right: 0; bottom: 0; height: 40px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 0 12px 6px; box-sizing: border-box; }
+  .hints span { border: 2px solid #000; border-bottom: 0; border-radius: 10px 10px 0 0; display: grid; place-items: center; font-size: 14px; }
+  #toast { position: absolute; left: 24px; right: 24px; bottom: 56px; background: #000; color: #fff; border-radius: 10px; padding: 10px 14px; font-size: 15px; display: none; }
+  /* A: column header of weekday letters above the dots */
+  .wk { display: flex; gap: 8px; flex: none; font-size: 11px; font-weight: 700; }
+  .wk span { width: 12px; text-align: center; } .wk span.t { text-decoration: underline; text-underline-offset: 3px; }
+  .stk { width: 46px; text-align: right; flex: none; font-weight: 800; font-size: 17px; line-height: 1.05; }
+  .stk small { display: block; font-weight: 400; font-size: 11px; }
+  /* B: big Today button on the right */
+  .btn { flex: none; min-width: 92px; height: 38px; border: 2px solid #000; border-radius: 19px; display: grid; place-items: center;
+    font-weight: 700; font-size: 15px; cursor: pointer; box-sizing: border-box; }
+  .btn.on { background: #000; color: #fff; }
+  .mini { display: inline-flex; gap: 3px; vertical-align: -1px; margin-right: 6px; }
+  .mini i { width: 8px; height: 8px; border: 1.2px solid #000; box-sizing: border-box; display: inline-block; }
+  .mini i.on { background: #000; }
+  /* C: grid table */
+  table.grid { margin: 0 24px; width: calc(100% - 48px); border-collapse: collapse; }
+  .grid th { font-size: 12px; font-weight: 700; padding: 4px 0 6px; text-align: center; line-height: 1.1; }
+  .grid th small { display: block; font-weight: 400; font-size: 11px; }
+  .grid th.today { background: #000; color: #fff; border-radius: 6px 6px 0 0; }
+  .grid td { border-top: 1px solid #000; height: 50px; text-align: center; padding: 0; }
+  .grid td.name { text-align: left; font-size: 16px; max-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 4px; cursor: pointer; }
+  .grid td.today { border-left: 2px solid #000; border-right: 2px solid #000; cursor: pointer; }
+  .grid tr:last-child td.today { border-bottom: 2px solid #000; }
+  .grid .cell { width: 18px; height: 18px; border: 1.5px solid #000; border-radius: 50%; display: inline-block; box-sizing: border-box; }
+  .grid .cell.on { background: #000; }
+  .grid td.today .cell { width: 26px; height: 26px; border-width: 2px; border-radius: 6px; display: inline-grid; place-items: center; font-weight: 900; font-size: 16px; }
+  .grid td.today .cell.on { color: #fff; } .grid td.today .cell.on::after { content: "✓"; }
+  .grid td.stk2 { font-weight: 800; font-size: 16px; width: 36px; text-align: right; }
+  .gridfoot { margin: 6px 24px 0; font-size: 12px; display: flex; justify-content: space-between; }
+  /* D: letters inside the dots */
+  .ldots { display: flex; gap: 5px; margin-top: 5px; }
+  .ldots span { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid #000; box-sizing: border-box; font-size: 11px; font-weight: 700;
+    display: grid; place-items: center; }
+  .ldots span.on { background: #000; color: #fff; }
+  .ldots span.t { border-width: 2.5px; }
+  .two { align-items: center; padding: 8px 0; }
+  .two .ttl { font-size: 17px; }
+  .stkD { flex: none; text-align: center; font-size: 12px; width: 52px; line-height: 1.1; }
+  .stkD b { display: block; font-size: 20px; }
+  .legend { margin: 2px 24px 0; font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="bezel"><div id="panel"></div></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const variant = (q.get('variant') || '0').toUpperCase();
+  // Fri 11 Dec 2026. week[] = the last 7 Days, oldest first, today last.
+  const DAYS = [5, 6, 7, 8, 9, 10, 11];
+  const NAMES = ['Sa', 'Su', 'Mo', 'Tu', 'We', 'Th', 'Fr'];
+  const LETTERS = ['S', 'S', 'M', 'T', 'W', 'T', 'F'];
+  const habits = [
+    { title: 'Read 30 min', week: [false, true, false, true, true, true, false], best: 9, link: '18 / 30 min read' },
+    { title: 'Stretch', week: [true, true, true, false, true, true, true], best: 6 },
+    { title: 'Log spending', week: [false, false, false, false, false, true, false], best: 3, link: 'after the first Expense' },
+  ];
+  function streak(h) {
+    let n = 0, i = h.week[6] ? 6 : 5;
+    while (i >= 0 && h.week[i]) { n++; i--; }
+    return n;
+  }
+  function toast(t) {
+    const el = document.getElementById('toast');
+    el.textContent = t; el.style.display = 'block';
+    clearTimeout(toast.t); toast.t = setTimeout(() => { el.style.display = 'none'; }, 1600);
+  }
+  const tick = (i) => { habits[i].week[6] = !habits[i].week[6]; render(); };
+  const open = (i) => toast('→ opens the Habit calendar for "' + habits[i].title + '"');
+  window.tick = tick; window.open_ = open;
+  const ticked = () => habits.filter((h) => h.week[6]).length;
+
+  function frame(habitsHtml) {
+    return '<div class="head"><span class="back">←</span><b>Today</b><span class="rt">09:41 ▮</span></div>' +
+      '<div class="date"><div class="n">11</div><div><div class="w">Friday</div><div class="m">December 2026</div></div></div>' +
+      '<div class="strip"><div><div class="l">Tasks</div><div class="v">1<small>/4</small></div><div class="s" style="font-size:12px">done today</div></div>' +
+      '<div><div class="l">Overdue</div><div class="v">1</div><div class="s" style="font-size:12px">task</div></div>' +
+      '<div><div class="l">Habits</div><div class="v">' + ticked() + '<small>/' + habits.length + '</small></div><div class="s" style="font-size:12px">ticked today</div></div></div>' +
+      habitsHtml +
+      '<div class="tasks"><div class="sec">Today<span style="font-weight:400;font-size:14px">3</span></div>' +
+      '<div class="row"><span class="box"></span><span class="ttl">Call the dentist</span></div>' +
+      '<div class="row"><span class="box"></span><span class="ttl">Water plants<span class="sub">every 3 days</span></span></div>' +
+      '<div class="row"><span class="box on"></span><span class="ttl" style="text-decoration:line-through">Send the parcel</span></div></div>' +
+      '<div id="toast"></div>' +
+      '<div class="hints"><span>Back</span><span>Open</span><span>▲</span><span>▼</span></div>';
+  }
+
+  // 0: what ships now. Tap the row: tick. Chevron: calendar. Dots unlabelled, bare streak number.
+  function v0() {
+    return '<div class="sec">Habits<span class="chev">⌄</span></div>' + habits.map((h, i) =>
+      '<div class="row tap" onclick="tick(' + i + ')"><span class="ttl">' + h.title + '</span>' +
+      '<span class="dots">' + h.week.map((on, d) => '<span class="dot' + (on ? ' on' : '') + (d === 6 ? ' t' : '') + '"></span>').join('') + '</span>' +
+      '<b style="width:22px;text-align:right;font-size:15px">' + streak(h) + '</b>' +
+      '<span class="chev" onclick="event.stopPropagation();open_(' + i + ')">›</span></div>').join('') +
+      '<div class="row add"><span class="p">+</span>Add a habit</div>';
+  }
+  // A: same row, made legible. A tick box like the Task rows; the section heading carries the weekday letters as
+  // column labels over the dots; the number says "days".
+  function vA() {
+    return '<div class="sec">Habits<span style="margin-left:auto"></span>' +
+      '<span class="wk">' + LETTERS.map((l, d) => '<span' + (d === 6 ? ' class="t"' : '') + '>' + l + '</span>').join('') + '</span>' +
+      '<span class="stk" style="font-size:11px;font-weight:700;margin-left:2px">streak</span><span class="chev" style="margin-left:2px;width:24px">⌄</span></div>' +
+      habits.map((h, i) => '<div class="row"><span class="box' + (h.week[6] ? ' on' : '') + '" onclick="tick(' + i + ')"></span>' +
+      '<span class="ttl tap" onclick="tick(' + i + ')">' + h.title + '</span>' +
+      '<span class="dots">' + h.week.map((on, d) => '<span class="dot' + (on ? ' on' : '') + (d === 6 ? ' t' : '') + '"></span>').join('') + '</span>' +
+      '<span class="stk">' + streak(h) + '<small>days</small></span>' +
+      '<span class="chev" onclick="open_(' + i + ')">›</span></div>').join('') +
+      '<div class="row add"><span class="p">+</span>Add a habit</div>';
+  }
+  // B: one obvious action per row. A labelled "Done today" button ticks; the rest of the row opens the calendar (no
+  // chevron). The week shrinks to a caption with words: "4 of last 7 · 3-day streak".
+  function vB() {
+    return '<div class="sec">Habits<span class="chev">⌄</span></div>' + habits.map((h, i) => {
+      const n = h.week.filter(Boolean).length, s = streak(h);
+      return '<div class="row"><span class="ttl tap" onclick="open_(' + i + ')">' + h.title + ' ›' +
+        '<span class="sub"><span class="mini">' + h.week.map((on) => '<i' + (on ? ' class="on"' : '') + '></i>').join('') + '</span>' +
+        n + ' of last 7 · ' + (s ? s + '-day streak' : 'no streak') + '</span></span>' +
+        '<span class="btn' + (h.week[6] ? ' on' : '') + '" onclick="tick(' + i + ')">' + (h.week[6] ? '✓ Done' : 'Mark done') + '</span></div>';
+    }).join('') + '<div class="row add"><span class="p">+</span>Add a habit</div>';
+  }
+  // C: a week table. Columns are the Days (letter over date), today's column is boxed and its cells are the tick
+  // boxes; the other Days are read-only dots. Tap a name to open its calendar.
+  function vC() {
+    return '<div class="sec">Habits<span style="font-weight:400;font-size:13px">last 7 days</span><span class="chev">⌄</span></div>' +
+      '<table class="grid"><tr><th></th>' + NAMES.map((n, d) => '<th' + (d === 6 ? ' class="today"' : '') + '>' + n + '<small>' + DAYS[d] + '</small></th>').join('') +
+      '<th style="font-size:11px;text-align:right">streak</th></tr>' +
+      habits.map((h, i) => '<tr><td class="name" onclick="open_(' + i + ')">' + h.title + ' ›</td>' +
+        h.week.map((on, d) => d === 6
+          ? '<td class="today" onclick="tick(' + i + ')"><span class="cell' + (on ? ' on' : '') + '"></span></td>'
+          : '<td><span class="cell' + (on ? ' on' : '') + '"></span></td>').join('') +
+        '<td class="stk2">' + streak(h) + '</td></tr>').join('') + '</table>' +
+      '<div class="gridfoot"><span>Tap today\'s box to tick</span><span>+ Add a habit</span></div>';
+  }
+  // D: two lines per Habit. Line 1: tick box, name, streak with its word. Line 2: the 7 Days as lettered circles
+  // (filled = ticked), today's thicker. A chevron opens the calendar.
+  function vD() {
+    return '<div class="sec">Habits<span class="chev">⌄</span></div>' + habits.map((h, i) => {
+      const s = streak(h);
+      return '<div class="row two"><span class="box' + (h.week[6] ? ' on' : '') + '" onclick="tick(' + i + ')"></span>' +
+        '<span class="ttl"><span class="tap" onclick="tick(' + i + ')">' + h.title + '</span>' +
+        '<span class="ldots">' + h.week.map((on, d) => '<span class="' + (on ? 'on' : '') + (d === 6 ? ' t' : '') + '">' + LETTERS[d] + '</span>').join('') + '</span></span>' +
+        '<span class="stkD"><b>' + s + '</b>day streak</span>' +
+        '<span class="chev" onclick="open_(' + i + ')">›</span></div>';
+    }).join('') + '<div class="row add"><span class="p">+</span>Add a habit</div>';
+  }
+
+  function render() {
+    const f = { '0': v0, A: vA, B: vB, C: vC, D: vD }[variant] || v0;
+    document.getElementById('panel').innerHTML = frame(f());
+  }
+  render();
+  function fit() {
+    const b = document.getElementById('bezel');
+    const s = Math.min(1, innerHeight / (b.offsetHeight + 16), innerWidth / (b.offsetWidth + 16));
+    b.style.transform = 'scale(' + s + ')';
+  }
+  addEventListener('resize', fit); fit();
+  addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') parent.postMessage({ protoKey: e.key }, '*'); });
+</script>
+</body>
+</html>

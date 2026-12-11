@@ -36,6 +36,7 @@
     expenses: { file: 'page.html', name: 'Expenses', variants: [['1', 'Ledger · locked']] },
     today: { file: 'today.html', name: 'Tasks & Habits', variants: [['B', 'Week view · locked']] },
     device: { file: 'device.html', name: 'Device', variants: [['1', 'Planner · locked']] },
+    habits: { file: 'habit-row.html', name: 'Habit row', variants: [['0', 'Now (ships)'], ['A', 'Labelled columns + tick box'], ['B', 'Done button, row opens calendar'], ['C', 'Week table, tick today\'s column'], ['D', 'Two lines, lettered days']] },
   };
   const PAGE_KEYS = Object.keys(PAGES);
   let page = PAGE_KEYS.includes(q.get('page')) ? q.get('page') : 'expenses';
@@ -49,8 +50,8 @@
     if (v >= VARIANTS.length) v = 0;
     document.getElementById('pages').innerHTML = PAGE_KEYS.map((k) => '<button data-page="' + k + '"' + (k === page ? ' class="on"' : '') + '>' + PAGES[k].name + '</button>').join('');
     history.replaceState(null, '', '?' + new URLSearchParams({ page, variant: VARIANTS[v][0], view, theme }));
-    document.body.className = page === 'device' ? 'desktop' : view;
-    document.getElementById('view').hidden = document.getElementById('theme').hidden = page === 'device';
+    document.body.className = page === 'device' || page === 'habits' ? 'desktop' : view;
+    document.getElementById('view').hidden = document.getElementById('theme').hidden = page === 'device' || page === 'habits';
     document.getElementById('prev').disabled = document.getElementById('next').disabled = VARIANTS.length < 2;
     document.getElementById('label').textContent = VARIANTS[v][0] + ' (' + VARIANTS[v][1] + ')';
     document.getElementById('view').textContent = view === 'phone' ? 'Phone 390' : view === 'phone360' ? 'Phone 360' : 'Desktop';
