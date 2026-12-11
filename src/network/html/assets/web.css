@@ -19,6 +19,7 @@
   --button-hover: #6e1a28;
   --button-text: #fff;
   --success-color: #3d6652;
+  --success-bg: #f0f5f3;
   --danger-bg: #fef2f2;
   --danger-border: #fecaca;
   --warning-color: #b58e3e;
@@ -998,6 +999,7 @@ body.web-ui  {
     --button-hover: #f2b1bb;
     --button-text: #1c1917;
     --success-color: #8fb9a6;
+    --success-bg: #35473d;
     --danger-color: #fca5a5;
     --danger-hover: #fecaca;
     --danger-bg: #492d2b;
