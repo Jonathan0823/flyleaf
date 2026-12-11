@@ -307,7 +307,7 @@ void ExpenseSummaryActivity::drawCategories(const Layout& l) const {
   // By Category: a name, a bar relative to the biggest Category, the short amount and the share.
   renderer.drawText(UI_10_FONT_ID, l.catX, l.categoryY, tr(STR_EXPENSES_BY_CATEGORY), true, EpdFontFamily::BOLD);
   const int nameW = l.catW * 22 / 100;
-  const int valueW = renderer.getTextWidth(SMALL_FONT_ID, "999.9jt  100%", EpdFontFamily::REGULAR);
+  const int valueW = renderer.getTextWidth(SMALL_FONT_ID, "999.9M  100%", EpdFontFamily::REGULAR);
   const int barX = l.catX + nameW;
   const int barW = std::max(l.catW - nameW - valueW - 8, 20);
   const int barH = std::max(lh - 4, 6);
