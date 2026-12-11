@@ -5,13 +5,16 @@
 
 #include "activities/Activity.h"
 #include "calendar/MonthCalendar.h"
+#include "habits/HabitCalendarView.h"
 #include "habits/HabitList.h"
 #include "habits/HabitTicker.h"
 #include "habits/TickLog.h"
 #include "tasks/TaskRules.h"
 
-// One Habit's calendar (#61), opened by holding a Habit on the Today screen: the current and best streak and
-// a one-month calendar. Ticked Days are filled, today has an outline. Tap a past Day (back to the Day the
+// One Habit's calendar (#61), opened by holding a Habit on the Today screen: a stat strip (current streak, best
+// streak, the shown month's Days ticked / Days so far), a month row with framed arrows naming the neighbouring
+// months (the next-month arrow is dashed and inert when that month is in the future) and a one-month calendar,
+// with the Habit's link on the right of the header (#160). Ticked Days are filled, today has an outline. Tap a past Day (back to the Day the
 // Habit was created) to add or remove its Tick; future Days can't be edited. Previous / next month by the
 // on-screen arrows (or the Left / Right buttons). The grid and its hit-testing are the shared
 // calendar::MonthCalendar (#99); this screen only draws each Day cell and ticks the tapped Day.
@@ -38,11 +41,14 @@ class HabitDetailActivity final : public Activity {
     int navH = 0;
     int arrowW = 0;  // width of each arrow button
     int weekdayY = 0;
-    int cardsY = 0;  // Flyleaf stat cards; cardH is 0 under the other themes
-    int cardH = 0;
+    int stripY = 0;  // the stat strip: Streak, Best, this month's Days ticked
+    int stripH = 0;
   };
 
   Layout layout();  // also places the shared calendar grid
+  habits::MonthArrow arrowFor(int delta) const;  // the neighbouring month an arrow leads to
+  void drawStrip(const Layout& l);
+  void drawMonthRow(const Layout& l);
   bool dayRolledOver();
   void refreshToday();  // the clock, the Day, the newest Tick
   struct Streaks {
