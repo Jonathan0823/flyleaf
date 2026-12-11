@@ -5,18 +5,18 @@
 #include <FontCacheManager.h>
 #include <GfxRenderer.h>
 #include <Logging.h>
-#include <builtinFonts/ubuntu_10_bold.h>
-#include <builtinFonts/ubuntu_10_regular.h>
-#include <builtinFonts/ubuntu_11_bold.h>
-#include <builtinFonts/ubuntu_11_regular.h>
-#include <builtinFonts/ubuntu_12_bold.h>
-#include <builtinFonts/ubuntu_12_regular.h>
-#include <builtinFonts/ubuntu_14_bold.h>
-#include <builtinFonts/ubuntu_14_regular.h>
-#include <builtinFonts/ubuntu_7_regular.h>
-#include <builtinFonts/ubuntu_8_regular.h>
-#include <builtinFonts/ubuntu_9_bold.h>
-#include <builtinFonts/ubuntu_9_regular.h>
+#include <builtinFonts/notoui_10_bold.h>
+#include <builtinFonts/notoui_10_regular.h>
+#include <builtinFonts/notoui_11_bold.h>
+#include <builtinFonts/notoui_11_regular.h>
+#include <builtinFonts/notoui_12_bold.h>
+#include <builtinFonts/notoui_12_regular.h>
+#include <builtinFonts/notoui_14_bold.h>
+#include <builtinFonts/notoui_14_regular.h>
+#include <builtinFonts/notoui_7_regular.h>
+#include <builtinFonts/notoui_8_regular.h>
+#include <builtinFonts/notoui_9_bold.h>
+#include <builtinFonts/notoui_9_regular.h>
 
 #include "CrossPointSettings.h"
 #include "fontIds.h"
@@ -25,18 +25,18 @@ namespace uitextsize {
 namespace {
 
 // Flash-resident faces; EpdFontFamily holds pointers to these.
-EpdFont ubuntu7Regular(&ubuntu_7_regular);
-EpdFont ubuntu8Regular(&ubuntu_8_regular);
-EpdFont ubuntu9Regular(&ubuntu_9_regular);
-EpdFont ubuntu9Bold(&ubuntu_9_bold);
-EpdFont ubuntu10Regular(&ubuntu_10_regular);
-EpdFont ubuntu10Bold(&ubuntu_10_bold);
-EpdFont ubuntu11Regular(&ubuntu_11_regular);
-EpdFont ubuntu11Bold(&ubuntu_11_bold);
-EpdFont ubuntu12Regular(&ubuntu_12_regular);
-EpdFont ubuntu12Bold(&ubuntu_12_bold);
-EpdFont ubuntu14Regular(&ubuntu_14_regular);
-EpdFont ubuntu14Bold(&ubuntu_14_bold);
+EpdFont noto7Regular(&notoui_7_regular);
+EpdFont noto8Regular(&notoui_8_regular);
+EpdFont noto9Regular(&notoui_9_regular);
+EpdFont noto9Bold(&notoui_9_bold);
+EpdFont noto10Regular(&notoui_10_regular);
+EpdFont noto10Bold(&notoui_10_bold);
+EpdFont noto11Regular(&notoui_11_regular);
+EpdFont noto11Bold(&notoui_11_bold);
+EpdFont noto12Regular(&notoui_12_regular);
+EpdFont noto12Bold(&notoui_12_bold);
+EpdFont noto14Regular(&notoui_14_regular);
+EpdFont noto14Bold(&notoui_14_bold);
 
 struct Tier {
   PointSizes sizes;
@@ -49,17 +49,17 @@ struct Tier {
 // Normal tiers is regular-only, as before; Large reuses the 10 pt pair.
 const Tier kTiers[] = {
     {{7, 9, 11},
-     EpdFontFamily(7, &ubuntu7Regular),
-     EpdFontFamily(9, &ubuntu9Regular, &ubuntu9Bold),
-     EpdFontFamily(11, &ubuntu11Regular, &ubuntu11Bold)},
+     EpdFontFamily(7, &noto7Regular),
+     EpdFontFamily(9, &noto9Regular, &noto9Bold),
+     EpdFontFamily(11, &noto11Regular, &noto11Bold)},
     {{8, 10, 12},
-     EpdFontFamily(8, &ubuntu8Regular),
-     EpdFontFamily(10, &ubuntu10Regular, &ubuntu10Bold),
-     EpdFontFamily(12, &ubuntu12Regular, &ubuntu12Bold)},
+     EpdFontFamily(8, &noto8Regular),
+     EpdFontFamily(10, &noto10Regular, &noto10Bold),
+     EpdFontFamily(12, &noto12Regular, &noto12Bold)},
     {{10, 12, 14},
-     EpdFontFamily(10, &ubuntu10Regular, &ubuntu10Bold),
-     EpdFontFamily(12, &ubuntu12Regular, &ubuntu12Bold),
-     EpdFontFamily(14, &ubuntu14Regular, &ubuntu14Bold)},
+     EpdFontFamily(10, &noto10Regular, &noto10Bold),
+     EpdFontFamily(12, &noto12Regular, &noto12Bold),
+     EpdFontFamily(14, &noto14Regular, &noto14Bold)},
 };
 constexpr int kTierCount = sizeof(kTiers) / sizeof(kTiers[0]);
 

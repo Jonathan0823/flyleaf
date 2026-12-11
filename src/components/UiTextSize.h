@@ -7,7 +7,7 @@ class GfxRenderer;
 // Interface text size (Settings > Display). Every UI screen draws through three
 // font ids (fontIds.h): SMALL_FONT_ID for secondary text, UI_10_FONT_ID for body
 // text and UI_12_FONT_ID for titles. The ids are fixed; this module registers the
-// built-in Ubuntu faces of the chosen tier under them, so every page, hand-drawn
+// built-in Noto Sans faces (the reader's default family) of the chosen tier under them, so every page, hand-drawn
 // or FreeInkUI, changes size together. Reader fonts are not affected.
 //
 //   Small  :  7 /  9 / 11 pt

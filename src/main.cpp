@@ -122,11 +122,11 @@ EpdFontFamily notosans18FontFamily(18, &notosans18RegularFont, &notosans18BoldFo
 // The UI faces (SMALL_FONT_ID, UI_10_FONT_ID, UI_12_FONT_ID) live in components/UiTextSize.cpp.
 
 // Digits-and-colon-only faces for the Flyleaf Home clock and Pomodoro countdown.
-EpdFont clock50Font(&ubuntu_clock_50_bold);
+EpdFont clock50Font(&notoui_clock_50_bold);
 EpdFontFamily clock50FontFamily(50, &clock50Font);
-EpdFont clock16Font(&ubuntu_clock_16_bold);
+EpdFont clock16Font(&notoui_clock_16_bold);
 EpdFontFamily clock16FontFamily(16, &clock16Font);
-EpdFont clock42Font(&ubuntu_clock_42_bold);
+EpdFont clock42Font(&notoui_clock_42_bold);
 EpdFontFamily clock42FontFamily(42, &clock42Font);
 
 // Definitions for SilentRestart.h. RTC_NOINIT survives ESP.restart() but not power loss.
