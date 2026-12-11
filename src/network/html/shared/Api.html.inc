@@ -2,7 +2,8 @@
 // Shared by the Tasks and Expenses pages: the JSON fetch wrapper and the small DOM helpers. Included just before
 // each page's own script (scripts/build_html.py inlines it), so the page code can use window.Fl.
 window.Fl = (function () {
-  // Resolves { status, data, day }: data is always an object (never null), day is the device's X-Device-Day or ''.
+  // Resolves { status, data, day, offset }: data is always an object (never null), day is the device's X-Device-Day
+  // or '', offset its X-Device-Utc-Offset in seconds or null (both absent while the device clock is unset).
   function request(api, method, query, body) {
     var opts = { method: method, headers: {} };
     if (body !== undefined) {
@@ -11,7 +12,11 @@ window.Fl = (function () {
     }
     return fetch(api + (query || ''), opts).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (data) {
-        return { status: r.status, data: data || {}, day: r.headers.get('X-Device-Day') || '' };
+        var off = r.headers.get('X-Device-Utc-Offset');
+        return {
+          status: r.status, data: data || {}, day: r.headers.get('X-Device-Day') || '',
+          offset: off !== null && /^-?\d+$/.test(off) ? Number(off) : null
+        };
       });
     });
   }

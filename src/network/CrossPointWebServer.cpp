@@ -48,8 +48,10 @@
 #include "WifiPowerSaveGuard.h"
 #include "expenses/CategoryApi.h"
 #include "expenses/ExpenseApi.h"
+#include "focus/FocusLog.h"
 #include "focus/FocusService.h"
 #include "habits/HabitApi.h"
+#include "habits/HabitClock.h"
 #include "habits/HabitLinker.h"
 #include "html/ArtworkPageHtml.generated.h"
 #include "html/ExpensesPageHtml.generated.h"
@@ -70,6 +72,7 @@
 #include "html/js/epub_optimizerJs.generated.h"
 #include "html/js/jszip_minJs.generated.h"
 #include "html/js/plugin_hostJs.generated.h"
+#include "reading/ReadingLog.h"
 #include "records/SdRecordIo.h"
 #include "tasks/TaskApi.h"
 #include "util/BookCacheUtils.h"
@@ -1677,10 +1680,14 @@ void CrossPointWebServer::handleTasksPage() const {
   sendStaticContent(server.get(), TasksPageHtml, sizeof(TasksPageHtml), TasksPageHtmlETag, "text/html");
 }
 
-// The device's own Day, so a page limits dates and Today to it, not to the browser's clock. Sent before the body.
+// The device's own Day and UTC offset, so a page limits dates and Today to them, not to the browser's clock and time
+// zone. Sent before the body.
 void CrossPointWebServer::sendDeviceDay(const int64_t now) const {
-  const tasks::DayContext ctx = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
-  if (ctx.valid) server->sendHeader("X-Device-Day", tasks::formatDay(ctx.today).c_str());
+  const int32_t offset = localUtcOffsetSeconds(now);
+  const tasks::DayContext ctx = tasks::makeDayContext(now, offset);
+  if (!ctx.valid) return;
+  server->sendHeader("X-Device-Day", tasks::formatDay(ctx.today).c_str());
+  server->sendHeader("X-Device-Utc-Offset", String(offset));
 }
 
 void CrossPointWebServer::sendApiResponse(int status, const std::string& body) const {
@@ -1717,9 +1724,22 @@ struct HabitsApiOps {
   // `now` is the request's clock read, the same one behind its X-Device-Day header, so both name one Day.
   static void listJson(const List& list, const int64_t now, const std::function<void(std::string_view)>& sink) {
     // Each Habit also carries its last 7 Days and streak: Ticks load one month at a time (PSRAM).
-    habits::TickLog ticks(records::SdRecordIo::instance());
+    records::RecordIo& io = records::SdRecordIo::instance();
+    habits::TickLog ticks(io);
     habits::TickBook book(ticks);
-    habits::api::listJson(list, book, tasks::makeDayContext(now, localUtcOffsetSeconds(now)), sink);
+    // Today's Reading minutes and Focus Sessions, read from the same logs and Day bounds as the Linked Habit check.
+    const int64_t from = habits::localMidnight(now, 0);
+    const int64_t to = habits::localMidnight(now, -1);
+    habits::DayTotals totals;
+    totals.readMinutes = [&](int64_t, uint32_t& minutes) {
+      const reading::ReadingLog log(io);
+      return log.minutesRead(from, to, minutes);
+    };
+    totals.focusCompleted = [&](int64_t, uint32_t& sessions) {
+      const focuslog::FocusLog log(io);
+      return log.completedBetween(from, to, sessions);
+    };
+    habits::api::listJson(list, book, tasks::makeDayContext(now, localUtcOffsetSeconds(now)), sink, totals);
   }
   static records::api::Response create(List& list, std::string_view body, int64_t now, uint32_t random) {
     return habits::api::create(list, body, now, random);

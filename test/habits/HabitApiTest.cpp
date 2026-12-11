@@ -342,6 +342,39 @@ TEST(HabitApiHistory, MissingTickFilesAreAnEmptyHistory) {
   EXPECT_TRUE(has(out, "\"streak\":0")) << out;
 }
 
+TEST(HabitApiHistory, ListCarriesTodaysReadingAndFocusTotals) {
+  HistoryFixture f;
+  DayTotals totals;
+  int64_t askedRead = -1;
+  int64_t askedFocus = -1;
+  totals.readMinutes = [&](int64_t day, uint32_t& minutes) {
+    askedRead = day;
+    minutes = 12;
+    return true;
+  };
+  totals.focusCompleted = [&](int64_t day, uint32_t& sessions) {
+    askedFocus = day;
+    sessions = 1;
+    return true;
+  };
+  std::string out;
+  api::listJson(f.list, f.book, f.ctx, [&](std::string_view piece) { out.append(piece); }, totals);
+  EXPECT_TRUE(records::isCompleteObject(out)) << out;
+  EXPECT_TRUE(has(out, "\"today\":{\"read\":12,\"focus\":1}")) << out;
+  EXPECT_EQ(askedRead, f.today);
+  EXPECT_EQ(askedFocus, f.today);
+}
+
+TEST(HabitApiHistory, AnUnreadableOrMissingTotalIsNull) {
+  HistoryFixture f;
+  DayTotals totals;
+  totals.readMinutes = [](int64_t, uint32_t&) { return false; };
+  std::string out;
+  api::listJson(f.list, f.book, f.ctx, [&](std::string_view piece) { out.append(piece); }, totals);
+  EXPECT_TRUE(has(out, "\"today\":{\"read\":null,\"focus\":null}")) << out;
+  EXPECT_TRUE(has(f.listed(), "\"today\":{\"read\":null,\"focus\":null}"));
+}
+
 TEST(HabitApiHistory, WithoutADateNothingIsRecorded) {
   HistoryFixture f;
   const tasks::DayContext none = tasks::makeDayContext(0, 0);
@@ -352,4 +385,5 @@ TEST(HabitApiHistory, WithoutADateNothingIsRecorded) {
   api::listJson(f.list, f.book, none, [&](std::string_view piece) { out.append(piece); });
   EXPECT_TRUE(records::isCompleteObject(out)) << out;
   EXPECT_TRUE(has(out, "\"day\":null")) << out;
+  EXPECT_TRUE(has(out, "\"today\":null")) << out;
 }
