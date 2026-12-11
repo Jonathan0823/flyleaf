@@ -61,6 +61,4 @@ TEST(HabitWeek, LeftTodayIsEmptyWhenAllAreTicked) {
   EXPECT_EQ("", habits::leftToday(titles, ticked));
 }
 
-TEST(HabitWeek, LeftTodayIsEmptyWithoutHabits) {
-  EXPECT_EQ("", habits::leftToday({}, {}));
-}
+TEST(HabitWeek, LeftTodayIsEmptyWithoutHabits) { EXPECT_EQ("", habits::leftToday({}, {})); }

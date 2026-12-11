@@ -23,8 +23,8 @@
 #include "components/FlyleafStyle.h"
 #include "components/UITheme.h"
 #include "devicemode/DeviceModeUi.h"
-#include "fontIds.h"
 #include "focus/FocusService.h"
+#include "fontIds.h"
 #include "habits/HabitDraft.h"
 #include "habits/HabitStreak.h"
 #include "reading/ClockHint.h"
@@ -84,14 +84,13 @@ constexpr int kDateBlockHeight = 92;
 constexpr int kStripHeight = 76;
 constexpr int kPlannerHeight = kDateBlockHeight + kStripHeight;
 
-constexpr StrId kWeekdayNames[] = {StrId::STR_WEEKDAY_MONDAY, StrId::STR_WEEKDAY_TUESDAY,
-                                   StrId::STR_WEEKDAY_WEDNESDAY, StrId::STR_WEEKDAY_THURSDAY,
-                                   StrId::STR_WEEKDAY_FRIDAY, StrId::STR_WEEKDAY_SATURDAY,
-                                   StrId::STR_WEEKDAY_SUNDAY};
-constexpr StrId kMonthNames[] = {StrId::STR_MONTH_JANUARY,   StrId::STR_MONTH_FEBRUARY, StrId::STR_MONTH_MARCH,
-                                 StrId::STR_MONTH_APRIL,     StrId::STR_MONTH_MAY,      StrId::STR_MONTH_JUNE,
-                                 StrId::STR_MONTH_JULY,      StrId::STR_MONTH_AUGUST,   StrId::STR_MONTH_SEPTEMBER,
-                                 StrId::STR_MONTH_OCTOBER,   StrId::STR_MONTH_NOVEMBER, StrId::STR_MONTH_DECEMBER};
+constexpr StrId kWeekdayNames[] = {
+    StrId::STR_WEEKDAY_MONDAY, StrId::STR_WEEKDAY_TUESDAY,  StrId::STR_WEEKDAY_WEDNESDAY, StrId::STR_WEEKDAY_THURSDAY,
+    StrId::STR_WEEKDAY_FRIDAY, StrId::STR_WEEKDAY_SATURDAY, StrId::STR_WEEKDAY_SUNDAY};
+constexpr StrId kMonthNames[] = {StrId::STR_MONTH_JANUARY, StrId::STR_MONTH_FEBRUARY, StrId::STR_MONTH_MARCH,
+                                 StrId::STR_MONTH_APRIL,   StrId::STR_MONTH_MAY,      StrId::STR_MONTH_JUNE,
+                                 StrId::STR_MONTH_JULY,    StrId::STR_MONTH_AUGUST,   StrId::STR_MONTH_SEPTEMBER,
+                                 StrId::STR_MONTH_OCTOBER, StrId::STR_MONTH_NOVEMBER, StrId::STR_MONTH_DECEMBER};
 
 enum SectionTitle : size_t { kOverdueTitle, kTodayTitle, kDoneTitle };
 
@@ -135,9 +134,7 @@ const char* TasksActivity::headerTitle() const {
   return view == View::Today ? tr(STR_TASKS_TODAY) : tr(STR_TASKS_ALL_OPEN);
 }
 
-bool TasksActivity::plannerShown() const {
-  return view == View::Today && !devicemodeui::isLandscape(renderer);
-}
+bool TasksActivity::plannerShown() const { return view == View::Today && !devicemodeui::isLandscape(renderer); }
 
 void TasksActivity::drawChrome() {
   if (!plannerShown()) {
@@ -191,7 +188,8 @@ void TasksActivity::drawPlanner(const int top) const {
 
   char values[flyleafstyle::kStatColumns][16];
   char captions[flyleafstyle::kStatColumns][40];
-  snprintf(values[0], sizeof(values[0]), "%u/%u", static_cast<unsigned>(counts.done), static_cast<unsigned>(counts.total));
+  snprintf(values[0], sizeof(values[0]), "%u/%u", static_cast<unsigned>(counts.done),
+           static_cast<unsigned>(counts.total));
   snprintf(captions[0], sizeof(captions[0]), "%s", tr(STR_TASKS_PLANNER_DONE));
   snprintf(values[1], sizeof(values[1]), "%u", static_cast<unsigned>(counts.overdue));
   if (counts.overdue == 0) {
@@ -204,10 +202,9 @@ void TasksActivity::drawPlanner(const int top) const {
   }
   snprintf(values[2], sizeof(values[2]), "%u/%u", habitTicked, static_cast<unsigned>(habitTotal));
   snprintf(captions[2], sizeof(captions[2]), tr(STR_TASKS_PLANNER_MIN_READ), static_cast<unsigned>(readMinutesToday));
-  const flyleafstyle::StatCell cells[flyleafstyle::kStatColumns] = {
-      {tr(STR_HOME_TASKS), values[0], captions[0]},
-      {tr(STR_TASKS_OVERDUE), values[1], captions[1]},
-      {tr(STR_HABITS_TITLE), values[2], captions[2]}};
+  const flyleafstyle::StatCell cells[flyleafstyle::kStatColumns] = {{tr(STR_HOME_TASKS), values[0], captions[0]},
+                                                                    {tr(STR_TASKS_OVERDUE), values[1], captions[1]},
+                                                                    {tr(STR_HABITS_TITLE), values[2], captions[2]}};
   flyleafstyle::statStrip(renderer, left, top + kDateBlockHeight, right - left, kStripHeight, cells, UI_12_FONT_ID);
 }
 
@@ -306,7 +303,8 @@ void TasksActivity::rebuildRowsLocked() {
       addTaskRow(index, first ? sectionTitles[kTodayTitle] : nullptr);
       first = false;
     }
-    addPlainRow(RowKind::Add, -1, first ? sectionTitles[kTodayTitle] : nullptr);  // an empty Today still gets its heading
+    addPlainRow(RowKind::Add, -1,
+                first ? sectionTitles[kTodayTitle] : nullptr);  // an empty Today still gets its heading
     first = true;
     for (size_t index : ledger.done) {
       addTaskRow(index, first ? sectionTitles[kDoneTitle] : nullptr);

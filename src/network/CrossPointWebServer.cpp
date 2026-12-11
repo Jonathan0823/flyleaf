@@ -1849,8 +1849,8 @@ void CrossPointWebServer::handleHabitTickApi() const {
   habits::TickBook book(ticks);
   const std::string id(server->arg("id").c_str());
   const String body = server->arg("plain");
-  const auto r = habits::api::tick(list, book, id, std::string_view(body.c_str(), body.length()), ctx,
-                                   esp_random() & kRandomMask);
+  const auto r =
+      habits::api::tick(list, book, id, std::string_view(body.c_str(), body.length()), ctx, esp_random() & kRandomMask);
   if (r.status >= 400) LOG_ERR("WEB", "Habit tick API: %d", r.status);
   sendApiResponse(r.status, r.body);
 }

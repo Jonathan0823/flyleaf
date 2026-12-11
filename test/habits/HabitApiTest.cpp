@@ -299,14 +299,16 @@ TEST(HabitApiHistory, UntickingAnAutomaticTickHoldsForTheRestOfTheDay) {
 
 TEST(HabitApiHistory, AnotherDayThanTodayIsRejectedAndNothingIsWritten) {
   HistoryFixture f;
-  const std::string before = f.io.files.count("/.flyleaf/ticks/2026-03.jsonl") ? f.io.files["/.flyleaf/ticks/2026-03.jsonl"] : "";
+  const std::string before =
+      f.io.files.count("/.flyleaf/ticks/2026-03.jsonl") ? f.io.files["/.flyleaf/ticks/2026-03.jsonl"] : "";
   for (const char* body : {R"({"on":true,"day":"2026-03-01"})", R"({"on":true,"day":"2026-03-03"})"}) {
     const auto r = f.tick(body);
     EXPECT_EQ(r.status, 400) << body;
     EXPECT_TRUE(has(r.body, "bad_day")) << r.body;
   }
   EXPECT_FALSE(f.book.ticked(f.id, f.today - 1));
-  EXPECT_EQ(f.io.files.count("/.flyleaf/ticks/2026-03.jsonl") ? f.io.files["/.flyleaf/ticks/2026-03.jsonl"] : "", before);
+  EXPECT_EQ(f.io.files.count("/.flyleaf/ticks/2026-03.jsonl") ? f.io.files["/.flyleaf/ticks/2026-03.jsonl"] : "",
+            before);
   // Today spelled out is fine.
   EXPECT_EQ(f.tick(R"({"on":true,"day":"2026-03-02"})").status, 200);
 }
