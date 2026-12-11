@@ -427,7 +427,9 @@ void TasksActivity::rebuildRowsLocked() {
                                                              rows[i].task) != ledger.overdue.end();
         // The tick box leads the row, as on a Habit row; with no value slot the title also escapes the Habit rows'
         // valueInset. A recurring Task ticked today shows as done.
-        item.icon = tickBox(t.done || tasks::tickedToday(t, day));
+        const bool done = t.done || tasks::tickedToday(t, day);
+        item.icon = tickBox(done);
+        item.strikethrough = done;
         break;
       }
       case RowKind::HabitsHeader:
