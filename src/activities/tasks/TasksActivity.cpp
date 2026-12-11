@@ -33,7 +33,6 @@
 #include "util/TaskDueText.h"
 
 namespace fui = freeink::ui;
-using tasks::Group;
 using TaskResult = tasks::TaskList::Result;
 
 namespace {
@@ -93,18 +92,6 @@ constexpr StrId kMonthNames[] = {StrId::STR_MONTH_JANUARY,   StrId::STR_MONTH_FE
                                  StrId::STR_MONTH_APRIL,     StrId::STR_MONTH_MAY,      StrId::STR_MONTH_JUNE,
                                  StrId::STR_MONTH_JULY,      StrId::STR_MONTH_AUGUST,   StrId::STR_MONTH_SEPTEMBER,
                                  StrId::STR_MONTH_OCTOBER,   StrId::STR_MONTH_NOVEMBER, StrId::STR_MONTH_DECEMBER};
-
-const char* groupHeading(Group group) {
-  switch (group) {
-    case Group::Overdue:
-      return tr(STR_TASKS_OVERDUE);
-    case Group::DueToday:
-      return tr(STR_TASKS_TODAY);
-    case Group::Pinned:
-      return tr(STR_TASKS_PINNED);
-  }
-  return nullptr;
-}
 
 // Room for `count` elements in `v`, probed first: a failed allocation inside the vector would abort.
 template <typename V>
@@ -254,7 +241,7 @@ bool TasksActivity::dayRolledOver() {
   return true;
 }
 
-// Rebuilds every row from the Task list and the clock. Today view: Add, Overdue / Today / Pinned, Habits, Done,
+// Rebuilds every row from the Task list and the clock. Today view: Habits, Overdue, Today (+ Add a task), Done today,
 // All open Tasks, Reading stats.
 void TasksActivity::rebuildRows() {
   refreshClock();
@@ -289,9 +276,9 @@ void TasksActivity::rebuildRowsLocked() {
     rowsOutOfMemory = true;
     return;
   }
-  auto addPlainRow = [&](RowKind kind, int16_t index) {
+  auto addPlainRow = [&](RowKind kind, int16_t index, const char* heading = nullptr) {
     rows.push_back({kind, index});
-    headings.push_back(nullptr);
+    headings.push_back(heading);
   };
   auto addTaskRow = [&](size_t index, const char* heading) {
     rows.push_back({RowKind::Task, static_cast<int16_t>(index)});
@@ -316,28 +303,33 @@ void TasksActivity::rebuildRowsLocked() {
       if (habitRows.size() < habits::kMaxHabits) addPlainRow(RowKind::AddHabit, -1);
     }
   }
-  addPlainRow(RowKind::Add, -1);
+  if (view != View::Today) addPlainRow(RowKind::Add, -1);
 
   if (view == View::Today) {
-    const auto today = tasks::todayRows(all, day);
-    bool haveGroup = false;
-    Group last = Group::Overdue;
-    for (const auto& row : today) {
-      const bool first = !haveGroup || row.group != last;
-      addTaskRow(row.index, first ? groupHeading(row.group) : nullptr);
-      haveGroup = true;
-      last = row.group;
+    // Ledger sections (#159): Overdue, Today (Pinned included, ending in "Add a task"), Done today. Each heading
+    // carries its count; Overdue and Done today appear only when they have rows.
+    const tasks::LedgerSections ledger = tasks::ledgerSections(all, day);
+    snprintf(sectionTitles[0], sizeof(sectionTitles[0]), "%s (%u)", tr(STR_TASKS_OVERDUE),
+             static_cast<unsigned>(ledger.overdue.size()));
+    snprintf(sectionTitles[1], sizeof(sectionTitles[1]), "%s (%u)", tr(STR_TASKS_TODAY),
+             static_cast<unsigned>(ledger.today.size()));
+    snprintf(sectionTitles[2], sizeof(sectionTitles[2]), "%s (%u)", tr(STR_TASKS_DONE_TODAY),
+             static_cast<unsigned>(ledger.done.size()));
+    bool first = true;
+    for (size_t index : ledger.overdue) {
+      addTaskRow(index, first ? sectionTitles[0] : nullptr);
+      first = false;
     }
-    const auto done = tasks::recentDoneRows(all, day, 0);
-    if (today.empty() && done.empty()) {
-      rows.push_back({RowKind::Empty, -1});
-      headings.push_back(nullptr);
+    first = true;
+    for (size_t index : ledger.today) {
+      addTaskRow(index, first ? sectionTitles[1] : nullptr);
+      first = false;
     }
-    // Overdue, Today, Pinned, then what is done today.
-    bool firstDone = true;
-    for (size_t index : done) {
-      addTaskRow(index, firstDone ? tr(STR_TASKS_DONE) : nullptr);
-      firstDone = false;
+    addPlainRow(RowKind::Add, -1, first ? sectionTitles[1] : nullptr);  // an empty Today still gets its heading
+    first = true;
+    for (size_t index : ledger.done) {
+      addTaskRow(index, first ? sectionTitles[2] : nullptr);
+      first = false;
     }
     rows.push_back({RowKind::OpenAll, -1});
     headings.push_back(nullptr);
@@ -357,6 +349,10 @@ void TasksActivity::rebuildRowsLocked() {
   // Subtitles first, so `subtitles` never reallocates once the items point into it.
   subtitles.assign(rows.size(), records::PsramString());
   labels.assign(rows.size(), records::PsramString());  // only recurring Tasks get one; the others show their title
+  const tasks::DetailLabels detailLabels = {tr(STR_TASKS_LATE_ONE),       tr(STR_TASKS_LATE),
+                                            tr(STR_TASKS_REPEATS_DAILY),  tr(STR_TASKS_REPEATS_EVERY),
+                                            tr(STR_TASKS_REPEATS_WEEKLY), tr(STR_TASKS_REPEATS_MONTHLY),
+                                            tr(STR_TASKS_PINNED_DETAIL)};
   for (size_t i = 0; i < rows.size(); ++i) {
     if (rows[i].kind == RowKind::HabitsFolded) {
       // The names still left today; the dots are drawn over the right end of the row (drawOverlay).
@@ -379,9 +375,7 @@ void TasksActivity::rebuildRowsLocked() {
     }
     if (rows[i].kind != RowKind::Task) continue;
     const tasks::Task& t = all[rows[i].task];
-    std::string s;
-    if (t.hasDue) s = taskDueText(t.due, day);
-    if (t.pinned && !t.done) s += s.empty() ? tr(STR_TASKS_PINNED) : std::string(", ") + tr(STR_TASKS_PINNED);
+    const std::string s = tasks::taskDetail(t, day, t.hasDue ? taskDueText(t.due, day) : std::string(), detailLabels);
     records::assignChecked(subtitles[i], s);  // on failure the row simply has no subtitle
   }
   snprintf(openAllValue, sizeof(openAllValue), "%u", static_cast<unsigned>(list.openCount()));
