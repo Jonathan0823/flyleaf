@@ -17,7 +17,7 @@ namespace expenses {
 struct CategoryTotal {
   char name[kMaxCategoryBytes + 1] = {};
   int64_t amount = 0;
-  char label[32] = {};  // "1.2jt  34%", prepared when the month loads so a repaint formats nothing
+  char label[32] = {};  // "1.2M  34%", prepared when the month loads so a repaint formats nothing
 };
 using CategoryTotals = std::vector<CategoryTotal, records::PsramAllocator<CategoryTotal>>;
 
