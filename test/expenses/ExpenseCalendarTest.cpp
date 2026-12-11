@@ -75,18 +75,30 @@ TEST(ShadeLevel, ThirdsOfTheBiggestDay) {
   EXPECT_EQ(shadeLevel(kMaxAmount, kMaxAmount * 31), 1);
 }
 
-TEST(ShortAmount, ThousandsAreKAndMillionsAreJt) {
+TEST(ShortAmount, ThousandsAreKAndMillionsAreM) {
   EXPECT_EQ(shortAmount(0), "");
   EXPECT_EQ(shortAmount(999), "999");
   EXPECT_EQ(shortAmount(1000), "1k");
   EXPECT_EQ(shortAmount(49000), "49k");
   EXPECT_EQ(shortAmount(49999), "49k");
   EXPECT_EQ(shortAmount(999999), "999k");
-  EXPECT_EQ(shortAmount(1000000), "1.0jt");
-  EXPECT_EQ(shortAmount(1200000), "1.2jt");
-  EXPECT_EQ(shortAmount(1249999), "1.2jt");
-  EXPECT_EQ(shortAmount(1250000), "1.3jt");
-  EXPECT_EQ(shortAmount(kMaxAmount), "1000.0jt");
+  EXPECT_EQ(shortAmount(1000000), "1.0M");
+  EXPECT_EQ(shortAmount(1200000), "1.2M");
+  EXPECT_EQ(shortAmount(1249999), "1.2M");
+  EXPECT_EQ(shortAmount(1250000), "1.3M");
+  EXPECT_EQ(shortAmount(kMaxAmount), "1000.0M");
+  // Whole millions for the narrowest calendar cells; below a million the same as shortAmount.
+  const auto compact = [](int64_t amount) {
+    char out[12];
+    compactAmount(amount, out);
+    return std::string(out);
+  };
+  for (const int64_t amount : {int64_t{0}, int64_t{999}, int64_t{1000}, int64_t{999999}}) {
+    EXPECT_EQ(compact(amount), shortAmount(amount)) << amount;
+  }
+  EXPECT_EQ(compact(1200000), "1M");
+  EXPECT_EQ(compact(1499999), "1M");
+  EXPECT_EQ(compact(1500000), "2M");
 }
 
 TEST(StepDay, MovesOneDayAndCrossesIntoOtherMonths) {

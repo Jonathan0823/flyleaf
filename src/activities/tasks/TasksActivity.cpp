@@ -13,23 +13,29 @@
 #include <ctime>
 #include <string_view>
 
+#include "CrossPointSettings.h"
 #include "HabitDetailActivity.h"
 #include "MappedInputManager.h"
 #include "WeekdayPickerActivity.h"
 #include "activities/ActivityManager.h"
 #include "activities/util/IntervalSelectionActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
+#include "components/FlyleafStyle.h"
+#include "components/MonthNavRow.h"
 #include "components/UITheme.h"
+#include "components/themes/flyleaf/FlyleafHeader.h"
+#include "devicemode/DeviceModeUi.h"
 #include "focus/FocusService.h"
+#include "fontIds.h"
 #include "habits/HabitDraft.h"
 #include "habits/HabitStreak.h"
 #include "reading/ClockHint.h"
+#include "reading/ReadingLog.h"
 #include "records/SdRecordIo.h"
 #include "util/LocalUtcOffset.h"
 #include "util/TaskDueText.h"
 
 namespace fui = freeink::ui;
-using tasks::Group;
 using TaskResult = tasks::TaskList::Result;
 
 namespace {
@@ -37,18 +43,47 @@ constexpr std::string_view kRepeatMarker = "~ ";
 constexpr size_t kMaxTitleChars = 120;
 // Right-hand zone of a Habit row: holds the chevron that opens the calendar; the tick switch sits left of it.
 constexpr int kChevronZone = 44;
+// Habit row: the 7-Day dots then the streak, left of the chevron. A dot is a small circle; today's gets a ring.
+constexpr int kWeekDot = 12;
+constexpr int kWeekDotGap = 8;
+constexpr int kWeekStripWidth = habits::kWeekDays * kWeekDot + (habits::kWeekDays - 1) * kWeekDotGap;
+constexpr int kStreakSlot = 40;
+constexpr int kTodayRing = 3;
+// Folded line: one smaller dot per Habit at the right edge.
+constexpr int kFoldDot = 10;
+constexpr int kFoldDotGap = 4;
+constexpr int kFoldMargin = 16;
 
-const char* groupHeading(Group group) {
-  switch (group) {
-    case Group::Overdue:
-      return tr(STR_TASKS_OVERDUE);
-    case Group::DueToday:
-      return tr(STR_TASKS_TODAY);
-    case Group::Pinned:
-      return tr(STR_TASKS_PINNED);
-  }
-  return nullptr;
+int foldStripWidth(const size_t count) {
+  return count == 0 ? 0 : static_cast<int>(count) * kFoldDot + (static_cast<int>(count) - 1) * kFoldDotGap;
 }
+
+// A dot: filled when ticked, an outline otherwise. `ink` is false on a selected (inverted) row.
+void drawDot(const GfxRenderer& renderer, const int x, const int y, const int size, const bool filled, const bool ink) {
+  if (filled) {
+    renderer.fillRoundedRect(x, y, size, size, size / 2, ink ? Color::Black : Color::White);
+  } else {
+    renderer.drawRoundedRect(x, y, size, size, 1, size / 2, ink);
+  }
+}
+
+// The two-stroke chevron used at the right end of the Today rows: right-pointing (Habit rows, a folded heading) or
+// down-pointing (an open heading).
+void drawChevron(const GfxRenderer& renderer, const int cx, const int cy, const bool down, const bool ink) {
+  for (int d = 0; d < 2; ++d) {
+    if (down) {
+      renderer.drawLine(cx - 9 + d, cy - 4, cx + d, cy + 4, ink);
+      renderer.drawLine(cx + d, cy + 4, cx + 9 + d, cy - 4, ink);
+    } else {
+      renderer.drawLine(cx - 4 + d, cy - 9, cx + 4 + d, cy, ink);
+      renderer.drawLine(cx + 4 + d, cy, cx - 4 + d, cy + 9, ink);
+    }
+  }
+}
+// Planner header: the slim header, then the date block and the stat strip.
+constexpr int kPlannerHeader = FlyleafHeader::kSlimHeight;
+constexpr int kDateBlockHeight = flyleafstyle::kDateBlockHeight;
+constexpr int kPlannerHeight = kDateBlockHeight + flyleafstyle::kStatStripHeight;
 
 // Room for `count` elements in `v`, probed first: a failed allocation inside the vector would abort.
 template <typename V>
@@ -90,6 +125,83 @@ const char* TasksActivity::headerTitle() const {
   return view == View::Today ? tr(STR_TASKS_TODAY) : tr(STR_TASKS_ALL_OPEN);
 }
 
+bool TasksActivity::plannerShown() const { return view == View::Today && !devicemodeui::isLandscape(renderer); }
+
+void TasksActivity::drawChrome() {
+  if (!plannerShown()) {
+    UiListActivity::drawChrome();
+    return;
+  }
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), kPlannerHeader}, headerTitle());
+  drawPlanner(metrics.topPadding + kPlannerHeader);
+}
+
+// The date block and the stat strip, black on white. Numbers are plain bold; the strip is split by 1 px rules.
+void TasksActivity::drawPlanner(const int top) const {
+  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  const int left = safe.x + UITheme::getInstance().getMetrics().contentSidePadding;
+  const int right = safe.x + safe.width - UITheme::getInstance().getMetrics().contentSidePadding;
+
+  // Date block: the day number, then the weekday and "Month Year" beside it.
+  if (day.valid) {
+    int year = 0;
+    int month = 1;
+    int dayOfMonth = 1;
+    tasks::civilOfDay(day.today, year, month, dayOfMonth);
+    char number[8];
+    snprintf(number, sizeof(number), "%d", dayOfMonth);
+    const int numberWidth = renderer.getTextWidth(CLOCK_42_FONT_ID, number);
+    const int numberHeight = renderer.getLineHeight(CLOCK_42_FONT_ID);
+    renderer.drawText(CLOCK_42_FONT_ID, left, top + (kDateBlockHeight - numberHeight) / 2, number);
+
+    char monthName[32];
+    monthnav::listItem(tr(STR_HABITS_MONTHS), month - 1, monthName, sizeof(monthName));
+    char monthYear[48];
+    snprintf(monthYear, sizeof(monthYear), "%s %d", monthName, year);
+    const int textX = left + numberWidth + 16;
+    const int weekdayHeight = renderer.getLineHeight(UI_12_FONT_ID);
+    const int monthHeight = renderer.getLineHeight(UI_10_FONT_ID);
+    const int textTop = top + (kDateBlockHeight - weekdayHeight - monthHeight) / 2;
+    const int textWidth = right - textX;
+    const std::string weekday = renderer.truncatedText(
+        UI_12_FONT_ID, WeekdayPickerActivity::dayName(tasks::weekdayOfDay(day.today)), textWidth, EpdFontFamily::BOLD);
+    renderer.drawText(UI_12_FONT_ID, textX, textTop, weekday.c_str(), true, EpdFontFamily::BOLD);
+    const std::string monthText = renderer.truncatedText(UI_10_FONT_ID, monthYear, textWidth, EpdFontFamily::REGULAR);
+    renderer.drawText(UI_10_FONT_ID, textX, textTop + weekdayHeight, monthText.c_str());
+  } else {
+    const int h = renderer.getLineHeight(UI_10_FONT_ID);
+    renderer.drawText(UI_10_FONT_ID, left, top + (kDateBlockHeight - h) / 2, tr(STR_TASKS_SET_CLOCK_FIRST));
+  }
+
+  // Stat strip: Tasks, Overdue, Habits.
+  const size_t habitTotal = std::min<size_t>(habitList.habits().size(), habits::kMaxHabits);
+  unsigned habitTicked = 0;
+  for (size_t i = 0; i < habitTotal; ++i) habitTicked += habitInfo[i].ticked ? 1 : 0;
+
+  char values[flyleafstyle::kStatColumns][16];
+  char captions[flyleafstyle::kStatColumns][40];
+  snprintf(values[0], sizeof(values[0]), "%u/%u", static_cast<unsigned>(counts.done),
+           static_cast<unsigned>(counts.total));
+  snprintf(captions[0], sizeof(captions[0]), "%s", tr(STR_TASKS_PLANNER_DONE));
+  snprintf(values[1], sizeof(values[1]), "%u", static_cast<unsigned>(counts.overdue));
+  if (counts.overdue == 0) {
+    snprintf(captions[1], sizeof(captions[1]), "%s", tr(STR_TASKS_PLANNER_NONE));
+  } else if (counts.oldestOverdueDays == 1) {
+    snprintf(captions[1], sizeof(captions[1]), "%s", tr(STR_TASKS_PLANNER_OLDEST_ONE));
+  } else {
+    snprintf(captions[1], sizeof(captions[1]), tr(STR_TASKS_PLANNER_OLDEST),
+             static_cast<unsigned>(counts.oldestOverdueDays));
+  }
+  snprintf(values[2], sizeof(values[2]), "%u/%u", habitTicked, static_cast<unsigned>(habitTotal));
+  snprintf(captions[2], sizeof(captions[2]), tr(STR_TASKS_PLANNER_MIN_READ), static_cast<unsigned>(readMinutesToday));
+  const flyleafstyle::StatCell cells[flyleafstyle::kStatColumns] = {{tr(STR_HOME_TASKS), values[0], captions[0]},
+                                                                    {tr(STR_TASKS_OVERDUE), values[1], captions[1]},
+                                                                    {tr(STR_HABITS_TITLE), values[2], captions[2]}};
+  flyleafstyle::statStrip(renderer, left, top + kDateBlockHeight, right - left, flyleafstyle::kStatStripHeight, cells,
+                          UI_12_FONT_ID);
+}
+
 void TasksActivity::refreshClock() {
   // FocusService::now() is the trusted clock (0 until it is set); localtime_r applies the timezone.
   const int64_t now = FocusService::now();
@@ -105,7 +217,7 @@ bool TasksActivity::dayRolledOver() {
   return true;
 }
 
-// Rebuilds every row from the Task list and the clock. Today view: Add, Overdue / Today / Pinned, Habits, Done,
+// Rebuilds every row from the Task list and the clock. Today view: Habits, Overdue, Today (+ Add a task), Done today,
 // All open Tasks, Reading stats.
 void TasksActivity::rebuildRows() {
   refreshClock();
@@ -121,15 +233,27 @@ void TasksActivity::rebuildRows() {
 // must happen under one lock or the render task could draw from freed titles.
 void TasksActivity::rebuildRowsLocked() {
   refreshClock();
+  // Midnight passed since the Habit info and reading minutes were read: finishEdit() reads them again.
+  infoStale = tasks::dayChanged(infoFor, day);
   rowsOutOfMemory = false;
   closeRouting();  // the old table maps row positions that no longer mean the same rows; the next render reopens it
   const auto& all = list.tasks();
   const auto& habitRows = habitList.habits();
-
   rows.clear();
   subtitles.clear();
   labels.clear();
   items.clear();
+  // The Task sections and the stat strip belong to the Today view only.
+  tasks::LedgerSections ledger;
+  counts = tasks::PlannerCounts{};
+  if (view == View::Today) {
+    if (!tasks::ledgerSections(all, day, ledger)) {
+      LOG_ERR("TASKS", "Out of memory for the Today sections (%u Tasks)", static_cast<unsigned>(all.size()));
+      rowsOutOfMemory = true;
+      return;
+    }
+    counts = tasks::plannerCounts(all, day, ledger);
+  }
   const size_t capacity = all.size() + habitRows.size() + 8;
   // Heading text for the first row of each section; null elsewhere. Sized for every row up front.
   std::vector<const char*, records::PsramAllocator<const char*>> headings;
@@ -139,51 +263,66 @@ void TasksActivity::rebuildRowsLocked() {
     rowsOutOfMemory = true;
     return;
   }
-  rows.push_back({RowKind::Add, -1});
-
-  headings.push_back(nullptr);
+  auto addPlainRow = [&](RowKind kind, int16_t index, const char* heading = nullptr) {
+    rows.push_back({kind, index});
+    headings.push_back(heading);
+  };
   auto addTaskRow = [&](size_t index, const char* heading) {
     rows.push_back({RowKind::Task, static_cast<int16_t>(index)});
     headings.push_back(heading);
   };
 
+  // The fold state is the saved setting: read here on every rebuild, so Today always opens as it was left.
+  const bool habitsFolded = SETTINGS.habitsFolded != 0;
+  foldDots = 0;
   if (view == View::Today) {
-    const auto today = tasks::todayRows(all, day);
-    bool haveGroup = false;
-    Group last = Group::Overdue;
-    for (const auto& row : today) {
-      const bool first = !haveGroup || row.group != last;
-      addTaskRow(row.index, first ? groupHeading(row.group) : nullptr);
-      haveGroup = true;
-      last = row.group;
+    // Habits first: the heading row folds the section; open, a row per Habit then "Add a habit"; folded, one line.
+    addPlainRow(RowKind::HabitsHeader, -1);
+    if (habitsFolded && !habitRows.empty()) {
+      addPlainRow(RowKind::HabitsFolded, -1);
+      foldDots = std::min<size_t>(habitRows.size(), habits::kMaxHabits);
+    } else {  // open, or folded with no Habits yet: the first one must still be addable
+      for (size_t i = 0; i < habitRows.size() && i < habits::kMaxHabits; ++i) {
+        addPlainRow(RowKind::Habit, static_cast<int16_t>(i));
+      }
+      if (habitRows.size() < habits::kMaxHabits) addPlainRow(RowKind::AddHabit, -1);
     }
-    const auto done = tasks::recentDoneRows(all, day, 0);
-    if (today.empty() && done.empty()) {
-      rows.push_back({RowKind::Empty, -1});
-      headings.push_back(nullptr);
+  }
+  if (view == View::Today) {
+    // Ledger sections: Overdue, Today (Pinned included, ending in "Add a task"), Done today. Each heading
+    // carries its count, right-aligned; Overdue and Done today appear only when they have rows.
+    snprintf(sectionTitles[kOverdueSection], sizeof(sectionTitles[kOverdueSection]), "%s", tr(STR_TASKS_OVERDUE));
+    snprintf(sectionTitles[kTodaySection], sizeof(sectionTitles[kTodaySection]), "%s", tr(STR_TASKS_TODAY));
+    snprintf(sectionTitles[kDoneSection], sizeof(sectionTitles[kDoneSection]), "%s", tr(STR_TASKS_DONE_TODAY));
+    snprintf(sectionCounts[kOverdueSection], sizeof(sectionCounts[kOverdueSection]), "%u",
+             static_cast<unsigned>(ledger.overdue.size()));
+    snprintf(sectionCounts[kTodaySection], sizeof(sectionCounts[kTodaySection]), "%u",
+             static_cast<unsigned>(ledger.today.size()));
+    snprintf(sectionCounts[kDoneSection], sizeof(sectionCounts[kDoneSection]), "%u",
+             static_cast<unsigned>(ledger.done.size()));
+    bool first = true;
+    for (size_t index : ledger.overdue) {
+      addTaskRow(index, first ? sectionTitles[kOverdueSection] : nullptr);
+      first = false;
     }
-    // Overdue, Today, Pinned, then Habits (#61), then what is done today.
-    // The section always shows, with "Add a habit" at its end until the cap is reached.
-    bool firstHabitRow = true;
-    auto addHabitRow = [&](RowKind kind, int16_t index) {
-      rows.push_back({kind, index});
-      headings.push_back(firstHabitRow ? tr(STR_HABITS_TITLE) : nullptr);
-      firstHabitRow = false;
-    };
-    for (size_t i = 0; i < habitRows.size() && i < habits::kMaxHabits; ++i) {
-      addHabitRow(RowKind::Habit, static_cast<int16_t>(i));
+    first = true;
+    for (size_t index : ledger.today) {
+      addTaskRow(index, first ? sectionTitles[kTodaySection] : nullptr);
+      first = false;
     }
-    if (habitRows.size() < habits::kMaxHabits) addHabitRow(RowKind::AddHabit, -1);
-    bool firstDone = true;
-    for (size_t index : done) {
-      addTaskRow(index, firstDone ? tr(STR_TASKS_DONE) : nullptr);
-      firstDone = false;
+    addPlainRow(RowKind::Add, -1,
+                first ? sectionTitles[kTodaySection] : nullptr);  // an empty Today still gets its heading
+    first = true;
+    for (size_t index : ledger.done) {
+      addTaskRow(index, first ? sectionTitles[kDoneSection] : nullptr);
+      first = false;
     }
     rows.push_back({RowKind::OpenAll, -1});
     headings.push_back(nullptr);
     rows.push_back({RowKind::Stats, -1});
     headings.push_back(nullptr);
   } else {
+    addPlainRow(RowKind::Add, -1);
     for (size_t index : tasks::allOpenRows(all, day)) addTaskRow(index, nullptr);
     bool firstDone = true;
     for (size_t index : tasks::recentDoneRows(all, day, tasks::kDoneVisibleDays)) {
@@ -197,21 +336,36 @@ void TasksActivity::rebuildRowsLocked() {
   // Subtitles first, so `subtitles` never reallocates once the items point into it.
   subtitles.assign(rows.size(), records::PsramString());
   labels.assign(rows.size(), records::PsramString());  // only recurring Tasks get one; the others show their title
+  tasks::DetailLabels detailLabels;
+  detailLabels[tasks::kLateOne] = tr(STR_TASKS_LATE_ONE);
+  detailLabels[tasks::kLate] = tr(STR_TASKS_LATE);
+  detailLabels[tasks::kRepeatsDaily] = tr(STR_TASKS_REPEATS_DAILY);
+  detailLabels[tasks::kRepeatsEvery] = tr(STR_TASKS_REPEATS_EVERY);
+  detailLabels[tasks::kRepeatsWeekly] = tr(STR_TASKS_REPEATS_WEEKLY);
+  detailLabels[tasks::kRepeatsMonthly] = tr(STR_TASKS_REPEATS_MONTHLY);
+  detailLabels[tasks::kPinnedDetail] = tr(STR_TASKS_PINNED_DETAIL);
   for (size_t i = 0; i < rows.size(); ++i) {
-    if (rows[i].kind == RowKind::Habit) {
-      const HabitInfo& info = habitInfo[rows[i].task];
-      if (info.streak > 0) {
-        char streakText[32];
-        snprintf(streakText, sizeof(streakText), tr(STR_HABITS_STREAK_ROW), static_cast<unsigned>(info.streak));
-        records::assignChecked(subtitles[i], streakText);
+    if (rows[i].kind == RowKind::HabitsFolded) {
+      // The names still left today (cut with an ellipsis on screen); the dots are drawn over the right end of the row.
+      // Bounded, in the activity's own workspace (not the stack): the row is cut on screen anyway.
+      FoldedSummary& w = foldedSummary;
+      for (size_t h = 0; h < foldDots; ++h) {
+        w.titles[h] = std::string_view(habitRows[h].title.data(), habitRows[h].title.size());
+        w.tickedToday[h] = habitInfo[h].ticked;
       }
+      habits::leftToday(std::span<const std::string_view>(w.titles.data(), foldDots),
+                        std::span<const bool>(w.tickedToday.data(), foldDots), w.left);
+      if (w.left[0] == '\0') {
+        snprintf(w.text, sizeof(w.text), "%s", tr(STR_HABITS_ALL_DONE));
+      } else {
+        snprintf(w.text, sizeof(w.text), tr(STR_HABITS_LEFT), w.left);
+      }
+      records::assignChecked(labels[i], w.text);  // on failure the row shows no names
       continue;
     }
     if (rows[i].kind != RowKind::Task) continue;
     const tasks::Task& t = all[rows[i].task];
-    std::string s;
-    if (t.hasDue) s = taskDueText(t.due, day);
-    if (t.pinned && !t.done) s += s.empty() ? tr(STR_TASKS_PINNED) : std::string(", ") + tr(STR_TASKS_PINNED);
+    const std::string s = tasks::taskDetail(t, day, t.hasDue ? taskDueText(t.due, day) : std::string(), detailLabels);
     records::assignChecked(subtitles[i], s);  // on failure the row simply has no subtitle
   }
   snprintf(openAllValue, sizeof(openAllValue), "%u", static_cast<unsigned>(list.openCount()));
@@ -221,6 +375,11 @@ void TasksActivity::rebuildRowsLocked() {
     fui::ListItem& item = items[i];
     item.actionValue = static_cast<int16_t>(i);
     item.sectionHeading = headings[i];
+    if (view == View::Today && headings[i]) {
+      for (size_t s = 0; s < kSectionCount; ++s) {
+        if (headings[i] == sectionTitles[s]) item.sectionValue = sectionCounts[s];
+      }
+    }
     switch (rows[i].kind) {
       case RowKind::Add:
         item.label = tr(STR_TASKS_ADD);
@@ -240,16 +399,25 @@ void TasksActivity::rebuildRowsLocked() {
           }
         }
         if (!subtitles[i].empty()) item.subtitle = subtitles[i].c_str();
+        // An overdue Task's detail line ("3 days late") is bold.
+        item.subtitleBold = view == View::Today && std::find(ledger.overdue.begin(), ledger.overdue.end(),
+                                                             rows[i].task) != ledger.overdue.end();
         item.toggle = true;
         item.toggleChecked = t.done || tasks::tickedToday(t, day);  // a recurring Task ticked today shows as done
         break;
       }
+      case RowKind::HabitsHeader:
+        item.label = tr(STR_HABITS_TITLE);
+        item.bold = true;  // the chevron at its right end shows open or folded (drawOverlay)
+        break;
+      case RowKind::HabitsFolded:
+        item.label = labels[i].empty() ? tr(STR_HABITS_TITLE) : labels[i].c_str();
+        item.value = " ";  // reserves the room for the dots (props.valueInset)
+        break;
       case RowKind::Habit: {
         const habits::Habit& h = habitRows[rows[i].task];
         item.label = h.title.c_str();
-        if (!subtitles[i].empty()) item.subtitle = subtitles[i].c_str();
-        item.toggle = true;
-        item.toggleChecked = habitInfo[rows[i].task].ticked;
+        item.value = " ";  // reserves the room for the dots and the streak (props.valueInset)
         break;
       }
       case RowKind::AddHabit:
@@ -261,7 +429,14 @@ void TasksActivity::rebuildRowsLocked() {
         break;
       case RowKind::OpenAll:
         item.label = tr(STR_TASKS_ALL_OPEN);
-        item.value = openAllValue;
+        if (!habitRows.empty() && view == View::Today) {
+          // The Habit rows reserve the value slot's room for their dots, so the count joins the label.
+          char text[64];
+          snprintf(text, sizeof(text), "%s (%s)", tr(STR_TASKS_ALL_OPEN), openAllValue);
+          if (records::assignChecked(labels[i], text)) item.label = labels[i].c_str();
+        } else {
+          item.value = openAllValue;
+        }
         break;
       case RowKind::BackToToday:
         item.label = tr(STR_TASKS_TODAY);
@@ -284,6 +459,13 @@ void TasksActivity::dropRowsLocked() {
 
 // After the rebuild under the lock: the one-time out-of-memory message.
 void TasksActivity::finishEdit() {
+  if (infoStale) {
+    // The rows moved to a new Day after the Habit info was read: read it for that Day and rebuild (which ends here
+    // again, with the info and the rows on one Day).
+    infoStale = false;
+    rebuildRows();
+    return;
+  }
   if (rowsOutOfMemory && !outOfMemoryShown) {
     outOfMemoryShown = true;
     showMessage(StrId::STR_TASKS_NO_MEMORY);
@@ -301,7 +483,15 @@ void TasksActivity::switchView(View next) {
 // previous one when a streak reaches back past the 1st. The newest Tick Day (for the clock check) is read
 // once per Day.
 void TasksActivity::refreshHabitInfo() {
+  infoFor = day;
   std::fill(std::begin(habitInfo), std::end(habitInfo), HabitInfo{});
+  readMinutesToday = 0;
+  if (day.valid && plannerShown()) {  // only the Planner header shows it
+    const tasks::DayBounds bounds = tasks::dayBoundsUtc(day);
+    uint32_t minutes = 0;
+    reading::ReadingLog log(records::SdRecordIo::instance());
+    if (log.minutesRead(bounds.from, bounds.to, minutes)) readMinutesToday = minutes;
+  }
   if (!habitsLoaded || !day.valid) return;
   tickBook.resetFailure();
   if (newestTickFor != day.today) {
@@ -312,8 +502,10 @@ void TasksActivity::refreshHabitInfo() {
   for (size_t i = 0; i < all.size() && i < habits::kMaxHabits; ++i) {
     const std::string_view id(all[i].id.data(), all[i].id.size());
     const habits::TickedFn ticked = [&](int64_t d) { return tickBook.ticked(id, d); };
-    habitInfo[i].ticked = ticked(day.today);
-    habitInfo[i].streak = habits::currentStreak(ticked, day.today);
+    const habits::WeekStrip strip = habits::weekStrip(ticked, day.today);
+    habitInfo[i].week = strip.ticked;
+    habitInfo[i].ticked = strip.ticked[habits::kWeekDays - 1];
+    habitInfo[i].streak = strip.streak;
   }
   if (tickBook.readFailed()) LOG_ERR("TASKS", "Could not read this month's Ticks");
 }
@@ -687,11 +879,8 @@ void TasksActivity::showRepeatMenu(const std::string& id) {
   const uint16_t every = task->rep.kind == tasks::RepeatRule::Kind::Every ? task->rep.every : 2;
   const uint8_t weekdays = task->rep.kind == tasks::RepeatRule::Kind::Weekdays ? task->rep.weekdays : 0;
 
-  static constexpr StrId kDayNames[] = {
-      StrId::STR_WEEKDAY_MONDAY, StrId::STR_WEEKDAY_TUESDAY,  StrId::STR_WEEKDAY_WEDNESDAY, StrId::STR_WEEKDAY_THURSDAY,
-      StrId::STR_WEEKDAY_FRIDAY, StrId::STR_WEEKDAY_SATURDAY, StrId::STR_WEEKDAY_SUNDAY};
   char weekly[48];
-  snprintf(weekly, sizeof(weekly), tr(STR_TASKS_REPEAT_WEEKLY), I18N.get(kDayNames[menu.weeklyDay]));
+  snprintf(weekly, sizeof(weekly), tr(STR_TASKS_REPEAT_WEEKLY), WeekdayPickerActivity::dayName(menu.weeklyDay));
   char monthly[48];
   snprintf(monthly, sizeof(monthly), tr(STR_TASKS_REPEAT_MONTHLY), static_cast<unsigned>(menu.monthDay));
   // The rows, in RepeatPreset order.
@@ -792,6 +981,10 @@ void TasksActivity::activateIndex(int index) {
     case RowKind::Task:
       toggleDone(row.task);
       return;
+    case RowKind::HabitsHeader:
+    case RowKind::HabitsFolded:
+      toggleHabitsFold();
+      return;
     case RowKind::Habit:
       toggleHabit(row.task);
       return;
@@ -815,7 +1008,7 @@ void TasksActivity::activateIndex(int index) {
 void TasksActivity::onRowLongPress(int index) {
   if (index < 0 || index >= static_cast<int>(rows.size())) return;
   const RowKind kind = rows[index].kind;
-  if (kind != RowKind::Task && kind != RowKind::Habit) return;
+  if (!hasMenu(kind)) return;
   app.clearTapFlash();
   if (dayRolledOver()) return;
   if (kind == RowKind::Habit) {
@@ -827,8 +1020,7 @@ void TasksActivity::onRowLongPress(int index) {
 
 #if FREEINK_CAP_TOUCH
 bool TasksActivity::canSwipeDelete(int index) const {
-  return index >= 0 && index < static_cast<int>(rows.size()) &&
-         (rows[index].kind == RowKind::Task || rows[index].kind == RowKind::Habit);
+  return index >= 0 && index < static_cast<int>(rows.size()) && hasMenu(rows[index].kind);
 }
 
 void TasksActivity::swipeDelete(int index) { onRowLongPress(index); }
@@ -883,20 +1075,62 @@ void TasksActivity::drawOverlay() {
     }
     y = hit.rect.bottom();
     fui::Interaction reveal;
-    const bool habit =
-        hit.value >= 0 && hit.value < static_cast<int>(rows.size()) && rows[hit.value].kind == RowKind::Habit;
-    if (!habit || app.hitPublished(static_cast<int16_t>(hit.rect.right() - 4), hit.rect.y + hit.rect.height / 2,
-                                   ACTION_SWIPE_DELETE, reveal)) {
-      continue;
-    }
+    if (hit.value < 0 || hit.value >= static_cast<int>(rows.size())) continue;
+    const Row row = rows[hit.value];
     const bool ink = !fui::hasState(hit.state, fui::StateSelected);  // a selected row is drawn inverted
     const int cx = hit.rect.right() - kChevronZone / 2;
     const int cy = hit.rect.y + hit.rect.height / 2;
-    for (int dx = 0; dx < 2; ++dx) {
-      renderer.drawLine(cx - 4 + dx, cy - 9, cx + 4 + dx, cy, ink);
-      renderer.drawLine(cx + 4 + dx, cy, cx - 4 + dx, cy + 9, ink);
+    if (row.kind == RowKind::HabitsHeader) {
+      drawChevron(renderer, cx, cy, /*down=*/SETTINGS.habitsFolded == 0, ink);
+      continue;
+    }
+    if (row.kind == RowKind::HabitsFolded) {
+      // One dot per Habit, filled when ticked today, at the right end of the line.
+      int x = hit.rect.right() - kFoldMargin - foldStripWidth(foldDots);
+      for (size_t i = 0; i < foldDots; ++i) {
+        drawDot(renderer, x, cy - kFoldDot / 2, kFoldDot, habitInfo[i].ticked, ink);
+        x += kFoldDot + kFoldDotGap;
+      }
+      continue;
+    }
+    if (row.kind != RowKind::Habit || row.task < 0 || row.task >= static_cast<int>(habits::kMaxHabits) ||
+        app.hitPublished(static_cast<int16_t>(hit.rect.right() - 4), hit.rect.y + hit.rect.height / 2,
+                         ACTION_SWIPE_DELETE, reveal)) {
+      continue;
+    }
+    drawChevron(renderer, cx, cy, /*down=*/false, ink);
+    const HabitInfo& info = habitInfo[row.task];
+    // The streak, right-aligned against the chevron zone; the 7 dots to its left (oldest first, today last and ringed).
+    char streakText[16];
+    snprintf(streakText, sizeof(streakText), "%u", static_cast<unsigned>(info.streak));
+    const int streakWidth = renderer.getTextWidth(UI_10_FONT_ID, streakText, EpdFontFamily::BOLD);
+    const int streakX = hit.rect.right() - kChevronZone - streakWidth;
+    renderer.drawText(UI_10_FONT_ID, streakX, cy - renderer.getLineHeight(UI_10_FONT_ID) / 2, streakText, ink,
+                      EpdFontFamily::BOLD);
+    int x = hit.rect.right() - kChevronZone - kStreakSlot - kWeekStripWidth;
+    for (int d = 0; d < habits::kWeekDays; ++d) {
+      const int top = cy - kWeekDot / 2;
+      drawDot(renderer, x, top, kWeekDot, info.week[d], ink);
+      if (d == habits::kWeekDays - 1) {
+        renderer.drawRoundedRect(x - kTodayRing, top - kTodayRing, kWeekDot + 2 * kTodayRing, kWeekDot + 2 * kTodayRing,
+                                 1, kWeekDot / 2 + kTodayRing, ink);
+      }
+      x += kWeekDot + kWeekDotGap;
     }
   }
+}
+
+void TasksActivity::toggleHabitsFold() {
+  SETTINGS.habitsFolded = SETTINGS.habitsFolded != 0 ? 0 : 1;
+  if (!SETTINGS.saveToFile()) LOG_ERR("TASKS", "Could not save the fold state");
+  {
+    // Only the rows change: the Habit info is already read, so no Tick file is touched (unless the save crossed
+    // midnight: then finishEdit() reads it for the new Day).
+    RenderLock lock(*this);
+    rebuildRowsLocked();
+  }
+  finishEdit();
+  requestUpdate();
 }
 
 void TasksActivity::onBackButton() {
@@ -910,8 +1144,9 @@ void TasksActivity::onBackButton() {
 void TasksActivity::buildScreen(UiScreen& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  const int headerBand = plannerShown() ? kPlannerHeader + kPlannerHeight : metrics.headerHeight;
   screen.setContentMarginFromScreen(
-      fui::Insets{static_cast<int16_t>(safe.y + metrics.topPadding + metrics.headerHeight),
+      fui::Insets{static_cast<int16_t>(safe.y + metrics.topPadding + headerBand),
                   static_cast<int16_t>(renderer.getScreenWidth() - (safe.x + safe.width)),
                   static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height) + metrics.buttonHintsHeight),
                   static_cast<int16_t>(safe.x)});
@@ -924,11 +1159,17 @@ void TasksActivity::buildScreen(UiScreen& screen) {
   props.inputMask = fui::InputTouch | fui::InputLongPress;  // physical buttons stay in loop()
   syncListViewport(screen, props);
   applyFlyleafRowStyle(screen, props);
-  // Habit rows end in a chevron: the tick switch moves left to make room for it.
+  // Habit rows end in the dots, the streak and a chevron; the folded line ends in its dots. Their (blank) value slot
+  // reserves that room so the title stops before it.
   const bool haveHabitRow =
       std::any_of(rows.begin(), rows.end(), [](const Row& r) { return r.kind == RowKind::Habit; });
-  if (haveHabitRow) props.valueInset = kChevronZone;
-  // Center the checkbox on the whole row, level with the chevron, not on the title above the subtitle.
+  const bool haveFoldLine =
+      std::any_of(rows.begin(), rows.end(), [](const Row& r) { return r.kind == RowKind::HabitsFolded; });
+  if (haveHabitRow) {
+    props.valueInset = kChevronZone + kStreakSlot + kWeekStripWidth;
+  } else if (haveFoldLine) {
+    props.valueInset = foldStripWidth(foldDots) + kFoldMargin;
+  }
   props.toggleCenterOnRow = true;
 #if FREEINK_CAP_TOUCH
   configureSwipeDelete(screen, props);

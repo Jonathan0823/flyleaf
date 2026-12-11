@@ -67,6 +67,20 @@ inline void asciiCapitals(const char* src, char* dst, const size_t cap) {
 // `maxWidth` wide.
 void fitInPlace(const GfxRenderer& r, int fontId, EpdFontFamily::Style style, char* text, size_t size, int maxWidth);
 
+// A three-column stat strip: 1 px rules above and below, 1 px dividers, and per column a spaced SMALL label
+// (capitals), a bold value in `valueFontId` and a SMALL caption, each centered and cut to fit. The block is centered
+// in `h`; no allocation.
+struct StatCell {
+  const char* label;
+  const char* value;
+  const char* caption;
+};
+constexpr int kStatColumns = 3;
+constexpr int kStatStripHeight = 76;  // a strip with a 12 pt value, as on the Today planner
+constexpr int kDateBlockHeight = 92;  // the Today planner's date block above its strip
+void statStrip(const GfxRenderer& r, int x, int y, int w, int h, const StatCell (&cells)[kStatColumns],
+               int valueFontId);
+
 // A thick arc (the open countdown ring's time left, or its 2 px track): the part of the ring of outer radius `outerR`
 // and width `thickness` between `startDeg` and `startDeg + sweepDeg`, degrees clockwise from 12 o'clock. Draws row
 // runs straight to the renderer and allocates nothing. Flat ends.
