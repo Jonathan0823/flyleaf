@@ -42,6 +42,10 @@ class TasksActivity final : public UiListActivity {
     BackToToday,
     Stats
   };
+  // A row with a long-press menu (Pin / Repeat / Delete, or Calendar / Delete).
+  static bool hasMenu(RowKind kind) { return kind == RowKind::Task || kind == RowKind::Habit; }
+  // The Task section headings, in screen order; kSectionCount sizes their text.
+  enum Section : size_t { kOverdueSection, kTodaySection, kDoneSection, kSectionCount };
   struct Row {
     RowKind kind;
     int16_t task;  // index into list.tasks() for RowKind::Task, into habitList.habits() for RowKind::Habit
@@ -121,8 +125,8 @@ class TasksActivity final : public UiListActivity {
   int64_t newestTickFor = INT64_MIN;    // the Day newestTick was read for (read again only on a new Day)
   bool habitsLoaded = false;
   size_t foldDots = 0;             // Habit dots on the folded line, set with the rows
-  char sectionTitles[3][40] = {};  // "Overdue", "Today", "Done today": the Task section headings
-  char sectionCounts[3][12] = {};  // "2", "3", "1": each heading's count, drawn at its right
+  char sectionTitles[kSectionCount][40] = {};  // "Overdue", "Today", "Done today": the Task section headings
+  char sectionCounts[kSectionCount][12] = {};  // "2", "3", "1": each heading's count, drawn at its right
   tasks::PlannerCounts counts;     // the stat strip; set with the rows
   uint32_t readMinutesToday = 0;   // read with the Habit info, outside the render lock
   tasks::DayContext day;

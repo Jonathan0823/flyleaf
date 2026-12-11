@@ -9,9 +9,8 @@ namespace {
 constexpr int64_t kNow = 1'790'000'000;  // some instant in 2026 (UTC)
 constexpr int64_t kToday = kNow / 86400;
 
-const DetailLabels kEnglish = {
-    "1 day late",      "%d days late", "repeats every day", "repeats every %d days", "repeats weekly",
-    "repeats monthly", "pinned"};
+const DetailLabels kEnglish = {"1 day late",     "%d days late",    "repeats every day", "repeats every %d days",
+                               "repeats weekly", "repeats monthly", "pinned"};
 
 Task make(const char* id, int64_t due = -1, bool pinned = false, bool done = false, int64_t doneAt = 0) {
   Task t;
@@ -116,6 +115,6 @@ TEST(TaskLedger, ADoneTaskIsNeverLateOrPinned) {
 TEST(TaskLedger, ABadTranslatedFormatFallsBackToEnglish) {
   const DayContext ctx = makeDayContext(kNow, 0);
   DetailLabels bad = kEnglish;
-  bad.late = "%s days late";
+  bad[kLate] = "%s days late";
   EXPECT_EQ("3 days late", taskDetail(make("a", kToday - 3), ctx, "", bad));
 }
