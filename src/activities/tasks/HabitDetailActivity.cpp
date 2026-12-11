@@ -143,7 +143,7 @@ HabitDetailActivity::Layout HabitDetailActivity::layout() {
   Layout l;
   l.left = metrics.contentSidePadding;
   l.width = pageWidth - 2 * l.left;
-  // The stat strip: Streak, Best and this month's Days ticked, split by 1 px rules. The link is in the header.
+  // The stat strip: Streak, Best and this month's Days ticked, split by 1 px rules. 
   l.stripY = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing * 2;
   l.stripH = renderer.getLineHeight(SMALL_FONT_ID) * (kStripRows - 1) + lineHeight + kStripPadY * 2;
   l.navY = l.stripY + l.stripH + metrics.verticalSpacing * 2;
@@ -160,8 +160,8 @@ HabitDetailActivity::Layout HabitDetailActivity::layout() {
 habits::MonthArrow HabitDetailActivity::arrowFor(const int delta) const {
   int todayYear = 0;
   int todayMonth = 1;
-  int d = 0;
-  tasks::civilOfDay(today.today, todayYear, todayMonth, d);
+  int todayDayOfMonth = 0;
+  tasks::civilOfDay(today.today, todayYear, todayMonth, todayDayOfMonth);
   return habits::neighbourMonth(cal.year(), cal.month(), delta, todayYear, todayMonth);
 }
 
@@ -170,7 +170,7 @@ void HabitDetailActivity::drawStrip(const Layout& l) {
   char monthName[24];
   listItem(tr(STR_HABITS_MONTHS), cal.month() - 1, monthName, sizeof(monthName));
   const habits::MonthStats ms =
-      habits::monthStats(cal.year(), cal.month(), today.today, [&](int64_t d) { return book.ticked(habitId, d); });
+      habits::monthStats(cal.year(), cal.month(), today.today, [&](int64_t day) { return book.ticked(habitId, day); });
   char values[3][16];
   snprintf(values[0], sizeof(values[0]), "%u", static_cast<unsigned>(streak));
   snprintf(values[1], sizeof(values[1]), "%u", static_cast<unsigned>(best));
@@ -188,7 +188,7 @@ void HabitDetailActivity::drawStrip(const Layout& l) {
 void HabitDetailActivity::drawMonthRow(const Layout& l) {
   char name[24];
   char shortName[8];
-  char text[24];
+  char text[48];  // "<  Nov", or "<month name> <year>"
   const auto arrowLabel = [&](const habits::MonthArrow& a, const bool before) {
     listItem(tr(STR_HABITS_MONTHS), a.month - 1, name, sizeof(name));
     habits::shortMonthName(name, shortName, sizeof(shortName));
@@ -330,18 +330,8 @@ void HabitDetailActivity::render(RenderLock&&) {
   const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
   const habits::Habit* habit = isHabitUsable() ? list.find(habitId) : nullptr;
 
-  char link[48] = "";  // "20 min read", on the right of the header when the Habit has a link
-  if (habit != nullptr) {
-    if (habit->link == habits::Link::Reading) {
-      snprintf(link, sizeof(link), tr(STR_HABITS_LINK_READ_SHORT), static_cast<unsigned>(habit->amount));
-    } else if (habit->link == habits::Link::Focus) {
-      snprintf(link, sizeof(link), tr(STR_HABITS_LINK_FOCUS_SHORT), static_cast<unsigned>(habit->amount));
-    } else if (habit->link == habits::Link::Expense) {
-      snprintf(link, sizeof(link), "%s", tr(STR_HABITS_LINK_EXPENSE_SHORT));
-    }
-  }
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight},
-                 habit != nullptr ? habit->title.c_str() : tr(STR_HABITS_TITLE), link[0] != '\0' ? link : nullptr);
+                 habit != nullptr ? habit->title.c_str() : tr(STR_HABITS_TITLE));
 
   const Layout l = layout();
   if (habit != nullptr) {
