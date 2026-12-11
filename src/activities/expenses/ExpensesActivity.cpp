@@ -223,11 +223,14 @@ ExpensesActivity::Layout ExpensesActivity::layout() {
   l.legendH = sh + 10;
   l.headingH = lh + 8;
   l.listBottom = pageHeight - metrics.buttonHintsHeight - gap;
-  const int minCell = sh + lh + 4;
+  // A cell stacks its number (an ascender-high band) over its amount line when 6 px of padding still leave both
+  // (drawGrid's `cramped`).
+  const int minCell = renderer.getFontAscenderSize(UI_10_FONT_ID) + 4 + sh + 8;
 
-  // Stacked (portrait): month row, totals, grid, legend, then the Day's list. It needs the grid at its minimum cell
-  // height plus room for one Expense (the list scrolls by Day anyway); when Desk's 480 pixels give less, the two
-  // columns below are used instead. Two rows here pushed portrait at Large interface text into two columns.
+  // Stacked: month row, totals, grid, legend, then the Day's list. Portrait always stacks; its cells shrink to the
+  // room left (down to one line: drawGrid's cramped form) rather than switching to columns too narrow for the
+  // totals and buttons. Landscape (Desk's 480 pixels) stacks only when the grid fits at its minimum cell height
+  // plus one Expense row (the list scrolls by Day anyway), and uses the two columns below otherwise.
   // The check counts the worst-case 6 week rows, not this month's: the grid's cells are sized for 6 rows anyway
   // (MonthCalendar::layout), and a month that starts late in the week must not flip the screen into two columns.
   int y = l.navY + l.navH + gap;
@@ -237,7 +240,8 @@ ExpensesActivity::Layout ExpensesActivity::layout() {
   y += l.weekdayH;
   constexpr int kMaxWeekRows = 6;
   const int below = l.legendH + gap * 2 + l.headingH + l.rowH;
-  l.sideBySide = l.listBottom - y - below < kMaxWeekRows * minCell;
+  const bool landscape = pageWidth > pageHeight;
+  l.sideBySide = landscape && l.listBottom - y - below < kMaxWeekRows * minCell;
 
   if (!l.sideBySide) {
     l.navLeft = l.left;
@@ -252,7 +256,7 @@ ExpensesActivity::Layout ExpensesActivity::layout() {
     l.addH = l.totalsH;
     l.weekdayY = stackedWeekdayY;
     l.legendX = l.left;
-    cal.layout(l.left, l.width, y, l.listBottom - y - below, minCell);
+    cal.layout(l.left, l.width, y, l.listBottom - y - below, landscape ? minCell : lh + 8);
     y += cal.rows() * cal.cellH() + gap;
     l.legendY = y;
     y += l.legendH + gap;
@@ -818,7 +822,8 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
     const int by = r.y + 3;
     const int bw = r.w - 6;
     const int bh = r.h - 6;
-    const int numberH = lh + 2;
+    // The number's band: digits have no descenders, so the ascender (not the full line) plus a little air.
+    const int numberH = renderer.getFontAscenderSize(UI_10_FONT_ID) + 4;
     // Desk's short cells cannot stack the number over the amount: they put both on one line (number left, amount
     // right) and drop the amount when the two do not fit side by side.
     const bool cramped = bh < numberH + sh + 2;
@@ -842,7 +847,9 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
     const bool hasLabel = amount > 0 && label[0] != '\0';
     const int lw = hasLabel ? renderer.getTextWidth(SMALL_FONT_ID, label, EpdFontFamily::REGULAR) : 0;
     if (!cramped) {
-      drawCentered(renderer, numberFont, r.x, by, r.w, numberH, number, ink, numberStyle);
+      // Baseline at the bottom of the band, less 2 px; drawText takes the line top.
+      const int numberTop = by + numberH - 2 - renderer.getFontAscenderSize(numberFont);
+      renderer.drawText(numberFont, r.x + (r.w - tw) / 2, numberTop, number, ink, numberStyle);
       if (d == day.today) {
         // Today: an underline under its number, white on a black Day.
         renderer.drawLine(r.x + (r.w - tw) / 2, by + numberH, r.x + (r.w + tw) / 2, by + numberH, 2, ink);
