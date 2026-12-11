@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE for #144. Throwaway: never ships, never merges to main.
+     Variants of the web Expenses and Tasks & Habits pages and the device Today screen, switchable via ?page=&variant=, with phone/desktop and light/dark toggles.
+     Run from the repo root:  python3 -m http.server 8765   then open http://localhost:8765/prototype/web-ui/ -->
+<html>
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PROTOTYPE · web Expenses variants</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #6b7280; font-family: system-ui, sans-serif; }
+  #stage { height: 100%; display: flex; justify-content: center; align-items: flex-start; padding: 0 0 64px; box-sizing: border-box; overflow: auto; }
+  iframe { border: 0; background: white; width: 100%; height: calc(100vh - 64px); }
+  body.phone iframe { width: 390px; height: min(844px, calc(100vh - 88px)); margin-top: 12px; border-radius: 28px; outline: 10px solid #111; }
+  body.phone360 iframe { width: 360px; height: min(780px, calc(100vh - 88px)); margin-top: 12px; border-radius: 28px; outline: 10px solid #111; }
+  #bar { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 6px; align-items: center;
+    background: #111; color: #fff; padding: 6px; border-radius: 999px; box-shadow: 0 6px 24px #0008; z-index: 9; font-size: 14px; white-space: nowrap; }
+  #bar button { background: #2a2a2a; color: #fff; border: 0; border-radius: 999px; height: 36px; min-width: 36px; padding: 0 12px; cursor: pointer; font-size: 14px; }
+  #bar button:hover { background: #3a3a3a; }
+  #label { padding: 0 10px; min-width: 13em; text-align: center; font-weight: 600; }
+  #pages { display: inline-flex; gap: 4px; }
+  #bar #pages button.on { background: #fff; color: #111; }
+  #bar button:disabled { opacity: .35; cursor: default; }
+  #bar .sep { width: 1px; height: 24px; background: #444; }
+</style>
+</head>
+<body>
+<div id="stage"><iframe id="frame" title="prototype"></iframe></div>
+<div id="bar">
+  <button id="prev" aria-label="Previous variant">←</button><span id="label"></span><button id="next" aria-label="Next variant">→</button>
+  <span class="sep"></span><span id="pages"></span><button id="view"></button><button id="theme"></button>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const PAGES = {
+    expenses: { file: 'page.html', name: 'Expenses', variants: [['1', 'Ledger · locked']] },
+    today: { file: 'today.html', name: 'Tasks & Habits', variants: [['B', 'Week view · locked']] },
+    device: { file: 'device.html', name: 'Device', variants: [['1', 'Planner · locked']] },
+  };
+  const PAGE_KEYS = Object.keys(PAGES);
+  let page = PAGE_KEYS.includes(q.get('page')) ? q.get('page') : 'expenses';
+  let VARIANTS = PAGES[page].variants;
+  const VIEWS = ['phone', 'phone360', 'desktop'];
+    let v = Math.max(0, VARIANTS.findIndex((x) => x[0] === (q.get('variant') || '').toUpperCase()));
+  let view = VIEWS.includes(q.get('view')) ? q.get('view') : 'phone';
+  let theme = q.get('theme') === 'dark' ? 'dark' : 'light';
+  function go() {
+    VARIANTS = PAGES[page].variants;
+    if (v >= VARIANTS.length) v = 0;
+    document.getElementById('pages').innerHTML = PAGE_KEYS.map((k) => '<button data-page="' + k + '"' + (k === page ? ' class="on"' : '') + '>' + PAGES[k].name + '</button>').join('');
+    history.replaceState(null, '', '?' + new URLSearchParams({ page, variant: VARIANTS[v][0], view, theme }));
+    document.body.className = page === 'device' ? 'desktop' : view;
+    document.getElementById('view').hidden = document.getElementById('theme').hidden = page === 'device';
+    document.getElementById('prev').disabled = document.getElementById('next').disabled = VARIANTS.length < 2;
+    document.getElementById('label').textContent = VARIANTS[v][0] + ' (' + VARIANTS[v][1] + ')';
+    document.getElementById('view').textContent = view === 'phone' ? 'Phone 390' : view === 'phone360' ? 'Phone 360' : 'Desktop';
+    document.getElementById('theme').textContent = theme === 'dark' ? 'Dark' : 'Light';
+    document.getElementById('frame').src = PAGES[page].file + '?variant=' + VARIANTS[v][0] + '&theme=' + theme + '&_=' + Date.now();
+  }
+  const step = (d) => { if (VARIANTS.length > 1) { v = (v + d + VARIANTS.length) % VARIANTS.length; go(); } };
+  document.getElementById('prev').onclick = () => step(-1);
+  document.getElementById('next').onclick = () => step(1);
+  document.getElementById('pages').onclick = (e) => { const b = e.target.closest('[data-page]'); if (b) { page = b.dataset.page; v = 0; go(); } };
+  document.getElementById('view').onclick = () => { view = VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]; go(); };
+  document.getElementById('theme').onclick = () => { theme = theme === 'dark' ? 'light' : 'dark'; go(); };
+  addEventListener('keydown', (e) => {
+    if (e.target.closest('input,textarea,select,[contenteditable]')) return;
+    if (e.key === 'ArrowLeft') step(-1);
+    if (e.key === 'ArrowRight') step(1);
+  });
+  addEventListener('message', (e) => { if (e.data && e.data.protoKey) step(e.data.protoKey === 'ArrowLeft' ? -1 : 1); });
+  go();
+</script>
+</body>
+</html>

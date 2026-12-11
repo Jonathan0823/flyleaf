@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE for #144 follow-up: the device Today screen (TasksActivity) and Habit calendar (HabitDetailActivity) at the
+     panel's 480x800 portrait size, pure black and white. All three are the Planner page (C), borrowing from the locked web
+     pages (Expenses ledger + stat strip, Tasks & Habits week view). Throwaway; type and spacing are approximate. ?variant=1|2 -->
+<html>
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Device Today (PROTOTYPE)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #9ca3af; }
+  body { display: grid; place-items: center; overflow: hidden; }
+  #bezel { background: #1f2937; padding: 22px 18px 34px; border-radius: 18px; transform-origin: center; }
+  #panel { width: 480px; height: 800px; background: #fff; color: #000; position: relative; overflow: hidden;
+    font-family: "Noto Sans", system-ui, sans-serif; font-size: 18px; -webkit-font-smoothing: none; }
+  .status { position: absolute; top: 10px; left: 18px; right: 18px; display: flex; justify-content: space-between; font-size: 14px; }
+  .batt { display: inline-block; width: 16px; height: 10px; border: 2px solid #000; position: relative; vertical-align: -1px; margin-left: 6px; }
+  .batt::after { content: ""; position: absolute; left: 1px; top: 1px; bottom: 1px; width: 9px; background: #000; }
+  .head { position: absolute; top: 0; left: 0; right: 0; height: 84px; border-bottom: 3px solid #000; box-sizing: border-box; }
+  .head.slim { height: 56px; }
+  .head h1 { position: absolute; left: 24px; bottom: 8px; margin: 0; font-size: 26px; font-weight: 700; }
+  .head.slim h1 { font-size: 20px; bottom: 10px; }
+  .head .rt { position: absolute; right: 24px; bottom: 12px; font-size: 15px; }
+  .body { position: absolute; top: 84px; left: 0; right: 0; bottom: 40px; overflow: hidden; }
+  .body.slim { top: 56px; }
+  .hints { position: absolute; left: 0; right: 0; bottom: 0; height: 40px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 0 12px 6px; box-sizing: border-box; }
+  .hints span { border: 2px solid #000; border-bottom: 0; border-radius: 10px 10px 0 0; display: grid; place-items: center; font-size: 14px; cursor: pointer; }
+  /* date block */
+  .date { display: flex; align-items: flex-end; gap: 14px; margin: 14px 24px 0; }
+  .date .n { font-size: 76px; font-weight: 800; line-height: .82; letter-spacing: -.04em; }
+  .date .w { font-weight: 700; font-size: 20px; } .date .m { font-size: 15px; }
+  /* stat strip (from the web) */
+  .strip { display: grid; grid-template-columns: repeat(3, 1fr); margin: 12px 24px 0; border-top: 1px solid #000; border-bottom: 1px solid #000; }
+  .strip > div { padding: 6px 4px 7px; text-align: center; }
+  .strip > div + div { border-left: 1px solid #000; }
+  .strip .l { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+  .strip .v { font-size: 22px; font-weight: 800; line-height: 1.15; }
+  .strip .v small { font-size: 14px; font-weight: 600; }
+  .strip .v.inv { display: inline-block; background: #000; color: #fff; border-radius: 6px; padding: 0 8px; }
+  .strip .s { font-size: 12px; }
+  /* ledger sections */
+  .sec { margin: 14px 24px 2px; display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; font-size: 17px; }
+  .sec small { font-weight: 400; font-size: 14px; }
+  .row { display: flex; align-items: center; gap: 12px; margin: 0 24px; min-height: 46px; border-top: 1px solid #000; cursor: pointer; }
+  .row.sel { background: #000; color: #fff; border-radius: 10px; margin: 0 16px; padding: 0 8px; border-top-color: transparent; }
+  .row.sel + .row { border-top-color: transparent; }
+  .box { width: 20px; height: 20px; border: 2px solid currentColor; border-radius: 5px; flex: none; display: grid; place-items: center; font-weight: 900; font-size: 14px; box-sizing: border-box; }
+  .box.on { background: currentColor; } .box.on::after { content: "✓"; color: #fff; } .row.sel .box.on::after { color: #000; }
+  .grow { flex: 1; min-width: 0; }
+  .ttl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; font-size: 17px; }
+  .meta { font-size: 13px; display: block; }
+  .done .ttl { text-decoration: line-through; }
+  /* week dots (from the web week view) */
+  .wkhead { display: flex; gap: 6px; font-size: 11px; font-weight: 700; }
+  .wkhead span, .dots span { width: 15px; text-align: center; }
+  .dots { display: flex; gap: 6px; align-items: center; }
+  .dots span { height: 15px; border-radius: 50%; border: 1.5px solid #000; box-sizing: border-box; }
+  .dots span.on { background: #000; }
+  .dots span.t { outline: 1.5px solid #000; outline-offset: 2px; }
+  .streak { width: 44px; text-align: right; font-weight: 800; font-size: 17px; line-height: 1.05; }
+  .streak small { display: block; font-weight: 400; font-size: 11px; }
+  /* tabs (variant 2) */
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; margin: 12px 24px 0; border: 2px solid #000; border-radius: 10px; overflow: hidden; }
+  .tabs span { text-align: center; padding: 7px 0; font-weight: 700; font-size: 16px; cursor: pointer; }
+  .tabs span.on { background: #000; color: #fff; }
+  .pager { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 13px; }
+  /* collapsible Habits + add rows + popups */
+  .sec.tog { cursor: pointer; }
+  .sec .car { font-size: 14px; margin-left: 6px; }
+  .fold { display: flex; gap: 8px; align-items: center; margin: 0 24px; min-height: 40px; border-top: 1px solid #000; font-size: 14px; cursor: pointer; }
+  .fold i { width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid #000; box-sizing: border-box; display: inline-block; }
+  .fold i.on { background: #000; }
+  .addrow { display: flex; align-items: center; gap: 12px; margin: 0 24px; min-height: 44px; border-top: 1px solid #000; cursor: pointer; font-size: 17px; }
+  .addrow .plus { width: 20px; text-align: center; font-size: 24px; font-weight: 300; line-height: 1; }
+  .hplus { position: absolute; right: 16px; bottom: 6px; width: 40px; height: 40px; border: 2px solid #000; border-radius: 10px; display: grid; place-items: center; font-size: 26px; line-height: 1; cursor: pointer; background: #fff; }
+  .scrim { position: absolute; inset: 0; background-image: repeating-conic-gradient(#000 0 25%, #fff 0 50%); background-size: 4px 4px; opacity: .35; }
+  .pop { position: absolute; left: 24px; right: 24px; background: #fff; border: 2px solid #000; border-radius: 12px; padding: 6px 0; }
+  .pop .pt { font-weight: 700; font-size: 16px; padding: 8px 16px 6px; }
+  .pop .po { padding: 0 16px; min-height: 48px; display: flex; align-items: center; border-top: 1px solid #000; cursor: pointer; font-size: 17px; }
+  .pop .po.sel { background: #000; color: #fff; border-radius: 10px; margin: 0 8px; padding: 0 8px; border-top-color: transparent; }
+  .kb { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-top: 3px solid #000; padding: 10px 8px 12px; }
+  .kb .field { margin: 0 8px 10px; border: 2px solid #000; border-radius: 10px; height: 48px; display: flex; align-items: center; padding: 0 12px; font-size: 18px; }
+  .kb .field input { border: 0; outline: 0; font: inherit; flex: 1; min-width: 0; background: transparent; }
+  .kb .lab { margin: 0 8px 6px; font-size: 14px; font-weight: 700; }
+  .kb .keys { display: grid; gap: 6px; }
+  .kb .kr { display: flex; gap: 5px; justify-content: center; }
+  .kb .k { min-width: 38px; height: 46px; border: 1.5px solid #000; border-radius: 8px; display: grid; place-items: center; font-size: 17px; cursor: pointer; padding: 0 4px; box-sizing: border-box; }
+  .kb .k.w { flex: 1; } .kb .k.inv { background: #000; color: #fff; }
+  #opts { position: fixed; top: 10px; left: 10px; display: flex; gap: 6px; font: 13px system-ui, sans-serif; }
+  #opts button { background: #111; color: #fff; border: 0; border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+  /* calendar */
+  .mrow { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; margin: 14px 24px 4px; text-align: center; }
+  .mrow .a { height: 48px; border: 1px solid #000; border-radius: 10px; display: grid; place-content: center; font-size: 22px; line-height: 1; }
+  .mrow .a small { font-size: 11px; }
+  .mrow .a.off { border-style: dashed; }
+  .mrow b { font-size: 18px; }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 8px 24px; text-align: center; }
+  .cal .wd { font-size: 13px; font-weight: 700; }
+  .cal .c { height: 50px; border-radius: 10px; display: grid; place-items: center; font-size: 16px; border: 1.5px solid transparent; box-sizing: border-box; }
+  .cal .c.on { background: #000; color: #fff; }
+  .cal .c.today { border-color: #000; }
+  .cal .c.fut span { border-bottom: 1px dotted #000; }
+</style>
+</head>
+<body>
+<div id="opts"><button id="dateopt"></button><button id="reset">Reset data</button></div>
+<div id="bezel"><div id="panel"></div></div>
+<script>document.write('<script src="today-data.js?_=' + Date.now() + '"><\/script>');</script>
+<script>
+(function () {
+  const P = window.PROTO;
+  const variant = ['1', '2'].includes(new URLSearchParams(location.search).get('variant')) ? new URLSearchParams(location.search).get('variant') : '1';
+  addEventListener('keydown', (e) => { if (e.target.id === 'kbin') return; if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') parent.postMessage({ protoKey: e.key }, '*'); });
+  function fit() { const s = Math.min((innerHeight - 20) / 856, (innerWidth - 20) / 516, 1.4); document.getElementById('bezel').style.transform = 'scale(' + s + ')'; }
+  addEventListener('resize', fit); fit();
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const panel = document.getElementById('panel');
+  let screen = 'today', habitId = null, tab = 'tasks';
+  const head = (title, right, slim) => '<div class="head' + (slim ? ' slim' : '') + '"><div class="status"><span>09:41</span><span>78%<i class="batt"></i></span></div><h1>' + title + '</h1>' + (right ? '<span class="rt">' + right + '</span>' : '') + '</div>';
+  const hints = (h) => '<div class="hints">' + h.map((x) => '<span>' + x + '</span>').join('') + '</div>';
+  const groups = () => { const g = { overdue: [], today: [], pinned: [], done: [], later: [] }; P.tasks.forEach((t) => g[P.bucket(t)].push(t)); return g; };
+  const counts = () => { const g = groups(); return { g, todayN: g.overdue.length + g.today.length + g.pinned.length + g.done.length, doneN: g.done.length, lateN: g.overdue.length, hDone: P.habits.filter((h) => h.ticked).length }; };
+  const taskMeta = (t) => [P.dueText(t), t.rep ? 'repeats ' + t.rep : '', t.pinned ? 'pinned' : ''].filter(Boolean).join(' · ');
+  function taskRow(t, sel) {
+    const late = P.dayDiff(t.due) < 0 && !t.done;
+    return '<div class="row' + (t.done ? ' done' : '') + (sel ? ' sel' : '') + '" data-tick="' + t.id + '"><span class="box' + (t.done ? ' on' : '') + '"></span><span class="grow"><span class="ttl">' + esc(t.title) + '</span>' +
+      (taskMeta(t) ? '<span class="meta">' + (late ? '<b>' + esc(taskMeta(t)) + '</b>' : esc(taskMeta(t))) + '</span>' : '') + '</span></div>';
+  }
+  function strip(c) {
+    return '<div class="strip"><div><div class="l">Tasks</div><div class="v">' + c.doneN + '<small>/' + c.todayN + '</small></div><div class="s">done</div></div>' +
+      '<div><div class="l">Overdue</div><div class="v">' + c.lateN + '</div><div class="s">' + (c.lateN ? 'oldest 3 days' : 'none') + '</div></div>' +
+      '<div><div class="l">Habits</div><div class="v">' + c.hDone + '<small>/' + P.habits.length + '</small></div><div class="s">' + P.reading.minutesToday + ' min read</div></div></div>';
+  }
+  const DAYS = ['F', 'S', 'S', 'M', 'T', 'W', 'T'];
+  function habitRows(compact) {
+    return P.habits.map((x) => '<div class="row" style="min-height:' + (compact ? 40 : 46) + 'px" data-habit="' + x.id + '"><span class="grow"><span class="ttl">' + esc(x.title) + '</span>' + (!compact && P.linkText(x) ? '<span class="meta">' + P.linkText(x) + '</span>' : '') + '</span>' +
+      '<span class="dots">' + x.week.map((v, i) => '<span class="' + (v ? 'on' : '') + (i === 6 ? ' t' : '') + '"></span>').join('') + '</span><span class="streak">' + x.streak + (compact ? '' : '<small>best ' + x.best + '</small>') + '</span></div>').join('');
+  }
+  const habitSec = (c) => '<div class="sec"><span>Habits</span><span class="wkhead">' + DAYS.map((d) => '<span>' + d + '</span>').join('') + '<span style="width:44px;text-align:right">Streak</span></span></div>';
+  function taskSecs(g, firstSel) {
+    let h = '', sel = firstSel;
+    if (g.overdue.length) { h += '<div class="sec"><span>Overdue</span><small>' + g.overdue.length + '</small></div>' + g.overdue.map((t) => { const r = taskRow(t, sel); sel = false; return r; }).join(''); }
+    const td = g.today.concat(g.pinned);
+    h += '<div class="sec"><span>Today</span><small>' + td.length + ' · + Add</small></div>' + td.map((t) => { const r = taskRow(t, sel); sel = false; return r; }).join('');
+    if (g.done.length) h += '<div class="sec"><span>Done today</span><small>' + g.done.length + '</small></div>' + g.done.map((t) => taskRow(t)).join('');
+    return h;
+  }
+  const dateBlock = () => '<div class="date"><div class="n">11</div><div style="padding-bottom:2px"><div class="w">Thursday</div><div class="m">December 2026</div></div></div>';
+
+  // Planner, one page (version 1 of the last round), with: Habits first and foldable (remembered), a plain Overdue number,
+  // and adding by (1) "+ Add" rows at the end of each section or (2) a "+" in the header with a Task / Habit choice.
+  // Adding a Task matches today's firmware: title only on the on-screen keyboard, due today. A Habit: name, how it's ticked, amount.
+  let folded = localStorage.getItem('proto.habitsFolded') === '1';
+  let dateInHeader = localStorage.getItem('proto.dateInHeader') === '1';
+  let overlay = null; // { kind: 'choose' } | { kind: 'kb', what: 'task'|'habit', text } | { kind: 'link', title } | { kind: 'amount', title, link, n }
+  function habitsBlock(c) {
+    const car = '<span class="car">' + (folded ? '▸' : '▾') + '</span>';
+    if (folded) return '<div class="sec tog" data-fold><span>Habits' + car + '</span><small>' + c.hDone + ' of ' + P.habits.length + ' today</small></div>' +
+      '<div class="fold" data-fold>' + P.habits.map((x) => '<i class="' + (x.ticked ? 'on' : '') + '"></i>').join('') + '<span style="margin-left:6px">' + (P.habits.filter((x) => !x.ticked).map((x) => x.title).slice(0, 2).join(', ')) + (P.habits.length - c.hDone > 2 ? ' …' : '') + ' left</span></div>';
+    return '<div class="sec tog" data-fold><span>Habits' + car + '</span><span class="wkhead">' + DAYS.map((d) => '<span>' + d + '</span>').join('') + '<span style="width:44px;text-align:right">Streak</span></span></div>' +
+      habitRows(true) + (variant === '1' ? '<div class="addrow" data-add="habit"><span class="plus">+</span>Add a habit</div>' : '');
+  }
+  function taskBlock(g) {
+    let h = '', sel = true;
+    const row = (t) => { const r = taskRow(t, sel); sel = false; return r; };
+    if (g.overdue.length) h += '<div class="sec"><span>Overdue</span><small>' + g.overdue.length + '</small></div>' + g.overdue.map(row).join('');
+    const td = g.today.concat(g.pinned);
+    h += '<div class="sec"><span>Today</span><small>' + td.length + '</small></div>' + td.map(row).join('');
+    if (variant === '1') h += '<div class="addrow" data-add="task"><span class="plus">+</span>Add a task</div>';
+    if (g.done.length) h += '<div class="sec"><span>Done today</span><small>' + g.done.length + '</small></div>' + g.done.map((t) => taskRow(t)).join('');
+    return h;
+  }
+  function today() {
+    const c = counts();
+    const top = dateInHeader ? head('Thursday 11', 'December', false) : head('Today', '', true);
+    const plus = variant === '2' ? '<span class="hplus" data-add="choose">+</span>' : '';
+    const body = '<div class="body' + (dateInHeader ? '' : ' slim') + '">' + (dateInHeader ? '' : dateBlock()) + strip(c) + habitsBlock(c) + taskBlock(c.g) + '</div>';
+    return top.replace(/<\/div>$/, plus + '</div>') + body + hints(['Back', 'Tick', '▲', '▼']) + overlayHtml();
+  }
+  const LINKS = [['', 'By hand'], ['read', 'Reading minutes'], ['focus', 'Focus Sessions'], ['expense', 'First Expense of a day']];
+  function keyboard(label, text) {
+    const rows = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+    return '<div class="scrim"></div><div class="kb"><div class="lab">' + label + '</div><div class="field"><input id="kbin" value="' + esc(text || '') + '" placeholder="Type with your keyboard" /></div><div class="keys">' +
+      rows.map((r, i) => '<div class="kr">' + (i === 2 ? '<span class="k" style="min-width:54px">⇧</span>' : '') + r.split('').map((ch) => '<span class="k" data-key="' + ch + '">' + ch + '</span>').join('') + (i === 2 ? '<span class="k" data-key="⌫" style="min-width:54px">⌫</span>' : '') + '</div>').join('') +
+      '<div class="kr"><span class="k" data-kb="cancel" style="min-width:90px">Cancel</span><span class="k w" data-key=" ">space</span><span class="k inv" data-kb="done" style="min-width:90px">Done</span></div></div></div>';
+  }
+  function overlayHtml() {
+    if (!overlay) return '';
+    if (overlay.kind === 'choose') return '<div class="scrim" data-close></div><div class="pop" style="top:64px;left:auto;right:16px;width:240px"><div class="pt">Add</div><div class="po sel" data-add="task">Task</div><div class="po" data-add="habit">Habit</div></div>';
+    if (overlay.kind === 'kb') return keyboard(overlay.what === 'task' ? 'New task (due today)' : 'New habit', overlay.text);
+    if (overlay.kind === 'link') return '<div class="scrim" data-close></div><div class="pop" style="top:180px"><div class="pt">How is "' + esc(overlay.title) + '" ticked?</div>' + LINKS.map(([k, t], i) => '<div class="po' + (i === 0 ? ' sel' : '') + '" data-link="' + k + '">' + t + '</div>').join('') + '</div>';
+    if (overlay.kind === 'amount') return '<div class="scrim" data-close></div><div class="pop" style="top:220px"><div class="pt">' + (overlay.link === 'read' ? 'Minutes of reading a day' : 'Focus Sessions a day') + '</div>' +
+      '<div style="display:flex;align-items:center;justify-content:center;gap:24px;padding:12px 0 16px"><span class="k po" data-amt="-1" style="border:2px solid #000;border-radius:10px;width:56px;justify-content:center">−</span><b style="font-size:34px;min-width:60px;text-align:center">' + overlay.n + '</b><span class="po" data-amt="1" style="border:2px solid #000;border-radius:10px;width:56px;justify-content:center">+</span></div>' +
+      '<div class="po sel" data-amtdone style="justify-content:center">Save</div></div>';
+    return '';
+  }
+  function save(kind, title, link, n) {
+    if (!title.trim()) return;
+    if (kind === 'task') P.tasks.push({ id: 't' + Date.now(), title: title.trim(), due: P.TODAY, pinned: false, rep: '', done: false });
+    else P.habits.push({ id: 'h' + Date.now(), title: title.trim(), link: link || '', amount: n || 1, progress: 0, unit: '', streak: 0, best: 0, week: [0, 0, 0, 0, 0, 0, 0], ticked: false });
+  }
+
+  // Habit calendar: stat strip (now / best / this month), month row with flanking arrows (from Expenses), the grid.
+  function habitScreen() {
+    const x = P.habits.find((y) => y.id === habitId);
+    const ticks = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((d) => d % 4 !== 0 || x.streak > 5));
+    if (x.ticked) ticks.add(11); else ticks.delete(11);
+    let cells = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d) => '<div class="wd">' + d + '</div>').join('');
+    for (let i = 0; i < new Date(2026, 11, 1).getDay(); i++) cells += '<div></div>';
+    for (let d = 1; d <= 31; d++) cells += '<div class="c' + (ticks.has(d) && d <= 11 ? ' on' : '') + (d === 11 ? ' today' : '') + (d > 11 ? ' fut' : '') + '">' + (d > 11 ? '<span>' + d + '</span>' : d) + '</div>';
+    const st = '<div class="strip"><div><div class="l">Streak</div><div class="v">' + x.streak + '</div><div class="s">days now</div></div><div><div class="l">Best</div><div class="v">' + x.best + '</div><div class="s">days</div></div><div><div class="l">December</div><div class="v">' + [...ticks].filter((d) => d <= 11).length + '<small>/11</small></div><div class="s">Days ticked</div></div></div>';
+    return head(esc(x.title), P.linkText(x) ? '<span style="font-size:13px">' + P.linkText(x) + '</span>' : '', true) + '<div class="body slim">' + st +
+      '<div class="mrow"><span class="a">‹<small>Nov</small></span><b>December 2026</b><span class="a off">›<small>Jan</small></span></div><div class="cal">' + cells + '</div><div style="margin:6px 24px;font-size:13px">Tap a past Day to add or remove its Tick.</div></div>' + hints(['Back', 'Tick', '◀', '▶']);
+  }
+  function render() {
+    panel.innerHTML = screen === 'habit' ? habitScreen() : today();
+    document.getElementById('dateopt').textContent = 'Date: ' + (dateInHeader ? 'in header' : 'big block');
+    const kb = document.getElementById('kbin'); if (kb) { kb.focus(); kb.setSelectionRange(kb.value.length, kb.value.length); }
+  }
+  document.getElementById('dateopt').onclick = () => { dateInHeader = !dateInHeader; localStorage.setItem('proto.dateInHeader', dateInHeader ? '1' : '0'); render(); };
+  document.getElementById('reset').onclick = () => { localStorage.removeItem('proto.habitsFolded'); localStorage.removeItem('proto.dateInHeader'); location.reload(); };
+  panel.addEventListener('input', (e) => { if (e.target.id === 'kbin' && overlay) overlay.text = e.target.value; });
+  panel.addEventListener('keydown', (e) => { if (e.target.id === 'kbin' && e.key === 'Enter') { e.preventDefault(); finishKb(); } e.stopPropagation(); });
+  function finishKb() {
+    const o = overlay; if (!o || !(o.text || '').trim()) { overlay = null; render(); return; }
+    if (o.what === 'task') { save('task', o.text); overlay = null; }
+    else overlay = { kind: 'link', title: o.text.trim() };
+    render();
+  }
+  panel.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-tick],[data-habit],[data-tab],[data-fold],[data-add],[data-close],[data-key],[data-kb],[data-link],[data-amt],[data-amtdone],.hints span');
+    if (!t) return;
+    if (t.dataset.key !== undefined) { const o = overlay; o.text = t.dataset.key === '⌫' ? (o.text || '').slice(0, -1) : (o.text || '') + t.dataset.key; render(); return; }
+    if (t.dataset.kb === 'cancel') { overlay = null; render(); return; }
+    if (t.dataset.kb === 'done') { finishKb(); return; }
+    if (t.hasAttribute('data-close')) { overlay = null; render(); return; }
+    if (t.dataset.add === 'choose') { overlay = { kind: 'choose' }; render(); return; }
+    if (t.dataset.add) { overlay = { kind: 'kb', what: t.dataset.add, text: '' }; render(); return; }
+    if (t.dataset.link !== undefined) { const l = t.dataset.link; if (l === 'read' || l === 'focus') overlay = { kind: 'amount', title: overlay.title, link: l, n: l === 'read' ? 20 : 2 }; else { save('habit', overlay.title, l, 1); overlay = null; } render(); return; }
+    if (t.dataset.amt) { overlay.n = Math.max(1, overlay.n + +t.dataset.amt * (overlay.link === 'read' ? 5 : 1)); render(); return; }
+    if (t.hasAttribute('data-amtdone')) { save('habit', overlay.title, overlay.link, overlay.n); overlay = null; render(); return; }
+    if (t.hasAttribute('data-fold')) { folded = !folded; localStorage.setItem('proto.habitsFolded', folded ? '1' : '0'); render(); return; }
+    if (t.matches('.hints span')) {
+      if (t.textContent === 'Back' && screen === 'habit') { screen = 'today'; render(); }
+      else if (t.textContent === 'Page ▶') { tab = tab === 'tasks' ? 'habits' : 'tasks'; render(); }
+      return;
+    }
+    if (t.dataset.tab) { tab = t.dataset.tab; render(); return; }
+    if (t.dataset.tick) { P.tick(P.tasks.find((x) => x.id === t.dataset.tick)); render(); return; }
+    if (t.dataset.habit) { screen = 'habit'; habitId = t.dataset.habit; render(); }
+  });
+  render();
+})();
+</script>
+</body>
+</html>

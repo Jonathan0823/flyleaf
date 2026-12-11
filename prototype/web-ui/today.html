@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE for #144 (#153 restyle, #154 mobile, #155 Expense Summary). Throwaway: never ships, never merges to main.
+     Three variants of the web Tasks & Habits (Today) page, switchable via ?variant=A|B|C (&theme=light|dark), driven by index.html. Mock data, in memory. -->
+<html class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tasks &amp; Habits - Flyleaf (PROTOTYPE)</title>
+  <link rel="stylesheet" href="../../src/network/html/assets/web.css" />
+  <link rel="icon" type="image/svg+xml" href="../../src/network/html/assets/flyleaf-favicon.svg" />
+    <script>(function(){var v=Date.now();document.write('<link rel="stylesheet" href="proto.css?_='+v+'" />');document.write('<link rel="stylesheet" href="today.css?_='+v+'" />');})();</script>
+</head>
+<body class="web-ui">
+
+<header class="brand">
+  <div class="brand-inner">
+    <h1><a class="brand-link" href="#"><img class="brand-logo" src="../../src/network/html/assets/flyleaf-icon.svg" alt="" width="32" height="32" /><span class="brand-word">flyleaf</span></a></h1>
+    <nav class="nav-links desktop-nav"><a href="#">Home</a><a href="#">File Manager</a><a href="#" aria-current="page">Tasks &amp; Habits</a><a href="#">Expenses</a><a href="#">Settings</a><a href="#">Fonts</a><a href="#">Artwork</a></nav>
+  </div>
+  <details class="mobile-nav">
+    <summary aria-label="Navigation menu"><svg class="icon menu-open" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg><svg class="icon menu-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></svg></summary>
+    <nav class="nav-links mobile-links"><a href="#">Home</a><a href="#">File Manager</a><a href="#" aria-current="page">Tasks &amp; Habits</a><a href="#">Expenses</a><a href="#">Settings</a><a href="#">Fonts</a><a href="#">Artwork</a></nav>
+  </details>
+  <nav class="chipnav"><a href="#">Home</a><a href="#">File Manager</a><a href="#" aria-current="page">Tasks &amp; Habits</a><a href="#">Expenses</a><a href="#">Settings</a><a href="#">Fonts</a><a href="#">Artwork</a></nav>
+</header>
+<main class="page-content" id="app"></main>
+<footer class="site-footer"><div class="footer-inner"><div class="footer-main"><div class="footer-brand"><a class="brand-link" href="#"><img class="brand-logo" src="../../src/network/html/assets/flyleaf-icon.svg" alt="" width="28" height="28" /><span class="brand-word">flyleaf</span></a><p>Flyleaf — personal firmware for the reTerminal Sticky.</p></div></div></div></footer>
+<script>(function(){var v=Date.now();document.write('<script src="today-data.js?_='+v+'"><\/script>');document.write('<script src="today.js?_='+v+'"><\/script>');})();</script>
+</body>
+</html>
