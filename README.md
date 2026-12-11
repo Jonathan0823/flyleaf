@@ -9,12 +9,29 @@
 
 Flyleaf is e-reader firmware for the **Seeed reTerminal Sticky**. It keeps the CrossPoint reader and adds a focus timer, tasks, habits and reading stats.
 
-> 📸 Screenshot coming soon.
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/screenshots/home.png" width="240" alt="Home screen with the clock, Continue Reading, the Pomodoro card and app tiles"><br><sub>Home</sub></td>
+    <td align="center"><img src="docs/images/screenshots/today.png" width="240" alt="Today planner with Habits, week dots and streaks, then Overdue and Today Tasks"><br><sub>Today: Habits and Tasks</sub></td>
+    <td align="center"><img src="docs/images/screenshots/habit-calendar.png" width="240" alt="Habit calendar with streak, best streak and ticked days for the month"><br><sub>Habit calendar</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/screenshots/reader.png" width="240" alt="An EPUB page in the reader"><br><sub>Reader</sub></td>
+    <td align="center"><img src="docs/images/screenshots/pomodoro.png" width="240" alt="Pomodoro focus timer dial"><br><sub>Pomodoro</sub></td>
+    <td align="center"><img src="docs/images/screenshots/expenses.png" width="240" alt="Expenses month calendar with daily totals and the Day's entries"><br><sub>Expenses</sub></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="3"><img src="docs/images/screenshots/desk-home.png" width="480" alt="Desk Home in landscape: large clock, Pomodoro and Today's Tasks"><br><sub>Desk Home (landscape)</sub></td>
+  </tr>
+</table>
+
+<sub>Screenshots from the desktop simulator with sample data.</sub>
 
 ## What it adds
 
 - **Pomodoro focus timer** with a phase-end sound. It keeps running while you read.
-- **Tasks and Habits**, including recurring tasks, managed on the device or in the web page.
+- **Today planner** with Habits (week dots, streaks, a calendar per Habit) and Tasks (Overdue, Today, Done), managed on the device or in the web page.
+- **Expenses**: a month calendar of daily spending with a summary by category.
 - **Reading stats** kept on the SD card.
 - **Desk and handheld Home screens**, switched by hand.
 - **Lock-screen artwork** and sleep-screen orientation for lanyard use.
