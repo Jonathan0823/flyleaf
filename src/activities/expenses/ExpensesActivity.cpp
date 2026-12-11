@@ -226,7 +226,8 @@ ExpensesActivity::Layout ExpensesActivity::layout() {
   const int minCell = sh + lh + 4;
 
   // Stacked (portrait): month row, totals, grid, legend, then the Day's list. It needs the grid at its minimum cell
-  // height plus room for two Expenses; when Desk's 480 pixels give less, the two columns below are used instead.
+  // height plus room for one Expense (the list scrolls by Day anyway); when Desk's 480 pixels give less, the two
+  // columns below are used instead. Two rows here pushed portrait at Large interface text into two columns.
   // The check counts the worst-case 6 week rows, not this month's: the grid's cells are sized for 6 rows anyway
   // (MonthCalendar::layout), and a month that starts late in the week must not flip the screen into two columns.
   int y = l.navY + l.navH + gap;
@@ -235,7 +236,7 @@ ExpensesActivity::Layout ExpensesActivity::layout() {
   const int stackedWeekdayY = y;
   y += l.weekdayH;
   constexpr int kMaxWeekRows = 6;
-  const int below = l.legendH + gap * 2 + l.headingH + l.rowH * 2;
+  const int below = l.legendH + gap * 2 + l.headingH + l.rowH;
   l.sideBySide = l.listBottom - y - below < kMaxWeekRows * minCell;
 
   if (!l.sideBySide) {

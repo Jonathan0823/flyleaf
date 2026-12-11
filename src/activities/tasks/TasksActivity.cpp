@@ -102,7 +102,6 @@ void drawChevron(const GfxRenderer& renderer, const int cx, const int cy, const 
 }
 // Planner (handheld only): the theme header, then the date block and the stat strip.
 constexpr int kDateBlockHeight = flyleafstyle::kDateBlockHeight;
-constexpr int kPlannerHeight = kDateBlockHeight + flyleafstyle::kStatStripHeight;
 
 // Room for `count` elements in `v`, probed first: a failed allocation inside the vector would abort.
 template <typename V>
@@ -219,8 +218,8 @@ void TasksActivity::drawPlanner(const int top) const {
   const flyleafstyle::StatCell cells[flyleafstyle::kStatColumns] = {{tr(STR_HOME_TASKS), values[0], captions[0]},
                                                                     {tr(STR_TASKS_OVERDUE), values[1], captions[1]},
                                                                     {tr(STR_HABITS_TITLE), values[2], captions[2]}};
-  flyleafstyle::statStrip(renderer, left, top + kDateBlockHeight, right - left, flyleafstyle::kStatStripHeight, cells,
-                          UI_12_FONT_ID);
+  flyleafstyle::statStrip(renderer, left, top + kDateBlockHeight, right - left,
+                          flyleafstyle::statStripHeight(renderer, UI_12_FONT_ID), cells, UI_12_FONT_ID);
 }
 
 void TasksActivity::refreshClock() {
@@ -1221,7 +1220,9 @@ void TasksActivity::onBackButton() {
 void TasksActivity::buildScreen(UiScreen& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  const int headerBand = metrics.headerHeight + (plannerShown() ? kPlannerHeight : 0);
+  const int headerBand =
+      metrics.headerHeight +
+      (plannerShown() ? kDateBlockHeight + flyleafstyle::statStripHeight(renderer, UI_12_FONT_ID) : 0);
   screen.setContentMarginFromScreen(
       fui::Insets{static_cast<int16_t>(safe.y + metrics.topPadding + headerBand),
                   static_cast<int16_t>(renderer.getScreenWidth() - (safe.x + safe.width)),
