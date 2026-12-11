@@ -11,11 +11,11 @@
 
 #include "MappedInputManager.h"
 #include "calendar/MonthCalendar.h"
-#include "components/FlyleafCards.h"
 #include "components/FlyleafStyle.h"
 #include "components/MonthNavRow.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "habits/HabitCalendarView.h"
 #include "habits/HabitClock.h"
 #include "habits/HabitStreak.h"
 #include "records/SdRecordIo.h"
@@ -24,11 +24,24 @@ using monthnav::drawCentered;
 using monthnav::listItem;
 
 namespace {
-constexpr int kStreakCards = 2;   // current and best streak
-constexpr int kCardGap = 12;      // between the streak cards
-constexpr int kCardPadX = 8;      // card text inset
-constexpr int kCardPadY = 5;      // card text top inset
-constexpr int kCardChromeH = 16;  // card height beyond its two text lines (top and bottom insets)
+constexpr int kStripRows = 3;    // label, value, caption
+constexpr int kStripPadY = 6;    // inside the strip, above and below
+constexpr int kDashLen = 6;      // a dashed arrow box: dash and gap length
+constexpr int kArrowMinW = 96;   // a month arrow holds "<  Nov"
+
+// A 1 px dashed rectangle (the next-month arrow when that month is in the future).
+void dashedRect(const GfxRenderer& r, const int x, const int y, const int w, const int h) {
+  for (int i = 0; i < w; i += 2 * kDashLen) {
+    const int e = std::min(i + kDashLen, w) - 1;
+    r.drawLine(x + i, y, x + e, y, true);
+    r.drawLine(x + i, y + h - 1, x + e, y + h - 1, true);
+  }
+  for (int i = 0; i < h; i += 2 * kDashLen) {
+    const int e = std::min(i + kDashLen, h) - 1;
+    r.drawLine(x, y + i, x, y + e, true);
+    r.drawLine(x + w - 1, y + i, x + w - 1, y + e, true);
+  }
+}
 }  // namespace
 
 HabitDetailActivity::HabitDetailActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string habitId)
@@ -130,22 +143,12 @@ HabitDetailActivity::Layout HabitDetailActivity::layout() {
   Layout l;
   l.left = metrics.contentSidePadding;
   l.width = pageWidth - 2 * l.left;
-  const habits::Habit* habit = list.find(habitId);
-  const bool hasLink = habit != nullptr && habit->link != habits::Link::None;
-  int y = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing * 2;
-  if (UITheme::isFlyleaf()) {
-    // Two stat cards (current and best streak), then the link line when the Habit has one.
-    l.cardsY = y;
-    l.cardH = renderer.getLineHeight(SMALL_FONT_ID) + lineHeight + kCardChromeH;
-    y += l.cardH + metrics.verticalSpacing;
-    if (hasLink) y += lineHeight + metrics.verticalSpacing;
-  } else {
-    y += (hasLink ? 3 : 2) * (lineHeight + metrics.verticalSpacing);
-  }
-  y += metrics.verticalSpacing;
-  l.navY = y;
+  // The stat strip: Streak, Best and this month's Days ticked, split by 1 px rules. The link is in the header.
+  l.stripY = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing * 2;
+  l.stripH = renderer.getLineHeight(SMALL_FONT_ID) * (kStripRows - 1) + lineHeight + kStripPadY * 2;
+  l.navY = l.stripY + l.stripH + metrics.verticalSpacing * 2;
   l.navH = std::max(lineHeight * 2, 52);
-  l.arrowW = std::max(l.navH, 72);
+  l.arrowW = std::max(l.navH, kArrowMinW);
   l.weekdayY = l.navY + l.navH;
   const int weekdayH = lineHeight + 8;
   const int gridY = l.weekdayY + weekdayH;
@@ -154,8 +157,89 @@ HabitDetailActivity::Layout HabitDetailActivity::layout() {
   return l;
 }
 
+habits::MonthArrow HabitDetailActivity::arrowFor(const int delta) const {
+  int todayYear = 0;
+  int todayMonth = 1;
+  int d = 0;
+  tasks::civilOfDay(today.today, todayYear, todayMonth, d);
+  return habits::neighbourMonth(cal.year(), cal.month(), delta, todayYear, todayMonth);
+}
+
+// The stat strip: Streak, Best and the shown month's Days ticked, split by 1 px rules. Its month numbers come
+// from the shown month's cached Tick file, the same data the grid below draws.
+void HabitDetailActivity::drawStrip(const Layout& l) {
+  const int smallH = renderer.getLineHeight(SMALL_FONT_ID);
+  const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
+  renderer.drawLine(l.left, l.stripY, l.left + l.width - 1, l.stripY, true);
+  renderer.drawLine(l.left, l.stripY + l.stripH - 1, l.left + l.width - 1, l.stripY + l.stripH - 1, true);
+
+  char monthName[24];
+  listItem(tr(STR_HABITS_MONTHS), cal.month() - 1, monthName, sizeof(monthName));
+  const habits::MonthStats ms = habits::monthStats(cal.year(), cal.month(), today.today,
+                                                   [&](int64_t d) { return book.ticked(habitId, d); });
+  const char* const labels[3] = {tr(STR_HABITS_STREAK_LABEL), tr(STR_HABITS_BEST_LABEL), monthName};
+  const char* const captions[3] = {tr(STR_HABITS_DAYS_NOW), tr(STR_HABITS_DAYS), tr(STR_HABITS_DAYS_TICKED)};
+  char values[3][16];
+  snprintf(values[0], sizeof(values[0]), "%u", static_cast<unsigned>(streak));
+  snprintf(values[1], sizeof(values[1]), "%u", static_cast<unsigned>(best));
+  snprintf(values[2], sizeof(values[2]), "%u/%u", static_cast<unsigned>(ms.ticked), static_cast<unsigned>(ms.daysSoFar));
+
+  const int colW = l.width / 3;
+  for (int i = 0; i < 3; ++i) {
+    const int x = l.left + i * colW;
+    const int w = i == 2 ? l.left + l.width - x : colW;
+    if (i > 0) renderer.drawLine(x, l.stripY, x, l.stripY + l.stripH - 1, true);
+    char label[32];
+    flyleafstyle::asciiCapitals(labels[i], label, sizeof(label));
+    flyleafstyle::fitInPlace(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, label, sizeof(label), w - 8);
+    char caption[32];
+    flyleafstyle::fitInto(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, captions[i], w - 8, caption,
+                          sizeof(caption));
+    int y = l.stripY + kStripPadY;
+    drawCentered(renderer, SMALL_FONT_ID, x, y, w, smallH, label, true, EpdFontFamily::REGULAR);
+    y += smallH;
+    drawCentered(renderer, UI_10_FONT_ID, x, y, w, lineH, values[i], true, EpdFontFamily::BOLD);
+    y += lineH;
+    drawCentered(renderer, SMALL_FONT_ID, x, y, w, smallH, caption, true, EpdFontFamily::REGULAR);
+  }
+}
+
+// "<  Nov"   December 2026   "Jan  >": framed arrows naming the neighbouring months. The next-month arrow is dashed
+// when that month is in the future (and then does nothing).
+void HabitDetailActivity::drawMonthRow(const Layout& l) {
+  char name[24];
+  char shortName[8];
+  char text[24];
+  const auto arrowLabel = [&](const habits::MonthArrow& a, const bool before) {
+    listItem(tr(STR_HABITS_MONTHS), a.month - 1, name, sizeof(name));
+    habits::shortMonthName(name, shortName, sizeof(shortName));
+    snprintf(text, sizeof(text), before ? "<  %s" : "%s  >", shortName);
+  };
+  const int rightX = l.left + l.width - l.arrowW;
+
+  arrowLabel(arrowFor(-1), true);
+  renderer.drawRoundedRect(l.left, l.navY, l.arrowW, l.navH, 2, 8, true);
+  drawCentered(renderer, UI_10_FONT_ID, l.left, l.navY, l.arrowW, l.navH, text, true, EpdFontFamily::BOLD);
+
+  const habits::MonthArrow next = arrowFor(1);
+  arrowLabel(next, false);
+  if (next.future) {
+    dashedRect(renderer, rightX, l.navY, l.arrowW, l.navH);
+  } else {
+    renderer.drawRoundedRect(rightX, l.navY, l.arrowW, l.navH, 2, 8, true);
+  }
+  drawCentered(renderer, UI_10_FONT_ID, rightX, l.navY, l.arrowW, l.navH, text, true,
+               next.future ? EpdFontFamily::REGULAR : EpdFontFamily::BOLD);
+
+  listItem(tr(STR_HABITS_MONTHS), cal.month() - 1, name, sizeof(name));
+  snprintf(text, sizeof(text), "%s %d", name, cal.year());
+  drawCentered(renderer, UI_10_FONT_ID, l.left + l.arrowW, l.navY, l.width - 2 * l.arrowW, l.navH, text, true,
+               EpdFontFamily::BOLD);
+}
+
 void HabitDetailActivity::changeMonth(int delta) {
   if (!today.valid || cal.year() == 0) return;
+  if (delta > 0 && arrowFor(1).future) return;  // no month after the current one
   int year = cal.year();
   int month = cal.month();
   calendar::shiftMonth(year, month, delta);
@@ -232,7 +316,7 @@ void HabitDetailActivity::handleTap(const int x, const int y) {
     }
   }
   if (onNav) {
-    if (delta != 0) changeMonth(delta);
+    if (delta != 0) changeMonth(delta);  // changeMonth ignores the future arrow
     return;
   }
   if (onDay) tapDay(day);
@@ -267,59 +351,24 @@ void HabitDetailActivity::render(RenderLock&&) {
   const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
   const habits::Habit* habit = isHabitUsable() ? list.find(habitId) : nullptr;
 
+  char link[48] = "";  // "20 min read", on the right of the header when the Habit has a link
+  if (habit != nullptr) {
+    if (habit->link == habits::Link::Reading) {
+      snprintf(link, sizeof(link), tr(STR_HABITS_LINK_READ_SHORT), static_cast<unsigned>(habit->amount));
+    } else if (habit->link == habits::Link::Focus) {
+      snprintf(link, sizeof(link), tr(STR_HABITS_LINK_FOCUS_SHORT), static_cast<unsigned>(habit->amount));
+    } else if (habit->link == habits::Link::Expense) {
+      snprintf(link, sizeof(link), "%s", tr(STR_HABITS_LINK_EXPENSE_SHORT));
+    }
+  }
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight},
-                 habit != nullptr ? habit->title.c_str() : tr(STR_HABITS_TITLE), nullptr);
+                 habit != nullptr ? habit->title.c_str() : tr(STR_HABITS_TITLE), link[0] != '\0' ? link : nullptr);
 
   const Layout l = layout();
   if (habit != nullptr) {
-    int y = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing * 2;
-    char line[64];
-    const auto drawLine = [&](const char* text, const EpdFontFamily::Style style) {
-      const std::string fitted = renderer.truncatedText(UI_10_FONT_ID, text, l.width, style);
-      renderer.drawText(UI_10_FONT_ID, l.left, y, fitted.c_str(), true, style);
-      y += lineHeight + metrics.verticalSpacing;
-    };
-    if (l.cardH > 0) {
-      // One card each for the current and the best streak, label over a bold value.
-      const int smallH = renderer.getLineHeight(SMALL_FONT_ID);
-      const char* const formats[2] = {tr(STR_HABITS_CURRENT_STREAK), tr(STR_HABITS_BEST_STREAK)};
-      const unsigned values[2] = {static_cast<unsigned>(streak), static_cast<unsigned>(best)};
-      for (int i = 0; i < kStreakCards; ++i) {
-        const flyleafcards::Column c = flyleafcards::column(l.left, l.width, kCardGap, kStreakCards, i);
-        snprintf(line, sizeof(line), formats[i], values[i]);
-        char label[32];
-        const char* value = flyleafcards::splitLabelValue(line, label, sizeof(label));
-        flyleafstyle::card(renderer, c.x, l.cardsY, c.w, l.cardH, false, flyleafstyle::kSmallCardRadius);
-        if (label[0] == '\0') {
-          // No "Label:" in this translation: the value alone, centred in the card.
-          renderer.drawText(UI_10_FONT_ID, c.x + kCardPadX, l.cardsY + (l.cardH - lineHeight) / 2, value, true,
-                            EpdFontFamily::BOLD);
-        } else {
-          flyleafstyle::labelValue(renderer, c.x + kCardPadX, l.cardsY + kCardPadY, l.cardsY + kCardPadY + smallH,
-                                   label, value);
-        }
-      }
-      y = l.cardsY + l.cardH + metrics.verticalSpacing;
-    } else {
-      snprintf(line, sizeof(line), tr(STR_HABITS_CURRENT_STREAK), static_cast<unsigned>(streak));
-      drawLine(line, EpdFontFamily::BOLD);
-      snprintf(line, sizeof(line), tr(STR_HABITS_BEST_STREAK), static_cast<unsigned>(best));
-      drawLine(line, EpdFontFamily::REGULAR);
-    }
-    if (habit->link == habits::Link::Reading) {
-      snprintf(line, sizeof(line), tr(STR_HABITS_LINKED_READ), static_cast<unsigned>(habit->amount));
-      drawLine(line, EpdFontFamily::REGULAR);
-    } else if (habit->link == habits::Link::Focus) {
-      snprintf(line, sizeof(line), tr(STR_HABITS_LINKED_FOCUS), static_cast<unsigned>(habit->amount));
-      drawLine(line, EpdFontFamily::REGULAR);
-    } else if (habit->link == habits::Link::Expense) {
-      drawLine(tr(STR_HABITS_LINKED_EXPENSE), EpdFontFamily::REGULAR);
-    }
-
     if (today.valid && cal.year() != 0) {
-      // Month row: "<"  December 2026  ">"
-      monthnav::draw(renderer, {l.left, l.width, l.navY, l.navH, l.arrowW}, cal.year(), cal.month(), true,
-                     /*rounded=*/l.cardH > 0);
+      drawStrip(l);
+      drawMonthRow(l);
 
       for (int c = 0; c < 7; ++c) {
         char wd[8];
