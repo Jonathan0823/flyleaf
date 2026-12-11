@@ -1,4 +1,4 @@
-/* Brand colors: https://crosspointreader.com/brand */
+/* Flyleaf web UI palette. */
 :root  {
   color-scheme: light;
   --font-color: #1c1917;
@@ -9,16 +9,17 @@
   --border-color: #e7e5e4;
   --control-border: #d6d3d1;
   --muted-color: #706963;
-  --accent-color: #3d6652;
-  --accent-color-10: #f0f5f3;
-  --accent-hover-color: #305240;
+  --accent-color: #8b2232;
+  --accent-color-10: #f8eeef;
+  --accent-hover-color: #6e1a28;
   --toggle-bg: #d6d3d1;
   --danger-color: #b42318;
   --danger-hover: #912018;
-  --button-bg: #4a7a62;
-  --button-hover: #3d6652;
+  --button-bg: #8b2232;
+  --button-hover: #6e1a28;
   --button-text: #fff;
   --success-color: #3d6652;
+  --success-bg: #f0f5f3;
   --danger-bg: #fef2f2;
   --danger-border: #fecaca;
   --warning-color: #b58e3e;
@@ -267,8 +268,10 @@ body.web-ui  {
   text-decoration: none;
 }
 
-.brand-reader  {
-  color: var(--accent-color);
+.brand-word  {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 400;
+  letter-spacing: .01em;
 }
 
 .mobile-nav  {
@@ -387,15 +390,17 @@ body.web-ui  {
 .web-ui .delete-btn-confirm,
 .web-ui .btn-danger,
 .web-ui .btn-delete  {
-  background: var(--danger-color);
-  color: var(--button-text);
+  background: transparent;
+  color: var(--danger-color);
+  border: 1px solid var(--danger-color);
 }
 
 .web-ui .delete-action-btn:hover,
 .web-ui .delete-btn-confirm:hover,
 .web-ui .btn-danger:hover,
 .web-ui .btn-delete:hover  {
-  background: var(--danger-hover);
+  background: var(--danger-bg);
+  color: var(--danger-hover);
 }
 
 .select-all-label  {
@@ -972,6 +977,10 @@ body.web-ui  {
 
 /* Dark theme: kept last so it overrides the light rules above at equal specificity. */
 @media (prefers-color-scheme: dark)  {
+  .brand-logo  {
+    filter: invert(1);
+  }
+
   :root  {
     color-scheme: dark;
     --font-color: #fafaf9;
@@ -982,14 +991,15 @@ body.web-ui  {
     --border-color: #504b45;
     --control-border: #78716c;
     --muted-color: #a8a29e;
-    --accent-color: #8fb9a6;
-    --accent-color-10: #35473d;
-    --accent-hover-color: #b3cfc2;
+    --accent-color: #e58a98;
+    --accent-color-10: #4a2a30;
+    --accent-hover-color: #f2b1bb;
     --toggle-bg: #57534e;
-    --button-bg: #8fb9a6;
-    --button-hover: #b3cfc2;
+    --button-bg: #e58a98;
+    --button-hover: #f2b1bb;
     --button-text: #1c1917;
     --success-color: #8fb9a6;
+    --success-bg: #35473d;
     --danger-color: #fca5a5;
     --danger-hover: #fecaca;
     --danger-bg: #492d2b;

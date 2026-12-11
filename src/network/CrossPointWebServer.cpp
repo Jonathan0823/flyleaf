@@ -60,7 +60,8 @@
 #include "html/RunnerPageHtml.generated.h"
 #include "html/SettingsPageHtml.generated.h"
 #include "html/TasksPageHtml.generated.h"
-#include "html/assets/crosspoint_iconSvg.generated.h"
+#include "html/assets/flyleaf_faviconSvg.generated.h"
+#include "html/assets/flyleaf_iconSvg.generated.h"
 #include "html/assets/iconsSvg.generated.h"
 #include "html/assets/webCss.generated.h"
 #include "html/js/artwork_decoderJs.generated.h"
@@ -262,8 +263,11 @@ void CrossPointWebServer::begin() {
              [this] { sendStaticContent(server.get(), webCss, sizeof(webCss), webCssETag, "text/css"); });
   server->on("/assets/icons.svg", HTTP_GET,
              [this] { sendStaticContent(server.get(), iconsSvg, sizeof(iconsSvg), iconsSvgETag, "image/svg+xml"); });
-  server->on("/assets/crosspoint-icon.svg", HTTP_GET, [this] {
-    sendStaticContent(server.get(), crosspoint_iconSvg, sizeof(crosspoint_iconSvg), crosspoint_iconSvgETag,
+  server->on("/assets/flyleaf-icon.svg", HTTP_GET, [this] {
+    sendStaticContent(server.get(), flyleaf_iconSvg, sizeof(flyleaf_iconSvg), flyleaf_iconSvgETag, "image/svg+xml");
+  });
+  server->on("/assets/flyleaf-favicon.svg", HTTP_GET, [this] {
+    sendStaticContent(server.get(), flyleaf_faviconSvg, sizeof(flyleaf_faviconSvg), flyleaf_faviconSvgETag,
                       "image/svg+xml");
   });
 

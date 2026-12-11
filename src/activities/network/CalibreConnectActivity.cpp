@@ -15,7 +15,7 @@
 #include "util/TaskWatchdog.h"
 
 namespace {
-constexpr const char* HOSTNAME = "crosspoint";
+constexpr const char* HOSTNAME = "flyleaf";
 }  // namespace
 
 void CalibreConnectActivity::onEnter() {

@@ -44,9 +44,6 @@ class CrossPointWebServerActivity final : public Activity, public ArtworkPreview
 
   // Server status
   std::string connectedIP;
-  // The Tasks and Expenses page URLs shown on the transfer screen; rebuilt in place on each repaint (no heap).
-  mutable char tasksUrl[96] = {};
-  mutable char expensesUrl[96] = {};
   std::string connectedSSID;  // For STA mode: network name, For AP mode: AP name
 
   // Performance monitoring

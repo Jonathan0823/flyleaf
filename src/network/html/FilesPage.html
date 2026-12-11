@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Files - CrossPoint Reader</title>
+  <title>Files - Flyleaf</title>
   <style>
     .page-header {
       display: flex;
@@ -556,8 +556,8 @@
       margin: 15px 0;
     }
     .message.success {
-      background-color: var(--accent-color-10);
-      color: var(--accent-color);
+      background-color: var(--success-bg);
+      color: var(--success-color);
       border: 1px solid var(--border-color);
     }
     .message.error {
@@ -767,7 +767,7 @@
       line-height: 1.4;
     }
     .log-entry.success {
-      color: var(--accent-color);
+      color: var(--success-color);
     }
     .log-entry.error {
       color: var(--danger-color);
@@ -865,7 +865,7 @@
     }
   </style>
   <link rel="stylesheet" href="/assets/web.css" />
-  <link rel="icon" type="image/svg+xml" href="/assets/crosspoint-icon.svg" />
+  <link rel="icon" type="image/svg+xml" href="/assets/flyleaf-favicon.svg" />
 </head>
 <body class="web-ui">
 <!--#include file="shared/Header.html.inc" -->
@@ -1217,7 +1217,7 @@
 
   if (currentPath !== '/') {
     const leaf = currentPath.split('/').filter(Boolean).pop();
-    if (leaf) document.title = leaf + ' - Files - CrossPoint Reader';
+    if (leaf) document.title = leaf + ' - Files - Flyleaf';
   }
 
   // Network status monitoring
@@ -1275,7 +1275,7 @@
 
     // Set styles based on type
     const styles = {
-      'success': 'background-color: var(--button-bg); color: var(--button-text);',
+      'success': 'background-color: var(--success-color); color: var(--button-text);',
       'error': 'background-color: var(--danger-bg); color: var(--danger-color);',
       'warning': 'background-color: var(--warning-bg); color: var(--warning-text);',
       'info': 'background-color: var(--accent-color-10); color: var(--accent-color);'
@@ -3176,7 +3176,7 @@ function exportLogToFile(filename = null, isBatch = false) {
   }
   // Extract text from log entries
   const entries = logContainer.querySelectorAll('.log-entry');
-  let logText = `CrossPoint Reader ${crosspointVersion} - EPUB Conversion Log\n`;
+  let logText = `Flyleaf ${crosspointVersion} - EPUB Conversion Log\n`;
   logText += `Generated: ${new Date().toLocaleString()}\n`;
   logText += `${'='.repeat(60)}\n\n`;
 
