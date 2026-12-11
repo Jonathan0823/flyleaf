@@ -20,10 +20,13 @@
 #include "activities/util/IntervalSelectionActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
+#include "devicemode/DeviceModeUi.h"
+#include "fontIds.h"
 #include "focus/FocusService.h"
 #include "habits/HabitDraft.h"
 #include "habits/HabitStreak.h"
 #include "reading/ClockHint.h"
+#include "reading/ReadingLog.h"
 #include "records/SdRecordIo.h"
 #include "util/LocalUtcOffset.h"
 #include "util/TaskDueText.h"
@@ -37,6 +40,21 @@ constexpr std::string_view kRepeatMarker = "~ ";
 constexpr size_t kMaxTitleChars = 120;
 // Right-hand zone of a Habit row: holds the chevron that opens the calendar; the tick switch sits left of it.
 constexpr int kChevronZone = 44;
+// Planner header (#157): the slim 56 px header, then the date block and the stat strip.
+constexpr int kPlannerHeader = 56;
+constexpr int kDateBlockHeight = 92;
+constexpr int kStripHeight = 76;
+constexpr int kPlannerHeight = kDateBlockHeight + kStripHeight;
+constexpr int kStripColumns = 3;
+
+constexpr StrId kWeekdayNames[] = {StrId::STR_WEEKDAY_MONDAY, StrId::STR_WEEKDAY_TUESDAY,
+                                   StrId::STR_WEEKDAY_WEDNESDAY, StrId::STR_WEEKDAY_THURSDAY,
+                                   StrId::STR_WEEKDAY_FRIDAY, StrId::STR_WEEKDAY_SATURDAY,
+                                   StrId::STR_WEEKDAY_SUNDAY};
+constexpr StrId kMonthNames[] = {StrId::STR_MONTH_JANUARY,   StrId::STR_MONTH_FEBRUARY, StrId::STR_MONTH_MARCH,
+                                 StrId::STR_MONTH_APRIL,     StrId::STR_MONTH_MAY,      StrId::STR_MONTH_JUNE,
+                                 StrId::STR_MONTH_JULY,      StrId::STR_MONTH_AUGUST,   StrId::STR_MONTH_SEPTEMBER,
+                                 StrId::STR_MONTH_OCTOBER,   StrId::STR_MONTH_NOVEMBER, StrId::STR_MONTH_DECEMBER};
 
 const char* groupHeading(Group group) {
   switch (group) {
@@ -90,6 +108,99 @@ const char* TasksActivity::headerTitle() const {
   return view == View::Today ? tr(STR_TASKS_TODAY) : tr(STR_TASKS_ALL_OPEN);
 }
 
+bool TasksActivity::plannerShown() const {
+  return view == View::Today && !devicemodeui::isLandscape(renderer);
+}
+
+void TasksActivity::drawChrome() {
+  if (!plannerShown()) {
+    UiListActivity::drawChrome();
+    return;
+  }
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), kPlannerHeader}, headerTitle());
+  drawPlanner(metrics.topPadding + kPlannerHeader);
+}
+
+// The date block and the stat strip, black on white. Numbers are plain bold; the strip is split by 1 px rules.
+void TasksActivity::drawPlanner(const int top) const {
+  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  const int left = safe.x + UITheme::getInstance().getMetrics().contentSidePadding;
+  const int right = safe.x + safe.width - UITheme::getInstance().getMetrics().contentSidePadding;
+
+  // Date block: the day number, then the weekday and "Month Year" beside it.
+  if (day.valid) {
+    int year = 0;
+    int month = 1;
+    int dayOfMonth = 1;
+    tasks::civilOfDay(day.today, year, month, dayOfMonth);
+    char number[8];
+    snprintf(number, sizeof(number), "%d", dayOfMonth);
+    const int numberWidth = renderer.getTextWidth(CLOCK_42_FONT_ID, number);
+    const int numberHeight = renderer.getLineHeight(CLOCK_42_FONT_ID);
+    renderer.drawText(CLOCK_42_FONT_ID, left, top + (kDateBlockHeight - numberHeight) / 2, number);
+
+    char monthYear[48];
+    snprintf(monthYear, sizeof(monthYear), "%s %d", I18N.get(kMonthNames[month - 1]), year);
+    const int textX = left + numberWidth + 16;
+    const int weekdayHeight = renderer.getLineHeight(UI_12_FONT_ID);
+    const int monthHeight = renderer.getLineHeight(UI_10_FONT_ID);
+    const int textTop = top + (kDateBlockHeight - weekdayHeight - monthHeight) / 2;
+    const int textWidth = right - textX;
+    const std::string weekday = renderer.truncatedText(
+        UI_12_FONT_ID, I18N.get(kWeekdayNames[tasks::weekdayOfDay(day.today)]), textWidth, EpdFontFamily::BOLD);
+    renderer.drawText(UI_12_FONT_ID, textX, textTop, weekday.c_str(), true, EpdFontFamily::BOLD);
+    const std::string monthText = renderer.truncatedText(UI_10_FONT_ID, monthYear, textWidth, EpdFontFamily::REGULAR);
+    renderer.drawText(UI_10_FONT_ID, textX, textTop + weekdayHeight, monthText.c_str());
+  } else {
+    const int h = renderer.getLineHeight(UI_10_FONT_ID);
+    renderer.drawText(UI_10_FONT_ID, left, top + (kDateBlockHeight - h) / 2, tr(STR_TASKS_SET_CLOCK_FIRST));
+  }
+
+  // Stat strip: Tasks, Overdue, Habits.
+  const int stripTop = top + kDateBlockHeight;
+  renderer.drawLine(left, stripTop, right, stripTop);
+  renderer.drawLine(left, stripTop + kStripHeight, right, stripTop + kStripHeight);
+  const size_t habitTotal = std::min<size_t>(habitList.habits().size(), habits::kMaxHabits);
+  unsigned habitTicked = 0;
+  for (size_t i = 0; i < habitTotal; ++i) habitTicked += habitInfo[i].ticked ? 1 : 0;
+
+  char big[3][16];
+  char small[3][40];
+  snprintf(big[0], sizeof(big[0]), "%u/%u", static_cast<unsigned>(counts.done), static_cast<unsigned>(counts.total));
+  snprintf(small[0], sizeof(small[0]), "%s", tr(STR_PLANNER_DONE));
+  snprintf(big[1], sizeof(big[1]), "%u", static_cast<unsigned>(counts.overdue));
+  if (counts.overdue == 0) {
+    snprintf(small[1], sizeof(small[1]), "%s", tr(STR_PLANNER_NONE));
+  } else if (counts.oldestOverdueDays == 1) {
+    snprintf(small[1], sizeof(small[1]), "%s", tr(STR_PLANNER_OLDEST_ONE));
+  } else {
+    snprintf(small[1], sizeof(small[1]), tr(STR_PLANNER_OLDEST), static_cast<unsigned>(counts.oldestOverdueDays));
+  }
+  snprintf(big[2], sizeof(big[2]), "%u/%u", habitTicked, static_cast<unsigned>(habitTotal));
+  snprintf(small[2], sizeof(small[2]), tr(STR_PLANNER_MIN_READ), static_cast<unsigned>(readMinutesToday));
+  const char* labels[3] = {tr(STR_HOME_TASKS), tr(STR_TASKS_OVERDUE), tr(STR_HABITS_TITLE)};
+
+  const int columnWidth = (right - left) / kStripColumns;
+  const int labelHeight = renderer.getLineHeight(SMALL_FONT_ID);
+  const int bigHeight = renderer.getLineHeight(UI_12_FONT_ID);
+  const int blockHeight = labelHeight * 2 + bigHeight;
+  const int blockTop = stripTop + (kStripHeight - blockHeight) / 2;
+  for (int c = 0; c < kStripColumns; ++c) {
+    const int x = left + c * columnWidth;
+    if (c > 0) renderer.drawLine(x, stripTop + 8, x, stripTop + kStripHeight - 8);
+    const int inner = columnWidth - 8;
+    auto centered = [&](int fontId, const char* text, int y, EpdFontFamily::Style style) {
+      const std::string fitted = renderer.truncatedText(fontId, text, inner, style);
+      const int w = renderer.getTextWidth(fontId, fitted.c_str(), style);
+      renderer.drawText(fontId, x + (columnWidth - w) / 2, y, fitted.c_str(), true, style);
+    };
+    centered(SMALL_FONT_ID, labels[c], blockTop, EpdFontFamily::REGULAR);
+    centered(UI_12_FONT_ID, big[c], blockTop + labelHeight, EpdFontFamily::BOLD);
+    centered(SMALL_FONT_ID, small[c], blockTop + labelHeight + bigHeight, EpdFontFamily::REGULAR);
+  }
+}
+
 void TasksActivity::refreshClock() {
   // FocusService::now() is the trusted clock (0 until it is set); localtime_r applies the timezone.
   const int64_t now = FocusService::now();
@@ -125,6 +236,7 @@ void TasksActivity::rebuildRowsLocked() {
   closeRouting();  // the old table maps row positions that no longer mean the same rows; the next render reopens it
   const auto& all = list.tasks();
   const auto& habitRows = habitList.habits();
+  counts = tasks::plannerCounts(all, day);
 
   rows.clear();
   subtitles.clear();
@@ -302,6 +414,15 @@ void TasksActivity::switchView(View next) {
 // once per Day.
 void TasksActivity::refreshHabitInfo() {
   std::fill(std::begin(habitInfo), std::end(habitInfo), HabitInfo{});
+  readMinutesToday = 0;
+  if (day.valid) {
+    int64_t from = 0;
+    int64_t to = 0;
+    tasks::dayBoundsUtc(day, from, to);
+    uint32_t minutes = 0;
+    reading::ReadingLog log(records::SdRecordIo::instance());
+    if (log.minutesRead(from, to, minutes)) readMinutesToday = minutes;
+  }
   if (!habitsLoaded || !day.valid) return;
   tickBook.resetFailure();
   if (newestTickFor != day.today) {
@@ -910,8 +1031,9 @@ void TasksActivity::onBackButton() {
 void TasksActivity::buildScreen(UiScreen& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  const int headerBand = plannerShown() ? kPlannerHeader + kPlannerHeight : metrics.headerHeight;
   screen.setContentMarginFromScreen(
-      fui::Insets{static_cast<int16_t>(safe.y + metrics.topPadding + metrics.headerHeight),
+      fui::Insets{static_cast<int16_t>(safe.y + metrics.topPadding + headerBand),
                   static_cast<int16_t>(renderer.getScreenWidth() - (safe.x + safe.width)),
                   static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height) + metrics.buttonHintsHeight),
                   static_cast<int16_t>(safe.x)});
