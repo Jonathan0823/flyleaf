@@ -75,18 +75,18 @@ TEST(ShadeLevel, ThirdsOfTheBiggestDay) {
   EXPECT_EQ(shadeLevel(kMaxAmount, kMaxAmount * 31), 1);
 }
 
-TEST(ShortAmount, ThousandsAreKAndMillionsAreJt) {
+TEST(ShortAmount, ThousandsAreKAndMillionsAreM) {
   EXPECT_EQ(shortAmount(0), "");
   EXPECT_EQ(shortAmount(999), "999");
   EXPECT_EQ(shortAmount(1000), "1k");
   EXPECT_EQ(shortAmount(49000), "49k");
   EXPECT_EQ(shortAmount(49999), "49k");
   EXPECT_EQ(shortAmount(999999), "999k");
-  EXPECT_EQ(shortAmount(1000000), "1.0jt");
-  EXPECT_EQ(shortAmount(1200000), "1.2jt");
-  EXPECT_EQ(shortAmount(1249999), "1.2jt");
-  EXPECT_EQ(shortAmount(1250000), "1.3jt");
-  EXPECT_EQ(shortAmount(kMaxAmount), "1000.0jt");
+  EXPECT_EQ(shortAmount(1000000), "1.0M");
+  EXPECT_EQ(shortAmount(1200000), "1.2M");
+  EXPECT_EQ(shortAmount(1249999), "1.2M");
+  EXPECT_EQ(shortAmount(1250000), "1.3M");
+  EXPECT_EQ(shortAmount(kMaxAmount), "1000.0M");
 }
 
 TEST(StepDay, MovesOneDayAndCrossesIntoOtherMonths) {
