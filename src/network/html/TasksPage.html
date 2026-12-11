@@ -295,30 +295,33 @@
       var tbody = el('tbody');
       state.habits.forEach(function (h) {
         var tr = el('tr');
+        var v6 = h.week ? h.week[6] : null;
         var name = el('td', 'name');
+        var line = el('div', 'tk-hrow');
+        // Today's tick box leads the row, as on the Task rows and the device.
+        var tick = el('button', 'tk-tick' + (v6 ? ' on' : ''), v6 ? '✓' : '');
+        tick.type = 'button';
+        tick.disabled = h.readOnly || h.week === null || state.today === null;
+        tick.setAttribute('aria-pressed', v6 ? 'true' : 'false');
+        tick.setAttribute('aria-label', (v6 ? 'Untick ' : 'Tick ') + h.title + ' today');
+        // The Day this box stands for: a page left open past midnight is refused instead of ticking the new Day.
+        tick.onclick = function () { saveHabit('POST', '/tick?id=' + encodeURIComponent(h.id), { on: !v6, day: state.day }); };
+        line.appendChild(tick);
+        var label = el('div', 'tk-hname');
         var nameBtn = el('button', 'tk-name', h.title);
         nameBtn.type = 'button';
         nameBtn.setAttribute('aria-expanded', openRow === h.id ? 'true' : 'false');
         nameBtn.onclick = function () { openRow = openRow === h.id ? '' : h.id; render(); };
-        name.appendChild(nameBtn);
+        label.appendChild(nameBtn);
         var lt = linkText(h);
-        if (lt) name.appendChild(el('small', '', lt));
+        if (lt) label.appendChild(el('small', '', lt));
+        line.appendChild(label);
+        name.appendChild(line);
         tr.appendChild(name);
         for (var i = 0; i < 7; i++) {
           var td = el('td');
           var v = h.week ? h.week[i] : null;
-          if (i === 6) {
-            var dot = el('button', 'tk-dot today' + (v ? ' on' : ''));
-            dot.type = 'button';
-            dot.disabled = h.readOnly || h.week === null || state.today === null;
-            dot.setAttribute('aria-pressed', v ? 'true' : 'false');
-            dot.setAttribute('aria-label', (v ? 'Untick ' : 'Tick ') + h.title + ' today');
-            // The Day this dot stands for: a page left open past midnight is refused instead of ticking the new Day.
-            dot.onclick = function () { saveHabit('POST', '/tick?id=' + encodeURIComponent(h.id), { on: !v, day: state.day }); };
-            td.appendChild(dot);
-          } else {
-            td.appendChild(el('span', 'tk-dot' + (v ? ' on' : '') + (v === null ? ' unknown' : '')));
-          }
+          td.appendChild(el('span', 'tk-dot' + (v ? ' on' : '') + (v === null ? ' unknown' : '') + (i === 6 ? ' now' : '')));
           tr.appendChild(td);
         }
         var st = el('td', 'num streak', h.streak === null ? '?' : String(h.streak));

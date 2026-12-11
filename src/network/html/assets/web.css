@@ -1737,35 +1737,20 @@ body.web-ui  {
   border-color: var(--border-color);
 }
 
-.web-ui .tk-dot.today  {
-  width: 44px;
-  height: 44px;
-  background-clip: content-box;
-  border: 0;
-  padding: 13px;
-  background-color: transparent;
-  box-shadow: none;
-  position: relative;
-}
-
-/* Today's dot is a 44px target drawn as a 18px dot with an outline ring. */
-.web-ui .tk-dot.today::before  {
-  content: "";
-  position: absolute;
-  inset: 13px;
-  border-radius: 50%;
-  border: 1.5px solid var(--font-color);
+/* Today's dot: the ring marks today's column; the tick box at the row's start ticks it. */
+.web-ui .tk-dot.now  {
   outline: 1.5px solid var(--font-color);
   outline-offset: 2px;
-  box-sizing: border-box;
 }
 
-.web-ui .tk-dot.today.on::before  {
-  background: var(--font-color);
+.tk-hrow  {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
-.web-ui .tk-dot.today:disabled  {
-  opacity: .5;
+.tk-hname  {
+  min-width: 0;
 }
 
 .tk-item  {
