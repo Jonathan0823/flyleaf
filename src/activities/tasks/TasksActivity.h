@@ -11,6 +11,7 @@
 #include "habits/HabitTicker.h"
 #include "habits/TickLog.h"
 #include "records/PsramAllocator.h"
+#include "tasks/PlannerStats.h"
 #include "tasks/TaskList.h"
 
 // The Today screen (#56): Today's Tasks with one-tap ticking, "+" quick add (title only, on-screen
@@ -24,6 +25,9 @@
 // under Done to undo today's tick. Tap a Habit to tick today; tap the chevron at its right end for its calendar
 // (HabitDetailActivity); long-press it or swipe it left and tap the icon for Calendar / Delete (Delete asks first).
 // The Habits section always shows, ending with "Add a habit" (name, how it is ticked, amount).
+// Today view in portrait opens with the Planner header (#157): a slim header, the date block and a three-column
+// stat strip (Tasks done/total, Overdue, Habits ticked/total). The counts come from the same rules as the rows below
+// (tasks::plannerCounts) and are refreshed whenever the rows are rebuilt. Landscape (desk) keeps the plain list.
 // The Day is re-checked on entry and before each tap, never on a timer (the screen must allow auto-sleep). Ticks are
 // written only on a tap.
 class TasksActivity final : public UiListActivity {
@@ -61,6 +65,10 @@ class TasksActivity final : public UiListActivity {
   bool handleChevronTap();
   void onBackButton() override;
   const char* headerTitle() const override;
+  void drawChrome() override;
+  // True when the Planner header is shown: Today view, portrait.
+  bool plannerShown() const;
+  void drawPlanner(int top) const;
 
   void refreshClock();
   // Re-reads the Day. If it changed since the rows were drawn, rebuilds and redraws and returns true:
@@ -108,6 +116,8 @@ class TasksActivity final : public UiListActivity {
   int64_t newestTick = habits::kNoDay;  // newest Tick Day on file, for the "clock is behind" check
   int64_t newestTickFor = INT64_MIN;    // the Day newestTick was read for (read again only on a new Day)
   bool habitsLoaded = false;
+  tasks::PlannerCounts counts;  // the stat strip; set with the rows
+  uint32_t readMinutesToday = 0;  // read with the Habit info, outside the render lock
   tasks::DayContext day;
   View view = View::Today;
   OptionPopup optionPopup;

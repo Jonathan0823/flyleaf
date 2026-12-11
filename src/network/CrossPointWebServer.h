@@ -181,6 +181,7 @@ class CrossPointWebServer {
   void handleTasksPage() const;  // GET /tasks -> "Tasks & Habits" page
   void handleTasksApi() const;   // /api/tasks: GET list, POST create, PUT update, DELETE (?id=, ?u=)
   void handleHabitsApi() const;  // /api/habits: same shape (logic in habits/HabitApi)
+  void handleHabitTickApi() const;  // /api/habits/tick: tick or untick today
   // Expenses page and API (logic in expenses/ExpenseApi, host-tested). Month-scoped, so it has its own handler.
   void handleExpensesPage() const;          // GET /expenses
   void handleExpenseCategoriesApi() const;  // /api/expense-categories: GET, POST, PUT [?id=], DELETE ?id=
