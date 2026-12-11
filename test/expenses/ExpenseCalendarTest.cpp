@@ -88,10 +88,17 @@ TEST(ShortAmount, ThousandsAreKAndMillionsAreM) {
   EXPECT_EQ(shortAmount(1250000), "1.3M");
   EXPECT_EQ(shortAmount(kMaxAmount), "1000.0M");
   // Whole millions for the narrowest calendar cells; below a million the same as shortAmount.
-  EXPECT_EQ(compactAmount(999999), "999k");
-  EXPECT_EQ(compactAmount(1200000), "1M");
-  EXPECT_EQ(compactAmount(1499999), "1M");
-  EXPECT_EQ(compactAmount(1500000), "2M");
+  const auto compact = [](int64_t amount) {
+    char out[12];
+    compactAmount(amount, out);
+    return std::string(out);
+  };
+  for (const int64_t amount : {int64_t{0}, int64_t{999}, int64_t{1000}, int64_t{999999}}) {
+    EXPECT_EQ(compact(amount), shortAmount(amount)) << amount;
+  }
+  EXPECT_EQ(compact(1200000), "1M");
+  EXPECT_EQ(compact(1499999), "1M");
+  EXPECT_EQ(compact(1500000), "2M");
 }
 
 TEST(StepDay, MovesOneDayAndCrossesIntoOtherMonths) {

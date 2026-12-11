@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "activities/UiListActivity.h"
@@ -130,6 +131,14 @@ class TasksActivity final : public UiListActivity {
   tasks::PlannerCounts counts;                 // the stat strip; set with the rows
   uint32_t readMinutesToday = 0;               // read with the Habit info, outside the render lock
   tasks::DayContext day;
+  // Workspace for the folded Habits line, built under the render lock with the rows (kept off the stack).
+  struct FoldedSummary {
+    std::array<std::string_view, habits::kMaxHabits> titles{};
+    std::array<bool, habits::kMaxHabits> tickedToday{};
+    char left[128] = {};  // the names still left today, cut with an ellipsis
+    char text[192] = {};  // "<names> left" or the all-done label
+  };
+  FoldedSummary foldedSummary;
   tasks::DayContext infoFor;  // the Day habitInfo and readMinutesToday were read for
   bool infoStale = false;     // the rows were built for a later Day than infoFor: finishEdit() reads it again
   View view = View::Today;

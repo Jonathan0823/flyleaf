@@ -41,8 +41,8 @@ int shadeLevel(int64_t spend, int64_t biggest);
 std::string shortAmount(int64_t amount);
 
 // shortAmount in whole millions ("1M" for 1,200,000; rounded half up) for cells too narrow for "1.2M". Below a
-// million it equals shortAmount.
-std::string compactAmount(int64_t amount);
+// million it equals shortAmount. Written NUL-terminated into `out` (no allocation: it runs while drawing).
+void compactAmount(int64_t amount, std::span<char> out);
 
 // The Day one step from `selected` (delta -1 or +1), crossing months. Stays put at the first Day of 1970 and at
 // `today` (a future Day cannot be selected).
