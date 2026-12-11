@@ -437,8 +437,13 @@ void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* t
                                     props);
   if (rect.height < UITheme::getInstance().getMetrics().headerHeight) {
     // Short bands (home) are not split into strip + content row: the title
-    // centers on the band, clear of the band's bottom edge.
+    // centers on the band, clear of the band's bottom edge. The back button
+    // centers with it: applyHeaderStatus placed it under a full band's strip,
+    // which on a short band lands on the bottom rule.
     props.titleOffsetY = 0;
+    const int titleFontId = uiScaleSpec().titleFontId;
+    const int opticalDrop = (renderer.getLineHeight(titleFontId) - renderer.getTextHeight(titleFontId)) / 2;
+    props.actionOffsetY = static_cast<int16_t>((band.height - props.leadingSize) / 2 - 4 + opticalDrop);
   }
   // Tappable back button leading the band on touch boards, so every pushed
   // screen offers a visible way out beside the edge-swipe gesture. This frame

@@ -142,6 +142,7 @@ class TasksActivity final : public UiListActivity {
   tasks::DayContext infoFor;  // the Day habitInfo and readMinutesToday were read for
   bool infoStale = false;     // the rows were built for a later Day than infoFor: finishEdit() reads it again
   View view = View::Today;
+  bool selectionShown = true;  // false on touch boards until Up or Down is pressed (set in onEnter)
   OptionPopup optionPopup;
   bool outOfMemoryShown = false;
   bool rowsOutOfMemory = false;

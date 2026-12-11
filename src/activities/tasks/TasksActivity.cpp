@@ -104,6 +104,8 @@ TasksActivity::TasksActivity(GfxRenderer& renderer, MappedInputManager& mappedIn
 
 void TasksActivity::onEnter() {
   UiListActivity::onEnter();
+  // On touch boards no row is selected until Up or Down is pressed, as on Home: a tap needs no selection.
+  selectionShown = !mappedInput.hasTouch();
   view = View::Today;
   const bool ok = list.load();
   // Habits are reread on every entry: the web page may have changed them while Connect was open.
@@ -1028,6 +1030,18 @@ void TasksActivity::swipeDelete(int index) { onRowLongPress(index); }
 
 bool TasksActivity::handleCustomInput() {
   if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return true;
+  if (!selectionShown) {
+    const auto pressed = [this](const auto buttons) {
+      return std::any_of(buttons.begin(), buttons.end(),
+                         [this](const MappedInputManager::Button b) { return mappedInput.wasPressed(b); });
+    };
+    if (pressed(ButtonNavigator::getNextButtons()) || pressed(ButtonNavigator::getPreviousButtons())) {
+      // The first Up or Down shows the selection on the first row instead of moving it.
+      selectionShown = true;
+      moveSelectionTo(0);
+      return true;
+    }
+  }
   return handleChevronTap();
 }
 
@@ -1157,6 +1171,7 @@ void TasksActivity::buildScreen(UiScreen& screen) {
   props.count = static_cast<uint16_t>(items.size());
   props.action = ACTION_ROW;
   props.inputMask = fui::InputTouch | fui::InputLongPress;  // physical buttons stay in loop()
+  if (!selectionShown) activeNav().selected = -1;  // a tap set it; nothing is drawn selected and Confirm does nothing
   syncListViewport(screen, props);
   applyFlyleafRowStyle(screen, props);
   // Habit rows end in the dots, the streak and a chevron; the folded line ends in its dots. Their (blank) value slot
