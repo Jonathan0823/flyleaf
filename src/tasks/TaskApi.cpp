@@ -147,6 +147,7 @@ std::string taskJson(const Task& t) {
   }
   w.boolean("done", t.done)
       .num("doneAt", t.doneAt)
+      .boolean("tickUndoable", t.rep.active() && !t.done && t.doneAt > 0 && t.undoTick == t.doneAt)
       .boolean("pinned", t.pinned)
       .num("created", t.created)
       .num("updated", t.updated)
