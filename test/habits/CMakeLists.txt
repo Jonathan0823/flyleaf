@@ -6,6 +6,7 @@ add_executable(HabitsTest
   HabitListTest.cpp
   HabitApiTest.cpp
   HabitDraftTest.cpp
+  HabitWeekTest.cpp
   HabitCalendarViewTest.cpp
   ${REPO_ROOT}/src/habits/HabitRules.cpp
   ${REPO_ROOT}/src/habits/HabitStreak.cpp
@@ -14,6 +15,7 @@ add_executable(HabitsTest
   ${REPO_ROOT}/src/habits/HabitList.cpp
   ${REPO_ROOT}/src/habits/HabitApi.cpp
   ${REPO_ROOT}/src/habits/HabitDraft.cpp
+  ${REPO_ROOT}/src/habits/HabitWeek.cpp
   ${REPO_ROOT}/src/habits/HabitCalendarView.cpp
   ${REPO_ROOT}/src/tasks/TaskRules.cpp
   ${REPO_ROOT}/src/records/RecordApi.cpp

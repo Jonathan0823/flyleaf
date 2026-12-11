@@ -1,8 +1,8 @@
 #include "HabitApi.h"
 
-namespace habits::api {
+#include "HabitWeek.h"
 
-constexpr int kWeekDays = 7;
+namespace habits::api {
 
 using records::api::error;
 using records::api::Get;
@@ -133,17 +133,17 @@ std::string habitJson(const Habit& h) {
 }
 
 std::string habitHistoryJson(const Habit& h, TickBook& book, const tasks::DayContext& ctx) {
-  std::string week = "[";
-  uint32_t streak = 0;
+  // The same strip and streak the Today screen shows (HabitWeek); all false / 0 while the clock is unset.
+  WeekStrip strip;
   if (ctx.valid) {
     const std::string id(h.id.data(), h.id.size());
-    for (int back = kWeekDays - 1; back >= 0; --back) {
-      week += book.ticked(id, ctx.today - back) ? "true" : "false";
-      if (back > 0) week += ",";
-    }
-    streak = currentStreak([&](int64_t d) { return book.ticked(id, d); }, ctx.today);
-  } else {
-    for (int i = 0; i < kWeekDays; ++i) week += i == 0 ? "false" : ",false";
+    strip = weekStrip([&](int64_t d) { return book.ticked(id, d); }, ctx.today);
+  }
+  const uint32_t streak = strip.streak;
+  std::string week = "[";
+  for (int i = 0; i < kWeekDays; ++i) {
+    if (i > 0) week += ",";
+    week += strip.ticked[i] ? "true" : "false";
   }
   week += "]";
   // habitJson ends with "}": reopen it and add the two history members.
