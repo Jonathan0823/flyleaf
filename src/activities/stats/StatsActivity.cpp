@@ -6,6 +6,7 @@
 
 #include <cstdio>
 #include <ctime>
+#include <string>
 
 #include "components/FlyleafCards.h"
 #include "components/FlyleafStyle.h"
@@ -78,14 +79,12 @@ void StatsActivity::render(RenderLock&&) {
     const int gap = metrics.verticalSpacing + 4;
     const auto grid = flyleafcards::grid(contentWidth, gap);
     const int cardH = lineHeight + 24;
-    const int labelFont = SMALL_FONT_ID;
+    const int labelFont = UI_10_FONT_ID;
 
-    // A section: its name in spaced capitals over a 2 px rule, then the cards below.
+    // A section: its name as a bold heading (sentence case) over a 2 px rule, then the cards below.
     const auto section = [&](const char* name) {
-      char caps[48];
-      flyleafstyle::asciiCapitals(name, caps, sizeof(caps));
-      flyleafstyle::sectionLabel(renderer, labelFont, x, y + renderer.getFontAscenderSize(labelFont), caps,
-                                 contentWidth);
+      const std::string fitted = renderer.truncatedText(labelFont, name, contentWidth, EpdFontFamily::BOLD);
+      renderer.drawText(labelFont, x, y, fitted.c_str(), true, EpdFontFamily::BOLD);
       y += renderer.getLineHeight(labelFont) + 8;
       flyleafstyle::sectionRule(renderer, x, y, contentWidth);
       y += 8;

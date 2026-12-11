@@ -595,7 +595,6 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
 
   formatSettingLabels();
   snprintf(lengthHintText, sizeof(lengthHintText), tr(STR_POMODORO_LENGTH_HINT), workLabel, breakLabel);
-  flyleafstyle::asciiCapitals(phaseText, phaseText, sizeof(phaseText));
 
   // Info lines (SMALL): the intent, the completed count and, without touch, the button hints.
   const char* metaLines[4];
@@ -670,10 +669,10 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
     flyleafstyle::fitInPlace(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, statusText, sizeof(statusText), innerW);
     const int stackH = smallLine + heroLine + (statusText[0] != '\0' ? smallLine : 0);
     int y = ring.cy - stackH / 2;
-    const int labelW =
-        renderer.getTextAdvanceX(SMALL_FONT_ID, phaseText, EpdFontFamily::REGULAR, flyleafstyle::kTracking);
-    flyleafstyle::sectionLabel(renderer, SMALL_FONT_ID, ring.cx - std::min(labelW, innerW) / 2,
-                               y + renderer.getFontAscenderSize(SMALL_FONT_ID), phaseText, innerW);
+    // The phase is a field label over the time: small, sentence case.
+    flyleafstyle::fitInPlace(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, phaseText, sizeof(phaseText), innerW);
+    const int labelW = renderer.getTextWidth(SMALL_FONT_ID, phaseText, EpdFontFamily::REGULAR);
+    renderer.drawText(SMALL_FONT_ID, ring.cx - labelW / 2, y, phaseText, true, EpdFontFamily::REGULAR);
     y += smallLine;
     const int bigW = renderer.getTextWidth(NOTOSANS_18_FONT_ID, bigText, EpdFontFamily::REGULAR);
     renderer.drawText(NOTOSANS_18_FONT_ID, ring.cx - bigW / 2, y, bigText, true, EpdFontFamily::REGULAR);

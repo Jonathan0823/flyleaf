@@ -1238,6 +1238,9 @@ void TasksActivity::buildScreen(UiScreen& screen) {
   if (!selectionShown) activeNav().selected = -1;  // a tap set it; nothing is drawn selected and Confirm does nothing
   syncListViewport(screen, props);
   applyFlyleafRowStyle(screen, props);
+  // Section headings ("Overdue", "Today", "Done today") match the Habits heading: bold body text.
+  props.headerText = screen.theme().bodyText;
+  props.headerText.bold = true;
   // Habit rows end in the dots, the streak and a chevron; the folded line ends in its dots. Their (blank) value slot
   // reserves that room so the title stops before it.
   const bool haveHabitRow =

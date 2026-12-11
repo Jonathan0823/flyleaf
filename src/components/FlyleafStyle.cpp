@@ -53,7 +53,7 @@ void statStrip(const GfxRenderer& r, const int x, const int y, const int w, cons
     const int cw = i == kStatColumns - 1 ? x + w - cx : colW;
     if (i > 0) r.drawLine(cx, y, cx, y + h - 1, true);
     char label[32];
-    asciiCapitals(cells[i].label, label, sizeof(label));
+    snprintf(label, sizeof(label), "%s", cells[i].label);  // field label: small, sentence case
     fitInPlace(r, SMALL_FONT_ID, EpdFontFamily::REGULAR, label, sizeof(label), cw - 8);
     char value[24];
     fitInto(r, valueFontId, EpdFontFamily::BOLD, cells[i].value, cw - 8, value, sizeof(value));
