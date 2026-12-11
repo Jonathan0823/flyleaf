@@ -69,6 +69,7 @@ class TasksActivity final : public UiListActivity {
 #endif
   bool handleCustomInput() override;
   void drawOverlay() override;
+  void drawWeekLabels(const freeink::ui::Rect& rect, int cy, bool ink);
   // Touch only: a tap on a Habit row's right-hand chevron zone opens its calendar instead of ticking it.
   bool handleChevronTap();
   void onBackButton() override;
