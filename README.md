@@ -5,21 +5,119 @@
   </picture>
 </p>
 
-# Flyleaf
+<p align="center">
+  <b>A reading-first desk companion for the Seeed reTerminal Sticky.</b><br>
+  Read, focus and plan your day on one e-ink screen, all offline.
+</p>
 
-Flyleaf is e-reader firmware for the **Seeed reTerminal Sticky**. It keeps the CrossPoint reader and adds a focus timer, tasks, habits and reading stats.
+<p align="center">
+  <a href="https://github.com/Jonathan0823/flyleaf/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Jonathan0823/flyleaf?label=release"></a>
+  <a href="https://github.com/Jonathan0823/flyleaf/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Jonathan0823/flyleaf/ci.yml?branch=main&label=CI"></a>
+  <img alt="Device: reTerminal Sticky" src="https://img.shields.io/badge/device-reTerminal%20Sticky-555">
+</p>
 
-> 📸 Screenshot coming soon.
+<p align="center">
+  <a href="https://github.com/Jonathan0823/flyleaf/releases/latest">Download</a> •
+  <a href="#install">Install</a> •
+  <a href="docs/releases/">Release notes</a> •
+  <a href="#build-from-source">Build</a>
+</p>
 
-## What it adds
+<p align="center">
+  <img src="docs/images/screenshots/home.png" width="240" alt="Home screen with the clock, Continue Reading, the Pomodoro card and app tiles">
+  <img src="docs/images/screenshots/today.png" width="240" alt="Today planner with Habits, week dots and streaks, then Overdue and Today Tasks">
+  <img src="docs/images/screenshots/pomodoro.png" width="240" alt="Pomodoro focus timer dial">
+</p>
 
-- **Pomodoro focus timer** with a phase-end sound. It keeps running while you read.
-- **Tasks and Habits**, including recurring tasks, managed on the device or in the web page.
-- **Reading stats** kept on the SD card.
-- **Desk and handheld Home screens**, switched by hand.
-- **Lock-screen artwork** and sleep-screen orientation for lanyard use.
+## Why Flyleaf
 
-See the [release notes](docs/releases/) for what changed in each version.
+The reTerminal Sticky is a good e-reader that spends most of its day sitting on a desk. Flyleaf keeps the full
+[CrossPoint](https://github.com/crosspoint-reader/crosspoint-reader) reader and makes the rest of that day useful: a
+focus timer, a daily planner, habits and a spending log, all on the same calm screen.
+
+- **Reading comes first.** Nothing gets between you and your book. The extras live around the reader, not in it.
+- **Offline by design.** Everything works without Wi-Fi or an account. Your data is plain files on the SD card.
+- **Phone when you want it.** Turn on Wi-Fi and manage Tasks, Habits and Expenses from a browser.
+
+## Features
+
+<table>
+  <tr>
+    <td width="55%">
+      <h3>📖 Read</h3>
+      Everything the CrossPoint reader does: EPUB with hyphenation, footnotes, custom fonts, dictionaries, highlights
+      and OTA updates. Flyleaf adds <b>reading stats</b>, so you can see how long you read each day and each book.
+    </td>
+    <td align="center"><img src="docs/images/screenshots/reader.png" width="220" alt="An EPUB page in the reader"></td>
+  </tr>
+  <tr>
+    <td>
+      <h3>⏱ Focus</h3>
+      A <b>Pomodoro timer</b> with work and break phases and a sound when each phase ends. It keeps running while you
+      read, and its card on Home shows the time left at a glance.
+    </td>
+    <td align="center"><img src="docs/images/screenshots/pomodoro.png" width="220" alt="Pomodoro focus timer dial"></td>
+  </tr>
+  <tr>
+    <td>
+      <h3>✅ Plan</h3>
+      The <b>Today planner</b> puts the day on one page. Habits come first, with tick boxes, a week of dots and a
+      streak. Tasks follow, grouped as Overdue, Today and Done, and they can repeat. Each Habit has its own calendar
+      with its current and best streak.
+    </td>
+    <td align="center">
+      <img src="docs/images/screenshots/today.png" width="160" alt="Today planner with Habits and Tasks">
+      <img src="docs/images/screenshots/habit-calendar.png" width="160" alt="Habit calendar with streak, best streak and ticked days">
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <h3>💸 Track</h3>
+      <b>Expenses</b> in a month calendar: each day shows what you spent, shaded by how much. Add an entry in a few
+      taps, then open the summary to see the month by category.
+    </td>
+    <td align="center"><img src="docs/images/screenshots/expenses.png" width="220" alt="Expenses month calendar with daily totals"></td>
+  </tr>
+  <tr>
+    <td>
+      <h3>🖥 On the desk or in your hand</h3>
+      A <b>desk Home</b> in landscape with a large clock, the timer and today's Tasks, and a <b>handheld Home</b> in
+      portrait. Switch between them by hand. For lanyard use there is lock-screen artwork and a sleep-screen
+      orientation setting.
+    </td>
+    <td align="center"><img src="docs/images/screenshots/desk-home.png" width="300" alt="Desk Home in landscape: large clock, Pomodoro and Today's Tasks"></td>
+  </tr>
+  <tr>
+    <td>
+      <h3>🌐 From your phone</h3>
+      Connect to Wi-Fi and open the device's web page. Tick Habits, add and edit Tasks, log Expenses and see the
+      month's spending by category and by day. The same page also handles files, fonts, artwork and settings.
+    </td>
+    <td align="center">
+      <img src="docs/images/screenshots/web-tasks.png" width="160" alt="Web Tasks and Habits page on a phone">
+      <img src="docs/images/screenshots/web-expenses.png" width="160" alt="Web Expenses page on a phone">
+    </td>
+  </tr>
+</table>
+
+<sub>Screenshots are from the desktop simulator and a local preview of the web page, with sample data.</sub>
+
+## Flyleaf and CrossPoint
+
+Flyleaf is built on CrossPoint Reader 2.0.0 for one device, the reTerminal Sticky.
+
+| | CrossPoint | Flyleaf |
+|---|:---:|:---:|
+| EPUB reader, fonts, dictionaries, highlights | ✓ | ✓ |
+| Web file transfer, settings and OTA updates | ✓ | ✓ |
+| Pomodoro focus timer | | ✓ |
+| Today planner with Tasks and Habits | | ✓ |
+| Expenses | | ✓ |
+| Reading stats | | ✓ |
+| Desk and handheld Home screens | | ✓ |
+| Devices | many | reTerminal Sticky |
+
+If you have a different device, use CrossPoint.
 
 ## Install
 
@@ -45,7 +143,8 @@ git submodule update --init --recursive
 pio run -e sticky
 ```
 
-Toolchain setup is in [getting started](docs/contributing/getting-started.md).
+Toolchain setup is in [getting started](docs/contributing/getting-started.md). To try the UI without a device, run the
+[desktop simulator](docs/simulator.md).
 
 ## Credits
 
