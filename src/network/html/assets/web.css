@@ -1629,6 +1629,285 @@ body.web-ui  {
   }
 }
 
+/* ==========================================================================
+   Tasks & Habits (the page's own styles; the hero, stat strip, headings, actions and sheet are the Ledger above).
+   Habit table: a name, seven dots oldest first (today's is a button), the streak. Task rows: a tick box and a
+   tappable title with one detail line; the row's actions show under it when tapped.
+   ========================================================================== */
+.web-ui .t-meta  {
+  color: var(--label-color);
+  font-size: 0.9em;
+}
+
+.tk [hidden]  {
+  display: none !important;
+}
+
+.ledger-strip .v small  {
+  font-size: .6em;
+  font-weight: 600;
+  color: var(--label-color);
+}
+
+.ledger-strip .v.late  {
+  color: var(--accent-color);
+}
+
+.ledger-day.late > span  {
+  color: var(--accent-color);
+}
+
+.tk-week  {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.tk-week th  {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--label-color);
+  padding: 4px 0;
+}
+
+.tk-week td  {
+  text-align: center;
+  padding: 4px 0;
+  border-top: 1px solid var(--border-color);
+}
+
+.tk-week .streak  {
+  text-align: right;
+  font-weight: 700;
+  white-space: nowrap;
+  padding-left: 6px;
+}
+
+.tk-week td.streak small  {
+  display: block;
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--label-color);
+}
+
+.tk-week td.name  {
+  text-align: left;
+  padding-right: 8px;
+  overflow-wrap: anywhere;
+}
+
+.tk-week td.name small  {
+  display: block;
+  color: var(--label-color);
+}
+
+.web-ui .tk-name  {
+  border: 0;
+  background: transparent;
+  color: var(--font-color);
+  font-weight: 600;
+  font-size: 14px;
+  text-align: left;
+  padding: 0;
+  min-height: 44px;
+}
+
+.tk-actrow td  {
+  text-align: right;
+  padding: 0 0 10px;
+}
+
+.web-ui .tk-dot  {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--font-color);
+  background: transparent;
+  vertical-align: middle;
+}
+
+.tk-dot.on  {
+  background: var(--font-color);
+}
+
+.tk-dot.unknown  {
+  border-style: dashed;
+  border-color: var(--border-color);
+}
+
+.web-ui .tk-dot.today  {
+  width: 44px;
+  height: 44px;
+  background-clip: content-box;
+  border: 0;
+  padding: 13px;
+  background-color: transparent;
+  box-shadow: none;
+  position: relative;
+}
+
+/* Today's dot is a 44px target drawn as a 18px dot with an outline ring. */
+.web-ui .tk-dot.today::before  {
+  content: "";
+  position: absolute;
+  inset: 13px;
+  border-radius: 50%;
+  border: 1.5px solid var(--font-color);
+  outline: 1.5px solid var(--font-color);
+  outline-offset: 2px;
+  box-sizing: border-box;
+}
+
+.web-ui .tk-dot.today.on::before  {
+  background: var(--font-color);
+}
+
+.web-ui .tk-dot.today:disabled  {
+  opacity: .5;
+}
+
+.tk-item  {
+  border-top: 1px solid var(--border-color);
+}
+
+.tk-row  {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 44px;
+}
+
+.web-ui .tk-tick  {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  flex: none;
+  padding: 0;
+  border: 1.5px solid var(--font-color);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--bg);
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+
+.web-ui .tk-tick.on  {
+  background: var(--font-color);
+}
+
+.web-ui .tk-tick:disabled  {
+  opacity: .6;
+}
+
+.web-ui .tk-main  {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--font-color);
+  text-align: left;
+  font-size: 14px;
+}
+
+.tk-main b  {
+  display: block;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.tk-row.done .tk-main b  {
+  text-decoration: line-through;
+  color: var(--label-color);
+}
+
+.tk-meta  {
+  display: block;
+  font-size: 12px;
+  color: var(--label-color);
+}
+
+.tk-meta.late  {
+  color: var(--accent-color);
+  font-weight: 600;
+}
+
+.tk-acts  {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  padding-left: 40px;
+}
+
+.tk-segs  {
+  display: inline-flex;
+  justify-self: start;
+  border: 2px solid var(--font-color);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.web-ui .tk-segs button  {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--font-color);
+  padding: 0 18px;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+.web-ui .tk-segs button[aria-pressed="true"]  {
+  background: var(--font-color);
+  color: var(--bg);
+}
+
+.tk-fields  {
+  display: grid;
+  gap: 10px;
+}
+
+.tk-field  {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--label-color);
+}
+
+.tk-check  {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+}
+
+.tk-rep  {
+  display: grid;
+  gap: 8px;
+}
+
+.tk-wd  {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.tk-wd label  {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+}
+
+@media (max-width: 640px)  {
+  .tk-week td.name  {
+    max-width: 6.5em;
+  }
+}
+
 /* Dark theme: kept last so it overrides the light rules above at equal specificity. */
 @media (prefers-color-scheme: dark)  {
   .brand-logo  {
