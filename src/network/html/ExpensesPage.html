@@ -69,14 +69,24 @@
   </div>
 </main>
 <!--#include file="shared/Footer.html.inc" -->
+<!--#include file="shared/Api.html.inc" -->
 
 <script>
   (function () {
     var API = '/api/expenses';
     var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     var WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    var SHADES = ['var(--font-color)', 'var(--accent-color)', 'var(--label-color)', 'var(--muted-color)', 'var(--control-border)', 'var(--border-color)',
-      'repeating-linear-gradient(45deg,var(--font-color) 0 2px,transparent 2px 5px)', 'repeating-linear-gradient(-45deg,var(--accent-color) 0 2px,transparent 2px 5px)'];
+    // Up to 12 Categories, each told apart by fill pattern as well as tone, so it survives dark mode and e-ink greys.
+    var DOTS = function (c) { return 'radial-gradient(' + c + ' 1.5px,transparent 2px) 0 0/5px 5px'; };
+    var SHADES = ['var(--font-color)', 'var(--accent-color)', 'var(--label-color)',
+      'repeating-linear-gradient(45deg,var(--font-color) 0 2px,transparent 2px 5px)',
+      'repeating-linear-gradient(-45deg,var(--accent-color) 0 2px,transparent 2px 5px)',
+      'repeating-linear-gradient(90deg,var(--font-color) 0 2px,transparent 2px 5px)',
+      'repeating-linear-gradient(0deg,var(--accent-color) 0 2px,transparent 2px 5px)',
+      DOTS('var(--font-color)'), DOTS('var(--accent-color)'),
+      'repeating-linear-gradient(45deg,var(--font-color) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,var(--font-color) 0 1px,transparent 1px 4px)',
+      'repeating-linear-gradient(45deg,var(--label-color) 0 4px,transparent 4px 8px)',
+      'repeating-linear-gradient(90deg,var(--label-color) 0 3px,transparent 3px 6px),repeating-linear-gradient(0deg,var(--label-color) 0 3px,transparent 3px 6px)'];
 
     // --- Summary maths begin
     // These copy the device's Expense Summary so the page and the screen agree to the digit. Sources:
@@ -111,19 +121,19 @@
     }
     // items: Expenses of the shown month ({day:'YYYY-MM-DD', amount, cat}); lastTotal: the month before's total.
     function summarise(items, year, month, today, lastTotal) {
-      var len = monthLength(year, month), daily = [], i, total = 0, map = {}, names = [];
+      var len = monthLength(year, month), daily = [], i, total = 0, map = new Map(), names = [];
       for (i = 0; i < len; i++) daily.push(0);
       items.forEach(function (e) {
         var d = parseInt(e.day.slice(8, 10), 10);
         if (d >= 1 && d <= len) daily[d - 1] += e.amount;
         total += e.amount;
-        if (!(e.cat in map)) { map[e.cat] = 0; names.push(e.cat); }
-        map[e.cat] += e.amount;
+        if (!map.has(e.cat)) { map.set(e.cat, 0); names.push(e.cat); }
+        map.set(e.cat, map.get(e.cat) + e.amount);
       });
       var bigDay = 0, bigAmt = 0;
       daily.forEach(function (v, k) { if (v > bigAmt) { bigAmt = v; bigDay = k + 1; } });
       var days = daysElapsed(year, month, today);
-      var cats = names.map(function (n) { return { name: n, amount: map[n], share: sharePercent(map[n], total) }; })
+      var cats = names.map(function (n) { return { name: n, amount: map.get(n), share: sharePercent(map.get(n), total) }; })
         .sort(function (a, b) { return b.amount - a.amount || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0); });
       return { total: total, count: items.length, len: len, days: days, per: perDay(total, days), pct: percentOfLast(total, lastTotal),
         daily: daily, bigDay: bigDay, bigAmt: bigAmt, cats: cats };
@@ -166,37 +176,19 @@
       if (ymd(y) === s) return 'Yesterday';
       return WEEKDAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()].slice(0, 3);
     }
-    function nowSecs() { return Math.floor(Date.now() / 1000); }
+    var nowSecs = Fl.nowSecs, el = Fl.el;
     function rupiah(n) { return 'Rp ' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
     function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-    function el(tag, cls, text) {
-      var e = document.createElement(tag);
-      if (cls) e.className = cls;
-      if (text !== undefined) e.textContent = text;
-      return e;
-    }
-    function say(text, isError) {
-      statusEl.textContent = text || '';
-      statusEl.className = 'ledger-status' + (isError ? ' error' : '');
-    }
+    function say(text, isError) { Fl.say(statusEl, text, isError); }
 
-    function call(method, query, body) {
-      var opts = { method: method, headers: {} };
-      if (body !== undefined) {
-        opts.headers['Content-Type'] = 'application/json';
-        opts.body = JSON.stringify(body);
-      }
-      return fetch(API + (query || ''), opts).then(function (r) {
-        return r.json().catch(function () { return {}; }).then(function (data) {
-          return { status: r.status, data: data, day: r.headers.get('X-Device-Day') || '' };
-        });
-      });
-    }
+    // The device serves one request at a time: every request chains behind the one before it.
+    var chain = Promise.resolve();
+    function serial(fn) { var p = chain.then(fn); chain = p.catch(function () {}); return p; }
+    function call(method, query, body) { return Fl.request(API, method, query, body); }
     function problem(res) {
-      if (res.status === 409 && res.data.error === 'stale') return 'Changed elsewhere meanwhile. Showing the latest.';
-      if (res.status === 409 && res.data.error === 'no_clock') return 'Set the device clock first.';
+      var common = Fl.problem(res);
+      if (common) return common;
       if (res.status === 404) return 'That Expense is gone (moved or deleted). Showing the latest.';
-      if (res.status === 403) return 'Written by newer firmware: read-only.';
       return res.data.message || 'Could not save (' + res.status + ').';
     }
     function noteDay(res) {
@@ -224,7 +216,15 @@
 
     function today3() { var t = today(); return [+t.slice(0, 4), +t.slice(5, 7), +t.slice(8, 10)]; }
 
+    // Loads the shown month and, to compare, the month before it. Queued behind any request in flight; a load that a
+    // later one has replaced before its turn does nothing. It also stops a picker fill still working.
+    var loadSeq = 0;
     function load() {
+      var seq = ++loadSeq;
+      pickToken++;
+      return serial(function () { return seq === loadSeq ? loadNow() : undefined; });
+    }
+    function loadNow() {
       var first = !month;
       var want = month;
       var step = fetchMonth(want);
@@ -238,13 +238,15 @@
       }
       return step.then(function (r) {
         if (first) { if (r.res.status === 200) { month = r.key; want = month; } }
-        else if (want !== month) return;  // a slow reply for a month the user has left is ignored
+        else if (want !== month) return;  // the user has left this month meanwhile
         if (r.res.status !== 200) { say(problem(r.res), true); return; }
         var prev = shifted(month, -1);
-        return fetchMonth(prev).then(function (p) {
+        // A month already loaded is not asked for again; one that was edited was dropped from the cache.
+        var known = cache[prev] ? Promise.resolve({ res: { status: 200 }, data: cache[prev] }) : fetchMonth(prev);
+        return known.catch(function () { return { res: { status: 0 } }; }).then(function (p) {
           if (want !== month) return;
-          var last = p.res.status === 200 ? p.data.total : 0;
-          show(r.data, last);
+          // null: last month could not be read (unknown), unlike a month with no Expenses (total 0)
+          show(r.data, p.res.status === 200 ? p.data.total : null);
         });
       }).catch(function () { say('Device not reachable.', true); });
     }
@@ -252,7 +254,7 @@
     // ---- Hero, stat strip, By Category and Each Day ----
     function show(data, lastTotal) {
       var p = parts(month);
-      var s = summarise(data.items, p[0], p[1], today3(), lastTotal);
+      var s = summarise(data.items, p[0], p[1], today3(), lastTotal || 0);
       var prevName = monthName(shifted(month, -1));
       var atNow = month >= maxMonth();
       $('e-month').textContent = monthName(month) + ' ' + p[0];
@@ -263,7 +265,7 @@
       nextBtn.setAttribute('aria-label', 'Next month, ' + monthName(shifted(month, 1)));
       nextBtn.disabled = atNow;
       $('e-total').textContent = rupiah(s.total);
-      $('e-sub').textContent = s.pct < 0 ? 'No ' + prevName + ' to compare' : s.pct + '% of ' + prevName;
+      $('e-sub').textContent = lastTotal === null ? 'Could not read ' + prevName : s.pct < 0 ? 'No ' + prevName + ' to compare' : s.pct + '% of ' + prevName;
       $('e-per').textContent = s.per ? shortAmount(s.per) : '—';
       $('e-per-sub').textContent = s.days + (s.days === 1 ? ' day' : ' days');
       $('e-big').textContent = s.bigAmt ? shortAmount(s.bigAmt) : '—';
@@ -341,7 +343,7 @@
         var del = el('button', 'btn btn-danger', 'Delete');
         del.type = 'button';
         del.onclick = function () {
-          if (confirm('Delete this Expense (' + rupiah(x.amount) + ')?')) save('DELETE', '?id=' + encodeURIComponent(x.id) + '&month=' + month + '&u=' + nowSecs());
+          if (confirm('Delete this Expense (' + rupiah(x.amount) + ')?')) save('DELETE', '?id=' + encodeURIComponent(x.id) + '&month=' + month + '&u=' + nowSecs(), undefined, undefined, [month]);
         };
         acts.appendChild(edit); acts.appendChild(del);
       }
@@ -349,14 +351,15 @@
       list.appendChild(acts);
     }
 
-    // onSaved(res), when given, runs after a successful save and before the page reloads.
-    function save(method, query, body, onSaved) {
+    // onSaved(res), when given, runs after a successful save and before the page reloads. touched lists the months
+    // the save may have changed; only those leave the cache (the month after one reads it afresh through load).
+    function save(method, query, body, onSaved, touched) {
       say('Saving...');
-      return call(method, query, body).then(function (res) {
+      return serial(function () { return call(method, query, body); }).then(function (res) {
         var ok = res.status >= 200 && res.status < 300;
         say(ok ? '' : problem(res), !ok);
         if (ok && onSaved) onSaved(res);
-        cache = {};
+        (touched || []).concat(/^\d{4}-\d{2}-\d{2}$/.test(res.data.day) ? [res.data.day.slice(0, 7)] : []).forEach(function (m) { delete cache[m]; });
         return load().then(function () { return { ok: ok, res: res }; });
       }).catch(function () { say('Device not reachable.', true); return { ok: false, res: { data: {} } }; });
     }
@@ -406,8 +409,9 @@
       (function next() {
         if (!todo.length || token !== pickToken) return;
         var key = todo.shift();
-        fetchMonth(key).then(function () {
-          if (token !== pickToken) return;
+        // Checked again when its turn comes: a close or a load meanwhile cancels the rest of the chain.
+        serial(function () { return token === pickToken ? fetchMonth(key) : null; }).then(function (r) {
+          if (!r || token !== pickToken) return;
           var b = $('e-pop').querySelector('[data-goto="' + key + '"] small');
           if (b && cache[key] && cache[key].total) b.textContent = shortAmount(cache[key].total);
           next();
@@ -470,11 +474,13 @@
         if (day) body.day = day;
       }
       busy = true;
+      var touched = [month];
+      if (x) { if (body.day) touched.push(body.day.slice(0, 7)); } else touched.push((body.day || today()).slice(0, 7));
       save(method, query, body, function (res) {
         // Show the month it landed in: the saved Day, else the one sent, else the device's Today.
         var saved = /^\d{4}-\d{2}-\d{2}$/.test(res.data.day) ? res.data.day : (body.day || (x ? x.day : today()));
         month = saved.slice(0, 7);
-      }).then(function (r) {
+      }, touched).then(function (r) {
         busy = false;
         if (r.ok) sheet.close(); else sheetSay(statusEl.textContent || 'Could not save.');
       });
@@ -490,18 +496,7 @@
       catStatus.textContent = text || '';
       catStatus.style.color = isError ? 'var(--danger-color)' : '';
     }
-    function catCall(method, query, body) {
-      var opts = { method: method, headers: {} };
-      if (body !== undefined) {
-        opts.headers['Content-Type'] = 'application/json';
-        opts.body = JSON.stringify(body);
-      }
-      return fetch(CAT_API + (query || ''), opts).then(function (r) {
-        return r.json().catch(function () { return {}; }).then(function (data) {
-          return { status: r.status, data: data };
-        });
-      });
-    }
+    function catCall(method, query, body) { return serial(function () { return Fl.request(CAT_API, method, query, body); }); }
     function showCats(list) {
       cats = list || [];
       categories = cats;
@@ -542,13 +537,13 @@
       catSave('PUT', '', { ids: ids });  // one save
     }
     function catProblem(res) {
-      var e = res.data.error;
+      var e = (res.data || {}).error;
       if (e === 'duplicate_name') return 'Another Category already has that name.';
       if (e === 'cat_cap') return 'At most 12 Categories, Other included.';
       if (e === 'no_clock') return 'Set the device clock first.';
       if (e === 'other_locked') return 'Other can\'t be renamed or deleted.';
       if (res.status === 404) return 'That Category is gone. Showing the latest.';
-      return res.data.message || 'Could not save (' + res.status + ').';
+      return (res.data && res.data.message) || 'Could not save (' + res.status + ').';
     }
     function loadCats() {
       return catCall('GET').then(function (res) {
@@ -577,8 +572,7 @@
       });
     };
 
-    load();
-    loadCats();
+    load().then(loadCats);  // one request at a time: the month first, then the Categories
   })();
 </script>
 </body>
