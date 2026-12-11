@@ -65,6 +65,7 @@
   </div>
 </main>
 <!--#include file="shared/Footer.html.inc" -->
+<!--#include file="shared/Api.html.inc" -->
 
 <script>
   (function () {
@@ -98,6 +99,7 @@
       if (a.dueN !== b.dueN) return a.dueN < b.dueN ? -1 : 1;
       return byCreated(a, b);
     }
+    function byDoneNewest(a, b) { return a.doneAt !== b.doneAt ? b.doneAt - a.doneAt : (a.id < b.id ? -1 : 1); }
     function byCreated(a, b) {
       if (a.created !== b.created) return a.created < b.created ? -1 : 1;
       return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
@@ -133,10 +135,8 @@
       g.week.sort(byDue);
       g.later.sort(byDue);
       g.someday.sort(byCreated);
-      var done = doneRecurring.concat(doneOthers.slice().sort(function (a, b) {
-        return a.doneAt !== b.doneAt ? b.doneAt - a.doneAt : (a.id < b.id ? -1 : 1);
-      }).slice(0, MAX_DONE_SHOWN));
-      g.done = done.sort(function (a, b) { return a.doneAt !== b.doneAt ? b.doneAt - a.doneAt : (a.id < b.id ? -1 : 1); });
+      var done = doneRecurring.concat(doneOthers.sort(byDoneNewest).slice(0, MAX_DONE_SHOWN));
+      g.done = done.sort(byDoneNewest);
       return g;
     }
     function plannerCounts(g, today) {
@@ -169,45 +169,24 @@
 
     // The fields below are built from the page, not the rules.
     var $ = function (id) { return document.getElementById(id); };
-    function el(tag, cls, text) {
-      var e = document.createElement(tag);
-      if (cls) e.className = cls;
-      if (text !== undefined) e.textContent = text;
-      return e;
-    }
-    function nowSecs() { return Math.floor(Date.now() / 1000); }
+    var el = Fl.el, nowSecs = Fl.nowSecs;
     // A timestamp's Day is read in the browser's zone (the API sends no offset): only for Done today.
     function phoneOffset(secs) { return -new Date(secs * 1000).getTimezoneOffset() * 60; }
 
     var state = { tasks: [], habits: [], day: '', today: null, habitsOk: true };
     var openRow = '';
     var status = $('k-status');
-    function say(text, isError) {
-      status.textContent = text || '';
-      status.className = 'ledger-status' + (isError ? ' error' : '');
-    }
+    function say(text, isError) { Fl.say(status, text, isError); }
 
     // --- API
-    function call(api, method, query, body) {
-      var opts = { method: method, headers: {} };
-      if (body !== undefined) {
-        opts.headers['Content-Type'] = 'application/json';
-        opts.body = JSON.stringify(body);
-      }
-      return fetch(api + (query || ''), opts).then(function (r) {
-        return r.json().catch(function () { return {}; }).then(function (data) {
-          return { status: r.status, data: data, day: r.headers.get('X-Device-Day') || '' };
-        });
-      });
-    }
+    function call(api, method, query, body) { return Fl.request(api, method, query, body); }
     function problem(res, what) {
       var e = res.data && res.data.error;
-      if (res.status === 409 && e === 'stale') return 'Changed elsewhere meanwhile. Showing the latest.';
-      if (res.status === 409 && e === 'no_clock') return 'Set the device clock first.';
+      var common = Fl.problem(res);
+      if (common) return common;
       if (res.status === 409 && e === 'clock_behind') return 'The device clock is behind its newest tick.';
       if (res.status === 409 && e === 'due_out_of_range') return 'The next due date would pass 9999-12-31.';
       if (res.status === 409) return what === 'Habit' ? 'Too many Habits (20).' : 'Too many open Tasks (500).';
-      if (res.status === 403) return 'Written by newer firmware: read-only.';
       return (res.data && res.data.message) || 'Could not save (' + res.status + ').';
     }
     function save(api, what, method, query, body) {
@@ -222,8 +201,12 @@
     function saveHabit(method, query, body) { return save('/api/habits', 'Habit', method, query, body); }
 
     function load() {
-      return Promise.all([call('/api/tasks', 'GET'), call('/api/habits', 'GET')]).then(function (r) {
-        var t = r[0], h = r[1];
+      // One request at a time: the device serves them in turn.
+      var t;
+      return call('/api/tasks', 'GET').then(function (res) {
+        t = res;
+        return call('/api/habits', 'GET');
+      }).then(function (h) {
         if (t.status !== 200) { say(problem(t, 'Task'), true); return; }
         state.tasks = t.data.tasks || [];
         state.habitsOk = h.status === 200;
@@ -236,12 +219,14 @@
     }
 
     // --- Render
-    function linkText(h) {
-      if (h.link === 'read') return h.amount + ' min read';
-      if (h.link === 'focus') return h.amount + ' Focus Sessions';
-      if (h.link === 'expense') return 'after the first Expense';
-      return '';
-    }
+    // Habit link kinds: the largest amount, whether the Habit carries one, and its line under the name.
+    var LINKS = {
+      read: { max: 600, amount: true, text: function (h) { return h.amount + ' min read'; } },
+      focus: { max: 20, amount: true, text: function (h) { return h.amount + ' Focus Sessions'; } },
+      expense: { max: 1, amount: false, text: function () { return 'after the first Expense'; } }
+    };
+    function linkInfo(link) { return link && Object.prototype.hasOwnProperty.call(LINKS, link) ? LINKS[link] : null; }
+    function linkText(h) { var i = linkInfo(h.link); return i ? i.text(h) : ''; }
     function renderHero(g) {
       var today = state.today;
       if (today === null) {
@@ -262,7 +247,7 @@
       $('k-late-sub').textContent = !c.overdue ? 'none' : c.oldestDays === 1 ? 'oldest 1 day late' : 'oldest ' + c.oldestDays + ' days late';
       var ticked = state.habits.filter(function (h) { return h.week && h.week[6]; }).length;
       var hEl = $('k-habits');
-      hEl.textContent = ticked;
+      hEl.textContent = today === null ? '--' : ticked;
       hEl.appendChild(el('small', '', '/' + state.habits.length));
     }
 
@@ -494,8 +479,8 @@
     var linkSel = $('k-hlink');
     var amountIn = $('k-hamount');
     var sending = false;
-    function maxFor(link) { return link === 'read' ? 600 : link === 'expense' ? 1 : 20; }
-    function hasAmount(link) { return !!link && link !== 'expense'; }
+    function maxFor(link) { var i = linkInfo(link); return i ? i.max : 20; }
+    function hasAmount(link) { var i = linkInfo(link); return !!i && i.amount; }
     function syncAmount() {
       var show = hasAmount(linkSel.value);
       $('k-hamount-wrap').hidden = !show;
@@ -574,7 +559,7 @@
         saveTask('PUT', '?id=' + encodeURIComponent(item.id), body).then(finish);
       } else {
         var name = $('k-hname').value, link = linkSel.value;
-        var amount = link === 'expense' ? 1 : parseInt(amountIn.value, 10);
+        var amount = linkInfo(link) && !hasAmount(link) ? maxFor(link) : parseInt(amountIn.value, 10);
         if (link && !(amount >= 1 && amount <= maxFor(link))) { sheetFail('Amount must be 1 to ' + maxFor(link) + '.'); return; }
         if (!item) {
           body = { title: name };
