@@ -206,12 +206,15 @@ struct HistoryFixture {
   int64_t now = today * kDayLen + 43200;
   tasks::DayContext ctx = tasks::makeDayContext(now, 0);
   std::string id;
+  uint32_t nextRandom = 100;
   HistoryFixture() {
     list.load();
     list.add("Floss", Link::None, 0, now - 40 * kDayLen, 1, &id);
   }
   void tickDay(int64_t offset, bool automatic = false) {
-    ASSERT_EQ(setTick(list, book, id, today + offset, true, automatic, ctx, book.newestDay(today), 5), TickResult::Ok);
+    // A Tick's id comes from (now, random): give each one its own random so they don't collide.
+    ASSERT_EQ(setTick(list, book, id, today + offset, true, automatic, ctx, book.newestDay(today), ++nextRandom),
+              TickResult::Ok);
   }
   std::string listed() {
     std::string out;
