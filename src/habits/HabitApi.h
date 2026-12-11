@@ -20,7 +20,8 @@
 // for "read", 1..20 sessions for "focus". Last write wins by updated time (409 "stale"). The 21st Habit
 // answers 409 "cap_reached".
 //
-// The list also carries the device's "day" and each Habit its "week" and "streak"; POST /api/habits/tick?id= ticks
+// The list also carries the device's "day", "today" (the Day's Reading minutes and completed Focus Sessions, each null
+// when unreadable; null without a date) and each Habit its "week" and "streak"; POST /api/habits/tick?id= ticks
 // or unticks today only. See docs/webserver-endpoints.md.
 namespace habits::api {
 
@@ -29,8 +30,10 @@ using records::api::Response;
 std::string habitJson(const Habit& habit);
 // The Habit's JSON plus "week" and "streak" read from `book` (Ticks load one month at a time).
 std::string habitHistoryJson(const Habit& habit, TickBook& book, const tasks::DayContext& ctx);
+// `totals` gives today's Reading minutes and Focus Sessions (the same sources the Linked Habit check uses); an
+// empty or failing source is written as null.
 void listJson(const HabitList& list, TickBook& book, const tasks::DayContext& ctx,
-              const std::function<void(std::string_view)>& sink);
+              const std::function<void(std::string_view)>& sink, const DayTotals& totals = {});
 
 // Ticks (on) or unticks (off) today. Goes through habits::setTick, so a Linked Habit's undone automatic Tick holds.
 Response tick(HabitList& list, TickBook& book, std::string_view id, std::string_view body, const tasks::DayContext& ctx,

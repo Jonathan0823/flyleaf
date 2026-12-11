@@ -167,10 +167,23 @@ std::string habitHistoryJson(const Habit& h, TickBook& book, const tasks::DayCon
   return json;
 }
 
+namespace {
+// One Day total as JSON: the number, or null when there is no source or it could not be read.
+std::string totalJson(const std::function<bool(int64_t, uint32_t&)>& source, const int64_t day) {
+  uint32_t n = 0;
+  return source && source(day, n) ? std::to_string(n) : std::string("null");
+}
+}  // namespace
+
 void listJson(const HabitList& list, TickBook& book, const tasks::DayContext& ctx,
-              const std::function<void(std::string_view)>& sink) {
-  sink(ctx.valid ? "{\"day\":\"" + tasks::formatDay(ctx.today) + "\",\"habits\":["
-                 : std::string("{\"day\":null,\"habits\":["));
+              const std::function<void(std::string_view)>& sink, const DayTotals& totals) {
+  if (ctx.valid) {
+    sink("{\"day\":\"" + tasks::formatDay(ctx.today) +
+         "\",\"today\":{\"read\":" + totalJson(totals.readMinutes, ctx.today) +
+         ",\"focus\":" + totalJson(totals.focusCompleted, ctx.today) + "},\"habits\":[");
+  } else {
+    sink("{\"day\":null,\"today\":null,\"habits\":[");
+  }
   bool first = true;
   for (const Habit& h : list.habits()) {
     if (!first) sink(",");

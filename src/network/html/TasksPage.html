@@ -19,7 +19,7 @@
     <div class="ledger-strip">
       <div><div class="l">Tasks</div><div class="v num" id="k-tasks"></div><div class="s">done today</div></div>
       <div><div class="l">Overdue</div><div class="v num" id="k-late"></div><div class="s" id="k-late-sub"></div></div>
-      <div><div class="l">Habits</div><div class="v num" id="k-habits"></div><div class="s">ticked today</div></div>
+      <div><div class="l">Habits</div><div class="v num" id="k-habits"></div><div class="s" id="k-habits-sub">ticked today</div></div>
     </div>
     <p id="k-status" role="status" class="ledger-status"></p>
 
@@ -170,10 +170,12 @@
     // The fields below are built from the page, not the rules.
     var $ = function (id) { return document.getElementById(id); };
     var el = Fl.el, nowSecs = Fl.nowSecs;
-    // A timestamp's Day is read in the browser's zone (the API sends no offset): only for Done today.
+    // Which Day a timestamp (doneAt) falls on: read with the device's UTC offset (X-Device-Utc-Offset), and with the
+    // browser's zone only when the device sent none.
     function phoneOffset(secs) { return -new Date(secs * 1000).getTimezoneOffset() * 60; }
+    function offsetOf() { return state.offset === null ? phoneOffset : function () { return state.offset; }; }
 
-    var state = { tasks: [], habits: [], day: '', today: null, habitsOk: true };
+    var state = { tasks: [], habits: [], day: '', today: null, offset: null, totals: null, habitsOk: true };
     var openRow = '';
     var status = $('k-status');
     function say(text, isError) { Fl.say(status, text, isError); }
@@ -211,9 +213,12 @@
         state.tasks = t.data.tasks || [];
         state.habitsOk = h.status === 200;
         state.habits = state.habitsOk ? (h.data.habits || []) : [];
+        // Today's Reading minutes and Focus Sessions ({read, focus}, each null when unreadable), or null.
+        state.totals = state.habitsOk && h.data.today ? h.data.today : null;
         // The device's Day, never the phone's.
         state.day = t.day || h.day || (h.data && h.data.day) || '';
         state.today = dayNum(state.day);
+        state.offset = t.offset !== null ? t.offset : h.offset;
         render();
       }).catch(function () { say('Device not reachable.', true); });
     }
@@ -221,10 +226,15 @@
     // --- Render
     // Habit link kinds: the largest amount, whether the Habit carries one, and its line under the name.
     var LINKS = {
-      read: { max: 600, amount: true, text: function (h) { return h.amount + ' min read'; } },
-      focus: { max: 20, amount: true, text: function (h) { return h.amount + ' Focus Sessions'; } },
+      read: { max: 600, amount: true, text: function (h) { return soFar('read') + h.amount + ' min read'; } },
+      focus: { max: 20, amount: true, text: function (h) { return soFar('focus') + h.amount + ' Focus Sessions'; } },
       expense: { max: 1, amount: false, text: function () { return 'after the first Expense'; } }
     };
+    // "12 / " when today's total for that link is known, else '' (the line then shows the amount alone).
+    function soFar(kind) {
+      var n = state.totals && state.totals[kind];
+      return typeof n === 'number' ? n + ' / ' : '';
+    }
     function linkInfo(link) { return link && Object.prototype.hasOwnProperty.call(LINKS, link) ? LINKS[link] : null; }
     function linkText(h) { var i = linkInfo(h.link); return i ? i.text(h) : ''; }
     function renderHero(g) {
@@ -249,6 +259,8 @@
       var hEl = $('k-habits');
       hEl.textContent = today === null ? '--' : ticked;
       hEl.appendChild(el('small', '', '/' + state.habits.length));
+      var read = state.totals && state.totals.read;
+      $('k-habits-sub').textContent = typeof read === 'number' ? read + ' min read today' : 'ticked today';
     }
 
     function renderHabits() {
@@ -388,7 +400,7 @@
       return item;
     }
     function render() {
-      var g = groupTasks(state.tasks, state.today, phoneOffset);
+      var g = groupTasks(state.tasks, state.today, offsetOf());
       renderHero(g);
       renderHabits();
       var box = $('k-task-list');
