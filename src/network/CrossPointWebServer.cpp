@@ -1677,6 +1677,12 @@ void CrossPointWebServer::handleTasksPage() const {
   sendStaticContent(server.get(), TasksPageHtml, sizeof(TasksPageHtml), TasksPageHtmlETag, "text/html");
 }
 
+// The device's own Day, so a page limits dates and Today to it, not to the browser's clock. Sent before the body.
+void CrossPointWebServer::sendDeviceDay(const int64_t now) const {
+  const tasks::DayContext ctx = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+  if (ctx.valid) server->sendHeader("X-Device-Day", tasks::formatDay(ctx.today).c_str());
+}
+
 void CrossPointWebServer::sendApiResponse(int status, const std::string& body) const {
   server->sendHeader("Cache-Control", "no-store");
   server->send(status, "application/json", body.c_str());
@@ -1726,10 +1732,8 @@ struct HabitsApiOps {
   }
 };
 
-// /api/tasks and /api/habits. Pattern for every editable Record type: one route on HTTP_ANY, a fresh list
-// loaded from the SD card per request (so the device and the browser never disagree and nothing is cached),
-// then one call into the pure <Type>Api module, which owns validation, last-write-wins and the JSON.
-// The id and the optional save time travel in the query (?id=, ?u=) so DELETE needs no body.
+// /api/tasks and /api/habits: one route on HTTP_ANY, a fresh list per request, then one call into the pure
+// <Type>Api module (validation, last-write-wins, JSON). The id and save time travel in the query (?id=, ?u=).
 template <typename Ops>
 void CrossPointWebServer::handleRecordApi() const {
   const HTTPMethod method = server->method();
@@ -1751,6 +1755,7 @@ void CrossPointWebServer::handleRecordApi() const {
   }
 
   const int64_t now = FocusService::now();
+  sendDeviceDay(now);
   const std::string id = server->hasArg("id") ? std::string(server->arg("id").c_str()) : std::string();
 
   if (method == HTTP_GET) {
@@ -1839,6 +1844,7 @@ void CrossPointWebServer::handleHabitTickApi() const {
   }
   const int64_t now = FocusService::now();
   const tasks::DayContext ctx = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+  sendDeviceDay(now);
   habits::TickLog ticks(records::SdRecordIo::instance());
   habits::TickBook book(ticks);
   const std::string id(server->arg("id").c_str());
@@ -1917,8 +1923,7 @@ void CrossPointWebServer::handleExpensesApi() const {
       return;
     }
     server->sendHeader("Cache-Control", "no-store");
-    // The device's own Day, so the Expenses page limits dates and Today to it, not to the browser's clock.
-    if (ctx.valid) server->sendHeader("X-Device-Day", tasks::formatDay(ctx.today).c_str());
+    sendDeviceDay(now);
     server->setContentLength(CONTENT_LENGTH_UNKNOWN);
     server->send(200, "application/json", "");
     expenses::api::listJson(

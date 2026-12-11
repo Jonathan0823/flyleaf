@@ -5,7 +5,7 @@
 
 #include "HabitStreak.h"
 
-// Numbers for the Habit calendar's stat strip and month row (#160). Pure, host-tested in test/habits. Nothing
+// Numbers for the Habit calendar's stat strip and month row. Pure, host-tested in test/habits. Nothing
 // here reads a file: the caller supplies "was this Day ticked?" (the shown month's Tick file).
 namespace habits {
 

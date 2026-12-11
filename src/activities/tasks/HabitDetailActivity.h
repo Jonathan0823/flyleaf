@@ -11,18 +11,8 @@
 #include "habits/TickLog.h"
 #include "tasks/TaskRules.h"
 
-// One Habit's calendar (#61), opened by holding a Habit on the Today screen: a stat strip (current streak, best
-// streak, the shown month's Days ticked / Days so far), a month row with framed arrows naming the neighbouring
-// months (the next-month arrow is dashed and inert when that month is in the future) and a one-month calendar,
-// with the Habit's link on the right of the header (#160). Ticked Days are filled, today has an outline. Tap a past Day (back to the Day the
-// Habit was created) to add or remove its Tick; future Days can't be edited. Previous / next month by the
-// on-screen arrows (or the Left / Right buttons). The grid and its hit-testing are the shared
-// calendar::MonthCalendar (#99); this screen only draws each Day cell and ticks the tapped Day.
-//
-// Battery: nothing runs on a timer. The calendar reads only the shown month's Tick file (cached, so a month is
-// read once); the streak is read when the screen opens and after an edit, not when paging months. The Day is
-// re-checked on entry and before each tap: when it changed the screen redraws and ignores that tap. A tap
-// redraws once (a partial refresh) and writes one Tick line.
+// One Habit's calendar: a stat strip, a month row with the neighbouring months, and a one-month grid (calendar::MonthCalendar).
+// Tap a past Day to add or remove its Tick. Reads only the shown month's Tick file; nothing runs on a timer.
 class HabitDetailActivity final : public Activity {
  public:
   // No timers or background work while idle: long idle light sleep is safe.

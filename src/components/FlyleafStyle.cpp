@@ -35,6 +35,32 @@ void primaryButton(const GfxRenderer& r, const int x, const int y, const int w, 
   if (focused) focusRing(r, x, y, w, h, kRingGrow, kCardRadius);
 }
 
+void statStrip(const GfxRenderer& r, const int x, const int y, const int w, const int h,
+               const StatCell (&cells)[kStatColumns], const int valueFontId) {
+  r.drawLine(x, y, x + w - 1, y, true);
+  r.drawLine(x, y + h - 1, x + w - 1, y + h - 1, true);
+  const int smallH = r.getLineHeight(SMALL_FONT_ID);
+  const int valueH = r.getLineHeight(valueFontId);
+  const int blockTop = y + (h - smallH * 2 - valueH) / 2;
+  const int colW = w / kStatColumns;
+  for (int i = 0; i < kStatColumns; ++i) {
+    const int cx = x + i * colW;
+    const int cw = i == kStatColumns - 1 ? x + w - cx : colW;
+    if (i > 0) r.drawLine(cx, y, cx, y + h - 1, true);
+    char label[32];
+    asciiCapitals(cells[i].label, label, sizeof(label));
+    fitInPlace(r, SMALL_FONT_ID, EpdFontFamily::REGULAR, label, sizeof(label), cw - 8);
+    char value[24];
+    fitInto(r, valueFontId, EpdFontFamily::BOLD, cells[i].value, cw - 8, value, sizeof(value));
+    char caption[40];
+    fitInto(r, SMALL_FONT_ID, EpdFontFamily::REGULAR, cells[i].caption, cw - 8, caption, sizeof(caption));
+    monthnav::drawCentered(r, SMALL_FONT_ID, cx, blockTop, cw, smallH, label, true, EpdFontFamily::REGULAR);
+    monthnav::drawCentered(r, valueFontId, cx, blockTop + smallH, cw, valueH, value, true, EpdFontFamily::BOLD);
+    monthnav::drawCentered(r, SMALL_FONT_ID, cx, blockTop + smallH + valueH, cw, smallH, caption, true,
+                           EpdFontFamily::REGULAR);
+  }
+}
+
 void sectionRule(const GfxRenderer& r, const int x, const int y, const int w) {
   r.drawLine(x, y, x + w, y, kRuleThickness, true);
 }

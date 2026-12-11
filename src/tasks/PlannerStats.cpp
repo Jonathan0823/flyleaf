@@ -2,25 +2,25 @@
 
 namespace tasks {
 
-PlannerCounts plannerCounts(std::span<const Task> tasks, const DayContext& ctx) {
+PlannerCounts plannerCounts(std::span<const Task> tasks, const DayContext& ctx, const LedgerSections& sections) {
   PlannerCounts out;
-  const auto today = todayRows(tasks, ctx);
-  const auto done = recentDoneRows(tasks, ctx, 0);
-  out.done = static_cast<uint32_t>(done.size());
-  out.total = static_cast<uint32_t>(today.size() + done.size());
-  for (const TodayRow& row : today) {
-    if (row.group != Group::Overdue) continue;
-    ++out.overdue;
-    const Task& t = tasks[row.index];
-    const int64_t late = ctx.today - t.due;
+  out.done = static_cast<uint32_t>(sections.done.size());
+  out.overdue = static_cast<uint32_t>(sections.overdue.size());
+  out.total = static_cast<uint32_t>(sections.overdue.size() + sections.today.size() + sections.done.size());
+  for (const size_t index : sections.overdue) {
+    const int64_t late = ctx.today - tasks[index].due;
     if (late > out.oldestOverdueDays) out.oldestOverdueDays = late;
   }
   return out;
 }
 
-void dayBoundsUtc(const DayContext& ctx, int64_t& from, int64_t& to) {
-  from = ctx.today * 86400 - ctx.utcOffset;
-  to = from + 86400;
+PlannerCounts plannerCounts(std::span<const Task> tasks, const DayContext& ctx) {
+  return plannerCounts(tasks, ctx, ledgerSections(tasks, ctx));
+}
+
+DayBounds dayBoundsUtc(const DayContext& ctx) {
+  const int64_t from = ctx.today * 86400 - ctx.utcOffset;
+  return {from, from + 86400};
 }
 
 }  // namespace tasks

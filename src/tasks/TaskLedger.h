@@ -7,10 +7,8 @@
 
 #include "TaskRules.h"
 
-// The Task sections of the Today screen's Planner page (#159; GLOSSARY.md: Today, Overdue, Pinned, Day): Overdue,
-// Today (Pinned included) and Done today, each with its rows in order, plus the detail line under a row. Pure: no
-// firmware headers, host-tested in test/tasks. The sections come from the same rules as the stat strip
-// (todayRows, recentDoneRows), so the counts always match the rows.
+// The Task sections of the Today screen (Overdue, Today with Pinned, Done today) and the detail line under a row.
+// Pure and host-tested; the sections use the same rules as the stat strip, so the counts match the rows.
 namespace tasks {
 
 struct LedgerSections {

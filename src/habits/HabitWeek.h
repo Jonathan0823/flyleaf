@@ -8,7 +8,7 @@
 
 #include "HabitStreak.h"
 
-// The 7-Day strip and streak of a Habit, shared by the web API (HabitApi) and the Today screen (#158), so the dots
+// The 7-Day strip and streak of a Habit, shared by the web API (HabitApi) and the Today screen, so the dots
 // and the streak equal the Habit calendar for the same Habit. Pure, host-tested in test/habits. Nothing here reads
 // a file: the caller supplies "was this Day ticked?" (the monthly Tick files, one month at a time).
 namespace habits {

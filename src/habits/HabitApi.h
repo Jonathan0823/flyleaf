@@ -20,11 +20,8 @@
 // for "read", 1..20 sessions for "focus". Last write wins by updated time (409 "stale"). The 21st Habit
 // answers 409 "cap_reached".
 //
-// History (#152): the list is {"day":"YYYY-MM-DD"|null,"habits":[...]}, "day" being the device's Day (null while
-// the clock is unset). Each Habit also carries "week" (the last 7 Days, oldest first, ending today: true = Ticked)
-// and "streak" (the current streak, counted like the device's Habit calendar); "best" is the stored best. Without
-// a date "week" is all false and "streak" 0. POST /api/habits/tick?id= takes {"on":true|false[,"day":"YYYY-MM-DD"]}
-// and ticks or unticks TODAY only (any other "day": 400 "bad_day"). It answers with the Habit's JSON.
+// The list also carries the device's "day" and each Habit its "week" and "streak"; POST /api/habits/tick?id= ticks
+// or unticks today only. See docs/webserver-endpoints.md.
 namespace habits::api {
 
 using records::api::Response;

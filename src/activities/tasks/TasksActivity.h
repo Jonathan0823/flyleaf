@@ -17,25 +17,10 @@
 #include "tasks/TaskLedger.h"
 #include "tasks/TaskList.h"
 
-// The Today screen (#56): Today's Tasks with one-tap ticking, "+" quick add (title only, on-screen
-// keyboard) and an "All open Tasks" view. The Task rules live in src/tasks (host-tested); this class
-// only presents them. The screen allows auto-sleep (no preventAutoSleep override).
-//
-// Rows, top to bottom (see rebuildRows):
-//   Habits (Today view only) | Overdue | Today (Pinned included) ending in Add a task | Done today | All open Tasks
-//   | Reading stats  (#159: ledger sections, each heading with its count, a detail line under each Task)
-// Tap a Task to tick it; long-press or swipe left (then tap the icon) for Pin / Repeat / Delete. Tap a recurring Task
-// under Done to undo today's tick. Tap a Habit to tick today; tap the chevron at its right end for its calendar
-// (HabitDetailActivity); long-press it or swipe it left and tap the icon for Calendar / Delete (Delete asks first).
-// The Habits section (#158) comes first. Its heading row folds and opens it (tap, or select and Tick); the fold state
-// is one saved setting (SETTINGS.habitsFolded), read on every rebuild, with no timer. Open: a row per Habit with its
-// 7-Day dot strip (habits::weekStrip, the same as the web API) and streak, ending with "Add a habit" (name, how it is
-// ticked, amount). Folded: one line with a dot per Habit (filled = ticked today) and the names still left today.
-// Today view in portrait opens with the Planner header (#157): a slim header, the date block and a three-column
-// stat strip (Tasks done/total, Overdue, Habits ticked/total). The counts come from the same rules as the rows below
-// (tasks::plannerCounts) and are refreshed whenever the rows are rebuilt. Landscape (desk) keeps the plain list.
-// The Day is re-checked on entry and before each tap, never on a timer (the screen must allow auto-sleep). Ticks are
-// written only on a tap.
+// The Today screen: Habits (foldable), then the Task ledger (Overdue, Today, Done today) and "All open Tasks".
+// Tap a row to tick it; long-press or swipe left for its menu; tap a Habit's chevron for its calendar. The Planner
+// header (date block and stat strip) shows in portrait. The Day is re-checked on entry and before each tap, never on
+// a timer, so the screen allows auto-sleep.
 class TasksActivity final : public UiListActivity {
  public:
   TasksActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);

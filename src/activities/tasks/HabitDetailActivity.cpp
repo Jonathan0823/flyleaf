@@ -165,43 +165,21 @@ habits::MonthArrow HabitDetailActivity::arrowFor(const int delta) const {
   return habits::neighbourMonth(cal.year(), cal.month(), delta, todayYear, todayMonth);
 }
 
-// The stat strip: Streak, Best and the shown month's Days ticked, split by 1 px rules. Its month numbers come
-// from the shown month's cached Tick file, the same data the grid below draws.
+// The stat strip: Streak, Best and the shown month's Days ticked, from the same cached Tick file as the grid.
 void HabitDetailActivity::drawStrip(const Layout& l) {
-  const int smallH = renderer.getLineHeight(SMALL_FONT_ID);
-  const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
-  renderer.drawLine(l.left, l.stripY, l.left + l.width - 1, l.stripY, true);
-  renderer.drawLine(l.left, l.stripY + l.stripH - 1, l.left + l.width - 1, l.stripY + l.stripH - 1, true);
-
   char monthName[24];
   listItem(tr(STR_HABITS_MONTHS), cal.month() - 1, monthName, sizeof(monthName));
   const habits::MonthStats ms = habits::monthStats(cal.year(), cal.month(), today.today,
                                                    [&](int64_t d) { return book.ticked(habitId, d); });
-  const char* const labels[3] = {tr(STR_HABITS_STREAK_LABEL), tr(STR_HABITS_BEST_LABEL), monthName};
-  const char* const captions[3] = {tr(STR_HABITS_DAYS_NOW), tr(STR_HABITS_DAYS), tr(STR_HABITS_DAYS_TICKED)};
   char values[3][16];
   snprintf(values[0], sizeof(values[0]), "%u", static_cast<unsigned>(streak));
   snprintf(values[1], sizeof(values[1]), "%u", static_cast<unsigned>(best));
   snprintf(values[2], sizeof(values[2]), "%u/%u", static_cast<unsigned>(ms.ticked), static_cast<unsigned>(ms.daysSoFar));
-
-  const int colW = l.width / 3;
-  for (int i = 0; i < 3; ++i) {
-    const int x = l.left + i * colW;
-    const int w = i == 2 ? l.left + l.width - x : colW;
-    if (i > 0) renderer.drawLine(x, l.stripY, x, l.stripY + l.stripH - 1, true);
-    char label[32];
-    flyleafstyle::asciiCapitals(labels[i], label, sizeof(label));
-    flyleafstyle::fitInPlace(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, label, sizeof(label), w - 8);
-    char caption[32];
-    flyleafstyle::fitInto(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, captions[i], w - 8, caption,
-                          sizeof(caption));
-    int y = l.stripY + kStripPadY;
-    drawCentered(renderer, SMALL_FONT_ID, x, y, w, smallH, label, true, EpdFontFamily::REGULAR);
-    y += smallH;
-    drawCentered(renderer, UI_10_FONT_ID, x, y, w, lineH, values[i], true, EpdFontFamily::BOLD);
-    y += lineH;
-    drawCentered(renderer, SMALL_FONT_ID, x, y, w, smallH, caption, true, EpdFontFamily::REGULAR);
-  }
+  const flyleafstyle::StatCell cells[flyleafstyle::kStatColumns] = {
+      {tr(STR_HABITS_STREAK_LABEL), values[0], tr(STR_HABITS_DAYS_NOW)},
+      {tr(STR_HABITS_BEST_LABEL), values[1], tr(STR_HABITS_DAYS)},
+      {monthName, values[2], tr(STR_HABITS_DAYS_TICKED)}};
+  flyleafstyle::statStrip(renderer, l.left, l.stripY, l.width, l.stripH, cells, UI_10_FONT_ID);
 }
 
 // "<  Nov"   December 2026   "Jan  >": framed arrows naming the neighbouring months. The next-month arrow is dashed
