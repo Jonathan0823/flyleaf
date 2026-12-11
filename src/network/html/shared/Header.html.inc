@@ -46,5 +46,10 @@
     if (!document.cookie.split('; ').includes('cpPlugins=1')) {
       document.querySelectorAll('.brand a[href="/plugins"]').forEach((a) => a.remove());
     }
+    // Mark the current page's nav item; the CSS inverts it.
+    document.querySelectorAll('.brand .nav-links a').forEach((a) => {
+      const p = location.pathname.replace(/\/+$/, '') || '/';
+      if (a.getAttribute('href') === p) a.setAttribute('aria-current', 'page');
+    });
   </script>
 </header>
