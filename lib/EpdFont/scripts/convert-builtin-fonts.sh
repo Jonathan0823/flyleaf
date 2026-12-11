@@ -17,7 +17,8 @@ for size in ${NOTOSANS_FONT_SIZES[@]}; do
   done
 done
 
-UI_FONT_SIZES=(10 12)
+# Interface text size tiers (UiTextSize.cpp): Small 7/9/11, Normal 8/10/12, Large 10/12/14.
+UI_FONT_SIZES=(9 10 11 12 14)
 UI_FONT_STYLES=("Regular" "Bold")
 
 # Arabic glyphs for UI text (menus, file browser titles). The built-in fonts
@@ -69,14 +70,16 @@ for size in ${UI_FONT_SIZES[@]}; do
   done
 done
 
-# The small UI face is Ubuntu too, so UI text stays in one family at every size.
-python fontconvert.py ubuntu_8_regular 8 \
-  ../builtinFonts/source/Ubuntu/Ubuntu-Regular.ttf \
-  ../builtinFonts/source/NotoSans/NotoSans-Regular.ttf \
-  ../builtinFonts/source/NotoSansHebrew/NotoSansHebrew-Regular.ttf \
-  ../builtinFonts/source/NotoSansArabic/NotoSansArabic-Regular.ttf \
-  ../builtinFonts/source/Ubuntu/Ubuntu-Vietnamese-Regular.ttf \
-  --additional-intervals 0x05D0,0x05EA "${ARABIC_INTERVALS[@]}" > ../builtinFonts/ubuntu_8_regular.h
+# The small UI faces are Ubuntu too, so UI text stays in one family at every size.
+for size in 7 8; do
+  python fontconvert.py ubuntu_${size}_regular ${size} \
+    ../builtinFonts/source/Ubuntu/Ubuntu-Regular.ttf \
+    ../builtinFonts/source/NotoSans/NotoSans-Regular.ttf \
+    ../builtinFonts/source/NotoSansHebrew/NotoSansHebrew-Regular.ttf \
+    ../builtinFonts/source/NotoSansArabic/NotoSansArabic-Regular.ttf \
+    ../builtinFonts/source/Ubuntu/Ubuntu-Vietnamese-Regular.ttf \
+    --additional-intervals 0x05D0,0x05EA "${ARABIC_INTERVALS[@]}" > ../builtinFonts/ubuntu_${size}_regular.h
+done
 
 # Digits-and-colon-only faces for the Flyleaf Home clock and Pomodoro countdown
 # (--only-intervals: space, '-', 0-9 and ':'). ~5 KB of flash for both; a full
