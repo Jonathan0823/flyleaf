@@ -2,6 +2,8 @@
 
 namespace habits::api {
 
+constexpr int kWeekDays = 7;
+
 using records::api::error;
 using records::api::Get;
 
@@ -130,15 +132,80 @@ std::string habitJson(const Habit& h) {
   return w.finish();
 }
 
-void listJson(const HabitList& list, const std::function<void(std::string_view)>& sink) {
-  sink("{\"habits\":[");
+std::string habitHistoryJson(const Habit& h, TickBook& book, const tasks::DayContext& ctx) {
+  std::string week = "[";
+  uint32_t streak = 0;
+  if (ctx.valid) {
+    const std::string id(h.id.data(), h.id.size());
+    for (int back = kWeekDays - 1; back >= 0; --back) {
+      week += book.ticked(id, ctx.today - back) ? "true" : "false";
+      if (back > 0) week += ",";
+    }
+    streak = currentStreak([&](int64_t d) { return book.ticked(id, d); }, ctx.today);
+  } else {
+    for (int i = 0; i < kWeekDays; ++i) week += i == 0 ? "false" : ",false";
+  }
+  week += "]";
+  // habitJson ends with "}": reopen it and add the two history members.
+  std::string json = habitJson(h);
+  json.pop_back();
+  json += ",\"week\":" + week + ",\"streak\":" + std::to_string(streak) + "}";
+  return json;
+}
+
+void listJson(const HabitList& list, TickBook& book, const tasks::DayContext& ctx,
+              const std::function<void(std::string_view)>& sink) {
+  sink(ctx.valid ? "{\"day\":\"" + tasks::formatDay(ctx.today) + "\",\"habits\":["
+                 : std::string("{\"day\":null,\"habits\":["));
   bool first = true;
   for (const Habit& h : list.habits()) {
     if (!first) sink(",");
     first = false;
-    sink(habitJson(h));
+    sink(habitHistoryJson(h, book, ctx));
   }
   sink("]}");
+}
+
+Response tick(HabitList& list, TickBook& book, std::string_view idView, std::string_view body,
+              const tasks::DayContext& ctx, uint32_t random) {
+  Response out;
+  if (!records::api::checkBody(body, out) || notReady(list, out)) return out;
+  bool on = false;
+  if (records::api::getBool(body, "on", on) != Get::Ok) return error(400, "bad_on", "on must be true or false");
+  std::string dayText;
+  const Get dg = records::api::getString(body, "day", dayText);
+  int64_t day = 0;
+  if (dg == Get::WrongType || (dg == Get::Ok && !tasks::parseDay(dayText, day))) {
+    return error(400, "bad_day", "day must be a valid YYYY-MM-DD date");
+  }
+  if (!ctx.valid) return records::api::noClockError();
+  if (dg == Get::Ok && day != ctx.today) return error(400, "bad_day", "Only today can be ticked here");
+  const std::string id(idView);
+  const Habit* h = list.find(id);
+  if (!h) return error(404, "not_found", "No such Habit");
+  if (h->version > kSchemaVersion) return failure(R::NewerSchema);
+  const TickResult r = setTick(list, book, id, ctx.today, on, /*automatic=*/false, ctx, book.newestDay(ctx.today), random);
+  switch (r) {
+    case TickResult::Ok:
+      break;
+    case TickResult::NotFound:
+      return error(404, "not_found", "No such Habit");
+    case TickResult::ClockUnset:
+      return records::api::noClockError();
+    case TickResult::ClockBehind:
+      return error(409, "clock_behind", "The device clock is behind its newest Tick: set the date on the device");
+    case TickResult::Future:
+    case TickResult::BeforeStart:
+      return error(400, "bad_day", "Today cannot be ticked for this Habit");
+    case TickResult::OutOfMemory:
+      return error(503, "out_of_memory", "Out of memory; try again");
+    case TickResult::ReadFailed:
+    case TickResult::SaveFailed:
+      return error(500, "io_error", "Could not read or write the Ticks file");
+  }
+  const Habit* saved = list.find(id);
+  if (!saved) return error(500, "io_error", "Saved, but could not read the Habit back");
+  return {200, habitHistoryJson(*saved, book, ctx)};
 }
 
 Response create(HabitList& list, std::string_view body, int64_t now, uint32_t random) {
