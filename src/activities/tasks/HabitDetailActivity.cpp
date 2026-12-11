@@ -24,10 +24,10 @@ using monthnav::drawCentered;
 using monthnav::listItem;
 
 namespace {
-constexpr int kStripRows = 3;    // label, value, caption
-constexpr int kStripPadY = 6;    // inside the strip, above and below
-constexpr int kDashLen = 6;      // a dashed arrow box: dash and gap length
-constexpr int kArrowMinW = 96;   // a month arrow holds "<  Nov"
+constexpr int kStripRows = 3;   // label, value, caption
+constexpr int kStripPadY = 6;   // inside the strip, above and below
+constexpr int kDashLen = 6;     // a dashed arrow box: dash and gap length
+constexpr int kArrowMinW = 96;  // a month arrow holds "<  Nov"
 
 // A 1 px dashed rectangle (the next-month arrow when that month is in the future).
 void dashedRect(const GfxRenderer& r, const int x, const int y, const int w, const int h) {
@@ -169,12 +169,13 @@ habits::MonthArrow HabitDetailActivity::arrowFor(const int delta) const {
 void HabitDetailActivity::drawStrip(const Layout& l) {
   char monthName[24];
   listItem(tr(STR_HABITS_MONTHS), cal.month() - 1, monthName, sizeof(monthName));
-  const habits::MonthStats ms = habits::monthStats(cal.year(), cal.month(), today.today,
-                                                   [&](int64_t d) { return book.ticked(habitId, d); });
+  const habits::MonthStats ms =
+      habits::monthStats(cal.year(), cal.month(), today.today, [&](int64_t d) { return book.ticked(habitId, d); });
   char values[3][16];
   snprintf(values[0], sizeof(values[0]), "%u", static_cast<unsigned>(streak));
   snprintf(values[1], sizeof(values[1]), "%u", static_cast<unsigned>(best));
-  snprintf(values[2], sizeof(values[2]), "%u/%u", static_cast<unsigned>(ms.ticked), static_cast<unsigned>(ms.daysSoFar));
+  snprintf(values[2], sizeof(values[2]), "%u/%u", static_cast<unsigned>(ms.ticked),
+           static_cast<unsigned>(ms.daysSoFar));
   const flyleafstyle::StatCell cells[flyleafstyle::kStatColumns] = {
       {tr(STR_HABITS_STREAK_LABEL), values[0], tr(STR_HABITS_DAYS_NOW)},
       {tr(STR_HABITS_BEST_LABEL), values[1], tr(STR_HABITS_DAYS)},

@@ -16,8 +16,7 @@ MonthStats monthStats(const int year, const int month, const int64_t today, cons
   return s;
 }
 
-MonthArrow neighbourMonth(const int year, const int month, const int delta, const int todayYear,
-                          const int todayMonth) {
+MonthArrow neighbourMonth(const int year, const int month, const int delta, const int todayYear, const int todayMonth) {
   const int index = year * 12 + (month - 1) + delta;
   MonthArrow a;
   a.year = index / 12;

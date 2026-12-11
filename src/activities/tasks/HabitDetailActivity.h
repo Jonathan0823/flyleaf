@@ -11,8 +11,9 @@
 #include "habits/TickLog.h"
 #include "tasks/TaskRules.h"
 
-// One Habit's calendar: a stat strip, a month row with the neighbouring months, and a one-month grid (calendar::MonthCalendar).
-// Tap a past Day to add or remove its Tick. Reads only the shown month's Tick file; nothing runs on a timer.
+// One Habit's calendar: a stat strip, a month row with the neighbouring months, and a one-month grid
+// (calendar::MonthCalendar). Tap a past Day to add or remove its Tick. Reads only the shown month's Tick file; nothing
+// runs on a timer.
 class HabitDetailActivity final : public Activity {
  public:
   // No timers or background work while idle: long idle light sleep is safe.
@@ -35,7 +36,7 @@ class HabitDetailActivity final : public Activity {
     int stripH = 0;
   };
 
-  Layout layout();  // also places the shared calendar grid
+  Layout layout();                               // also places the shared calendar grid
   habits::MonthArrow arrowFor(int delta) const;  // the neighbouring month an arrow leads to
   void drawStrip(const Layout& l);
   void drawMonthRow(const Layout& l);
