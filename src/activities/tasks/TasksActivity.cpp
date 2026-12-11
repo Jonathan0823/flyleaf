@@ -425,8 +425,9 @@ void TasksActivity::rebuildRowsLocked() {
         // An overdue Task's detail line ("3 days late") is bold.
         item.subtitleBold = view == View::Today && std::find(ledger.overdue.begin(), ledger.overdue.end(),
                                                              rows[i].task) != ledger.overdue.end();
-        item.toggle = true;
-        item.toggleChecked = t.done || tasks::tickedToday(t, day);  // a recurring Task ticked today shows as done
+        // The tick box leads the row, as on a Habit row; with no value slot the title also escapes the Habit rows'
+        // valueInset. A recurring Task ticked today shows as done.
+        item.icon = tickBox(t.done || tasks::tickedToday(t, day));
         break;
       }
       case RowKind::HabitsHeader:
