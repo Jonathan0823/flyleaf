@@ -48,7 +48,7 @@ std::string shortAmount(const int64_t amount) {
     snprintf(text, sizeof(text), "%lldk", static_cast<long long>(amount / 1000));
   } else {
     const long long tenths = static_cast<long long>((amount + 50'000) / 100'000);  // rounded to 0.1 million
-    snprintf(text, sizeof(text), "%lld.%lldjt", tenths / 10, tenths % 10);
+    snprintf(text, sizeof(text), "%lld.%lldM", tenths / 10, tenths % 10);
   }
   return text;
 }
