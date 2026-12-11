@@ -8,11 +8,13 @@
 #include <esp_heap_caps.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iterator>
 
 #include "CrossPointSettings.h"
 #include "ReaderFontSizes.h"
+#include "components/UiTextSize.h"
 #include "fontIds.h"
 
 namespace {
@@ -62,11 +64,12 @@ struct UiFontSize {
   int fontId;
   uint8_t pointSize;
 };
-constexpr UiFontSize kUiFontSizes[] = {
-    {SMALL_FONT_ID, 8},
-    {UI_10_FONT_ID, 10},
-    {UI_12_FONT_ID, 12},
-};
+// Sizes follow the Interface Text Size tier at the time fallbacks are set up
+// (boot or SD font load); a tier change takes the matching fallbacks at the next boot.
+std::array<UiFontSize, 3> uiFontSizes() {
+  const auto sizes = uitextsize::current();
+  return {{{SMALL_FONT_ID, sizes.small}, {UI_10_FONT_ID, sizes.body}, {UI_12_FONT_ID, sizes.title}}};
+}
 
 }  // namespace
 
@@ -250,7 +253,7 @@ void SdCardFontSystem::setupUiFallbacks(GfxRenderer& renderer) {
     return;
   }
 
-  for (const auto& ui : kUiFontSizes) {
+  for (const auto& ui : uiFontSizes()) {
     // Use the persisted CSS variant id so UI and reader text share one prewarm set.
     const int id = variantFontId(manager_.getFontId(familyName), ui.pointSize);
     const int sdFontId = manager_.loadFamilyExtraSize(*family, renderer, ui.pointSize, id);
@@ -575,7 +578,7 @@ void SdCardFontSystem::setupTtfUiFallbacks(GfxRenderer& renderer) {
   // internal DRAM, and the build must win: below this floor, skip the
   // fallback (built-in bitmap UI fonts keep covering Latin UI text).
   static constexpr size_t kUiFallbackMinInternalHeap = 160 * 1024;
-  for (const auto& ui : kUiFontSizes) {
+  for (const auto& ui : uiFontSizes()) {
     if (heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) == 0) {
       const size_t internalFree = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
       if (internalFree < kUiFallbackMinInternalHeap) {

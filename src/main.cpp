@@ -47,6 +47,7 @@
 #include "activities/ActivityManager.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
+#include "components/UiTextSize.h"
 #include "devicemode/DeviceModeService.h"
 #include "devicemode/DeviceModeUi.h"
 #include "focus/FocusService.h"
@@ -118,16 +119,7 @@ EpdFontFamily notosans18FontFamily(18, &notosans18RegularFont, &notosans18BoldFo
 
 #endif  // OMIT_FONTS
 
-EpdFont smallFont(&ubuntu_8_regular);
-EpdFontFamily smallFontFamily(8, &smallFont);
-
-EpdFont ui10RegularFont(&ubuntu_10_regular);
-EpdFont ui10BoldFont(&ubuntu_10_bold);
-EpdFontFamily ui10FontFamily(10, &ui10RegularFont, &ui10BoldFont);
-
-EpdFont ui12RegularFont(&ubuntu_12_regular);
-EpdFont ui12BoldFont(&ubuntu_12_bold);
-EpdFontFamily ui12FontFamily(12, &ui12RegularFont, &ui12BoldFont);
+// The UI faces (SMALL_FONT_ID, UI_10_FONT_ID, UI_12_FONT_ID) live in components/UiTextSize.cpp.
 
 // Digits-and-colon-only faces for the Flyleaf Home clock and Pomodoro countdown.
 EpdFont clock50Font(&ubuntu_clock_50_bold);
@@ -581,9 +573,8 @@ void setupDisplayAndFonts(bool seamless = false) {
   renderer.insertFont(NOTOSANS_16_FONT_ID, notosans16FontFamily);
   renderer.insertFont(NOTOSANS_18_FONT_ID, notosans18FontFamily);
 #endif  // OMIT_FONTS
-  renderer.insertFont(UI_10_FONT_ID, ui10FontFamily);
-  renderer.insertFont(UI_12_FONT_ID, ui12FontFamily);
-  renderer.insertFont(SMALL_FONT_ID, smallFontFamily);
+  // UI fonts at the Interface Text Size tier.
+  uitextsize::apply(renderer);
   renderer.insertFont(CLOCK_50_FONT_ID, clock50FontFamily);
   renderer.insertFont(CLOCK_16_FONT_ID, clock16FontFamily);
   renderer.insertFont(CLOCK_42_FONT_ID, clock42FontFamily);

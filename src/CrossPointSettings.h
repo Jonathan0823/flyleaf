@@ -203,6 +203,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
 
   // UI Theme
   enum UI_THEME { CLASSIC = 0, LYRA = 1, LYRA_3_COVERS = 2, ROUNDEDRAFF = 3, COVER_GRID = 4, FLYLEAF = 5 };
+  // Interface text size tier (components/UiTextSize.h). Reader fonts are separate.
+  enum UI_TEXT_SIZE { UI_TEXT_SMALL = 0, UI_TEXT_NORMAL = 1, UI_TEXT_LARGE = 2 };
 
   // Image rendering in EPUB reader. IMAGES_DISPLAY_BW lays images out like
   // IMAGES_DISPLAY but draws them as a B/W dither, so image pages skip the
@@ -370,6 +372,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t longPressMenuFunction = LP_MENU_DISABLED;
   // UI Theme
   uint8_t uiTheme = FLYLEAF;
+  // Interface text size (UI_TEXT_SIZE)
+  uint8_t uiTextSize = UI_TEXT_NORMAL;
   // Sunlight fading compensation
   uint8_t fadingFix = 0;
   // Power button return from footnotes (1 = enabled, 0 = disabled)
