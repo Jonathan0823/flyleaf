@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -9,6 +10,7 @@
 #include "habits/HabitDraft.h"
 #include "habits/HabitList.h"
 #include "habits/HabitTicker.h"
+#include "habits/HabitWeek.h"
 #include "habits/TickLog.h"
 #include "records/PsramAllocator.h"
 #include "tasks/PlannerStats.h"
@@ -19,12 +21,15 @@
 // only presents them. The screen allows auto-sleep (no preventAutoSleep override).
 //
 // Rows, top to bottom (see rebuildRows):
-//   Add a task | Overdue / Today / Pinned Tasks | Habits (Today view only) | Done today | All open Tasks
+//   Habits (Today view only) | Add a task | Overdue / Today / Pinned Tasks | Done today | All open Tasks
 //   | Reading stats
 // Tap a Task to tick it; long-press or swipe left (then tap the icon) for Pin / Repeat / Delete. Tap a recurring Task
 // under Done to undo today's tick. Tap a Habit to tick today; tap the chevron at its right end for its calendar
 // (HabitDetailActivity); long-press it or swipe it left and tap the icon for Calendar / Delete (Delete asks first).
-// The Habits section always shows, ending with "Add a habit" (name, how it is ticked, amount).
+// The Habits section (#158) comes first. Its heading row folds and opens it (tap, or select and Tick); the fold state
+// is one saved setting (SETTINGS.habitsFolded), read on every rebuild, with no timer. Open: a row per Habit with its
+// 7-Day dot strip (habits::weekStrip, the same as the web API) and streak, ending with "Add a habit" (name, how it is
+// ticked, amount). Folded: one line with a dot per Habit (filled = ticked today) and the names still left today.
 // Today view in portrait opens with the Planner header (#157): a slim header, the date block and a three-column
 // stat strip (Tasks done/total, Overdue, Habits ticked/total). The counts come from the same rules as the rows below
 // (tasks::plannerCounts) and are refreshed whenever the rows are rebuilt. Landscape (desk) keeps the plain list.
@@ -39,7 +44,18 @@ class TasksActivity final : public UiListActivity {
 
  private:
   enum class View : uint8_t { Today, AllOpen };
-  enum class RowKind : uint8_t { Add, Task, Habit, AddHabit, Empty, OpenAll, BackToToday, Stats };
+  enum class RowKind : uint8_t {
+    Add,
+    Task,
+    HabitsHeader,
+    HabitsFolded,
+    Habit,
+    AddHabit,
+    Empty,
+    OpenAll,
+    BackToToday,
+    Stats
+  };
   struct Row {
     RowKind kind;
     int16_t task;  // index into list.tasks() for RowKind::Task, into habitList.habits() for RowKind::Habit
@@ -47,6 +63,7 @@ class TasksActivity final : public UiListActivity {
   struct HabitInfo {
     bool ticked = false;
     uint32_t streak = 0;
+    std::array<bool, habits::kWeekDays> week{};  // oldest first, today last
   };
 
   int listCount() const override { return static_cast<int>(rows.size()); }
@@ -95,6 +112,7 @@ class TasksActivity final : public UiListActivity {
   // Habits (#61). Edits run under the render lock like the Task edits; files are read outside it.
   void refreshHabitInfo();  // today's Tick and streak per Habit, from the cached month files (never under the lock)
   void toggleHabit(int habitIndex);
+  void toggleHabitsFold();  // saves the setting, then rebuilds the rows under the lock (no file reads)
   void openHabit(int habitIndex);
   void showHabitMenu(int habitIndex);
   void confirmDeleteHabit(const std::string& id, const std::string& title);
@@ -116,6 +134,7 @@ class TasksActivity final : public UiListActivity {
   int64_t newestTick = habits::kNoDay;  // newest Tick Day on file, for the "clock is behind" check
   int64_t newestTickFor = INT64_MIN;    // the Day newestTick was read for (read again only on a new Day)
   bool habitsLoaded = false;
+  size_t foldDots = 0;  // Habit dots on the folded line, set with the rows
   tasks::PlannerCounts counts;  // the stat strip; set with the rows
   uint32_t readMinutesToday = 0;  // read with the Habit info, outside the render lock
   tasks::DayContext day;
