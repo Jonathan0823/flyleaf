@@ -334,3 +334,23 @@ TEST(TaskApiRepeat, TickingPastTheLastStorableDayIs409) {
   EXPECT_TRUE(has(r.body, "due_out_of_range")) << r.body;
   EXPECT_EQ(f.io.files[kPath], before);
 }
+
+TEST(TaskApi, TickUndoableIsTrueOnlyWhileARecurringTicksStateStands) {
+  Fixture f;
+  const DayContext ctx = makeDayContext(kNow, 0);
+  const std::string today = formatDay(ctx.today);
+  const auto made = api::create(f.list, R"({"title":"water","rep":{"every":1},"due":")" + today + "\"}", kNow, 1, ctx);
+  ASSERT_EQ(made.status, 201) << made.body;
+  EXPECT_TRUE(has(made.body, "\"tickUndoable\":false"));
+  std::string id;
+  ASSERT_TRUE(records::fieldString(made.body, "id", id));
+
+  const auto ticked = api::update(f.list, id, R"({"done":true})", kNow + 1, ctx);
+  ASSERT_EQ(ticked.status, 200) << ticked.body;
+  EXPECT_TRUE(has(ticked.body, "\"tickUndoable\":true"));
+
+  // Moving the due date back drops the undo state; doneAt stays, but the tick no longer stands.
+  const auto moved = api::update(f.list, id, R"({"due":")" + today + "\"}", kNow + 2, ctx);
+  ASSERT_EQ(moved.status, 200) << moved.body;
+  EXPECT_TRUE(has(moved.body, "\"tickUndoable\":false"));
+}

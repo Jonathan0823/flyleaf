@@ -300,6 +300,7 @@ Task JSON:
   "rep": {"every": 3},
   "done": false,
   "doneAt": 0,
+  "tickUndoable": false,
   "pinned": false,
   "created": 1790000000,
   "updated": 1790000000,
@@ -367,13 +368,16 @@ Plain Tasks can still be ticked without a clock.
 
 `/api/habits` follows the Tasks API (one route, the method chooses the action, `?id=` and `?u=` in the query). Once a
 request has passed the method check (and, for `/api/habits/tick`, has `?id=` and a body) and the Habits file has
-been read, the response carries the device's Day in an `X-Device-Day` header while its clock is set. Earlier
-errors (`405`, `400 bad_json`, `500 io_error`) have no header.
+been read, the response carries the device's Day in an `X-Device-Day` header and its UTC offset in seconds in an
+`X-Device-Utc-Offset` header while its clock is set. Earlier errors (`405`, `400 bad_json`, `500 io_error`) have
+no headers. `/api/tasks` sends the same two headers, so a page can tell which Day a `doneAt` falls on. `tickUndoable` is true for a recurring Task whose last tick still stands (its due date and rule were not edited since); together with `doneAt`'s Day it tells a Task ticked today.
 
 ### `GET /api/habits`
 
-Returns `{"day":"YYYY-MM-DD"|null,"habits":[...]}`, streamed. `day` is the device's Day (`null` while the clock is
-unset). Each Habit also carries `week` (the last 7 Days, oldest first, ending today; `true` = Ticked) and `streak`
+Returns `{"day":"YYYY-MM-DD"|null,"today":{"read":N|null,"focus":N|null}|null,"habits":[...]}`, streamed. `day` is
+the device's Day (`null` while the clock is unset). `today` holds the Day's Reading minutes and completed Focus
+Sessions, counted like the Linked Habit check; a total that cannot be read is `null`, and `today` is `null` while
+the clock is unset. Each Habit also carries `week` (the last 7 Days, oldest first, ending today; `true` = Ticked) and `streak`
 (the current streak, counted like the device's Habit calendar). `best` is the best streak as the Habit calendar
 shows it: the stored best, or the current streak when that is longer (reading never changes the stored value).
 Without a date `week` is all `false` and `streak` is 0. When a month of Ticks cannot be read, `week` and

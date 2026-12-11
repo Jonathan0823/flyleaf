@@ -13,13 +13,14 @@
 // calls one of these and sends the answer.
 //
 // Task JSON:
-// {"id","title","due":"YYYY-MM-DD"|null,"rep":{"every":N}|{"wd":[0,3]}|{"md":31}|null,"done","doneAt","pinned","created","updated",
-//             "version","readOnly"}. "readOnly" is true for a Task written by newer firmware: it is
-// returned but can't be edited or deleted (403 newer_schema).
-// Bodies: create {"title"(required),"due"?,"rep"?,"pinned"?}; update any of {"title","due"(null clears),
-// "rep"(null clears),"pinned","done"} ("done":true on a recurring Task rolls its due date forward) plus "u" (the save's
-// updated time, UTC epoch seconds; optional). Last write wins by updated time: a save whose "u" is older than the
-// stored Task answers 409 "stale" with the current Task and changes nothing.
+// {"id","title","due":"YYYY-MM-DD"|null,"rep":{"every":N}|{"wd":[0,3]}|{"md":31}|null,"done","doneAt","tickUndoable","pinned",
+//             "created","updated","version","readOnly"}. "tickUndoable" is true for a recurring Task whose last tick
+// still stands (no edit to its due date or rule since); with doneAt's Day it tells a Task ticked today. "readOnly" is
+// true for a Task written by newer firmware: it is returned but can't be edited or deleted (403 newer_schema). Bodies:
+// create {"title"(required),"due"?,"rep"?,"pinned"?}; update any of {"title","due"(null clears), "rep"(null
+// clears),"pinned","done"} ("done":true on a recurring Task rolls its due date forward) plus "u" (the save's updated
+// time, UTC epoch seconds; optional). Last write wins by updated time: a save whose "u" is older than the stored Task
+// answers 409 "stale" with the current Task and changes nothing.
 namespace tasks::api {
 
 using records::api::Response;

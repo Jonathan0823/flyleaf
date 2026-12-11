@@ -26,8 +26,7 @@
     .breadcrumb-inline {
       color: var(--label-color);
       font-size: 1em;
-      font-family: Georgia, serif;
-      font-weight: 400;
+      font-weight: 600;
     }
     .breadcrumb-inline a {
       color: var(--accent-color);
@@ -86,7 +85,7 @@
       align-items: center;
       overflow: auto;
       margin-bottom: 15px;
-      border-radius: 6px;
+      border-radius: var(--radius);
     }
     .image-preview-stage img {
       max-width: 100%;
@@ -171,7 +170,7 @@
     }
     .drop-zone {
       border: 2px dashed var(--border-color);
-      border-radius: 6px;
+      border-radius: var(--radius);
       padding: 14px;
       text-align: center;
       cursor: pointer;
@@ -194,7 +193,7 @@
     .convert-options {
       margin-bottom: 10px;
       padding: 12px;
-      border-radius: 6px;
+      border-radius: var(--radius);
       border: 1px solid var(--accent-color);
     }
     .convert-checkbox {
@@ -310,7 +309,7 @@
       display: flex;
       gap: 0;
       background: var(--border-color);
-      border-radius: 6px;
+      border-radius: var(--radius);
       padding: 3px;
     }
     .quality-presets {
@@ -333,7 +332,6 @@
     .overlap-btn.active {
       background: var(--accent-color);
       color: var(--button-text);
-      box-shadow: 0 1px 3px rgba(0,0,0,0.2);
     }
     /* Toggle Switch */
     .setting-toggle {
@@ -357,7 +355,7 @@
       margin-top: 15px;
       padding: 12px;
       border: 1px solid var(--border-color);
-      border-radius: 6px;
+      border-radius: var(--radius);
       max-height: 350px;
       overflow-y: auto;
     }
@@ -388,7 +386,7 @@
       /* Set by the state classes below; also colours the badge. */
       --state-color: var(--border-color);
       border: 2px solid var(--state-color);
-      border-radius: 6px;
+      border-radius: var(--radius);
       overflow: hidden;
       cursor: pointer;
       transition: all 0.2s;
@@ -482,11 +480,9 @@
     }
     .split-line.split-h {
       background: linear-gradient(180deg, var(--info-color) 0%, var(--accent-hover-color) 100%);
-      box-shadow: 0 0 6px rgba(0, 0, 0, 0.5), 0 0 2px var(--info-color);
     }
     .split-line.split-v {
       background: linear-gradient(180deg, var(--danger-color) 0%, var(--danger-hover) 100%);
-      box-shadow: 0 0 6px rgba(0, 0, 0, 0.5), 0 0 2px var(--danger-color);
     }
     /* Rotate image on hover for rotation states */
     .image-item.rotate-cw:hover img {
@@ -512,7 +508,7 @@
       flex-wrap: wrap;
       padding: 8px 12px;
       background: var(--bg);
-      border-radius: 6px;
+      border-radius: var(--radius);
       align-items: center;
     }
     .legend-item,
@@ -751,7 +747,7 @@
     .log-container {
       background: var(--card-bg);
       border: 1px solid var(--border-color);
-      border-radius: 6px;
+      border-radius: var(--radius);
       padding: 12px;
       max-height: 300px;
       overflow-y: auto;
@@ -822,7 +818,7 @@
     .log-summary {
       background: color-mix(in srgb, var(--accent-color) 8%, transparent);
       border: 1px solid var(--border-color);
-      border-radius: 6px;
+      border-radius: var(--radius);
       margin-top: 12px;
       overflow: hidden;
     }
@@ -1264,7 +1260,7 @@
         font-weight: 500;
         z-index: 10000;
         max-width: 300px;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+        border: 1px solid rgba(0,0,0,0.2);
         transition: all 0.3s ease;
       `;
       document.body.appendChild(notification);

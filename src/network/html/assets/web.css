@@ -29,7 +29,8 @@
   --warning-border: #e7d4a8;
   --info-color: #487690;
   --secondary-color: #76668b;
-  --shadow-sm: 0 1px 3px #0000001a, 0 1px 2px -1px #0000001a;
+  --radius: 10px;
+  --radius-lg: 12px;
   --backdrop: rgb(0 0 0 / 50%);
 }
 
@@ -140,7 +141,7 @@
 }
 #plugin-container .btn-small {
   border: 1px solid var(--accent-color);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--accent-color-10);
   color: var(--accent-color);
   font-weight: 600;
@@ -190,7 +191,7 @@
 }
 
 body.web-ui  {
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: "Noto Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   margin: 0;
   padding: 0;
   font-size: 14px;
@@ -214,7 +215,7 @@ body.web-ui  {
   background: color-mix(in srgb, var(--bg) 85%, transparent);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: 2px solid var(--font-color);
   min-width: 254px;
 }
 
@@ -240,8 +241,7 @@ body.web-ui  {
 }
 
 .web-ui h1, .web-ui h2, .web-ui .modal h3  {
-  font-family: Georgia, serif;
-  font-weight: 400;
+  font-weight: 600;
   color: var(--title-color);
 }
 
@@ -269,8 +269,7 @@ body.web-ui  {
 }
 
 .brand-word  {
-  font-family: Georgia, "Times New Roman", serif;
-  font-weight: 400;
+  font-weight: 600;
   letter-spacing: .01em;
 }
 
@@ -294,7 +293,8 @@ body.web-ui  {
 
 .web-ui .nav-links a  {
   color: var(--label-color);
-  border-radius: 6px;
+  border-radius: var(--radius);
+  padding: 4px 10px;
   text-decoration: none;
   font-size: 14px;
 }
@@ -303,13 +303,18 @@ body.web-ui  {
   color: var(--font-color);
 }
 
+/* Current page: inverted fill, like the device's selected row. */
+.web-ui .nav-links a[aria-current="page"]  {
+  background: var(--font-color);
+  color: var(--bg);
+}
+
 .web-ui .card  {
   background: var(--card-bg);
-  border: 0;
-  border-radius: 16px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
   padding: 32px;
   margin: 24px 0;
-  box-shadow: 0 0 0 1px #1c19170d, var(--shadow-sm);
 }
 
 .web-ui .card h2  {
@@ -323,7 +328,7 @@ body.web-ui  {
 
 .web-ui button  {
   cursor: pointer;
-  transition: background-color .15s, box-shadow .15s;
+  transition: background-color .15s;
 }
 
 .web-ui button:disabled  {
@@ -343,13 +348,12 @@ body.web-ui  {
   background: var(--button-bg);
   color: var(--button-text);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius);
   padding: 10px 20px;
   min-height: 40px;
   line-height: 20px;
   font-size: 14px;
   font-weight: 600;
-  box-shadow: var(--shadow-sm);
 }
 
 .web-ui .action-btn  {
@@ -374,7 +378,7 @@ body.web-ui  {
   background: var(--card-bg);
   color: var(--font-color);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius);
   padding: 9px 19px;
   line-height: 20px;
   font-size: 14px;
@@ -446,9 +450,8 @@ body.web-ui  {
 }
 
 .footer-brand .brand-link  {
-  font-family: Georgia, serif;
   font-size: 16px;
-  font-weight: 400;
+  font-weight: 600;
   color: var(--font-color);
 }
 
@@ -516,7 +519,7 @@ body.web-ui  {
   border: none;
   min-width: 36px;
   min-height: 36px;
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .web-ui .move-btn, .web-ui .rename-btn  {
@@ -553,10 +556,10 @@ body.web-ui  {
   width: max-content;
   max-width: calc(100% - 48px);
   padding: 12px 20px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--title-color);
   color: var(--bg);
-  box-shadow: 0 4px 16px #0003;
+  border: 1px solid var(--border-color);
   z-index: 300;
 }
 
@@ -568,7 +571,7 @@ body.web-ui  {
 .web-ui .status  {
   display: inline-block;
   padding: 4px 12px;
-  border-radius: 12px;
+  border-radius: var(--radius);
   font-size: 0.9em;
   background: var(--accent-color);
   color: var(--card-bg);
@@ -577,7 +580,7 @@ body.web-ui  {
 .web-ui .btn-small  {
   cursor: pointer;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius);
   min-height: 36px;
   padding: 8px 12px;
   font-size: 0.9em;
@@ -592,7 +595,7 @@ body.web-ui  {
   background: var(--accent-color-10);
   color: var(--accent-color);
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius);
   padding: 8px 12px;
   font: inherit;
   cursor: pointer;
@@ -615,12 +618,11 @@ body.web-ui  {
   background: var(--card-bg);
   color: var(--font-color);
   border: 1px solid var(--control-border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   padding: 8px 12px;
   font-size: 14px;
   min-height: 38px;
   line-height: 20px;
-  box-shadow: var(--shadow-sm);
 }
 
 /* Own chevron: the native arrow sits flush against the border once the select is styled. */
@@ -643,7 +645,6 @@ body.web-ui  {
 .web-ui select:focus, .web-ui textarea:focus  {
   outline: none;
   border-color: var(--button-bg);
-  box-shadow: 0 0 0 1px var(--button-bg), var(--shadow-sm);
 }
 
 .web-ui input[type="checkbox"], .web-ui input[type="radio"], .web-ui input[type="range"]  {
@@ -655,9 +656,8 @@ body.web-ui  {
   box-sizing: border-box;
   max-height: 90vh;
   overflow-y: auto;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
-  border: 1px solid var(--border-color);
-  border-radius: 16px;
+  border: 2px solid var(--border-color);
+  border-radius: var(--radius-lg);
   padding: 24px;
 }
 
@@ -675,7 +675,7 @@ body.web-ui  {
   line-height: 1;
   min-width: 32px;
   min-height: 32px;
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .web-ui .modal-close:hover  {
@@ -687,8 +687,8 @@ body.web-ui  {
   width: min(420px, calc(100vw - 32px));
   max-width: none;
   padding: 24px;
-  border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border: 2px solid var(--border-color);
+  border-radius: var(--radius-lg);
   background: var(--card-bg);
   color: var(--font-color);
 }
@@ -721,7 +721,7 @@ body.web-ui  {
   min-width: 72px;
   padding: 8px 14px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--button-bg);
   color: var(--button-text);
 }
@@ -747,7 +747,7 @@ body.web-ui  {
   background: var(--button-bg);
   color: var(--button-text);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius);
   padding: 8px 12px;
   font-size: 0.9em;
   font-weight: 600;
@@ -765,7 +765,7 @@ body.web-ui  {
 .web-ui .quality-preset, .web-ui .overlap-btn, .web-ui .rotation-btn  {
   padding: 6px 14px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius);
   font-size: 0.75em;
   font-weight: 500;
   white-space: nowrap;
@@ -815,7 +815,7 @@ body.web-ui  {
     height: 40px;
     box-sizing: border-box;
     border: 1px solid var(--border-color);
-    border-radius: 6px;
+    border-radius: var(--radius);
     cursor: pointer;
     list-style: none;
   }
@@ -841,6 +841,11 @@ body.web-ui  {
   }
   .web-ui .mobile-links a:hover {
     background: var(--border-color);
+  }
+  .web-ui .mobile-links a[aria-current="page"],
+  .web-ui .mobile-links a[aria-current="page"]:hover {
+    background: var(--font-color);
+    color: var(--bg);
   }
   .web-ui h2  {
     font-size: 20px;
@@ -973,6 +978,946 @@ body.web-ui  {
     padding: 10px 12px;
     font-size: 1em;
   }
+
+  /* Mobile pass (#154): no sideways scroll, 44 px targets, 16 px fields, one-column forms. */
+  body.web-ui  {
+    overflow-x: clip;
+  }
+  .web-ui .page-content,
+  .web-ui .card  {
+    min-width: 0;
+  }
+  .web-ui .card  {
+    padding: 16px;
+  }
+  .web-ui img, .web-ui canvas, .web-ui video  {
+    max-width: 100%;
+  }
+  .mobile-nav summary  {
+    width: 44px;
+    height: 44px;
+  }
+  .web-ui h1  {
+    min-height: 44px;
+  }
+
+  /* Tap targets: 44 px high. Same specificity as the base rules and later, so these win. */
+  .web-ui button,
+  .web-ui .btn, .web-ui .btn-small, .web-ui .action-btn, .web-ui .save-btn,
+  .web-ui .folder-btn, .web-ui .upload-btn, .web-ui .folder-action-btn,
+  .web-ui .delete-btn-confirm, .web-ui .delete-btn-cancel,
+  .web-ui .rename-btn-confirm, .web-ui .move-btn-confirm,
+  .web-ui .retry-btn, .web-ui .retry-all-btn,
+  .web-ui .quality-preset, .web-ui .overlap-btn, .web-ui .rotation-btn,
+  .web-ui .web-dialog-actions button, .web-ui .modal-close  {
+    min-height: 44px;
+  }
+  .web-ui .modal-close  {
+    min-width: 44px;
+  }
+  .web-ui input[type="file"]::file-selector-button  {
+    min-height: 44px;
+    padding: 10px 14px;
+  }
+  .web-ui input[type="file"]  {
+    font-size: 16px;
+    max-width: 100%;
+  }
+  .web-ui input[type="range"]  {
+    min-height: 44px;
+    max-width: 100%;
+  }
+  .web-ui input[type="checkbox"], .web-ui input[type="radio"]  {
+    width: 22px;
+    height: 22px;
+  }
+  .web-ui label:has(> input[type="checkbox"], > input[type="radio"])  {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+  }
+  .web-ui .toggle-switch::after  {
+    content: "";
+    position: absolute;
+    inset: -9px -4px;
+  }
+  .web-ui input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  .web-ui select, .web-ui textarea  {
+    min-height: 44px;
+    max-width: 100%;
+  }
+  .web-ui .setting-row, .web-ui .family  {
+    min-height: 44px;
+    padding: 12px 0;
+  }
+  .web-ui .setting-control:has(select, input[type="text"], input[type="password"], input[type="number"])  {
+    flex: 1 1 100%;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .web-ui .setting-control input[type="text"],
+  .web-ui .setting-control input[type="password"],
+  .web-ui .setting-control input[type="number"],
+  .web-ui .setting-control select  {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+  }
+
+  /* Add forms and list rows: one column, no fixed widths (inline widths need !important). */
+  .web-ui .t-add  {
+    flex-direction: column;
+    align-items: stretch;
+    margin-top: 12px;
+  }
+  .web-ui .t-add input:not([type="checkbox"]),
+  .web-ui .t-add select,
+  .web-ui .t-add .btn,
+  .web-ui .t-row input:not([type="checkbox"]),
+  .web-ui .t-row select  {
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+  }
+  .web-ui .t-add #t-rep-slot, .web-ui .t-rep  {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .web-ui .t-row  {
+    min-height: 44px;
+    padding: 12px 0;
+  }
+  .web-ui .t-row .t-title, .web-ui .t-row .t-note  {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .web-ui .t-row .btn  {
+    flex: 1 1 auto;
+  }
+  .art-row, .font-upload-form  {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .web-ui .art-row input[type="file"], .web-ui .font-upload-form input[type="file"]  {
+    min-width: 0;
+  }
+  .art-ctl input[type="range"]  {
+    width: 100%;
+  }
+  .art-ctl label  {
+    flex: 1 1 100%;
+  }
+}
+
+/* ==========================================================================
+   Ledger: reusable by any page built as a hero, a stat strip, Day-grouped rows and an add sheet
+   (Expenses now, Tasks & Habits next). Generic names only; nothing here knows about Expenses.
+   Markup: .ledger > .ledger-hero(.ledger-flank) + .ledger-strip + .ledger-list(.ledger-day, .ledger-row +
+   .ledger-acts) + .ledger-fab + dialog.ledger-sheet. Colours come from the palette variables, so dark mode follows.
+   ========================================================================== */
+.num  {
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger  {
+  position: relative;
+}
+
+.ledger-status  {
+  min-height: 1.4em;
+  margin: 8px 0 0;
+}
+
+.ledger-status.error  {
+  color: var(--danger-color);
+}
+
+/* Hero: the big figure, with an optional sub line. */
+.ledger-hero  {
+  text-align: center;
+  padding: 8px 0 4px;
+}
+
+.ledger-total  {
+  font-size: clamp(30px, 9vw, 44px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.ledger-sub  {
+  color: var(--label-color);
+}
+
+/* Slim arrows flanking the hero (each carries a small label of the neighbour), and a plain-text title button. */
+.ledger-flank  {
+  position: relative;
+  padding: 4px 64px 0;
+}
+
+.web-ui .ledger-flank-btn  {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  margin-top: -24px;
+  width: 48px;
+  height: 60px;
+  padding: 0;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--font-color);
+  font-size: 22px;
+  line-height: 1;
+  display: grid;
+  place-content: center;
+  gap: 2px;
+}
+
+.web-ui .ledger-flank-btn small  {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--label-color);
+}
+
+.ledger-flank-btn.l  { left: 0; }
+.ledger-flank-btn.r  { right: 0; }
+
+.web-ui .ledger-flank-btn:hover:not(:disabled)  {
+  border-color: var(--font-color);
+  background: var(--accent-color-10);
+}
+
+.web-ui .ledger-flank-btn:disabled  {
+  opacity: 1;
+  border-color: var(--border-color);
+  color: var(--border-color);
+  cursor: default;
+}
+
+.web-ui .ledger-flank-btn:disabled small  {
+  color: var(--border-color);
+}
+
+.ledger-month  {
+  position: relative;
+  display: inline-block;
+}
+
+.web-ui .ledger-month-btn  {
+  border: 0;
+  background: transparent;
+  color: var(--font-color);
+  font-size: 16px;
+  font-weight: 600;
+  padding: 6px 10px;
+  min-height: 44px;
+  border-radius: var(--radius);
+}
+
+.web-ui .ledger-month-btn:hover, .web-ui .ledger-month-btn[aria-expanded="true"]  {
+  background: var(--accent-color-10);
+}
+
+.ledger-month-btn .caret  {
+  font-size: 11px;
+  margin-left: 6px;
+  color: var(--label-color);
+}
+
+/* Stat strip: three columns split by 1px rules, full width. */
+.ledger-strip  {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 18px 0 0;
+  border-top: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.ledger-strip > div  {
+  padding: 16px 8px;
+  text-align: center;
+  min-width: 0;
+}
+
+.ledger-strip > div + div  {
+  border-left: 1px solid var(--border-color);
+}
+
+.ledger-strip .l  {
+  font-size: 11px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--label-color);
+}
+
+.ledger-strip .v  {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.ledger-strip .s  {
+  font-size: 12px;
+  color: var(--label-color);
+  min-height: 1.3em;
+}
+
+/* Day-grouped list: a heading per Day (name, count, Day total), then its rows. */
+.ledger-day  {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 18px 0 6px;
+  font-weight: 700;
+}
+
+.ledger-day small  {
+  font-weight: 400;
+  color: var(--label-color);
+  margin-left: 8px;
+}
+
+.ledger-empty  {
+  text-align: center;
+  padding: 24px 0;
+  color: var(--label-color);
+}
+
+.web-ui .ledger-row  {
+  display: flex;
+  width: 100%;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  min-height: 44px;
+  border: 0;
+  border-top: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--font-color);
+  font-size: 14px;
+  text-align: left;
+}
+
+.ledger-cat  {
+  font-size: 12px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius);
+  padding: 2px 8px;
+  white-space: nowrap;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ledger-note  {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ledger-row b  {
+  white-space: nowrap;
+}
+
+/* Row actions: shown when the row is tapped (the row has .open and aria-expanded="true"). */
+.ledger-acts  {
+  display: flex;
+  gap: 8px;
+  padding: 0 0 10px;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.ledger-acts[hidden]  {
+  display: none;
+}
+
+/* Foldable block (Manage Categories). */
+.ledger-fold  {
+  margin-top: 24px;
+}
+
+.ledger-fold > summary  {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+}
+
+/* Add button and sheet: a floating button (full width on a phone) opening a dialog (a bottom sheet on a phone). */
+.web-ui .ledger-fab  {
+  position: fixed;
+  right: 20px;
+  bottom: 24px;
+  z-index: 30;
+  border-radius: var(--radius-lg);
+  padding: 12px 22px;
+  font-size: 16px;
+}
+
+.web-ui .ledger-sheet  {
+  width: min(440px, calc(100% - 32px));
+  padding: 20px;
+  box-sizing: border-box;
+  border-radius: var(--radius-lg);
+  border: 2px solid var(--font-color);
+  background: var(--card-bg);
+  color: var(--font-color);
+  box-shadow: none;
+}
+
+.ledger-sheet::backdrop  {
+  background: var(--backdrop);
+}
+
+.ledger-sheet form  {
+  display: grid;
+  gap: 10px;
+}
+
+.ledger-sheet h3  {
+  margin: 0 0 6px;
+}
+
+.ledger-sheet-actions  {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* ==========================================================================
+   Expenses only: month picker, By Category stacked bar, Each Day chart.
+   ========================================================================== */
+.xp-pop  {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  width: 288px;
+  box-sizing: border-box;
+  padding: 10px;
+  text-align: center;
+  background: var(--card-bg);
+  border: 1px solid var(--font-color);
+  border-radius: var(--radius-lg);
+}
+
+.xp-pop[hidden]  {
+  display: none;
+}
+
+.xp-year  {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.xp-year b  {
+  font-size: 14px;
+}
+
+.web-ui .xp-year button  {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--font-color);
+  font-size: 18px;
+}
+
+.xp-grid  {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.web-ui .xp-grid button  {
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--font-color);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 2px 0;
+}
+
+.web-ui .xp-year button:hover:not(:disabled), .web-ui .xp-grid button:hover:not(:disabled)  {
+  background: var(--accent-color-10);
+}
+
+.xp-grid button small  {
+  display: block;
+  font-weight: 400;
+  font-size: 10px;
+  color: var(--label-color);
+}
+
+/* The current month is filled black (the ink colour); future months are faint and do nothing. */
+.web-ui .xp-grid button[aria-current="true"]  {
+  background: var(--font-color);
+  color: var(--bg);
+}
+
+.xp-grid button[aria-current="true"] small  {
+  color: inherit;
+}
+
+.web-ui .xp-grid button:disabled, .web-ui .xp-year button:disabled  {
+  opacity: 1;
+  color: var(--border-color);
+  cursor: default;
+}
+
+.xp-grid button:disabled small  {
+  color: var(--border-color);
+}
+
+/* Stacked bar: shades and hatching tell the Categories apart in both themes. */
+.xp-stack  {
+  display: flex;
+  height: 18px;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 2px solid var(--font-color);
+  margin: 20px 0 10px;
+}
+
+.xp-stack span  {
+  display: block;
+  height: 100%;
+  min-width: 0;
+}
+
+.xp-legend  {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px 16px;
+  font-size: 13px;
+}
+
+.xp-legend div  {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.xp-legend .sw  {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid var(--font-color);
+  flex: none;
+}
+
+.xp-legend .r  {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* Each Day: one thin bar per day, filling the width. Today is oxblood, future days are empty. */
+.xp-days-title  {
+  margin-top: 18px;
+  font-size: 11px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--label-color);
+}
+
+.xp-days  {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 48px;
+  margin-top: 6px;
+  border-bottom: 2px solid var(--font-color);
+}
+
+.xp-days .d  {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+}
+
+.xp-days .d i  {
+  display: block;
+  width: 100%;
+  background: var(--font-color);
+  border-radius: 2px 2px 0 0;
+}
+
+.xp-days .d.future i  {
+  background: transparent;
+}
+
+.xp-days .d.today i  {
+  background: var(--accent-color);
+}
+
+.xp-daylabels  {
+  display: flex;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--label-color);
+}
+
+.xp-daylabels span  {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Ledger on a phone: 44px targets, arrows beside the month name, full-width add button, bottom sheet. */
+@media (max-width: 640px)  {
+  .ledger  {
+    padding-bottom: 72px;
+  }
+  .ledger-flank  {
+    padding: 0;
+  }
+  .ledger-flank .ledger-month  {
+    display: block;
+    padding: 0 52px;
+  }
+  .web-ui .ledger-flank-btn  {
+    top: 0;
+    transform: none;
+    margin-top: 0;
+    width: 44px;
+    height: 44px;
+  }
+  .ledger-flank-btn small  {
+    display: none;
+  }
+  .ledger-strip .v  {
+    font-size: 15px;
+  }
+  .ledger-strip > div  {
+    padding: 12px 4px;
+  }
+  .web-ui .ledger-fab  {
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+  }
+  .web-ui .ledger-sheet  {
+    margin: auto 0 0;
+    width: 100%;
+    max-width: 100%;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+  .xp-pop  {
+    width: min(288px, calc(100vw - 32px));
+  }
+  .web-ui .ledger-acts .btn  {
+    flex: 1 1 auto;
+  }
+}
+
+/* ==========================================================================
+   Tasks & Habits (the page's own styles; the hero, stat strip, headings, actions and sheet are the Ledger above).
+   Habit table: a name, seven dots oldest first (today's is a button), the streak. Task rows: a tick box and a
+   tappable title with one detail line; the row's actions show under it when tapped.
+   ========================================================================== */
+.web-ui .t-meta  {
+  color: var(--label-color);
+  font-size: 0.9em;
+}
+
+.tk [hidden]  {
+  display: none !important;
+}
+
+.ledger-strip .v small  {
+  font-size: .6em;
+  font-weight: 600;
+  color: var(--label-color);
+}
+
+.ledger-strip .v.late  {
+  color: var(--accent-color);
+}
+
+.ledger-day.late > span  {
+  color: var(--accent-color);
+}
+
+.tk-week  {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.tk-week th  {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--label-color);
+  padding: 4px 0;
+}
+
+.tk-week td  {
+  text-align: center;
+  padding: 4px 0;
+  border-top: 1px solid var(--border-color);
+}
+
+.tk-week .streak  {
+  text-align: right;
+  font-weight: 700;
+  white-space: nowrap;
+  padding-left: 6px;
+}
+
+.tk-week td.streak small  {
+  display: block;
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--label-color);
+}
+
+.tk-week td.name  {
+  text-align: left;
+  padding-right: 8px;
+  overflow-wrap: anywhere;
+}
+
+.tk-week td.name small  {
+  display: block;
+  color: var(--label-color);
+}
+
+.web-ui .tk-name  {
+  border: 0;
+  background: transparent;
+  color: var(--font-color);
+  font-weight: 600;
+  font-size: 14px;
+  text-align: left;
+  padding: 0;
+  min-height: 44px;
+}
+
+.tk-actrow td  {
+  text-align: right;
+  padding: 0 0 10px;
+}
+
+.web-ui .tk-dot  {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--font-color);
+  background: transparent;
+  vertical-align: middle;
+}
+
+.tk-dot.on  {
+  background: var(--font-color);
+}
+
+.tk-dot.unknown  {
+  border-style: dashed;
+  border-color: var(--border-color);
+}
+
+.web-ui .tk-dot.today  {
+  width: 44px;
+  height: 44px;
+  background-clip: content-box;
+  border: 0;
+  padding: 13px;
+  background-color: transparent;
+  box-shadow: none;
+  position: relative;
+}
+
+/* Today's dot is a 44px target drawn as a 18px dot with an outline ring. */
+.web-ui .tk-dot.today::before  {
+  content: "";
+  position: absolute;
+  inset: 13px;
+  border-radius: 50%;
+  border: 1.5px solid var(--font-color);
+  outline: 1.5px solid var(--font-color);
+  outline-offset: 2px;
+  box-sizing: border-box;
+}
+
+.web-ui .tk-dot.today.on::before  {
+  background: var(--font-color);
+}
+
+.web-ui .tk-dot.today:disabled  {
+  opacity: .5;
+}
+
+.tk-item  {
+  border-top: 1px solid var(--border-color);
+}
+
+.tk-row  {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 44px;
+}
+
+.web-ui .tk-tick  {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  flex: none;
+  padding: 0;
+  border: 1.5px solid var(--font-color);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--bg);
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+
+.web-ui .tk-tick.on  {
+  background: var(--font-color);
+}
+
+.web-ui .tk-tick:disabled  {
+  opacity: .6;
+}
+
+.web-ui .tk-main  {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--font-color);
+  text-align: left;
+  font-size: 14px;
+}
+
+.tk-main b  {
+  display: block;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.tk-row.done .tk-main b  {
+  text-decoration: line-through;
+  color: var(--label-color);
+}
+
+.tk-meta  {
+  display: block;
+  font-size: 12px;
+  color: var(--label-color);
+}
+
+.tk-meta.late  {
+  color: var(--accent-color);
+  font-weight: 600;
+}
+
+.tk-acts  {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  padding-left: 40px;
+}
+
+.tk-segs  {
+  display: inline-flex;
+  justify-self: start;
+  border: 2px solid var(--font-color);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.web-ui .tk-segs button  {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--font-color);
+  padding: 0 18px;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+.web-ui .tk-segs button[aria-pressed="true"]  {
+  background: var(--font-color);
+  color: var(--bg);
+}
+
+.tk-fields  {
+  display: grid;
+  gap: 10px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.tk-fields[hidden]  {
+  display: none;
+}
+
+.tk-earlier > summary  {
+  cursor: pointer;
+}
+
+.tk-field  {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--label-color);
+}
+
+.tk-check  {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+}
+
+.tk-rep  {
+  display: grid;
+  gap: 8px;
+}
+
+.tk-wd  {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.tk-wd label  {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+}
+
+@media (max-width: 640px)  {
+  .tk-week td.name  {
+    max-width: 6.5em;
+  }
 }
 
 /* Dark theme: kept last so it overrides the light rules above at equal specificity. */
@@ -1009,11 +1954,5 @@ body.web-ui  {
     --warning-border: #7e6940;
     --info-color: #a3c3d5;
     --secondary-color: #c0b2d0;
-  }
-  .web-ui .card  {
-    box-shadow: 0 0 0 1px var(--border-color), var(--shadow-sm);
-  }
-  #plugin-container .card  {
-    box-shadow: none;
   }
 }
