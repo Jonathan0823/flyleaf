@@ -1,5 +1,6 @@
 add_executable(RecordsTest
   RecordsTest.cpp
+  RecordListTest.cpp
   ${REPO_ROOT}/src/records/JsonLine.cpp
   ${REPO_ROOT}/src/records/Record.cpp
   ${REPO_ROOT}/src/records/RecordId.cpp

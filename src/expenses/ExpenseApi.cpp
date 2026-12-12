@@ -8,6 +8,7 @@ namespace expenses::api {
 
 using records::api::error;
 using records::api::Get;
+using records::api::readClientUpdated;
 
 namespace {
 
@@ -102,17 +103,6 @@ bool readFields(std::string_view body, Fields& f, Response& out) {
     f.day = day;
   } else if (g != Get::Missing) {
     out = error(400, "bad_day", "day must be a YYYY-MM-DD string");
-    return false;
-  }
-  return true;
-}
-
-bool readClientUpdated(std::string_view body, int64_t& u, Response& out) {
-  u = 0;
-  const Get g = records::api::getInt(body, "u", u);
-  if (g == Get::Missing) return true;
-  if (g != Get::Ok || !records::api::clientUpdatedValid(u)) {
-    out = error(400, "bad_u", "u must be an updated time in UTC epoch seconds");
     return false;
   }
   return true;

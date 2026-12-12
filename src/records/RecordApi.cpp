@@ -12,6 +12,43 @@ Response error(int status, std::string_view code, std::string_view message, std:
   return {status, std::move(body)};
 }
 
+bool readClientUpdated(std::string_view body, int64_t& u, Response& out) {
+  u = 0;
+  const Get g = getInt(body, "u", u);
+  if (g == Get::Missing) return true;
+  if (g != Get::Ok || !clientUpdatedValid(u)) {
+    out = error(400, "bad_u", "u must be an updated time in UTC epoch seconds");
+    return false;
+  }
+  return true;
+}
+
+bool readTitle(std::string_view body, bool required, std::string (*clean)(std::string_view),
+               std::optional<std::string>& title, Response& out) {
+  std::string text;
+  const Get g = getString(body, "title", text);
+  if (g == Get::Missing) {
+    if (!required) return true;
+    out = error(400, "bad_title", "title is required");
+    return false;
+  }
+  if (g != Get::Ok) {
+    out = error(400, "bad_title", "title must be a string");
+    return false;
+  }
+  if (text.find('\0') != std::string::npos) {  // the row labels are C strings and would cut the title
+    out = error(400, "bad_title", "title must not contain NUL");
+    return false;
+  }
+  std::string cleaned = clean(text);
+  if (cleaned.empty()) {
+    out = error(400, "bad_title", "Title is empty");
+    return false;
+  }
+  title = std::move(cleaned);
+  return true;
+}
+
 bool checkBody(std::string_view body, Response& errorOut) {
   if (body.size() > kMaxBodyBytes) {
     errorOut = error(413, "too_large", "Request body is too large");

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -35,6 +36,14 @@ enum class Get { Missing, Ok, Null, WrongType };
 Get getString(std::string_view body, std::string_view key, std::string& out);
 Get getBool(std::string_view body, std::string_view key, bool& out);
 Get getInt(std::string_view body, std::string_view key, int64_t& out);
+
+// "u": the save's updated time. 0 = not sent. False = bad input (400 bad_u, `out` filled).
+bool readClientUpdated(std::string_view body, int64_t& u, Response& out);
+
+// "title": a string without NUL that `clean` (the type's title cleaner) leaves non-empty. Missing is fine unless
+// `required`. False = bad input (400 bad_title, `out` filled).
+bool readTitle(std::string_view body, bool required, std::string (*clean)(std::string_view),
+               std::optional<std::string>& title, Response& out);
 
 // Last write wins, by updated time. A save carries its own updated time ("u", UTC epoch seconds);
 // a save older than the stored Record loses. Equal times: the later arrival wins.
