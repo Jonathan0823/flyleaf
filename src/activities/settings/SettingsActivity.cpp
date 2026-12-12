@@ -201,6 +201,7 @@ void SettingsActivity::applyUiSettingChange(uint8_t CrossPointSettings::* valueP
   // the theme or UI fonts and re-derive the app's tokens so the very next repaint
   // is in the new look.
   if (valuePtr == &CrossPointSettings::uiTextSize) {
+    RenderLock lock(*this);  // the render task may be drawing the popup with the fonts this replaces
     uitextsize::apply(renderer);
   } else if (valuePtr == &CrossPointSettings::uiTheme) {
     UITheme::getInstance().reload();
