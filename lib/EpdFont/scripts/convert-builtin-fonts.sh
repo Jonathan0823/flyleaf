@@ -53,7 +53,8 @@ ARABIC_INTERVALS=(
 
 # Interface faces are Noto Sans, the reader's default family, so menus and book text match. Noto Sans
 # covers Latin (incl. Vietnamese), Greek and Cyrillic; Hebrew and the curated Arabic forms come from the
-# Noto Sans Hebrew / Arabic cuts (fontstack is ordered by descending priority).
+# Noto Sans Hebrew / Arabic cuts (fontstack is ordered by descending priority). Ubuntu comes last and only
+# fills the symbols the Noto cuts lack (math operators such as U+221E and U+2264).
 ui_face() {
   local size=$1 style=$2
   local font_name="notoui_${size}_$(echo $style | tr '[:upper:]' '[:lower:]')"
@@ -61,6 +62,7 @@ ui_face() {
     ../builtinFonts/source/NotoSans/NotoSans-${style}.ttf \
     ../builtinFonts/source/NotoSansHebrew/NotoSansHebrew-${style}.ttf \
     ../builtinFonts/source/NotoSansArabic/NotoSansArabic-${style}.ttf \
+    ../builtinFonts/source/Ubuntu/Ubuntu-${style}.ttf \
     --additional-intervals 0x05D0,0x05EA "${ARABIC_INTERVALS[@]}" > ../builtinFonts/${font_name}.h
   echo "Generated ../builtinFonts/${font_name}.h"
 }
