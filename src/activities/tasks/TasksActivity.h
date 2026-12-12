@@ -69,7 +69,7 @@ class TasksActivity final : public UiListActivity {
 #endif
   bool handleCustomInput() override;
   void drawOverlay() override;
-  void drawWeekLabels(const freeink::ui::Rect& rect, int cy, bool ink);
+  void drawWeekCaption(const freeink::ui::Rect& rect, int cy, bool ink);
   // Touch only: a tap on a Habit row's right-hand chevron zone opens its calendar instead of ticking it.
   bool handleChevronTap();
   void onBackButton() override;
@@ -126,6 +126,11 @@ class TasksActivity final : public UiListActivity {
   int64_t newestTick = habits::kNoDay;  // newest Tick Day on file, for the "clock is behind" check
   int64_t newestTickFor = INT64_MIN;    // the Day newestTick was read for (read again only on a new Day)
   bool habitsLoaded = false;
+  struct HabitLine {
+    int left = 0;          // from the row's left edge
+    int centerOffset = 0;  // from the row's middle to the line's middle
+  };
+  HabitLine habitLine;                         // the dots and streak line of a Habit row, set with the list props
   size_t foldDots = 0;                         // Habit dots on the folded line, set with the rows
   char sectionTitles[kSectionCount][40] = {};  // "Overdue", "Today", "Done today": the Task section headings
   char sectionCounts[kSectionCount][12] = {};  // "2", "3", "1": each heading's count, drawn at its right
