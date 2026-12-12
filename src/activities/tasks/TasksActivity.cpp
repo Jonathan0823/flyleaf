@@ -618,30 +618,9 @@ void TasksActivity::showMessageText(const char* text) {
   requestUpdate();
 }
 
-void TasksActivity::showResult(TaskResult result) {
-  switch (result) {
-    case TaskResult::Ok:
-    case TaskResult::BadTitle:
-    case TaskResult::NotFound:
-      return;
-    case TaskResult::CapReached:
-      showMessage(StrId::STR_TASKS_LIMIT);
-      return;
-    case TaskResult::NoClock:
-      showMessage(StrId::STR_TASKS_SET_CLOCK_FIRST);
-      return;
-    case TaskResult::NewerSchema:
-      showMessage(StrId::STR_TASKS_NEWER);
-      return;
-    case TaskResult::TooLarge:
-    case TaskResult::DueOutOfRange:
-    case TaskResult::IoError:
-      showMessage(StrId::STR_TASKS_SAVE_FAILED);
-      return;
-    case TaskResult::OutOfMemory:
-      showMessage(StrId::STR_TASKS_NO_MEMORY);
-      return;
-  }
+void TasksActivity::showResult(TaskResult result, const std::optional<int64_t>& rolledDue) {
+  const std::string text = taskTickNoticeText(tasks::tickNotice(result, rolledDue), day);
+  if (!text.empty()) showMessageText(text.c_str());
 }
 
 void TasksActivity::addTask(const std::string& title) {
@@ -840,12 +819,7 @@ void TasksActivity::toggleDone(int taskIndex) {
     rebuildRowsLocked();
   }
   finishEdit();
-  if (ticked || !done) {
-    showResult(result);  // un-ticking
-  } else {
-    const std::string text = taskTickNoticeText(tasks::tickNotice(result, rolledDue), day);
-    if (!text.empty()) showMessageText(text.c_str());
-  }
+  showResult(result, rolledDue);
   requestUpdate();
 }
 

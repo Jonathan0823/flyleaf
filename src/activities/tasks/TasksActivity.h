@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -98,7 +99,8 @@ class TasksActivity final : public UiListActivity {
   void applyRepeat(const std::string& id, const tasks::RepeatRule& rule);
   void showMessage(StrId message);
   void showMessageText(const char* text);
-  void showResult(tasks::TaskList::Result result);
+  // Says why a Task change failed, or the next due date (`rolledDue`) after a recurring Task rolled; else nothing.
+  void showResult(tasks::TaskList::Result result, const std::optional<int64_t>& rolledDue = std::nullopt);
   void switchView(View next);
 
   // Habits (#61). Edits run under the render lock like the Task edits; files are read outside it.
