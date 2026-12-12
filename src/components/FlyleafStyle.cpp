@@ -76,17 +76,6 @@ void labelValue(const GfxRenderer& r, const int x, const int labelY, const int v
   r.drawText(UI_10_FONT_ID, x, valueY, value, true, EpdFontFamily::BOLD);
 }
 
-void sectionLabel(const GfxRenderer& r, const int fontId, const int x, const int baseline, const char* text,
-                  const int maxWidth) {
-  if (r.getTextAdvanceX(fontId, text, EpdFontFamily::REGULAR, kTracking) > maxWidth) {
-    const std::string fitted = r.truncatedText(fontId, text, maxWidth, EpdFontFamily::REGULAR);
-    r.drawText(fontId, x, baseline - r.getFontAscenderSize(fontId), fitted.c_str(), true, EpdFontFamily::REGULAR);
-    return;
-  }
-  r.drawText(fontId, x, baseline - r.getFontAscenderSize(fontId), text, true, EpdFontFamily::REGULAR,
-             BidiUtils::BidiBaseDir::AUTO, kTracking);
-}
-
 void fitInPlace(const GfxRenderer& r, const int fontId, const EpdFontFamily::Style style, char* text, const size_t size,
                 const int maxWidth) {
   if (text == nullptr || size < 5 || maxWidth <= 0) return;

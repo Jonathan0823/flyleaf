@@ -456,22 +456,6 @@ void FlyleafHomeUi::drawPomodoro(const Box& bar, const Box& button, const bool b
   const int textRightEdge = button.x - 12;
   flyleafhome::drawIcon(renderer, flyleafhome::Icon::Pomodoro, bar.x + 18, top + 20, ink, 75);
 
-  // A running phase says when it ends at the right of the label row ("Ends at 11:07"); with the clock
-  // missing the model has no end time and nothing is drawn.
-  int labelRight = textRightEdge;
-  if (p.endEpoch > 0) {
-    char endTime[16];
-    formatEndTime(endTime, sizeof(endTime), p.endEpoch);
-    if (endTime[0] != '\0') {
-      char ends[40];
-      snprintf(ends, sizeof(ends), tr(STR_POMODORO_ENDS_AT), endTime);
-      const int room = (textRightEdge - textX) / 2;
-      const char* text = renderer.getTextWidth(SMALL_FONT_ID, ends) <= room ? ends : endTime;
-      textRight(renderer, SMALL_FONT_ID, textRightEdge, top + 31, text, ink);
-      labelRight = textRightEdge - renderer.getTextWidth(SMALL_FONT_ID, text) - 8;
-    }
-  }
-
   char label[64];
   const char* name = tr(STR_POMODORO);
   switch (p.kind) {
@@ -493,6 +477,29 @@ void FlyleafHomeUi::drawPomodoro(const Box& bar, const Box& button, const bool b
       snprintf(label, sizeof(label), "%s · %s", name, tr(STR_POMODORO_ENDED));
       break;
   }
+
+  // A running phase says when it ends at the right of the label row ("Ends at 11:07"). When both do not fit, the
+  // label drops "Pomodoro" (the icon says it), then the end text drops to the bare time. With the clock missing the
+  // model has no end time and nothing is drawn.
+  int labelRight = textRightEdge;
+  if (p.endEpoch > 0) {
+    char endTime[16];
+    formatEndTime(endTime, sizeof(endTime), p.endEpoch);
+    if (endTime[0] != '\0') {
+      constexpr int GAP = 8;
+      char ends[40];
+      snprintf(ends, sizeof(ends), tr(STR_POMODORO_ENDS_AT), endTime);
+      const int room = textRightEdge - textX - GAP - renderer.getTextWidth(SMALL_FONT_ID, ends);
+      if (renderer.getTextWidth(SMALL_FONT_ID, label) > room) {
+        snprintf(label, sizeof(label), "%s",
+                 p.kind == PomodoroKind::Break ? tr(STR_POMODORO_BREAK) : tr(STR_POMODORO_WORK));
+      }
+      const char* text = renderer.getTextWidth(SMALL_FONT_ID, label) <= room ? ends : endTime;
+      textRight(renderer, SMALL_FONT_ID, textRightEdge, top + 31, text, ink);
+      labelRight = textRightEdge - renderer.getTextWidth(SMALL_FONT_ID, text) - GAP;
+    }
+  }
+
   const std::string fittedLabel = renderer.truncatedText(SMALL_FONT_ID, label, labelRight - textX);
   textAt(renderer, SMALL_FONT_ID, textX, top + 31, fittedLabel.c_str(), ink);
 
@@ -652,9 +659,8 @@ void FlyleafHomeUi::drawDesk(UiScreen& screen, const Box& area, const Action sel
     } else {
       snprintf(date, sizeof(date), "%d %s", drawn.clock.day, monthName(drawn.clock.month));
     }
-    char dateCaps[sizeof(date)];
-    flyleafstyle::asciiCapitals(date, dateCaps, sizeof(dateCaps));
-    flyleafstyle::sectionLabel(renderer, SMALL_FONT_ID, l.left, l.dateBaseline, dateCaps, leftWidth);
+    flyleafstyle::fitInPlace(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, date, sizeof(date), leftWidth);
+    textAt(renderer, SMALL_FONT_ID, l.left, l.dateBaseline, date);
   }
   textAt(renderer, CLOCK_50_FONT_ID, l.left, l.clockBaseline, drawn.clock.digits);
   if (drawn.clock.suffix[0] != '\0') {

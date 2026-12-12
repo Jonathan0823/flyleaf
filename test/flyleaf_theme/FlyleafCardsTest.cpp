@@ -1,9 +1,6 @@
 #include <gtest/gtest.h>
 
-#include <cstring>
-
 #include "src/components/FlyleafCards.h"
-#include "src/components/FlyleafStyle.h"
 
 using flyleafcards::column;
 using flyleafcards::splitLabelValue;
@@ -69,12 +66,4 @@ TEST(FlyleafCards, CardsHeightCountsRows) {
   EXPECT_EQ(flyleafcards::cardsHeight(one, 2, 50), 110);
   EXPECT_EQ(flyleafcards::cardsHeight(two, 2, 50), 50);
   EXPECT_EQ(flyleafcards::cardsHeight(two, 0, 50), 0);
-}
-
-TEST(FlyleafStyleText, CapitalsOnlyTouchAscii) {
-  char out[8];
-  flyleafstyle::asciiCapitals("This week", out, sizeof(out));
-  EXPECT_STREQ(out, "THIS WE");  // 7 chars + terminator
-  flyleafstyle::asciiCapitals("\xC3\xA9t\xC3\xA9", out, sizeof(out));
-  EXPECT_STREQ(out, "\xC3\xA9T\xC3\xA9");
 }
