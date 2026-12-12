@@ -236,7 +236,7 @@ ExpensesActivity::Layout ExpensesActivity::layout() {
   const int stackedWeekdayY = y;
   y += l.weekdayH;
   constexpr int kMaxWeekRows = 6;
-  const int below = l.legendH + gap * 2 + l.headingH + l.rowH;
+  const int below = l.legendH + gap * 2 + 2 + l.headingH + l.rowH;  // 2: the rule above the heading (headingY)
   l.sideBySide = l.listBottom - y - below < kMaxWeekRows * minCell;
 
   if (!l.sideBySide) {
