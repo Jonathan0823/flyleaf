@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 
+#include "LinkedCheck.h"
 #include "records/RecordId.h"
 
 namespace habits {
@@ -37,7 +38,7 @@ bool HabitList::rebuildCache() {
   const bool ok = fillCache();
   if (isDefaultFile) {
     const bool any = std::any_of(cache.begin(), cache.end(), [](const Habit& h) { return h.link != Link::None; });
-    linkedState = !ok ? LinkedState::Unknown : any ? LinkedState::Some : LinkedState::None;
+    habitlinker::noteHabitFile(ok, any);
   }
   return ok;
 }
@@ -70,7 +71,7 @@ bool HabitList::load() {
   if (isLoaded && !rebuildCache()) isLoaded = false;
   if (!isLoaded) {
     cache.clear();
-    if (isDefaultFile) linkedState = LinkedState::Unknown;
+    if (isDefaultFile) habitlinker::noteHabitFile(false, false);
   }
   return isLoaded;
 }

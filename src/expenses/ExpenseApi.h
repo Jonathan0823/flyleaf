@@ -31,13 +31,22 @@ using Sink = void (*)(void* context, std::string_view piece);
 // {"month","total","expenses":[...]} in pieces: a month can be too big to build as one string.
 void listJson(const MonthExpenses& month, Sink sink, void* context);
 
-// 201 + the new Expense; 400 bad input; 409 no_clock; 413 / 5xx storage. `random` is 30 bits.
-Response create(ExpenseLog& log, std::string_view body, const tasks::DayContext& ctx, uint32_t random);
+// What a save did to the Expense's Day, set by create() and update() once the save worked, even when the reply is
+// only {"id","saved":true} because the read-back failed. The Linked Habit check takes it from here.
+struct SavedDay {
+  int64_t day = 0;          // the Day the Expense is on now
+  int64_t previousDay = 0;  // the Day it was on before (create: the same as `day`)
+};
+
+// 201 + the new Expense; 400 bad input; 409 no_clock; 413 / 5xx storage. `random` is 30 bits. `savedDay` (if given)
+// is set when the Expense was saved, whatever the reply holds.
+Response create(ExpenseLog& log, std::string_view body, const tasks::DayContext& ctx, uint32_t random,
+                SavedDay* savedDay = nullptr);
 // 200 + the updated Expense; 400 / 403 newer_schema / 404 / 409 stale or no_clock / 413 / 5xx. `year`/`month` is
-// where the Expense is now (before any move). `dayChanged` (if given) is set true only when a 200 save put the
-// Expense on a different Day than it had.
+// where the Expense is now (before any move). `savedDay` (if given) is set when the edit was saved, whatever the reply
+// holds; day equals previousDay unless the edit moved the Expense.
 Response update(ExpenseLog& log, int year, int month, std::string_view id, std::string_view body,
-                const tasks::DayContext& ctx, bool* dayChanged = nullptr);
+                const tasks::DayContext& ctx, SavedDay* savedDay = nullptr);
 // 200 {"deleted":true,"id"}; `clientUpdated` is the optional "u" (0 = none).
 Response remove(ExpenseLog& log, int year, int month, std::string_view id, int64_t clientUpdated,
                 const tasks::DayContext& ctx);

@@ -32,23 +32,20 @@ enum class TickResult : uint8_t {
 TickResult setTick(HabitList& list, TickBook& book, const std::string& habitId, int64_t day, bool on, bool automatic,
                    const tasks::DayContext& ctx, int64_t newestTickDay, uint32_t random);
 
-// Where a Day's session totals come from (firmware: the Reading and Focus logs, one Day's bounds).
+// Where a Day's session totals come from (the Reading and Focus logs, one Day's bounds: habitlinker::totalsFor).
 struct DayTotals {
   std::function<bool(int64_t day, uint32_t& minutes)> readMinutes;      // false = could not read
   std::function<bool(int64_t day, uint32_t& sessions)> focusCompleted;  // false = could not read
 };
 
-// Runs after a Reading Session (kind = Reading) or a Focus Session (kind = Focus) was saved; never on a timer.
-// Checks only the Habits linked to that kind, for the Day the session STARTED in (a session over midnight
-// counts for the Day before), and ticks those that reached their amount and have no Tick or held one.
-// Returns how many Habits were ticked.
-size_t applyLinkedHabits(HabitList& list, TickBook& book, Link kind, int64_t sessionStart, const tasks::DayContext& ctx,
-                         const DayTotals& totals, uint32_t random);
+// How much of a Linked Habit's amount a Day has reached: Reading minutes, completed Focus Sessions, or (for an
+// Expense) the count of 1 that the save just made. False = could not read.
+using AmountFn = std::function<bool(uint32_t& amount)>;
 
-// Runs after an Expense was saved on `day` (a new Expense, or one moved onto that Day; never on a timer). Ticks the
-// Habits linked to Expenses that have no Tick on `day` and no held undo: the first Expense of a Day is enough.
-// A Day in the future or before the Habit existed is left alone. Returns how many Habits were ticked.
-size_t applyExpenseLinkedHabits(HabitList& list, TickBook& book, int64_t day, const tasks::DayContext& ctx,
-                                uint32_t random);
+// The one tick loop of the Linked Habit check (habitlinker::check). Ticks the Habits linked to `kind` that reach
+// their amount on `day` and have no Tick and no held undo there; setTick refuses a Day in the future or before
+// the Habit existed. `amount` is read once, and only when such a Habit exists. Returns how many were ticked.
+size_t tickLinkedHabits(HabitList& list, TickBook& book, Link kind, int64_t day, const AmountFn& amount,
+                        const tasks::DayContext& ctx, uint32_t random);
 
 }  // namespace habits
