@@ -9,6 +9,7 @@
 #include "activities/RenderLock.h"
 #include "focus/FocusService.h"
 #include "records/SdRecordIo.h"
+#include "tasks/TaskTickNotice.h"
 #include "util/LocalUtcOffset.h"
 #include "util/TaskDueText.h"
 
@@ -22,12 +23,6 @@ size_t titleBytes(const records::PsramString& title) {
   return n;
 }
 }  // namespace
-
-std::string DeskTasks::noticeText(const tasks::TaskList::Result result, const std::optional<int64_t>& rolledDue) const {
-  if (result == tasks::TaskList::Result::NoClock) return tr(STR_TASKS_SET_CLOCK_FIRST);
-  if (result != tasks::TaskList::Result::Ok || !rolledDue) return "";
-  return taskNextDueText(*rolledDue, day);
-}
 
 std::string DeskTasks::takeNotice() {
   std::string out;
@@ -63,14 +58,19 @@ DeskTasks::TickResult DeskTasks::tick(const int slot) {
   std::optional<int64_t> rolledDue;  // set only when a recurring Task rolled forward
   const auto result = list.tick(id, day, &rolledDue);
   const bool ok = result == tasks::TaskList::Result::Ok;
-  const std::string text = noticeText(result, rolledDue);
-  if (!ok && result != tasks::TaskList::Result::NoClock) LOG_ERR("HOME", "Could not tick the Task");
+  const std::string text = taskTickNoticeText(tasks::tickNotice(result, rolledDue), day);
+  if (!ok && result != tasks::TaskList::Result::NoClock && result != tasks::TaskList::Result::NotFound) {
+    LOG_ERR("HOME", "Could not tick the Task");
+  }
   pick();
   {
     RenderLock lock;
     notice = text;
   }
-  if (result == tasks::TaskList::Result::NoClock) return TickResult::Ignored;  // nothing failed: the notice says why
+  // Nothing failed on NoClock (the notice says why) or NotFound (the Task is gone; the rows were picked again).
+  if (result == tasks::TaskList::Result::NoClock || result == tasks::TaskList::Result::NotFound) {
+    return TickResult::Ignored;
+  }
   return ok ? TickResult::Ticked : TickResult::Failed;
 }
 

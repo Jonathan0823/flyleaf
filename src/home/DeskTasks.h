@@ -6,6 +6,7 @@
 #include <string>
 
 #include "tasks/TaskList.h"
+#include "tasks/TaskTickNotice.h"
 
 // The desk Home's Today block (#58): up to two of Today's Tasks, as plain strings the screen can draw without
 // touching the Task list. Firmware glue over the host-tested rules (tasks::todayRows); the loop task owns it.
@@ -39,13 +40,12 @@ class DeskTasks {
 
   int count() const { return shown; }
   const Row& row(const int slot) const { return rows[slot]; }
-  // The one-line message the last tick left ("Next: Fri 4 Dec" after a recurring Task rolled, "Set the clock first"
-  // without a clock), handed over once; empty when there is none. Called by the render task (it holds the lock).
+  // The one-line message the last tick left ("Next: Fri 4 Dec" after a recurring Task rolled, or the reason it failed),
+  // handed over once; empty when there is none. Called by the render task (it holds the lock).
   std::string takeNotice();
 
  private:
   void refreshDay();
-  std::string noticeText(tasks::TaskList::Result result, const std::optional<int64_t>& rolledDue) const;
   void pick();  // under the render lock: the screen reads the rows
 
   tasks::TaskList list;
