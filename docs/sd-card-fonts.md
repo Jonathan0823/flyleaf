@@ -103,8 +103,10 @@ its same-size SD font. Non-Latin book names therefore appear at the same size
 as the Latin text around them. A `.cpfont` family must contain files at sizes
 **8, 10 and 12** for this UI fallback (in addition to the reader sizes 12–18) —
 **missing these is the most common reason non-Latin UI text still shows
-replacement boxes even though the book itself renders fine.** Any missing UI
-size keeps showing boxes for that script at that size. Direct TTF/OTF/TTC
+replacement boxes even though the book itself renders fine.** Those are the
+sizes of the Normal Interface Text Size; Small (7/9/11 pt) and Large (10/12/14
+pt) use the nearest size within 1 pt, so Small takes 8, 8 and 10. A UI size with
+no file that close keeps showing boxes for that script. Direct TTF/OTF/TTC
 families use the same file at all three UI sizes.
 
 These UI sizes only take effect if the reader-size font also matches one of

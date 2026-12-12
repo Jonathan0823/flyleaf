@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <iterator>
 
 #include "CrossPointSettings.h"
@@ -254,13 +255,20 @@ void SdCardFontSystem::setupUiFallbacks(GfxRenderer& renderer) {
   }
 
   for (const auto& ui : uiFontSizes()) {
+    // Families ship even UI sizes (8/10/12), so the Small tier's 7/9/11 take the nearest
+    // file within 1 pt. Anything further off would not fit the row and stays unregistered.
+    const auto* file = family->findNearestSize(ui.pointSize);
+    if (!file || std::abs(static_cast<int>(file->pointSize) - static_cast<int>(ui.pointSize)) > 1) {
+      LOG_DBG("SDFS", "No SD size near %u pt for UI fallback in %s", ui.pointSize, familyName.c_str());
+      continue;
+    }
     // Use the persisted CSS variant id so UI and reader text share one prewarm set.
-    const int id = variantFontId(manager_.getFontId(familyName), ui.pointSize);
-    const int sdFontId = manager_.loadFamilyExtraSize(*family, renderer, ui.pointSize, id);
+    const int id = variantFontId(manager_.getFontId(familyName), file->pointSize);
+    const int sdFontId = manager_.loadFamilyExtraSize(*family, renderer, file->pointSize, id);
     if (sdFontId != 0) {
       renderer.setFallbackFont(ui.fontId, sdFontId);
     } else {
-      LOG_DBG("SDFS", "No %u pt SD glyphs for UI fallback in %s", ui.pointSize, familyName.c_str());
+      LOG_DBG("SDFS", "Could not load %u pt UI fallback from %s", file->pointSize, familyName.c_str());
     }
   }
 }
