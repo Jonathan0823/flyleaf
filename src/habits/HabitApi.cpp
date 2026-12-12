@@ -8,6 +8,7 @@ namespace habits::api {
 
 using records::api::error;
 using records::api::Get;
+using records::api::readClientUpdated;
 
 namespace {
 
@@ -44,40 +45,8 @@ bool notReady(const HabitList& list, Response& out) {
   return true;
 }
 
-bool readClientUpdated(std::string_view body, int64_t& u, Response& out) {
-  u = 0;
-  const Get g = records::api::getInt(body, "u", u);
-  if (g == Get::Missing) return true;
-  if (g != Get::Ok || !records::api::clientUpdatedValid(u)) {
-    out = error(400, "bad_u", "u must be an updated time in UTC epoch seconds");
-    return false;
-  }
-  return true;
-}
-
 bool readTitle(std::string_view body, bool required, std::optional<std::string>& title, Response& out) {
-  std::string text;
-  const Get g = records::api::getString(body, "title", text);
-  if (g == Get::Missing) {
-    if (!required) return true;
-    out = error(400, "bad_title", "title is required");
-    return false;
-  }
-  if (g != Get::Ok) {
-    out = error(400, "bad_title", "title must be a string");
-    return false;
-  }
-  if (text.find('\0') != std::string::npos) {  // the row labels are C strings and would cut the title
-    out = error(400, "bad_title", "title must not contain NUL");
-    return false;
-  }
-  std::string clean = tasks::cleanTitle(text);
-  if (clean.empty()) {
-    out = error(400, "bad_title", "Title is empty");
-    return false;
-  }
-  title = std::move(clean);
-  return true;
+  return records::api::readTitle(body, required, tasks::cleanTitle, title, out);
 }
 
 // What the body says about the link. `present`: "link" or "amount" was sent. `link`/`amount` are the
