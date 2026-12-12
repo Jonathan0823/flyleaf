@@ -25,8 +25,8 @@
 
 <p align="center">
   <img src="docs/images/screenshots/home.png" width="240" alt="Home screen with the clock, Continue Reading, the Pomodoro card and app tiles">
-  <img src="docs/images/screenshots/today.png" width="240" alt="Today planner with Habits, week dots and streaks, then Overdue and Today Tasks">
-  <img src="docs/images/screenshots/pomodoro.png" width="240" alt="Pomodoro focus timer dial">
+  <img src="docs/images/screenshots/today.png" width="240" alt="Today planner with Habits, each with a week of dots and a streak, then an overdue Task">
+  <img src="docs/images/screenshots/pomodoro.png" width="240" alt="Pomodoro focus timer with 20 minutes left">
 </p>
 
 ## Why Flyleaf
@@ -37,6 +37,8 @@ focus timer, a daily planner, habits and a spending log, all on the same calm sc
 
 - **Reading comes first.** Nothing gets between you and your book. The extras live around the reader, not in it.
 - **Offline by design.** Everything works without Wi-Fi or an account. Your data is plain files on the SD card.
+- **Text at your size.** Menus use Noto Sans, the reader's default font, and **Settings → Display → Interface Text
+  Size** makes them Small, Normal or Large. The book's text size is a separate setting.
 - **Phone when you want it.** Turn on Wi-Fi and manage Tasks, Habits and Expenses from a browser.
 
 ## Features
@@ -46,9 +48,12 @@ focus timer, a daily planner, habits and a spending log, all on the same calm sc
     <td width="55%">
       <h3>📖 Read</h3>
       Everything the CrossPoint reader does: EPUB with hyphenation, footnotes, custom fonts, dictionaries, highlights
-      and OTA updates. Flyleaf adds <b>reading stats</b>, so you can see how long you read each day and each book.
+      and OTA updates. Flyleaf adds <b>reading stats</b>, so you can see how much you read today and this week.
     </td>
-    <td align="center"><img src="docs/images/screenshots/reader.png" width="220" alt="An EPUB page in the reader"></td>
+    <td align="center">
+      <img src="docs/images/screenshots/reader.png" width="160" alt="An EPUB page in the reader">
+      <img src="docs/images/screenshots/reading-stats.png" width="160" alt="Reading stats: time and pages for today and this week">
+    </td>
   </tr>
   <tr>
     <td>
@@ -56,7 +61,7 @@ focus timer, a daily planner, habits and a spending log, all on the same calm sc
       A <b>Pomodoro timer</b> with work and break phases and a sound when each phase ends. It keeps running while you
       read, and its card on Home shows the time left at a glance.
     </td>
-    <td align="center"><img src="docs/images/screenshots/pomodoro.png" width="220" alt="Pomodoro focus timer dial"></td>
+    <td align="center"><img src="docs/images/screenshots/pomodoro.png" width="220" alt="Pomodoro focus timer with 20 minutes left"></td>
   </tr>
   <tr>
     <td>
