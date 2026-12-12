@@ -31,6 +31,7 @@
 #include "reading/ClockHint.h"
 #include "reading/ReadingLog.h"
 #include "records/SdRecordIo.h"
+#include "tasks/TaskTickNotice.h"
 #include "util/LocalUtcOffset.h"
 #include "util/TaskDueText.h"
 
@@ -849,10 +850,11 @@ void TasksActivity::toggleDone(int taskIndex) {
     rebuildRowsLocked();
   }
   finishEdit();
-  showResult(result);
-  if (result == TaskResult::Ok && rolledDue) {
-    const std::string next = taskNextDueText(*rolledDue, day);
-    showMessageText(next.c_str());
+  if (ticked || !done) {
+    showResult(result);  // un-ticking
+  } else {
+    const std::string text = taskTickNoticeText(tasks::tickNotice(result, rolledDue), day);
+    if (!text.empty()) showMessageText(text.c_str());
   }
   requestUpdate();
 }
