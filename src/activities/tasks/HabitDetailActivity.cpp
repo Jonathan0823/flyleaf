@@ -245,6 +245,25 @@ void HabitDetailActivity::changeMonth(int delta) {
 }
 
 void HabitDetailActivity::tapDay(const int64_t dayToChange) {
+  if (today.valid && !book.prepared(today.today)) {
+    // An earlier read failed. Read again into the spare book, so no file is read for this under the lock.
+    staging.clear();
+    staging.ticked(habitId, dayToChange);  // the shown month
+    staging.prepare(today.today);
+    const bool ok = !staging.readFailed();
+    {
+      RenderLock lock(*this);
+      if (ok) {
+        book.swap(staging);
+      } else {
+        status = tr(STR_HABITS_SAVE_FAILED);
+      }
+    }
+    if (!ok) {
+      requestUpdate();
+      return;
+    }
+  }
   habits::TickResult result;
   {
     RenderLock lock(*this);

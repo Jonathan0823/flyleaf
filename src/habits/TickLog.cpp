@@ -238,7 +238,7 @@ const MonthTicks* TickBook::peek(int year, int month, MonthTicks& scratch) {
 }
 
 int64_t TickBook::newestDay(int64_t today) {
-  if (newestKnown && newestToday == today) return newest;
+  if (prepared(today)) return newest;
   int y = 0, m = 0, d = 0;
   tasks::civilOfDay(today, y, m, d);
   int64_t found = kNoDay;

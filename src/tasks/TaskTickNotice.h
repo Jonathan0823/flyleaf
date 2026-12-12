@@ -16,7 +16,7 @@ struct TickNotice {
     Newer,       // the Tasks file was written by newer firmware
     Limit,       // the open-Task limit
     SaveFailed,  // the Tasks file could not be read or written
-    NoMemory,    // out of memory: the file is unchanged
+    NoMemory,    // out of memory: the list must be opened again; the change may already be saved
   };
   Kind kind = Kind::None;
   int64_t dueDay = 0;  // only for NextDue

@@ -536,12 +536,15 @@ void TasksActivity::toggleHabit(int habitIndex) {
   const std::string id(habit.id.data(), habit.id.size());  // copied: the list is rebuilt below
   const bool on = !habitInfo[habitIndex].ticked;
   refreshClock();
-  habits::TickResult result;
+  // Normally cached by refreshHabitInfo(); after a failed read it is read again here, before the render lock.
+  const bool newestKnown = !day.valid || tickBook.prepare(day.today);
+  habits::TickResult result = habits::TickResult::ReadFailed;
   {
-    // The Tick files this touches are already cached by refreshHabitInfo(); the write is the only SD access.
     RenderLock lock(*this);
-    result =
-        habits::setTick(habitList, tickBook, id, day.today, on, /*automatic=*/false, day, esp_random() & 0x3FFFFFFFu);
+    if (newestKnown) {
+      result =
+          habits::setTick(habitList, tickBook, id, day.today, on, /*automatic=*/false, day, esp_random() & 0x3FFFFFFFu);
+    }
     dropRowsLocked();  // the Habit list may have been rebuilt (best streak): the rows point into it
   }
   refreshHabitInfo();

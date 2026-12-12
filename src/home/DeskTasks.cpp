@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <utility>
 
 #include "activities/RenderLock.h"
 #include "day/Day.h"
@@ -58,15 +59,11 @@ DeskTasks::TickResult DeskTasks::tick(const int slot) {
   std::optional<int64_t> rolledDue;  // set only when a recurring Task rolled forward
   const auto result = list.tick(id, day, &rolledDue);
   const bool ok = result == tasks::TaskList::Result::Ok;
-  const std::string text = taskTickNoticeText(tasks::tickNotice(result, rolledDue), day);
+  std::string text = taskTickNoticeText(tasks::tickNotice(result, rolledDue), day);
   if (!ok && result != tasks::TaskList::Result::NoClock && result != tasks::TaskList::Result::NotFound) {
     LOG_ERR("HOME", "Could not tick the Task");
   }
-  pick();
-  {
-    RenderLock lock;
-    notice = text;
-  }
+  pick(std::move(text));
   // Nothing failed on NoClock (the notice says why) or NotFound (the Task is gone; the rows were picked again).
   if (result == tasks::TaskList::Result::NoClock || result == tasks::TaskList::Result::NotFound) {
     return TickResult::Ignored;
@@ -74,11 +71,14 @@ DeskTasks::TickResult DeskTasks::tick(const int slot) {
   return ok ? TickResult::Ticked : TickResult::Failed;
 }
 
-void DeskTasks::pick() {
+void DeskTasks::pick(std::string tickText) {
   const auto today = tasks::todayRows(list.tasks(), day);
   RenderLock lock;  // the render task reads the rows; building them first keeps the locked part short
   shown = 0;
   drawnCurrent = false;
+  // Set together with the rows, so the render that shows them also shows the message. An empty text never drops a
+  // message still waiting for its render.
+  if (!tickText.empty()) notice = std::move(tickText);
   for (const auto& entry : today) {
     if (shown >= kMax) break;
     const tasks::Task& task = list.tasks()[entry.index];

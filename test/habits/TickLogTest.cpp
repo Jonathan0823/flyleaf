@@ -233,7 +233,10 @@ TEST(TickBook, TheNewestDayIsRememberedForTheDayItWasAskedFor) {
   ASSERT_TRUE(log.load(2026, 9, sep));
   log.set(sep, kHabit, day(2026, 9, 3), true, false, kNow, 1);
   TickBook book(log);
+  EXPECT_FALSE(book.prepared(day(2026, 9, 21)));
   EXPECT_EQ(book.newestDay(day(2026, 9, 21)), day(2026, 9, 3));
+  EXPECT_TRUE(book.prepared(day(2026, 9, 21)));
+  EXPECT_FALSE(book.prepared(day(2026, 9, 22)));
   io.readAllCalls = 0;
   EXPECT_EQ(book.newestDay(day(2026, 9, 21)), day(2026, 9, 3));
   EXPECT_EQ(io.readAllCalls, 0);
@@ -283,6 +286,7 @@ TEST(TickBook, AnUnreadMonthIsNotRememberedAndTheShownMonthStays) {
   EXPECT_FALSE(book.ticked(kHabit, day(2026, 8, 5)));  // August is shown
   io.failReads = true;
   EXPECT_EQ(book.newestDay(day(2026, 9, 21)), kNewestUnknown);
+  EXPECT_FALSE(book.prepared(day(2026, 9, 21)));
   EXPECT_TRUE(book.readFailed());
   io.failReads = false;
   io.reads.clear();

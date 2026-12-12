@@ -47,16 +47,18 @@ Outcome check(records::RecordIo& io, const tasks::DayContext& ctx, const Saved& 
   if (!list.load() || list.habits().empty()) return outcome;
 
   const int64_t day = isExpense ? saved.day : habits::sessionDay(saved.sessionStart);
-  const habits::DayTotals totals = totalsFor(io, localday::boundsOfDay(day));
+  habits::DayTotals totals;  // filled only for a session: an Expense needs no totals, and filling them allocates
   habits::Link kind = habits::Link::Expense;
   habits::AmountFn amount = [](uint32_t& count) {
     count = habits::kExpenseLinkAmount;  // the Expense that was just saved is the one the Day needs
     return true;
   };
   if (saved.kind == Saved::Kind::ReadingSession) {
+    totals = totalsFor(io, localday::boundsOfDay(day));
     kind = habits::Link::Reading;
     amount = [&totals, day](uint32_t& minutes) { return totals.readMinutes && totals.readMinutes(day, minutes); };
   } else if (saved.kind == Saved::Kind::FocusSession) {
+    totals = totalsFor(io, localday::boundsOfDay(day));
     kind = habits::Link::Focus;
     amount = [&totals, day](uint32_t& sessions) {
       return totals.focusCompleted && totals.focusCompleted(day, sessions);

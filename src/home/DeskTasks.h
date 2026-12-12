@@ -46,7 +46,9 @@ class DeskTasks {
 
  private:
   void refreshDay();
-  void pick();  // under the render lock: the screen reads the rows
+  // Picks the rows and leaves `tickText` (the tick's message, empty for none) for the render that shows them. Takes the
+  // render lock itself: the screen reads both.
+  void pick(std::string tickText = {});
 
   tasks::TaskList list;
   tasks::DayContext day;

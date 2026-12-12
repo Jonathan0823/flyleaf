@@ -95,6 +95,8 @@ class TickBook {
   // setTick calls it itself; screens call prepare() before taking the render lock so that no read happens in it.
   int64_t newestDay(int64_t today);
   bool prepare(int64_t today) { return newestDay(today) != kNewestUnknown; }
+  // True when newestDay(today) answers from memory, without a read.
+  bool prepared(int64_t today) const { return newestKnown && newestToday == today; }
   TickLog::Result set(std::string_view habit, int64_t day, bool on, bool automatic, int64_t now, uint32_t random);
   // Forget everything cached (the files may have changed: Transfer, a new Day).
   void clear();
