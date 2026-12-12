@@ -49,10 +49,10 @@
 #include "day/Day.h"
 #include "expenses/CategoryApi.h"
 #include "expenses/ExpenseApi.h"
-#include "focus/FocusLog.h"
 #include "focus/FocusService.h"
 #include "habits/HabitApi.h"
 #include "habits/HabitLinker.h"
+#include "habits/LinkedCheck.h"
 #include "html/ArtworkPageHtml.generated.h"
 #include "html/ExpensesPageHtml.generated.h"
 #include "html/FilesPageHtml.generated.h"
@@ -72,7 +72,6 @@
 #include "html/js/epub_optimizerJs.generated.h"
 #include "html/js/jszip_minJs.generated.h"
 #include "html/js/plugin_hostJs.generated.h"
-#include "reading/ReadingLog.h"
 #include "records/SdRecordIo.h"
 #include "tasks/TaskApi.h"
 #include "util/BookCacheUtils.h"
@@ -1725,19 +1724,8 @@ struct HabitsApiOps {
     records::RecordIo& io = records::SdRecordIo::instance();
     habits::TickLog ticks(io);
     habits::TickBook book(ticks);
-    // Today's Reading minutes and Focus Sessions, read from the same logs and Day bounds as the Linked Habit check.
-    const localday::DayBounds bounds = localday::boundsAt(now);
-    const int64_t from = bounds.from;
-    const int64_t to = bounds.to;
-    habits::DayTotals totals;
-    totals.readMinutes = [&](int64_t, uint32_t& minutes) {
-      const reading::ReadingLog log(io);
-      return log.minutesRead(from, to, minutes);
-    };
-    totals.focusCompleted = [&](int64_t, uint32_t& sessions) {
-      const focuslog::FocusLog log(io);
-      return log.completedBetween(from, to, sessions);
-    };
+    // Today's Reading minutes and Focus Sessions, from the same place as the Linked Habit check.
+    const habits::DayTotals totals = habitlinker::totalsFor(io, localday::boundsAt(now));
     habits::api::listJson(list, book, localday::contextAt(now), sink, totals);
   }
   static records::api::Response create(List& list, std::string_view body, int64_t now, uint32_t random) {
@@ -1882,17 +1870,6 @@ void CrossPointWebServer::handleExpensesPage() const {
   sendStaticContent(server.get(), ExpensesPageHtml, sizeof(ExpensesPageHtml), ExpensesPageHtmlETag, "text/html");
 }
 
-namespace {
-// An Expense was saved (its JSON is `expenseJson`): tick the Habits linked to Expenses on its Day.
-void tickExpenseHabits(const std::string& expenseJson) {
-  std::string dayText;
-  int64_t day = 0;
-  if (records::fieldString(expenseJson, "day", dayText) && tasks::parseDay(dayText, day)) {
-    habitlinker::onExpenseSaved(day);
-  }
-}
-}  // namespace
-
 // /api/expenses: one month at a time (?month=YYYY-MM, default this month). Expenses live in one file per month,
 // so PUT and DELETE also take the month the Expense is in now (?month=). Logic in expenses/ExpenseApi.
 void CrossPointWebServer::handleExpensesApi() const {
@@ -1987,20 +1964,22 @@ void CrossPointWebServer::handleExpensesApi() const {
   const String body = server->arg("plain");
   const std::string_view text(body.c_str(), body.length());
   if (method == HTTP_POST) {
-    const records::api::Response created = expenses::api::create(log, text, ctx, esp_random() & kRandomMask);
+    expenses::api::SavedDay saved;
+    const records::api::Response created = expenses::api::create(log, text, ctx, esp_random() & kRandomMask, &saved);
     reply(created);
-    if (created.status == 201) tickExpenseHabits(created.body);
+    // The Day comes from the save, not from the reply: a save that could not be read back still counts.
+    if (created.status == 201) habitlinker::onExpenseSaved(saved.day);
     return;
   }
   if (id.empty() || !server->hasArg("month")) {
     reply(records::api::error(400, "missing_id", "PUT needs ?id= and ?month="));
     return;
   }
-  bool dayChanged = false;
-  const records::api::Response updated = expenses::api::update(log, year, month, id, text, ctx, &dayChanged);
+  expenses::api::SavedDay saved;
+  const records::api::Response updated = expenses::api::update(log, year, month, id, text, ctx, &saved);
   reply(updated);
-  // Only a Day change can put an Expense on a new Day; other edits stay where they were.
-  if (updated.status == 200 && dayChanged) tickExpenseHabits(updated.body);
+  // The check decides whether the Day is new: other edits stay where they were and tick nothing.
+  if (updated.status == 200) habitlinker::onExpenseSaved(saved.day, saved.previousDay);
 }
 
 // /api/expense-categories: GET the list, POST add, PUT ?id= rename, PUT (no id) reorder, DELETE ?id=. Logic in

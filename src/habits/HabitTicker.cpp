@@ -84,21 +84,20 @@ TickResult setTick(HabitList& list, TickBook& book, const std::string& habitId, 
   return TickResult::Ok;
 }
 
-size_t applyLinkedHabits(HabitList& list, TickBook& book, Link kind, int64_t sessionStart, const tasks::DayContext& ctx,
-                         const DayTotals& totals, uint32_t random) {
-  if (!ctx.valid || kind == Link::None || kind == Link::Expense) return 0;  // Expenses: applyExpenseLinkedHabits
-  const int64_t day = sessionDay(sessionStart);
+size_t tickLinkedHabits(HabitList& list, TickBook& book, Link kind, int64_t day, const AmountFn& amount,
+                        const tasks::DayContext& ctx, uint32_t random) {
+  if (!ctx.valid || kind == Link::None) return 0;
 
   // Only the Habits of this kind; their ids are copied because ticking may rebuild the list.
   // Out of memory: nothing is ticked (no Tick was changed yet).
   const std::unique_ptr<IdSnapshot> ids = IdSnapshot::make(list, kind);
   if (!ids || ids->count == 0) return 0;
 
-  uint32_t minutes = 0;
-  uint32_t sessions = 0;
-  const bool haveTotal = kind == Link::Reading ? (totals.readMinutes && totals.readMinutes(day, minutes))
-                                               : (totals.focusCompleted && totals.focusCompleted(day, sessions));
-  if (!haveTotal) return 0;
+  uint32_t reached = 0;
+  if (!amount || !amount(reached)) return 0;
+  const uint32_t minutes = kind == Link::Reading ? reached : 0;
+  const uint32_t sessions = kind == Link::Focus ? reached : 0;
+  const uint32_t expenses = kind == Link::Expense ? reached : 0;
 
   book.resetFailure();
   const int64_t newest = book.newestDay(ctx.today);
@@ -110,34 +109,7 @@ size_t applyLinkedHabits(HabitList& list, TickBook& book, Link kind, int64_t ses
     book.resetFailure();
     const TickState state = book.state(id, day);
     if (book.readFailed()) continue;  // an unread state could hide an undone Tick: never auto-tick on it
-    if (!shouldAutoTick(*h, minutes, sessions, state)) continue;
-    if (setTick(list, book, id, day, true, true, ctx, newest, random + static_cast<uint32_t>(ticked)) ==
-        TickResult::Ok) {
-      ++ticked;
-    }
-  }
-  return ticked;
-}
-
-size_t applyExpenseLinkedHabits(HabitList& list, TickBook& book, int64_t day, const tasks::DayContext& ctx,
-                                uint32_t random) {
-  if (!ctx.valid) return 0;
-  // Copied: ticking may rebuild the list. Out of memory: nothing is ticked.
-  const std::unique_ptr<IdSnapshot> ids = IdSnapshot::make(list, Link::Expense);
-  if (!ids || ids->count == 0) return 0;
-
-  book.resetFailure();
-  const int64_t newest = book.newestDay(ctx.today);
-  size_t ticked = 0;
-  for (size_t n = 0; n < ids->count; ++n) {
-    const std::string id(ids->ids[n], records::kIdLength);
-    const Habit* h = list.find(id);
-    if (h == nullptr) continue;
-    book.resetFailure();
-    const TickState state = book.state(id, day);
-    if (book.readFailed()) continue;  // an unread state could hide an undone Tick: never auto-tick on it
-    // The Expense that was just saved is the one the Day needs.
-    if (!shouldAutoTick(*h, 0, 0, state, kExpenseLinkAmount)) continue;
+    if (!shouldAutoTick(*h, minutes, sessions, state, expenses)) continue;
     if (setTick(list, book, id, day, true, true, ctx, newest, random + static_cast<uint32_t>(ticked)) ==
         TickResult::Ok) {
       ++ticked;
