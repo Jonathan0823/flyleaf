@@ -89,8 +89,9 @@ class TickBook {
   // The newest Tick Day in `today`'s month and the next one (a clock set back shows up there). Returns
   // kNewestUnknown when one of those files could not be read: the check cannot be trusted then, and nothing is
   // remembered, so the next call reads again. The answer is remembered for that `today`, follows swap(), is
-  // forgotten by clear() and kept up to date by set(), so ticking never has to ask again. A month that is not
-  // cached is read into a scratch copy, so this never pushes a cached month (the one on screen) out.
+  // forgotten by clear() and kept up to date by set(), so ticking never has to ask again. Today's month
+  // takes a free slot; any other uncached month is read into a scratch copy, so this never pushes a cached month (the
+  // one on screen) out.
   // setTick calls it itself; screens call prepare() before taking the render lock so that no read happens in it.
   int64_t newestDay(int64_t today);
   bool prepare(int64_t today) { return newestDay(today) != kNewestUnknown; }

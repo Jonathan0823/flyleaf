@@ -293,6 +293,19 @@ TEST(TickBook, AnUnreadMonthIsNotRememberedAndTheShownMonthStays) {
   EXPECT_TRUE(io.reads.empty());
 }
 
+TEST(TickBook, LookingUpTheNewestDayKeepsTodaysMonthInAFreeSlot) {
+  FakeRecordIo io;
+  TickLog log(io);
+  TickBook book(log);
+  const int64_t today = day(2026, 9, 21);
+  book.ticked(kHabit, day(2026, 7, 5));  // an older month is shown
+  book.newestDay(today);
+  io.readAllCalls = 0;
+  book.ticked(kHabit, today);
+  book.ticked(kHabit, day(2026, 7, 5));
+  EXPECT_EQ(io.readAllCalls, 0);
+}
+
 TEST(TickBook, AFailedReadIsReportedAndReadsAsNotTicked) {
   FakeRecordIo io;
   io.failReads = true;

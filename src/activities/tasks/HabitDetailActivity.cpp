@@ -233,7 +233,8 @@ void HabitDetailActivity::changeMonth(int delta) {
   // Read that month's file into the spare book first, then swap it in under the lock.
   staging.clear();
   staging.ticked(habitId, tasks::dayOfCivil(year, month, 1));
-  staging.prepare(today.today);  // the swapped-in book keeps the newest Tick Day, so a tap reads nothing
+  if (today.valid)
+    staging.prepare(today.today);  // the swapped-in book keeps the newest Tick Day, so a tap reads nothing
   {
     RenderLock lock(*this);
     cal.setMonth(year, month);

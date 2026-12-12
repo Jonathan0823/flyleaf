@@ -249,7 +249,9 @@ int64_t TickBook::newestDay(int64_t today) {
       nm = 1;
       ny++;
     }
-    const MonthTicks* v = peek(ny, nm, scratch);
+    // Today's month is wanted next (Ticks, streaks): keep it when a slot is free, so it is read once.
+    const bool keep = step == 0 && (!filled[0] || !filled[1]);
+    const MonthTicks* v = keep ? view(ny, nm) : peek(ny, nm, scratch);
     if (v == nullptr) return kNewestUnknown;
     const int64_t day = v->newestDay();
     if (day != kNoDay && (found == kNoDay || day > found)) found = day;
