@@ -226,6 +226,73 @@ TEST(TickBook, NewestDayLooksAtThisAndNextMonth) {
   EXPECT_EQ(book.newestDay(day(2026, 11, 2)), kNoDay);
 }
 
+TEST(TickBook, TheNewestDayIsRememberedForTheDayItWasAskedFor) {
+  FakeRecordIo io;
+  TickLog log(io);
+  MonthTicks sep;
+  ASSERT_TRUE(log.load(2026, 9, sep));
+  log.set(sep, kHabit, day(2026, 9, 3), true, false, kNow, 1);
+  TickBook book(log);
+  EXPECT_EQ(book.newestDay(day(2026, 9, 21)), day(2026, 9, 3));
+  io.readAllCalls = 0;
+  EXPECT_EQ(book.newestDay(day(2026, 9, 21)), day(2026, 9, 3));
+  EXPECT_EQ(io.readAllCalls, 0);
+  book.newestDay(day(2026, 9, 22));  // a new Day: read again
+  EXPECT_GT(io.readAllCalls, 0);
+}
+
+TEST(TickBook, SetKeepsTheRememberedNewestDayCurrent) {
+  FakeRecordIo io;
+  TickLog log(io);
+  TickBook book(log);
+  const int64_t today = day(2026, 9, 21);
+  EXPECT_EQ(book.newestDay(today), kNoDay);
+  ASSERT_EQ(book.set(kHabit, day(2026, 9, 5), true, false, kNow, 1), TickLog::Result::Ok);
+  EXPECT_EQ(book.newestDay(today), day(2026, 9, 5));
+  ASSERT_EQ(book.set(kHabit, day(2026, 9, 2), true, false, kNow, 2), TickLog::Result::Ok);
+  EXPECT_EQ(book.newestDay(today), day(2026, 9, 5));
+  ASSERT_EQ(book.set(kHabit, day(2026, 8, 30), true, false, kNow, 3), TickLog::Result::Ok);  // outside the window
+  EXPECT_EQ(book.newestDay(today), day(2026, 9, 5));
+  ASSERT_EQ(book.set(kHabit, day(2026, 9, 5), false, false, kNow, 4), TickLog::Result::Ok);  // undone, still on file
+  EXPECT_EQ(book.newestDay(today), day(2026, 9, 5));
+}
+
+TEST(TickBook, ClearAndSwapHandOverTheNewestDay) {
+  FakeRecordIo io;
+  TickLog log(io);
+  const int64_t today = day(2026, 9, 21);
+  TickBook shown(log), spare(log);
+  ASSERT_EQ(spare.newestDay(today), kNoDay);
+  ASSERT_EQ(spare.set(kHabit, day(2026, 9, 8), true, false, kNow, 1), TickLog::Result::Ok);
+  shown.swap(spare);
+  io.readAllCalls = 0;
+  EXPECT_EQ(shown.newestDay(today), day(2026, 9, 8));
+  EXPECT_EQ(io.readAllCalls, 0);
+  // The spare now holds the old book, which never looked: it reads.
+  EXPECT_EQ(spare.newestDay(today), day(2026, 9, 8));
+  EXPECT_GT(io.readAllCalls, 0);
+  io.files.clear();
+  shown.clear();
+  EXPECT_EQ(shown.newestDay(today), kNoDay);
+}
+
+TEST(TickBook, AnUnreadMonthIsNotRememberedAndTheShownMonthStays) {
+  CountingIo io;
+  TickLog log(io);
+  TickBook book(log);
+  EXPECT_FALSE(book.ticked(kHabit, day(2026, 8, 5)));  // August is shown
+  io.failReads = true;
+  EXPECT_EQ(book.newestDay(day(2026, 9, 21)), kNewestUnknown);
+  EXPECT_TRUE(book.readFailed());
+  io.failReads = false;
+  io.reads.clear();
+  EXPECT_EQ(book.newestDay(day(2026, 9, 21)), kNoDay);  // asked again
+  EXPECT_FALSE(io.reads.empty());
+  io.reads.clear();
+  book.ticked(kHabit, day(2026, 8, 5));
+  EXPECT_TRUE(io.reads.empty());
+}
+
 TEST(TickBook, AFailedReadIsReportedAndReadsAsNotTicked) {
   FakeRecordIo io;
   io.failReads = true;

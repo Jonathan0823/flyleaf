@@ -25,9 +25,11 @@ class FakeRecordIo : public records::RecordIo {
   bool failFileSize = false;  // the size lookup cannot tell whether the file exists
   int fileSizeCalls = 0;
   int readTailCalls = 0;
+  int readAllCalls = 0;
   int ensureDirCalls = 0;
 
   ReadResult readAll(const char* path, size_t cap, records::PsramString& out) override {
+    ++readAllCalls;
     out.clear();
     if (failReads) return ReadResult::Error;
     auto it = files.find(path);

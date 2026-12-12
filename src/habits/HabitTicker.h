@@ -26,11 +26,12 @@ enum class TickResult : uint8_t {
   OutOfMemory,
 };
 
-// Adds or removes a Tick of `habitId` on `day`. `ctx` is the current Day (built from the clock), `newestTickDay`
-// the newest Tick Day on file (TickBook::newestDay; kNoDay for none). Ticking a ticked Day or un-ticking an
+// Adds or removes a Tick of `habitId` on `day`. `ctx` is the current Day (built from the clock). The newest
+// Tick Day for the clock-behind check comes from `book` itself (TickBook::newestDay); if it can't be read the
+// edit is refused (ReadFailed) and the next call reads again. Ticking a ticked Day or un-ticking an
 // unticked one is Ok and writes nothing. Streaks are measured as of ctx.today.
 TickResult setTick(HabitList& list, TickBook& book, const std::string& habitId, int64_t day, bool on, bool automatic,
-                   const tasks::DayContext& ctx, int64_t newestTickDay, uint32_t random);
+                   const tasks::DayContext& ctx, uint32_t random);
 
 // Where a Day's session totals come from (the Reading and Focus logs, one Day's bounds: habitlinker::totalsFor).
 struct DayTotals {

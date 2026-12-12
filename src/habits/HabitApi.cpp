@@ -211,8 +211,7 @@ Response tick(HabitList& list, TickBook& book, std::string_view idView, std::str
   const Habit* h = list.find(id);
   if (!h) return error(404, "not_found", "No such Habit");
   if (h->version > kSchemaVersion) return failure(R::NewerSchema);
-  const TickResult r =
-      setTick(list, book, id, ctx.today, on, /*automatic=*/false, ctx, book.newestDay(ctx.today), random);
+  const TickResult r = setTick(list, book, id, ctx.today, on, /*automatic=*/false, ctx, random);
   switch (r) {
     case TickResult::Ok:
       break;

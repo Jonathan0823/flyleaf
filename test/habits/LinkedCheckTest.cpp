@@ -67,7 +67,7 @@ struct Fixture {
     ASSERT_TRUE(list.load());
     TickLog log(io);
     TickBook book(log);
-    ASSERT_EQ(setTick(list, book, id, day, false, false, ctx, book.newestDay(ctx.today), 9), TickResult::Ok);
+    ASSERT_EQ(setTick(list, book, id, day, false, false, ctx, 9), TickResult::Ok);
   }
 };
 }  // namespace

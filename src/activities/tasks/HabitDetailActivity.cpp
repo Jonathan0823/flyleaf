@@ -82,7 +82,7 @@ void HabitDetailActivity::onEnter() {
 
 void HabitDetailActivity::refreshToday() {
   today = localday::current();
-  newestTick = today.valid ? book.newestDay(today.today) : habits::kNoDay;
+  if (today.valid) book.prepare(today.today);
 }
 
 HabitDetailActivity::Streaks HabitDetailActivity::computeStreaks(habits::TickBook& from, const tasks::DayContext& at) {
@@ -118,13 +118,12 @@ bool HabitDetailActivity::dayRolledOver() {
     tasks::civilOfDay(fresh.today, newYear, newMonth, d);
   }
   staging.clear();
-  const int64_t newest = fresh.valid ? staging.newestDay(fresh.today) : habits::kNoDay;
+  if (fresh.valid) staging.prepare(fresh.today);
   const Streaks s = computeStreaks(staging, fresh);
   if (fresh.valid && newYear != 0) staging.ticked(habitId, tasks::dayOfCivil(newYear, newMonth, 1));
   {
     RenderLock lock(*this);
     today = fresh;
-    newestTick = newest;
     status = today.valid ? nullptr : tr(STR_HABITS_ASK_DATE);
     if (newYear != 0) cal.setMonth(newYear, newMonth);
     streak = s.current;
@@ -234,6 +233,7 @@ void HabitDetailActivity::changeMonth(int delta) {
   // Read that month's file into the spare book first, then swap it in under the lock.
   staging.clear();
   staging.ticked(habitId, tasks::dayOfCivil(year, month, 1));
+  staging.prepare(today.today);  // the swapped-in book keeps the newest Tick Day, so a tap reads nothing
   {
     RenderLock lock(*this);
     cal.setMonth(year, month);
@@ -249,12 +249,11 @@ void HabitDetailActivity::tapDay(const int64_t dayToChange) {
     RenderLock lock(*this);
     const bool on =
         !book.ticked(habitId, dayToChange);  // the cache is shared with the render task: read and write in one lock
-    result = habits::setTick(list, book, habitId, dayToChange, on, /*automatic=*/false, today, newestTick,
-                             esp_random() & 0x3FFFFFFFu);
+    result =
+        habits::setTick(list, book, habitId, dayToChange, on, /*automatic=*/false, today, esp_random() & 0x3FFFFFFFu);
     // The status is set before the lock is released, so a render never shows the old one with the new Tick.
     switch (result) {
       case habits::TickResult::Ok:
-        if (on && (newestTick == habits::kNoDay || dayToChange > newestTick)) newestTick = dayToChange;
         status = nullptr;
         break;
       case habits::TickResult::ClockUnset:
