@@ -1003,7 +1003,7 @@ void BaseTheme::drawSelectionActions(const GfxRenderer& renderer, const Rect rec
     const Rect button = selectionGeometry::button(rect, i, metrics.menuSpacing, count);
     renderer.fillRoundedRect(button.x, button.y, button.width, button.height, metrics.controlRadius, Color::White);
     renderer.drawRoundedRect(button.x, button.y, button.width, button.height, 1, metrics.controlRadius, true);
-    UITheme::drawCenteredWrappedText(renderer, button, uiScaleSpec().smallFontId, labels[firstAction + i], 2, true,
+    UITheme::drawCenteredWrappedText(renderer, button, uiScaleSpec().bodyFontId, labels[firstAction + i], 2, true,
                                      EpdFontFamily::REGULAR, UITheme::TextVerticalAlignment::CENTER);
   }
 }

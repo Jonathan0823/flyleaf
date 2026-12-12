@@ -8,11 +8,14 @@
 #include <esp_heap_caps.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdlib>
 #include <iterator>
 
 #include "CrossPointSettings.h"
 #include "ReaderFontSizes.h"
+#include "components/UiTextSize.h"
 #include "fontIds.h"
 
 namespace {
@@ -62,11 +65,12 @@ struct UiFontSize {
   int fontId;
   uint8_t pointSize;
 };
-constexpr UiFontSize kUiFontSizes[] = {
-    {SMALL_FONT_ID, 8},
-    {UI_10_FONT_ID, 10},
-    {UI_12_FONT_ID, 12},
-};
+// Sizes follow the Interface Text Size tier at the time fallbacks are set up
+// (boot or SD font load); a tier change takes the matching fallbacks at the next boot.
+std::array<UiFontSize, 3> uiFontSizes() {
+  const auto sizes = uitextsize::current();
+  return {{{SMALL_FONT_ID, sizes.small}, {UI_10_FONT_ID, sizes.body}, {UI_12_FONT_ID, sizes.title}}};
+}
 
 }  // namespace
 
@@ -250,14 +254,21 @@ void SdCardFontSystem::setupUiFallbacks(GfxRenderer& renderer) {
     return;
   }
 
-  for (const auto& ui : kUiFontSizes) {
+  for (const auto& ui : uiFontSizes()) {
+    // Families ship even UI sizes (8/10/12), so the Small tier's 7/9/11 take the nearest
+    // file within 1 pt. Anything further off would not fit the row and stays unregistered.
+    const auto* file = family->findNearestSize(ui.pointSize);
+    if (!file || std::abs(static_cast<int>(file->pointSize) - static_cast<int>(ui.pointSize)) > 1) {
+      LOG_DBG("SDFS", "No SD size near %u pt for UI fallback in %s", ui.pointSize, familyName.c_str());
+      continue;
+    }
     // Use the persisted CSS variant id so UI and reader text share one prewarm set.
-    const int id = variantFontId(manager_.getFontId(familyName), ui.pointSize);
-    const int sdFontId = manager_.loadFamilyExtraSize(*family, renderer, ui.pointSize, id);
+    const int id = variantFontId(manager_.getFontId(familyName), file->pointSize);
+    const int sdFontId = manager_.loadFamilyExtraSize(*family, renderer, file->pointSize, id);
     if (sdFontId != 0) {
       renderer.setFallbackFont(ui.fontId, sdFontId);
     } else {
-      LOG_DBG("SDFS", "No %u pt SD glyphs for UI fallback in %s", ui.pointSize, familyName.c_str());
+      LOG_DBG("SDFS", "Could not load %u pt UI fallback from %s", file->pointSize, familyName.c_str());
     }
   }
 }
@@ -575,7 +586,7 @@ void SdCardFontSystem::setupTtfUiFallbacks(GfxRenderer& renderer) {
   // internal DRAM, and the build must win: below this floor, skip the
   // fallback (built-in bitmap UI fonts keep covering Latin UI text).
   static constexpr size_t kUiFallbackMinInternalHeap = 160 * 1024;
-  for (const auto& ui : kUiFontSizes) {
+  for (const auto& ui : uiFontSizes()) {
     if (heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) == 0) {
       const size_t internalFree = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
       if (internalFree < kUiFallbackMinInternalHeap) {

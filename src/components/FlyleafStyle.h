@@ -76,8 +76,11 @@ struct StatCell {
   const char* caption;
 };
 constexpr int kStatColumns = 3;
-constexpr int kStatStripHeight = 76;  // a strip with a 12 pt value, as on the Today planner
+constexpr int kStatStripHeight = 76;  // a strip with a 12 pt value, as on the Today planner (Normal text size)
 constexpr int kDateBlockHeight = 92;  // the Today planner's date block above its strip
+// Strip height for the current UI fonts: kStatStripHeight at Normal text size, taller when the
+// label, value and caption lines need it (Large interface text).
+int statStripHeight(const GfxRenderer& r, int valueFontId);
 void statStrip(const GfxRenderer& r, int x, int y, int w, int h, const StatCell (&cells)[kStatColumns],
                int valueFontId);
 

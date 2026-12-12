@@ -187,7 +187,7 @@ void FileBrowserActivity::prewarmRowGlyphs(const int start) {
     int count;
   } prewarmCtx{this, clamped, count};
   renderer.prewarmFallbackText(
-      uiScaleSpec().smallFontId,
+      uiScaleSpec().bodyFontId,
       [](const void* ctx, uint32_t i) -> const char* {
         auto* c = const_cast<PrewarmCtx*>(static_cast<const PrewarmCtx*>(ctx));
         if (i < static_cast<uint32_t>(c->count)) {
@@ -650,8 +650,8 @@ void FileBrowserActivity::buildScreen(UiScreen& screen) {
   // Tap opens/navigates; long-press shows entry actions (physical buttons stay in loop()).
   props.inputMask = fui::InputTouch | fui::InputLongPress;
   props.valueInset = 8;  // air between the extension and the row edge
-  // Names use up to two small-font lines; shared list layout sizes each row.
-  fui::TextStyle label = screen.theme().smallText;
+  // Names use up to two body-font lines; shared list layout sizes each row.
+  fui::TextStyle label = screen.theme().bodyText;
   label.maxLines = 2;
   props.labelText = label;
 

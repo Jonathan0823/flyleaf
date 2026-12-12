@@ -41,14 +41,13 @@ namespace {
 constexpr std::string_view kRepeatMarker = "~ ";
 constexpr size_t kMaxTitleChars = 120;
 // Right-hand zone of a Habit row: holds the small chevron that opens the calendar. The tap target is wider than the
-// drawn zone (it reaches over the streak), so it stays easy to hit.
+// drawn zone, so it stays easy to hit.
 constexpr int kChevronZone = 30;
 constexpr int kChevronTapZone = 44;
-// Habit row: the 7-Day dots then the streak, left of the chevron. A dot is a small circle; today's gets a ring.
+// Habit row, second line: the 7-Day dots then the streak. A dot is a small circle; today's gets a ring.
 constexpr int kWeekDot = 10;
-constexpr int kWeekDotGap = 10;
-constexpr int kWeekStripWidth = habits::kWeekDays * kWeekDot + (habits::kWeekDays - 1) * kWeekDotGap;
-constexpr int kStreakSlot = 62;  // fits the "Streak" column label above it
+constexpr int kWeekDotGap = 8;
+constexpr int kStreakGap = 16;  // last dot to the streak text
 constexpr int kTodayRing = 3;
 // Folded line: one smaller dot per Habit at the right edge.
 constexpr int kFoldDot = 10;
@@ -102,7 +101,6 @@ void drawChevron(const GfxRenderer& renderer, const int cx, const int cy, const 
 }
 // Planner (handheld only): the theme header, then the date block and the stat strip.
 constexpr int kDateBlockHeight = flyleafstyle::kDateBlockHeight;
-constexpr int kPlannerHeight = kDateBlockHeight + flyleafstyle::kStatStripHeight;
 
 // Room for `count` elements in `v`, probed first: a failed allocation inside the vector would abort.
 template <typename V>
@@ -219,8 +217,8 @@ void TasksActivity::drawPlanner(const int top) const {
   const flyleafstyle::StatCell cells[flyleafstyle::kStatColumns] = {{tr(STR_HOME_TASKS), values[0], captions[0]},
                                                                     {tr(STR_TASKS_OVERDUE), values[1], captions[1]},
                                                                     {tr(STR_HABITS_TITLE), values[2], captions[2]}};
-  flyleafstyle::statStrip(renderer, left, top + kDateBlockHeight, right - left, flyleafstyle::kStatStripHeight, cells,
-                          UI_12_FONT_ID);
+  flyleafstyle::statStrip(renderer, left, top + kDateBlockHeight, right - left,
+                          flyleafstyle::statStripHeight(renderer, UI_12_FONT_ID), cells, UI_12_FONT_ID);
 }
 
 void TasksActivity::refreshClock() {
@@ -443,7 +441,8 @@ void TasksActivity::rebuildRowsLocked() {
         item.label = h.title.c_str();
         // Today's tick box leads the row: a tap on the row ticks the Habit.
         item.icon = tickBox(habitInfo[rows[i].task].ticked);
-        item.value = " ";  // reserves the room for the dots and the streak (props.valueInset)
+        item.subtitle = " ";  // the second line: the dots and the streak are drawn on it (drawOverlay)
+        item.value = " ";     // reserves the room for the chevron (props.valueInset)
         break;
       }
       case RowKind::AddHabit:
@@ -456,7 +455,7 @@ void TasksActivity::rebuildRowsLocked() {
       case RowKind::OpenAll:
         item.label = tr(STR_TASKS_ALL_OPEN);
         if (!habitRows.empty() && view == View::Today) {
-          // The Habit rows reserve the value slot's room for their dots, so the count joins the label.
+          // The Habit rows reserve the value slot's room for their chevron, so the count joins the label.
           char text[64];
           snprintf(text, sizeof(text), "%s (%s)", tr(STR_TASKS_ALL_OPEN), openAllValue);
           if (records::assignChecked(labels[i], text)) item.label = labels[i].c_str();
@@ -1120,7 +1119,7 @@ void TasksActivity::drawOverlay() {
     const int cy = hit.rect.y + hit.rect.height / 2;
     if (row.kind == RowKind::HabitsHeader) {
       drawChevron(renderer, cx, cy, /*down=*/SETTINGS.habitsFolded == 0, ink);
-      if (SETTINGS.habitsFolded == 0) drawWeekLabels(hit.rect, cy, ink);
+      if (SETTINGS.habitsFolded == 0) drawWeekCaption(hit.rect, cy, ink);
       continue;
     }
     if (row.kind == RowKind::HabitsFolded) {
@@ -1139,28 +1138,11 @@ void TasksActivity::drawOverlay() {
     }
     drawChevron(renderer, cx, cy, /*down=*/false, ink);
     const HabitInfo& info = habitInfo[row.task];
-    // The streak in days, right-aligned against the chevron zone; the 7 dots to its left (oldest first, today last
-    // and ringed). The heading row labels both columns (drawWeekLabels).
-    char streakText[16];
-    snprintf(streakText, sizeof(streakText), "%u", static_cast<unsigned>(info.streak));
-    const int numberHeight = renderer.getLineHeight(UI_10_FONT_ID);
-    const int unitHeight = renderer.getLineHeight(SMALL_FONT_ID);
-    // "days" goes under the number only when both lines fit the row (button-only rows are too short); the heading's
-    // "Streak" label still names the column.
-    const bool showUnit = numberHeight + unitHeight <= hit.rect.height;
-    const int streakTop = cy - (showUnit ? numberHeight + unitHeight : numberHeight) / 2;
-    const int streakRight = hit.rect.right() - kChevronZone;
-    renderer.drawText(UI_10_FONT_ID,
-                      streakRight - renderer.getTextWidth(UI_10_FONT_ID, streakText, EpdFontFamily::BOLD), streakTop,
-                      streakText, ink, EpdFontFamily::BOLD);
-    if (showUnit) {
-      const char* unit = tr(STR_HABITS_DAYS);
-      renderer.drawText(SMALL_FONT_ID, streakRight - renderer.getTextWidth(SMALL_FONT_ID, unit),
-                        streakTop + numberHeight, unit, ink);
-    }
-    int x = hit.rect.right() - kChevronZone - kStreakSlot - kWeekStripWidth;
+    // The second line, under the name: the 7 dots (oldest first, today last and ringed), then the streak.
+    const int lineY = cy + habitLine.centerOffset;
+    int x = hit.rect.x + habitLine.left;
     for (int d = 0; d < habits::kWeekDays; ++d) {
-      const int top = cy - kWeekDot / 2;
+      const int top = lineY - kWeekDot / 2;
       drawDot(renderer, x, top, kWeekDot, info.week[d], ink);
       if (d == habits::kWeekDays - 1) {
         renderer.drawRoundedRect(x - kTodayRing, top - kTodayRing, kWeekDot + 2 * kTodayRing, kWeekDot + 2 * kTodayRing,
@@ -1168,33 +1150,25 @@ void TasksActivity::drawOverlay() {
       }
       x += kWeekDot + kWeekDotGap;
     }
+    if (info.streak == 0) continue;
+    x += kStreakGap - kWeekDotGap;
+    char streakText[48];
+    snprintf(streakText, sizeof(streakText), tr(STR_HABITS_STREAK_ROW), static_cast<unsigned>(info.streak));
+    flyleafstyle::fitInPlace(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, streakText, sizeof(streakText),
+                             hit.rect.right() - kChevronZone - x);
+    renderer.drawText(SMALL_FONT_ID, x, lineY - renderer.getLineHeight(SMALL_FONT_ID) / 2, streakText, ink);
   }
 }
 
-// Column labels on the open Habits heading: the weekday letter over each Day's dot (today's underlined) and
-// "Streak" over the streak. Drawn only while Habit rows are shown and the clock gives the Days.
-void TasksActivity::drawWeekLabels(const freeink::ui::Rect& rect, const int cy, const bool ink) {
+// "Last 7 days" on the open Habits heading: names the dots under each Habit. Drawn only while Habit rows are shown and
+// the clock gives the Days.
+void TasksActivity::drawWeekCaption(const freeink::ui::Rect& rect, const int cy, const bool ink) {
   if (!day.valid || std::none_of(rows.begin(), rows.end(), [](const Row& r) { return r.kind == RowKind::Habit; })) {
     return;
   }
-  const int lineHeight = renderer.getLineHeight(SMALL_FONT_ID);
-  const int top = cy - lineHeight / 2;
-  int x = rect.right() - kChevronZone - kStreakSlot - kWeekStripWidth;
-  for (int d = 0; d < habits::kWeekDays; ++d) {
-    char letter[8];
-    const int weekday = tasks::weekdayOfDay(day.today - (habits::kWeekDays - 1 - d));
-    monthnav::listItem(tr(STR_HABITS_WEEKDAYS), weekday, letter, sizeof(letter));
-    const bool today = d == habits::kWeekDays - 1;
-    const auto style = today ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
-    const int width = renderer.getTextWidth(SMALL_FONT_ID, letter, style);
-    const int left = x + (kWeekDot - width) / 2;
-    renderer.drawText(SMALL_FONT_ID, left, top, letter, ink, style);
-    if (today) renderer.drawLine(left, top + lineHeight, left + width - 1, top + lineHeight, ink);
-    x += kWeekDot + kWeekDotGap;
-  }
-  const char* label = tr(STR_HABITS_STREAK_LABEL);
-  renderer.drawText(SMALL_FONT_ID, rect.right() - kChevronZone - renderer.getTextWidth(SMALL_FONT_ID, label), top,
-                    label, ink);
+  const char* label = tr(STR_HABITS_LAST_7_DAYS);
+  renderer.drawText(SMALL_FONT_ID, rect.right() - kChevronZone - renderer.getTextWidth(SMALL_FONT_ID, label),
+                    cy - renderer.getLineHeight(SMALL_FONT_ID) / 2, label, ink);
 }
 
 void TasksActivity::toggleHabitsFold() {
@@ -1221,7 +1195,9 @@ void TasksActivity::onBackButton() {
 void TasksActivity::buildScreen(UiScreen& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  const int headerBand = metrics.headerHeight + (plannerShown() ? kPlannerHeight : 0);
+  const int headerBand =
+      metrics.headerHeight +
+      (plannerShown() ? kDateBlockHeight + flyleafstyle::statStripHeight(renderer, UI_12_FONT_ID) : 0);
   screen.setContentMarginFromScreen(
       fui::Insets{static_cast<int16_t>(safe.y + metrics.topPadding + headerBand),
                   static_cast<int16_t>(renderer.getScreenWidth() - (safe.x + safe.width)),
@@ -1237,14 +1213,20 @@ void TasksActivity::buildScreen(UiScreen& screen) {
   if (!selectionShown) activeNav().selected = -1;  // a tap set it; nothing is drawn selected and Confirm does nothing
   syncListViewport(screen, props);
   applyFlyleafRowStyle(screen, props);
-  // Habit rows end in the dots, the streak and a chevron; the folded line ends in its dots. Their (blank) value slot
-  // reserves that room so the title stops before it.
+  // Section headings ("Overdue", "Today", "Done today") match the Habits heading: bold body text.
+  props.headerText = screen.theme().bodyText;
+  props.headerText.bold = true;
+  // Habit rows end in a chevron; the folded line ends in its dots. Their (blank) value slot reserves that room so the
+  // title stops before it.
   const bool haveHabitRow =
       std::any_of(rows.begin(), rows.end(), [](const Row& r) { return r.kind == RowKind::Habit; });
   const bool haveFoldLine =
       std::any_of(rows.begin(), rows.end(), [](const Row& r) { return r.kind == RowKind::HabitsFolded; });
   if (haveHabitRow) {
-    props.valueInset = kChevronZone + kStreakSlot + kWeekStripWidth;
+    props.valueInset = kChevronZone;
+    // Where the list puts a Habit row's second line: under the name, the two lines centered on the row.
+    habitLine.left = (props.sidePadding < 0 ? 8 : props.sidePadding) + kTickBoxSize + props.textGap;
+    habitLine.centerOffset = screen.target().lineHeight(props.labelText.font) / 2;
   } else if (haveFoldLine) {
     props.valueInset = foldStripWidth(foldDots) + kFoldMargin;
   }

@@ -58,6 +58,9 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                          "refreshFrequency", StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Enum(StrId::STR_UI_THEME, &CrossPointSettings::uiTheme, homeThemeValues(), "uiTheme",
                          StrId::STR_CAT_DISPLAY));
+  emit(SettingInfo::Enum(StrId::STR_UI_TEXT_SIZE, &CrossPointSettings::uiTextSize,
+                         {StrId::STR_TEXT_SIZE_SMALL, StrId::STR_NORMAL, StrId::STR_TEXT_SIZE_LARGE}, "uiTextSize",
+                         StrId::STR_CAT_DISPLAY));
   emit(buildDeviceModeSetting());
   if (!BoardConfig::hasTouch())
     emit(SettingInfo::Toggle(StrId::STR_SUNLIGHT_FADING_FIX, &CrossPointSettings::fadingFix, "fadingFix",

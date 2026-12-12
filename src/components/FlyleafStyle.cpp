@@ -35,6 +35,11 @@ void primaryButton(const GfxRenderer& r, const int x, const int y, const int w, 
   if (focused) focusRing(r, x, y, w, h, kRingGrow, kCardRadius);
 }
 
+int statStripHeight(const GfxRenderer& r, const int valueFontId) {
+  constexpr int kPadding = 12;  // air above and below the three lines
+  return std::max(kStatStripHeight, r.getLineHeight(SMALL_FONT_ID) * 2 + r.getLineHeight(valueFontId) + kPadding);
+}
+
 void statStrip(const GfxRenderer& r, const int x, const int y, const int w, const int h,
                const StatCell (&cells)[kStatColumns], const int valueFontId) {
   r.drawLine(x, y, x + w - 1, y, true);
@@ -48,7 +53,7 @@ void statStrip(const GfxRenderer& r, const int x, const int y, const int w, cons
     const int cw = i == kStatColumns - 1 ? x + w - cx : colW;
     if (i > 0) r.drawLine(cx, y, cx, y + h - 1, true);
     char label[32];
-    asciiCapitals(cells[i].label, label, sizeof(label));
+    snprintf(label, sizeof(label), "%s", cells[i].label);  // field label: small, sentence case
     fitInPlace(r, SMALL_FONT_ID, EpdFontFamily::REGULAR, label, sizeof(label), cw - 8);
     char value[24];
     fitInto(r, valueFontId, EpdFontFamily::BOLD, cells[i].value, cw - 8, value, sizeof(value));

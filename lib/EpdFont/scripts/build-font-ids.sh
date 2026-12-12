@@ -66,19 +66,19 @@ ruby -rdigest -e 'puts [
 
 echo "#define CLOCK_50_FONT_ID ($(
 ruby -rdigest -e 'puts [
-  "./ubuntu_clock_50_bold.h",
+  "./notoui_clock_50_bold.h",
 ].map{|f| Digest::SHA256.hexdigest(File.read(f)).to_i(16) }.sum % (2 ** 32) - (2 ** 31)'
 ))"
 
 echo "#define CLOCK_16_FONT_ID ($(
 ruby -rdigest -e 'puts [
-  "./ubuntu_clock_16_bold.h",
+  "./notoui_clock_16_bold.h",
 ].map{|f| Digest::SHA256.hexdigest(File.read(f)).to_i(16) }.sum % (2 ** 32) - (2 ** 31)'
 ))"
 
 echo "#define CLOCK_42_FONT_ID ($(
 ruby -rdigest -e 'puts [
-  "./ubuntu_clock_42_bold.h",
+  "./notoui_clock_42_bold.h",
 ].map{|f| Digest::SHA256.hexdigest(File.read(f)).to_i(16) }.sum % (2 ** 32) - (2 ** 31)'
 ))"
 
