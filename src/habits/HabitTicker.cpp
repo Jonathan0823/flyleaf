@@ -52,9 +52,11 @@ struct IdSnapshot {
 }  // namespace
 
 TickResult setTick(HabitList& list, TickBook& book, const std::string& habitId, int64_t day, bool on, bool automatic,
-                   const tasks::DayContext& ctx, int64_t newestTickDay, uint32_t random) {
+                   const tasks::DayContext& ctx, uint32_t random) {
   const Habit* habit = list.find(habitId);
   if (habit == nullptr) return TickResult::NotFound;
+  if (!ctx.valid) return TickResult::ClockUnset;  // no Day to look the newest Tick up for
+  const int64_t newestTickDay = book.newestDay(ctx.today);
   if (newestTickDay == kNewestUnknown) return TickResult::ReadFailed;  // the clock check cannot be made
   const int64_t start = startDay(*habit, ctx.today);
   const EditCheck check = canEditDay(ctx, day, start, newestTickDay);
@@ -99,8 +101,6 @@ size_t tickLinkedHabits(HabitList& list, TickBook& book, Link kind, int64_t day,
   const uint32_t sessions = kind == Link::Focus ? reached : 0;
   const uint32_t expenses = kind == Link::Expense ? reached : 0;
 
-  book.resetFailure();
-  const int64_t newest = book.newestDay(ctx.today);
   size_t ticked = 0;
   for (size_t n = 0; n < ids->count; ++n) {
     const std::string id(ids->ids[n], records::kIdLength);
@@ -110,8 +110,7 @@ size_t tickLinkedHabits(HabitList& list, TickBook& book, Link kind, int64_t day,
     const TickState state = book.state(id, day);
     if (book.readFailed()) continue;  // an unread state could hide an undone Tick: never auto-tick on it
     if (!shouldAutoTick(*h, minutes, sessions, state, expenses)) continue;
-    if (setTick(list, book, id, day, true, true, ctx, newest, random + static_cast<uint32_t>(ticked)) ==
-        TickResult::Ok) {
+    if (setTick(list, book, id, day, true, true, ctx, random + static_cast<uint32_t>(ticked)) == TickResult::Ok) {
       ++ticked;
     }
   }

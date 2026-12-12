@@ -129,7 +129,6 @@ void TasksActivity::onEnter() {
   // Habits are reread on every entry: the web page may have changed them while Connect was open.
   habitsLoaded = habitList.load();
   tickBook.clear();
-  newestTickFor = INT64_MIN;
   rebuildRows();
   if (!ok) {
     LOG_ERR("TASKS", "Could not read the Tasks file");
@@ -505,7 +504,7 @@ void TasksActivity::switchView(View next) {
 
 // Today's Tick and the streak of every Habit. Reads only the cached month files: today's month, and the
 // previous one when a streak reaches back past the 1st. The newest Tick Day (for the clock check) is read
-// once per Day.
+// once per Day, by the book itself.
 void TasksActivity::refreshHabitInfo() {
   infoFor = day;
   std::fill(std::begin(habitInfo), std::end(habitInfo), HabitInfo{});
@@ -518,10 +517,7 @@ void TasksActivity::refreshHabitInfo() {
   }
   if (!habitsLoaded || !day.valid) return;
   tickBook.resetFailure();
-  if (newestTickFor != day.today) {
-    newestTick = tickBook.newestDay(day.today);
-    if (newestTick != habits::kNewestUnknown) newestTickFor = day.today;  // an unread month is asked again
-  }
+  tickBook.prepare(day.today);  // the clock check's data is read here, not under the render lock
   const auto& all = habitList.habits();
   for (size_t i = 0; i < all.size() && i < habits::kMaxHabits; ++i) {
     const std::string_view id(all[i].id.data(), all[i].id.size());
@@ -544,11 +540,8 @@ void TasksActivity::toggleHabit(int habitIndex) {
   {
     // The Tick files this touches are already cached by refreshHabitInfo(); the write is the only SD access.
     RenderLock lock(*this);
-    result = habits::setTick(habitList, tickBook, id, day.today, on, /*automatic=*/false, day, newestTick,
-                             esp_random() & 0x3FFFFFFFu);
-    if (result == habits::TickResult::Ok && on && (newestTick == habits::kNoDay || day.today > newestTick)) {
-      newestTick = day.today;
-    }
+    result =
+        habits::setTick(habitList, tickBook, id, day.today, on, /*automatic=*/false, day, esp_random() & 0x3FFFFFFFu);
     dropRowsLocked();  // the Habit list may have been rebuilt (best streak): the rows point into it
   }
   refreshHabitInfo();
@@ -582,7 +575,6 @@ void TasksActivity::reloadHabits() {
   }
   habitsLoaded = habitList.load();  // SD reads happen outside the lock
   tickBook.clear();
-  newestTickFor = INT64_MIN;
   refreshClock();
   refreshHabitInfo();
   {

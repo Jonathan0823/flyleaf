@@ -226,22 +226,48 @@ TickState TickBook::state(std::string_view habit, int64_t day) {
   return v != nullptr ? v->state(habit, day) : TickState::None;
 }
 
+const MonthTicks* TickBook::peek(int year, int month, MonthTicks& scratch) {
+  for (int i = 0; i < 2; ++i) {
+    if (filled[i] && slots[i].year == year && slots[i].month == month) return &slots[i];
+  }
+  if (!ticks.load(year, month, scratch)) {
+    failed = true;
+    return nullptr;
+  }
+  return &scratch;
+}
+
 int64_t TickBook::newestDay(int64_t today) {
+  if (newestKnown && newestToday == today) return newest;
   int y = 0, m = 0, d = 0;
   tasks::civilOfDay(today, y, m, d);
-  int64_t newest = kNoDay;
+  int64_t found = kNoDay;
+  MonthTicks scratch;
   for (int step = 0; step < 2; ++step) {
     int ny = y, nm = m + step;
     if (nm > 12) {
       nm = 1;
       ny++;
     }
-    const MonthTicks* v = view(ny, nm);
+    // Today's month is wanted next (Ticks, streaks): keep it when a slot is free, so it is read once.
+    const bool keep = step == 0 && (!filled[0] || !filled[1]);
+    const MonthTicks* v = keep ? view(ny, nm) : peek(ny, nm, scratch);
     if (v == nullptr) return kNewestUnknown;
     const int64_t day = v->newestDay();
-    if (day != kNoDay && (newest == kNoDay || day > newest)) newest = day;
+    if (day != kNoDay && (found == kNoDay || day > found)) found = day;
   }
-  return newest;
+  newestKnown = true;
+  newestToday = today;
+  newest = found;
+  return found;
+}
+
+bool TickBook::inNewestWindow(int64_t day) const {
+  int ty = 0, tm = 0, dy = 0, dm = 0, d = 0;
+  tasks::civilOfDay(newestToday, ty, tm, d);
+  tasks::civilOfDay(day, dy, dm, d);
+  const int ahead = (dy * 12 + dm) - (ty * 12 + tm);
+  return ahead == 0 || ahead == 1;
 }
 
 TickLog::Result TickBook::set(std::string_view habit, int64_t day, bool on, bool automatic, int64_t now,
@@ -250,7 +276,12 @@ TickLog::Result TickBook::set(std::string_view habit, int64_t day, bool on, bool
   tasks::civilOfDay(day, y, m, d);
   MonthTicks* v = view(y, m);
   if (v == nullptr) return TickLog::Result::IoError;
-  return ticks.set(*v, habit, day, on, automatic, now, random);
+  const TickLog::Result r = ticks.set(*v, habit, day, on, automatic, now, random);
+  // A new Tick Day on file: remember it instead of reading the months again.
+  if (r == TickLog::Result::Ok && on && newestKnown && inNewestWindow(day) && (newest == kNoDay || day > newest)) {
+    newest = day;
+  }
+  return r;
 }
 
 void TickBook::swap(TickBook& other) {
@@ -262,11 +293,15 @@ void TickBook::swap(TickBook& other) {
   std::swap(stamp[1], other.stamp[1]);
   std::swap(clock, other.clock);
   std::swap(failed, other.failed);
+  std::swap(newestKnown, other.newestKnown);
+  std::swap(newestToday, other.newestToday);
+  std::swap(newest, other.newest);
 }
 
 void TickBook::clear() {
   filled[0] = filled[1] = false;
   failed = false;
+  newestKnown = false;
   slots[0] = MonthTicks();
   slots[1] = MonthTicks();
 }

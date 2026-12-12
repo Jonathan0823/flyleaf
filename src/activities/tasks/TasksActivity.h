@@ -123,8 +123,6 @@ class TasksActivity final : public UiListActivity {
   habits::TickLog tickLog;
   habits::TickBook tickBook;
   HabitInfo habitInfo[habits::kMaxHabits];
-  int64_t newestTick = habits::kNoDay;  // newest Tick Day on file, for the "clock is behind" check
-  int64_t newestTickFor = INT64_MIN;    // the Day newestTick was read for (read again only on a new Day)
   bool habitsLoaded = false;
   struct HabitLine {
     int left = 0;          // from the row's left edge

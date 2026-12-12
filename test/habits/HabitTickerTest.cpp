@@ -25,7 +25,7 @@ struct Fixture {
     list.add("Spend", Link::Expense, 1, kNoon - 40 * kDayLen, 4, &expense);
   }
   TickResult tick(const std::string& id, int64_t dayOffset, bool on, bool automatic = false) {
-    return setTick(list, book, id, ctx.today + dayOffset, on, automatic, ctx, book.newestDay(ctx.today), 7);
+    return setTick(list, book, id, ctx.today + dayOffset, on, automatic, ctx, 7);
   }
   uint32_t streak(const std::string& id) {
     return currentStreak([&](int64_t d) { return book.ticked(id, d); }, ctx.today);
@@ -204,9 +204,9 @@ TEST(TickLinkedHabits, NothingHappensWithoutAClock) {
 
 TEST(HabitTicker, AnUnreadNewestDayRefusesTheEdit) {
   Fixture f;
+  f.io.failReads = true;
   const auto files = f.io.files;
-  EXPECT_EQ(setTick(f.list, f.book, f.plain, f.ctx.today, true, false, f.ctx, kNewestUnknown, 7),
-            TickResult::ReadFailed);
+  EXPECT_EQ(setTick(f.list, f.book, f.plain, f.ctx.today, true, false, f.ctx, 7), TickResult::ReadFailed);
   EXPECT_EQ(f.io.files, files);
 }
 
@@ -219,4 +219,103 @@ TEST(HabitTicker, TheBestIsRescannedFromBeforeAHabitCreatedWithoutAClock) {
   EXPECT_EQ(f.best(late), 2u);
   EXPECT_EQ(f.tick(late, 0, false), TickResult::Ok);
   EXPECT_EQ(f.best(late), 1u);
+}
+
+// ---- the Tick cache keeps the newest Tick Day itself ----
+
+TEST(HabitTickerCache, SeveralTicksInARowReadTheCardOnlyForTheFirst) {
+  Fixture f;
+  EXPECT_EQ(f.tick(f.plain, -3, true), TickResult::Ok);
+  f.io.readAllCalls = 0;
+  EXPECT_EQ(f.tick(f.plain, -2, true), TickResult::Ok);
+  EXPECT_EQ(f.tick(f.plain, -1, true), TickResult::Ok);
+  EXPECT_EQ(f.tick(f.plain, 0, true), TickResult::Ok);
+  EXPECT_EQ(f.io.readAllCalls, 0);
+  EXPECT_EQ(f.streak(f.plain), 4u);
+}
+
+TEST(HabitTickerCache, ThePreparedNewestDayMakesTheFirstTickReadNothingMore) {
+  Fixture f;
+  ASSERT_TRUE(f.book.prepare(f.ctx.today));
+  EXPECT_EQ(f.tick(f.plain, 0, true), TickResult::Ok);
+  const int afterTick = f.io.readAllCalls;
+  EXPECT_EQ(f.tick(f.plain, -1, true), TickResult::Ok);
+  EXPECT_EQ(f.io.readAllCalls, afterTick);
+}
+
+TEST(HabitTickerCache, TheClockBehindATickJustMadeIsRefused) {
+  Fixture f;
+  ASSERT_EQ(f.tick(f.plain, 0, true), TickResult::Ok);
+  const tasks::DayContext behind = tasks::makeDayContext(kNoon - kDayLen, 0);
+  EXPECT_EQ(setTick(f.list, f.book, f.plain, behind.today, true, false, behind, 8), TickResult::ClockBehind);
+  EXPECT_EQ(setTick(f.list, f.book, f.plain, behind.today - 1, true, false, behind, 8), TickResult::ClockBehind);
+}
+
+TEST(HabitTickerCache, AnUntickedDayDoesNotMoveTheNewestDay) {
+  Fixture f;
+  ASSERT_EQ(f.tick(f.plain, -1, true), TickResult::Ok);
+  EXPECT_EQ(f.tick(f.plain, 0, false), TickResult::Ok);  // nothing to take back
+  const tasks::DayContext yesterday = tasks::makeDayContext(kNoon - kDayLen, 0);
+  EXPECT_EQ(setTick(f.list, f.book, f.plain, yesterday.today - 2, true, false, yesterday, 8), TickResult::Ok);
+}
+
+TEST(HabitTickerCache, ANewDayReadsTheNewestDayAgain) {
+  Fixture f;
+  ASSERT_EQ(f.tick(f.plain, 0, true), TickResult::Ok);
+  f.io.readAllCalls = 0;
+  const tasks::DayContext tomorrow = tasks::makeDayContext(kNoon + kDayLen, 0);
+  EXPECT_EQ(setTick(f.list, f.book, f.plain, tomorrow.today, true, false, tomorrow, 8), TickResult::Ok);
+  EXPECT_GT(f.io.readAllCalls, 0);
+}
+
+TEST(HabitTickerCache, ClearForgetsTheNewestDay) {
+  Fixture f;
+  ASSERT_EQ(f.tick(f.plain, 0, true), TickResult::Ok);
+  TickBook other(f.log);  // another writer puts a Tick on a later Day (a clock that ran ahead)
+  ASSERT_EQ(other.set(f.reading, f.ctx.today + 2, true, false, kNoon, 5), TickLog::Result::Ok);
+  EXPECT_EQ(f.tick(f.plain, -1, true), TickResult::Ok);  // the cache has not heard of it
+  f.book.clear();
+  EXPECT_EQ(f.tick(f.plain, -2, true), TickResult::ClockBehind);
+}
+
+TEST(HabitTickerCache, SwapBringsTheNewestDayOfTheSpareBook) {
+  Fixture f;
+  TickBook spare(f.log);
+  ASSERT_TRUE(spare.prepare(f.ctx.today));
+  ASSERT_EQ(spare.set(f.plain, f.ctx.today + 2, true, false, kNoon, 5), TickLog::Result::Ok);
+  f.book.swap(spare);
+  f.io.readAllCalls = 0;
+  EXPECT_EQ(f.tick(f.plain, 0, true), TickResult::ClockBehind);
+  EXPECT_EQ(f.io.readAllCalls, 0);
+}
+
+TEST(HabitTickerCache, AnUnreadMonthRefusesTheTickAndIsReadAgainNextTime) {
+  Fixture f;
+  f.io.failReads = true;
+  EXPECT_EQ(f.tick(f.plain, 0, true), TickResult::ReadFailed);
+  f.io.failReads = false;
+  EXPECT_EQ(f.tick(f.plain, 0, true), TickResult::Ok);
+  EXPECT_TRUE(f.book.ticked(f.plain, f.ctx.today));
+}
+
+TEST(HabitTickerCache, TheMonthOnScreenSurvivesTicksOnAnOlderMonth) {
+  Fixture f;
+  const int64_t aug = tasks::dayOfCivil(2026, 8, 15);
+  ASSERT_LT(aug, f.ctx.today - 30);
+  EXPECT_FALSE(f.book.ticked(f.plain, aug));  // the calendar shows August
+  EXPECT_EQ(setTick(f.list, f.book, f.plain, aug, true, false, f.ctx, 8), TickResult::Ok);
+  f.io.readAllCalls = 0;
+  EXPECT_EQ(setTick(f.list, f.book, f.plain, aug + 1, true, false, f.ctx, 9), TickResult::Ok);
+  EXPECT_TRUE(f.book.ticked(f.plain, aug));
+  EXPECT_EQ(f.io.readAllCalls, 0);
+}
+
+TEST(HabitTickerCache, FindingTheNewestDayDoesNotPushOutTheShownMonth) {
+  Fixture f;
+  const int64_t aug = tasks::dayOfCivil(2026, 8, 15);
+  EXPECT_FALSE(f.book.ticked(f.plain, aug));  // August is shown; this month and the next are not cached
+  EXPECT_TRUE(f.book.prepare(f.ctx.today));
+  f.io.readAllCalls = 0;
+  EXPECT_FALSE(f.book.ticked(f.plain, aug));
+  EXPECT_EQ(f.io.readAllCalls, 0);
 }
