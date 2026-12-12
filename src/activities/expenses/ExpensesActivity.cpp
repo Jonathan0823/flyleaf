@@ -850,13 +850,16 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
       // Baseline at the bottom of the band, less 2 px; drawText takes the line top.
       const int numberTop = by + numberH - 2 - renderer.getFontAscenderSize(numberFont);
       renderer.drawText(numberFont, r.x + (r.w - tw) / 2, numberTop, number, ink, numberStyle);
+      const int ly = by + bh - sh - 2;
+      if (hasLabel && level == 2) {
+        renderer.fillRect(r.x + (r.w - lw) / 2 - 2, ly, lw + 4, sh, false);  // readable over the dither
+      }
       if (d == day.today) {
-        // Today: an underline under its number, white on a black Day.
+        // Today: an underline under its number, white on a black Day. Drawn after the backing, which reaches this
+        // row in the shortest cells.
         renderer.drawLine(r.x + (r.w - tw) / 2, by + numberH, r.x + (r.w + tw) / 2, by + numberH, 2, ink);
       }
       if (hasLabel) {
-        const int ly = by + bh - sh - 2;
-        if (level == 2) renderer.fillRect(r.x + (r.w - lw) / 2 - 2, ly, lw + 4, sh, false);  // readable over the dither
         renderer.drawText(SMALL_FONT_ID, r.x + (r.w - lw) / 2, ly, label, ink, EpdFontFamily::REGULAR);
       }
     } else {
