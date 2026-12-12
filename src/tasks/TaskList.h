@@ -7,6 +7,7 @@
 
 #include "TaskRules.h"
 #include "records/EditableStore.h"
+#include "records/RecordList.h"
 
 // The Tasks file (/.flyleaf/tasks.jsonl) as the screen and the web API use it: load once,
 // then add / tick / pin / delete, each saved at once through EditableStore (temp file +
@@ -34,12 +35,12 @@ class TaskList {
 
   // False when the file can't be read (the list is then empty and edits are refused).
   bool load();
-  bool loaded() const { return isLoaded; }
+  bool loaded() const { return list.loaded(); }
 
   // Live (not deleted) Tasks in file order. Valid until the next change.
-  const TaskVec& tasks() const { return cache; }
-  size_t openCount() const { return tasks::openCount(cache); }
-  const Task* find(std::string_view id) const;
+  const TaskVec& tasks() const { return list.items(); }
+  size_t openCount() const { return tasks::openCount(list.items()); }
+  const Task* find(std::string_view id) const { return list.find(id); }
 
   // `random` is 30 bits from the hardware RNG. `now` is UTC epoch seconds, which may be 0 or
   // wrong when the clock was never set: Tasks can still be edited then. The new id goes to
@@ -67,14 +68,10 @@ class TaskList {
   Result untick(const std::string& id, const DayContext& ctx);
 
  private:
-  static Result fromStore(records::EditableStore::Result r);
-  Result closeAfterOom();
-  bool rebuildCache();  // false: out of memory, the cache is empty and the list closed
-  Result replaceLine(const std::string& line);
+  static Result fromStore(records::EditableStore::Result r) { return records::listResult(r, Result::CapReached); }
+  Result replaceLine(const std::string& line) { return fromStore(list.replace(line)); }
 
-  records::EditableStore store;
-  TaskVec cache;
-  bool isLoaded = false;
+  records::RecordList<Task> list;
 };
 
 }  // namespace tasks

@@ -8,6 +8,7 @@ namespace expenses::api {
 
 using records::api::error;
 using records::api::Get;
+using records::api::readClientUpdated;
 
 namespace {
 
@@ -107,17 +108,6 @@ bool readFields(std::string_view body, Fields& f, Response& out) {
   return true;
 }
 
-bool readClientUpdated(std::string_view body, int64_t& u, Response& out) {
-  u = 0;
-  const Get g = records::api::getInt(body, "u", u);
-  if (g == Get::Missing) return true;
-  if (g != Get::Ok || !records::api::clientUpdatedValid(u)) {
-    out = error(400, "bad_u", "u must be an updated time in UTC epoch seconds");
-    return false;
-  }
-  return true;
-}
-
 // The Expense `id` in the month, or null. Not live in that month: null.
 std::optional<Expense> findIn(const ExpenseLog& log, int year, int month, const std::string& id, Response& out) {
   MonthExpenses m;
@@ -177,7 +167,8 @@ void listJson(const MonthExpenses& month, Sink sink, void* context) {
   sink(context, "]}");
 }
 
-Response create(ExpenseLog& log, std::string_view body, const tasks::DayContext& ctx, uint32_t random) {
+Response create(ExpenseLog& log, std::string_view body, const tasks::DayContext& ctx, uint32_t random,
+                SavedDay* savedDay) {
   Response out;
   Fields f;
   if (!records::api::checkBody(body, out) || !readFields(body, f, out)) return out;
@@ -186,8 +177,10 @@ Response create(ExpenseLog& log, std::string_view body, const tasks::DayContext&
   std::string id;
   const R r = log.add(ctx, *f.amount, *f.cat, f.note.value_or(std::string()), random, f.day, &id);
   if (r != R::Ok) return failure(r);
+  const int64_t day = f.day.value_or(ctx.today);
+  if (savedDay) *savedDay = {day, day};
   int year = 0, month = 0, dom = 0;
-  tasks::civilOfDay(f.day.value_or(ctx.today), year, month, dom);
+  tasks::civilOfDay(day, year, month, dom);
   const auto saved = findIn(log, year, month, id, out);
   // Saved: a failed read-back must not look like a failure, or the form resubmits a duplicate.
   if (!saved) return {201, "{\"id\":" + records::quoteString(id) + ",\"saved\":true}"};
@@ -195,10 +188,9 @@ Response create(ExpenseLog& log, std::string_view body, const tasks::DayContext&
 }
 
 Response update(ExpenseLog& log, int year, int month, std::string_view idView, std::string_view body,
-                const tasks::DayContext& ctx, bool* dayChanged) {
+                const tasks::DayContext& ctx, SavedDay* savedDay) {
   Response out;
   Fields f;
-  if (dayChanged) *dayChanged = false;
   int64_t clientUpdated = 0;
   if (!records::api::checkBody(body, out) || !readFields(body, f, out) ||
       !readClientUpdated(body, clientUpdated, out)) {
@@ -220,13 +212,13 @@ Response update(ExpenseLog& log, int year, int month, std::string_view idView, s
   stamped.now = records::api::stampFor(clientUpdated, ctx.now, current->updated);
   const R r = log.edit(stamped, *current, edit);
   if (r != R::Ok) return failure(r);
+  if (savedDay) *savedDay = {f.day.value_or(current->day), current->day};
   int ny = year, nm = month;
   if (f.day) {
     int dom = 0;
     tasks::civilOfDay(*f.day, ny, nm, dom);
   }
   const auto saved = findIn(log, ny, nm, id, out);
-  if (dayChanged) *dayChanged = f.day && *f.day != current->day;
   if (!saved) return {200, "{\"id\":" + records::quoteString(id) + ",\"saved\":true}"};
   return {200, expenseJson(*saved)};
 }

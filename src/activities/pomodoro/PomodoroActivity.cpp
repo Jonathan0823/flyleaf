@@ -24,12 +24,12 @@
 #include "components/FlyleafArc.h"
 #include "components/FlyleafStyle.h"
 #include "components/UITheme.h"
+#include "day/Day.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
 #include "records/JsonLine.h"
 #include "records/SdRecordIo.h"
 #include "tasks/TaskList.h"
-#include "util/LocalUtcOffset.h"
 #include "util/TaskDueText.h"
 
 namespace fui = freeink::ui;
@@ -374,19 +374,16 @@ void PomodoroActivity::askMarkTaskDone(const std::string& taskId, const std::str
   optionPopup.show(tr(STR_FOCUS_MARK_TASK), titleCopy.c_str(), options, 2, 0, [this, taskId](int choice) {
     if (choice != 0) return;
     const int64_t now = FocusService::now();
-    const tasks::DayContext day = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+    const tasks::DayContext day = localday::contextAt(now);
     tasks::TaskList list(records::SdRecordIo::instance());
     std::optional<int64_t> rolledDue;  // set only when a recurring Task rolled forward
     const bool loaded = list.load();
     const auto result = loaded ? list.tick(taskId, day, &rolledDue) : tasks::TaskList::Result::IoError;
-    std::string text;
-    if (result == tasks::TaskList::Result::NoClock) {
-      text = tr(STR_TASKS_SET_CLOCK_FIRST);
-    } else if (result != tasks::TaskList::Result::Ok) {
+    if (result != tasks::TaskList::Result::Ok && result != tasks::TaskList::Result::NoClock &&
+        result != tasks::TaskList::Result::NotFound) {
       LOG_ERR("POM", "Could not mark the Task done");
-    } else if (rolledDue) {
-      text = taskNextDueText(*rolledDue, day);
     }
+    const std::string text = taskTickNoticeText(tasks::tickNotice(result, rolledDue), day);
     if (text.empty()) return;
     const std::string ok = tr(STR_OK_BUTTON);
     const char* okOption[] = {ok.c_str()};

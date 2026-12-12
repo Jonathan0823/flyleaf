@@ -5,11 +5,13 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <utility>
 
 #include "activities/RenderLock.h"
+#include "day/Day.h"
 #include "focus/FocusService.h"
 #include "records/SdRecordIo.h"
-#include "util/LocalUtcOffset.h"
+#include "tasks/TaskTickNotice.h"
 #include "util/TaskDueText.h"
 
 namespace {
@@ -23,12 +25,6 @@ size_t titleBytes(const records::PsramString& title) {
 }
 }  // namespace
 
-std::string DeskTasks::noticeText(const tasks::TaskList::Result result, const std::optional<int64_t>& rolledDue) const {
-  if (result == tasks::TaskList::Result::NoClock) return tr(STR_TASKS_SET_CLOCK_FIRST);
-  if (result != tasks::TaskList::Result::Ok || !rolledDue) return "";
-  return taskNextDueText(*rolledDue, day);
-}
-
 std::string DeskTasks::takeNotice() {
   std::string out;
   out.swap(notice);
@@ -39,7 +35,7 @@ DeskTasks::DeskTasks() : list(records::SdRecordIo::instance()) {}
 
 void DeskTasks::refreshDay() {
   const int64_t now = FocusService::now();  // the trusted clock, 0 until it is set
-  day = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+  day = localday::contextAt(now);
 }
 
 void DeskTasks::load() {
@@ -50,7 +46,7 @@ void DeskTasks::load() {
 
 bool DeskTasks::dayChanged() const {
   const int64_t now = FocusService::now();
-  return tasks::dayChanged(day, tasks::makeDayContext(now, localUtcOffsetSeconds(now)));
+  return localday::changed(day, localday::contextAt(now));
 }
 
 DeskTasks::TickResult DeskTasks::tick(const int slot) {
@@ -63,22 +59,26 @@ DeskTasks::TickResult DeskTasks::tick(const int slot) {
   std::optional<int64_t> rolledDue;  // set only when a recurring Task rolled forward
   const auto result = list.tick(id, day, &rolledDue);
   const bool ok = result == tasks::TaskList::Result::Ok;
-  const std::string text = noticeText(result, rolledDue);
-  if (!ok && result != tasks::TaskList::Result::NoClock) LOG_ERR("HOME", "Could not tick the Task");
-  pick();
-  {
-    RenderLock lock;
-    notice = text;
+  std::string text = taskTickNoticeText(tasks::tickNotice(result, rolledDue), day);
+  if (!ok && result != tasks::TaskList::Result::NoClock && result != tasks::TaskList::Result::NotFound) {
+    LOG_ERR("HOME", "Could not tick the Task");
   }
-  if (result == tasks::TaskList::Result::NoClock) return TickResult::Ignored;  // nothing failed: the notice says why
+  pick(std::move(text));
+  // Nothing failed on NoClock (the notice says why) or NotFound (the Task is gone; the rows were picked again).
+  if (result == tasks::TaskList::Result::NoClock || result == tasks::TaskList::Result::NotFound) {
+    return TickResult::Ignored;
+  }
   return ok ? TickResult::Ticked : TickResult::Failed;
 }
 
-void DeskTasks::pick() {
+void DeskTasks::pick(std::string tickText) {
   const auto today = tasks::todayRows(list.tasks(), day);
   RenderLock lock;  // the render task reads the rows; building them first keeps the locked part short
   shown = 0;
   drawnCurrent = false;
+  // Set together with the rows, so the render that shows them also shows the message. An empty text never drops a
+  // message still waiting for its render.
+  if (!tickText.empty()) notice = std::move(tickText);
   for (const auto& entry : today) {
     if (shown >= kMax) break;
     const tasks::Task& task = list.tasks()[entry.index];

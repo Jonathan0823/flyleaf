@@ -41,7 +41,7 @@ class HabitDetailActivity final : public Activity {
   bool drawStrip(const Layout& l);               // false when the shown month could not be read
   void drawMonthRow(const Layout& l);
   bool dayRolledOver();
-  void refreshToday();  // the clock, the Day, the newest Tick
+  void refreshToday();  // the clock, the Day, the newest Tick (read ahead)
   struct Streaks {
     uint32_t current = 0;
     uint32_t best = 0;
@@ -60,7 +60,6 @@ class HabitDetailActivity final : public Activity {
   habits::TickBook book;     // what the screen draws: changed only under the render lock
   habits::TickBook staging;  // files are read into this one outside the lock, then swapped with `book`
   tasks::DayContext today;
-  int64_t newestTick = habits::kNoDay;
   calendar::MonthCalendar cal;  // the shown month (year() == 0 until the clock is known)
   uint32_t streak = 0;
   uint32_t best = 0;

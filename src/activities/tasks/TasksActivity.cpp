@@ -23,6 +23,7 @@
 #include "components/FlyleafStyle.h"
 #include "components/MonthNavRow.h"
 #include "components/UITheme.h"
+#include "day/Day.h"
 #include "devicemode/DeviceModeUi.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
@@ -31,7 +32,7 @@
 #include "reading/ClockHint.h"
 #include "reading/ReadingLog.h"
 #include "records/SdRecordIo.h"
-#include "util/LocalUtcOffset.h"
+#include "tasks/TaskTickNotice.h"
 #include "util/TaskDueText.h"
 
 namespace fui = freeink::ui;
@@ -128,7 +129,6 @@ void TasksActivity::onEnter() {
   // Habits are reread on every entry: the web page may have changed them while Connect was open.
   habitsLoaded = habitList.load();
   tickBook.clear();
-  newestTickFor = INT64_MIN;
   rebuildRows();
   if (!ok) {
     LOG_ERR("TASKS", "Could not read the Tasks file");
@@ -222,15 +222,13 @@ void TasksActivity::drawPlanner(const int top) const {
 }
 
 void TasksActivity::refreshClock() {
-  // FocusService::now() is the trusted clock (0 until it is set); localtime_r applies the timezone.
-  const int64_t now = FocusService::now();
-  day = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+  day = localday::contextAt(FocusService::now());  // the trusted clock, 0 until it is set
 }
 
 bool TasksActivity::dayRolledOver() {
   const tasks::DayContext drawn = day;
   refreshClock();
-  if (!tasks::dayChanged(drawn, day)) return false;
+  if (!localday::changed(drawn, day)) return false;
   rebuildRows();  // local midnight passed: Today changed
   requestUpdate();
   return true;
@@ -253,7 +251,7 @@ void TasksActivity::rebuildRows() {
 void TasksActivity::rebuildRowsLocked() {
   refreshClock();
   // Midnight passed since the Habit info and reading minutes were read: finishEdit() reads them again.
-  infoStale = tasks::dayChanged(infoFor, day);
+  infoStale = localday::changed(infoFor, day);
   rowsOutOfMemory = false;
   closeRouting();  // the old table maps row positions that no longer mean the same rows; the next render reopens it
   const auto& all = list.tasks();
@@ -506,23 +504,20 @@ void TasksActivity::switchView(View next) {
 
 // Today's Tick and the streak of every Habit. Reads only the cached month files: today's month, and the
 // previous one when a streak reaches back past the 1st. The newest Tick Day (for the clock check) is read
-// once per Day.
+// once per Day, by the book itself.
 void TasksActivity::refreshHabitInfo() {
   infoFor = day;
   std::fill(std::begin(habitInfo), std::end(habitInfo), HabitInfo{});
   readMinutesToday = 0;
   if (day.valid && plannerShown()) {  // only the Planner header shows it
-    const tasks::DayBounds bounds = tasks::dayBoundsUtc(day);
+    const localday::DayBounds bounds = localday::boundsOfDay(day.today);
     uint32_t minutes = 0;
     reading::ReadingLog log(records::SdRecordIo::instance());
     if (log.minutesRead(bounds.from, bounds.to, minutes)) readMinutesToday = minutes;
   }
   if (!habitsLoaded || !day.valid) return;
   tickBook.resetFailure();
-  if (newestTickFor != day.today) {
-    newestTick = tickBook.newestDay(day.today);
-    if (newestTick != habits::kNewestUnknown) newestTickFor = day.today;  // an unread month is asked again
-  }
+  tickBook.prepare(day.today);  // the clock check's data is read here, not under the render lock
   const auto& all = habitList.habits();
   for (size_t i = 0; i < all.size() && i < habits::kMaxHabits; ++i) {
     const std::string_view id(all[i].id.data(), all[i].id.size());
@@ -541,14 +536,14 @@ void TasksActivity::toggleHabit(int habitIndex) {
   const std::string id(habit.id.data(), habit.id.size());  // copied: the list is rebuilt below
   const bool on = !habitInfo[habitIndex].ticked;
   refreshClock();
-  habits::TickResult result;
+  // Normally cached by refreshHabitInfo(); after a failed read it is read again here, before the render lock.
+  const bool newestKnown = !day.valid || tickBook.prepare(day.today);
+  habits::TickResult result = habits::TickResult::ReadFailed;
   {
-    // The Tick files this touches are already cached by refreshHabitInfo(); the write is the only SD access.
     RenderLock lock(*this);
-    result = habits::setTick(habitList, tickBook, id, day.today, on, /*automatic=*/false, day, newestTick,
-                             esp_random() & 0x3FFFFFFFu);
-    if (result == habits::TickResult::Ok && on && (newestTick == habits::kNoDay || day.today > newestTick)) {
-      newestTick = day.today;
+    if (newestKnown) {
+      result =
+          habits::setTick(habitList, tickBook, id, day.today, on, /*automatic=*/false, day, esp_random() & 0x3FFFFFFFu);
     }
     dropRowsLocked();  // the Habit list may have been rebuilt (best streak): the rows point into it
   }
@@ -583,7 +578,6 @@ void TasksActivity::reloadHabits() {
   }
   habitsLoaded = habitList.load();  // SD reads happen outside the lock
   tickBook.clear();
-  newestTickFor = INT64_MIN;
   refreshClock();
   refreshHabitInfo();
   {
@@ -627,30 +621,9 @@ void TasksActivity::showMessageText(const char* text) {
   requestUpdate();
 }
 
-void TasksActivity::showResult(TaskResult result) {
-  switch (result) {
-    case TaskResult::Ok:
-    case TaskResult::BadTitle:
-    case TaskResult::NotFound:
-      return;
-    case TaskResult::CapReached:
-      showMessage(StrId::STR_TASKS_LIMIT);
-      return;
-    case TaskResult::NoClock:
-      showMessage(StrId::STR_TASKS_SET_CLOCK_FIRST);
-      return;
-    case TaskResult::NewerSchema:
-      showMessage(StrId::STR_TASKS_NEWER);
-      return;
-    case TaskResult::TooLarge:
-    case TaskResult::DueOutOfRange:
-    case TaskResult::IoError:
-      showMessage(StrId::STR_TASKS_SAVE_FAILED);
-      return;
-    case TaskResult::OutOfMemory:
-      showMessage(StrId::STR_TASKS_NO_MEMORY);
-      return;
-  }
+void TasksActivity::showResult(TaskResult result, const std::optional<int64_t>& rolledDue) {
+  const std::string text = taskTickNoticeText(tasks::tickNotice(result, rolledDue), day);
+  if (!text.empty()) showMessageText(text.c_str());
 }
 
 void TasksActivity::addTask(const std::string& title) {
@@ -849,11 +822,7 @@ void TasksActivity::toggleDone(int taskIndex) {
     rebuildRowsLocked();
   }
   finishEdit();
-  showResult(result);
-  if (result == TaskResult::Ok && rolledDue) {
-    const std::string next = taskNextDueText(*rolledDue, day);
-    showMessageText(next.c_str());
-  }
+  showResult(result, rolledDue);
   requestUpdate();
 }
 

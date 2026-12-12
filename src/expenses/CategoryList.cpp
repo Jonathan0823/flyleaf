@@ -7,6 +7,7 @@
 #include "ExpenseRules.h"
 #include "records/JsonLine.h"
 #include "records/RecordId.h"
+#include "records/RecordList.h"
 
 namespace expenses {
 
@@ -18,27 +19,7 @@ using Result = CategoryList::Result;
 constexpr uint32_t kIdAttempts = 8;
 constexpr uint32_t kRandomMask = 0x3FFFFFFFu;  // the 30 bits makeId takes
 
-Result fromStore(records::EditableStore::Result r) {
-  using S = records::EditableStore::Result;
-  switch (r) {
-    case S::Ok:
-      return Result::Ok;
-    case S::NotFound:
-      return Result::NotFound;
-    case S::CapReached:
-      return Result::Cap;
-    case S::NewerSchema:
-      return Result::NewerSchema;
-    case S::TooLarge:
-      return Result::TooLarge;
-    case S::OutOfMemory:
-      return Result::OutOfMemory;
-    case S::BadRecord:
-    case S::IoError:
-      break;
-  }
-  return Result::IoError;
-}
+Result fromStore(records::EditableStore::Result r) { return records::listResult(r, Result::Cap); }
 
 bool isSpace(char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; }
 

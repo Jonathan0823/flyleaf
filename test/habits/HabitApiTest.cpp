@@ -213,8 +213,7 @@ struct HistoryFixture {
   }
   void tickDay(int64_t offset, bool automatic = false) {
     // A Tick's id comes from (now, random): give each one its own random so they don't collide.
-    ASSERT_EQ(setTick(list, book, id, today + offset, true, automatic, ctx, book.newestDay(today), ++nextRandom),
-              TickResult::Ok);
+    ASSERT_EQ(setTick(list, book, id, today + offset, true, automatic, ctx, ++nextRandom), TickResult::Ok);
   }
   std::string listed() {
     std::string out;

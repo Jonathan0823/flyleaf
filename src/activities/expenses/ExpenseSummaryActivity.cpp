@@ -18,10 +18,10 @@
 #include "components/FlyleafStyle.h"
 #include "components/MonthNavRow.h"
 #include "components/UITheme.h"
+#include "day/Day.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
 #include "records/SdRecordIo.h"
-#include "util/LocalUtcOffset.h"
 #include "util/TaskDueText.h"
 
 namespace fui = freeink::ui;
@@ -36,7 +36,7 @@ constexpr int kMinStackedRows = 3;
 tasks::DayContext readClock() {
   // FocusService::now() is the trusted clock (0 until it is set); localtime_r applies the timezone.
   const int64_t now = FocusService::now();
-  return tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+  return localday::contextAt(now);
 }
 
 }  // namespace

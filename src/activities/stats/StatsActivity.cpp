@@ -5,27 +5,15 @@
 #include <TrustedTime.h>
 
 #include <cstdio>
-#include <ctime>
 #include <string>
 
 #include "components/FlyleafCards.h"
 #include "components/FlyleafStyle.h"
 #include "components/UITheme.h"
+#include "day/Day.h"
 #include "fontIds.h"
 #include "records/Record.h"
 #include "records/SdRecordIo.h"
-
-int64_t StatsActivity::localDayStart(const int64_t epoch, const int daysBack) {
-  const time_t t = static_cast<time_t>(epoch);
-  struct tm local{};
-  if (localtime_r(&t, &local) == nullptr) return epoch - (epoch % 86400) - static_cast<int64_t>(daysBack) * 86400;
-  local.tm_hour = 0;
-  local.tm_min = 0;
-  local.tm_sec = 0;
-  local.tm_mday -= daysBack;
-  local.tm_isdst = -1;
-  return static_cast<int64_t>(mktime(&local));
-}
 
 void StatsActivity::onEnter() {
   Activity::onEnter();
@@ -36,13 +24,10 @@ void StatsActivity::onEnter() {
   const int64_t now = trustedtime::trustedNow();
   clockSet = records::clockIsSane(now);
   if (clockSet) {
-    const int64_t todayStart = localDayStart(now);
-    const int64_t tomorrow = localDayStart(now, -1);
-    const time_t t = static_cast<time_t>(now);
-    struct tm local{};
-    int sinceMonday = 0;
-    if (localtime_r(&t, &local) != nullptr) sinceMonday = (local.tm_wday + 6) % 7;  // weeks start on Monday
-    const int64_t weekStart = localDayStart(now, sinceMonday);
+    const int64_t dayNow = localday::dayOf(now);
+    const int64_t todayStart = localday::startOfDay(dayNow);
+    const int64_t tomorrow = localday::startOfDay(dayNow + 1);
+    const int64_t weekStart = localday::startOfDay(dayNow - tasks::weekdayOfDay(dayNow));  // weeks start on Monday
 
     reading::ReadingLog log(records::SdRecordIo::instance());
     readFailed = !log.totalsBetween(todayStart, tomorrow, today) || !log.totalsBetween(weekStart, tomorrow, week);

@@ -25,7 +25,7 @@ struct Fixture {
     list.add("Spend", Link::Expense, 1, kNoon - 40 * kDayLen, 4, &expense);
   }
   TickResult tick(const std::string& id, int64_t dayOffset, bool on, bool automatic = false) {
-    return setTick(list, book, id, ctx.today + dayOffset, on, automatic, ctx, book.newestDay(ctx.today), 7);
+    return setTick(list, book, id, ctx.today + dayOffset, on, automatic, ctx, 7);
   }
   uint32_t streak(const std::string& id) {
     return currentStreak([&](int64_t d) { return book.ticked(id, d); }, ctx.today);
@@ -138,232 +138,75 @@ TEST(HabitTicker, UnknownHabit) {
   EXPECT_EQ(f.tick("0000000000000000", 0, true), TickResult::NotFound);
 }
 
-// --- Linked Habits -----------------------------------------------------------------------
+// --- Linked Habits: the loop itself (the saved-Record wiring is in LinkedCheckTest) ---------------
 
-namespace {
-struct Totals {
-  uint32_t minutes = 0;
-  uint32_t focus = 0;
-  int64_t askedDay = 0;
-  int calls = 0;
-  DayTotals provider() {
-    DayTotals t;
-    t.readMinutes = [this](int64_t day, uint32_t& m) {
-      askedDay = day;
-      ++calls;
-      m = minutes;
-      return true;
-    };
-    t.focusCompleted = [this](int64_t day, uint32_t& n) {
-      askedDay = day;
-      ++calls;
-      n = focus;
-      return true;
-    };
-    return t;
-  }
-};
-}  // namespace
-
-TEST(LinkedHabits, ReadingTicksOnceTheMinutesAreReached) {
+TEST(TickLinkedHabits, TicksOnlyTheHabitsOfThatKindWhoseAmountIsReached) {
   Fixture f;
-  Totals t;
-  t.minutes = 19;
-  EXPECT_EQ(applyLinkedHabits(f.list, f.book, Link::Reading, kNoon - 600, f.ctx, t.provider(), 1), 0u);
-  EXPECT_FALSE(f.book.ticked(f.reading, f.ctx.today));
-  t.minutes = 20;
-  EXPECT_EQ(applyLinkedHabits(f.list, f.book, Link::Reading, kNoon - 600, f.ctx, t.provider(), 1), 1u);
+  const AmountFn enough = [](uint32_t& amount) {
+    amount = 20;
+    return true;
+  };
+  EXPECT_EQ(tickLinkedHabits(f.list, f.book, Link::Reading, f.ctx.today, enough, f.ctx, 1), 1u);
   EXPECT_TRUE(f.book.ticked(f.reading, f.ctx.today));
-  EXPECT_EQ(f.streak(f.reading), 1u);
-}
-
-TEST(LinkedHabits, ASecondCheckNeverDuplicatesTheTick) {
-  Fixture f;
-  Totals t;
-  t.minutes = 60;
-  applyLinkedHabits(f.list, f.book, Link::Reading, kNoon, f.ctx, t.provider(), 1);
-  const auto files = f.io.files;
-  EXPECT_EQ(applyLinkedHabits(f.list, f.book, Link::Reading, kNoon, f.ctx, t.provider(), 2), 0u);
-  EXPECT_EQ(f.io.files, files);
-  // After a restart too.
-  TickLog log2(f.io);
-  TickBook book2(log2);
-  HabitList list2(f.io);
-  ASSERT_TRUE(list2.load());
-  EXPECT_EQ(applyLinkedHabits(list2, book2, Link::Reading, kNoon, f.ctx, t.provider(), 3), 0u);
-  EXPECT_EQ(f.io.files, files);
-}
-
-TEST(LinkedHabits, FocusUsesCompletedSessionsOnly) {
-  Fixture f;
-  Totals t;
-  t.minutes = 500;
-  t.focus = 1;
-  EXPECT_EQ(applyLinkedHabits(f.list, f.book, Link::Focus, kNoon, f.ctx, t.provider(), 1), 0u);
-  t.focus = 2;
-  EXPECT_EQ(applyLinkedHabits(f.list, f.book, Link::Focus, kNoon, f.ctx, t.provider(), 1), 1u);
+  EXPECT_FALSE(f.book.ticked(f.focus, f.ctx.today));
+  EXPECT_FALSE(f.book.ticked(f.plain, f.ctx.today));
+  EXPECT_EQ(tickLinkedHabits(f.list, f.book, Link::Focus, f.ctx.today, enough, f.ctx, 2), 1u);
   EXPECT_TRUE(f.book.ticked(f.focus, f.ctx.today));
-  EXPECT_FALSE(f.book.ticked(f.reading, f.ctx.today));  // a Reading Habit isn't touched by a Focus Session
 }
 
-TEST(LinkedHabits, AReadingSessionLeavesPlainAndFocusHabitsAlone) {
+TEST(TickLinkedHabits, AnAmountBelowTheTargetTicksNothing) {
   Fixture f;
-  Totals t;
-  t.minutes = 999;
-  t.focus = 99;
-  applyLinkedHabits(f.list, f.book, Link::Reading, kNoon, f.ctx, t.provider(), 1);
-  EXPECT_FALSE(f.book.ticked(f.plain, f.ctx.today));
-  EXPECT_FALSE(f.book.ticked(f.focus, f.ctx.today));
-}
-
-TEST(LinkedHabits, UndoHoldsForTheRestOfTheDay) {
-  Fixture f;
-  Totals t;
-  t.minutes = 30;
-  applyLinkedHabits(f.list, f.book, Link::Reading, kNoon, f.ctx, t.provider(), 1);
-  ASSERT_EQ(f.tick(f.reading, 0, false), TickResult::Ok);  // the owner takes the automatic Tick back
-  t.minutes = 90;                                          // more reading the same Day
-  EXPECT_EQ(applyLinkedHabits(f.list, f.book, Link::Reading, kNoon + 3600, f.ctx, t.provider(), 2), 0u);
+  const AmountFn few = [](uint32_t& amount) {
+    amount = 19;
+    return true;
+  };
+  EXPECT_EQ(tickLinkedHabits(f.list, f.book, Link::Reading, f.ctx.today, few, f.ctx, 1), 0u);
   EXPECT_FALSE(f.book.ticked(f.reading, f.ctx.today));
-  // ...also after a restart.
-  TickLog log2(f.io);
-  TickBook book2(log2);
-  HabitList list2(f.io);
-  ASSERT_TRUE(list2.load());
-  EXPECT_EQ(applyLinkedHabits(list2, book2, Link::Reading, kNoon + 7200, f.ctx, t.provider(), 3), 0u);
 }
 
-TEST(ExpenseLinkedHabit, TheFirstExpenseOfADayTicksIt) {
+TEST(TickLinkedHabits, AnUnreadableAmountChangesNothing) {
   Fixture f;
-  EXPECT_EQ(applyExpenseLinkedHabits(f.list, f.book, f.ctx.today, f.ctx, 1), 1u);
-  EXPECT_TRUE(f.book.ticked(f.expense, f.ctx.today));
-  EXPECT_EQ(f.streak(f.expense), 1u);
-  // Only the Expense Linked Habit is touched.
-  EXPECT_FALSE(f.book.ticked(f.plain, f.ctx.today));
-  EXPECT_FALSE(f.book.ticked(f.reading, f.ctx.today));
-  EXPECT_FALSE(f.book.ticked(f.focus, f.ctx.today));
-}
-
-TEST(ExpenseLinkedHabit, AnotherExpenseNeverDuplicatesTheTick) {
-  Fixture f;
-  applyExpenseLinkedHabits(f.list, f.book, f.ctx.today, f.ctx, 1);
+  const AmountFn bad = [](uint32_t&) { return false; };
   const auto files = f.io.files;
-  EXPECT_EQ(applyExpenseLinkedHabits(f.list, f.book, f.ctx.today, f.ctx, 2), 0u);
+  EXPECT_EQ(tickLinkedHabits(f.list, f.book, Link::Reading, f.ctx.today, bad, f.ctx, 1), 0u);
   EXPECT_EQ(f.io.files, files);
 }
 
-TEST(ExpenseLinkedHabit, UndoHoldsForTheRestOfTheDay) {
-  Fixture f;
-  applyExpenseLinkedHabits(f.list, f.book, f.ctx.today, f.ctx, 1);
-  ASSERT_EQ(f.tick(f.expense, 0, false), TickResult::Ok);  // the owner takes the automatic Tick back
-  EXPECT_EQ(applyExpenseLinkedHabits(f.list, f.book, f.ctx.today, f.ctx, 2), 0u);
-  EXPECT_FALSE(f.book.ticked(f.expense, f.ctx.today));
-  // ...also after a restart.
-  TickLog log2(f.io);
-  TickBook book2(log2);
-  HabitList list2(f.io);
-  ASSERT_TRUE(list2.load());
-  EXPECT_EQ(applyExpenseLinkedHabits(list2, book2, f.ctx.today, f.ctx, 3), 0u);
+TEST(TickLinkedHabits, WithoutAHabitOfThatKindTheAmountIsNotEvenRead) {
+  FakeRecordIo io;
+  HabitList list(io);
+  list.load();
+  list.add("Plain", Link::None, 0, kNoon, 1);
+  TickLog log(io);
+  TickBook book(log);
+  int reads = 0;
+  const AmountFn counting = [&reads](uint32_t& amount) {
+    ++reads;
+    amount = 99;
+    return true;
+  };
+  EXPECT_EQ(tickLinkedHabits(list, book, Link::Reading, tasks::makeDayContext(kNoon, 0).today, counting,
+                             tasks::makeDayContext(kNoon, 0), 1),
+            0u);
+  EXPECT_EQ(reads, 0);
 }
 
-TEST(ExpenseLinkedHabit, UndoHoldsOnAPastDayAnExpenseIsMovedOnto) {
+TEST(TickLinkedHabits, NothingHappensWithoutAClock) {
   Fixture f;
-  applyExpenseLinkedHabits(f.list, f.book, f.ctx.today - 3, f.ctx, 1);
-  ASSERT_EQ(f.tick(f.expense, -3, false), TickResult::Ok);  // the owner takes the automatic Tick back
-  EXPECT_EQ(applyExpenseLinkedHabits(f.list, f.book, f.ctx.today - 3, f.ctx, 2), 0u);
-  EXPECT_FALSE(f.book.ticked(f.expense, f.ctx.today - 3));
-}
-
-TEST(ExpenseLinkedHabit, AnExpenseMovedOntoAPastDayTicksThatDay) {
-  Fixture f;
-  EXPECT_EQ(applyExpenseLinkedHabits(f.list, f.book, f.ctx.today - 3, f.ctx, 1), 1u);
-  EXPECT_TRUE(f.book.ticked(f.expense, f.ctx.today - 3));
-  EXPECT_FALSE(f.book.ticked(f.expense, f.ctx.today));
-}
-
-TEST(ExpenseLinkedHabit, ADayBeforeTheHabitExistedOrInTheFutureIsLeftAlone) {
-  Fixture f;
-  EXPECT_EQ(applyExpenseLinkedHabits(f.list, f.book, f.ctx.today - 100, f.ctx, 1), 0u);
-  EXPECT_EQ(applyExpenseLinkedHabits(f.list, f.book, f.ctx.today + 1, f.ctx, 1), 0u);
-}
-
-TEST(ExpenseLinkedHabit, NothingHappensWithoutAClock) {
-  Fixture f;
+  const AmountFn enough = [](uint32_t& amount) {
+    amount = 99;
+    return true;
+  };
   const auto files = f.io.files;
-  EXPECT_EQ(applyExpenseLinkedHabits(f.list, f.book, 0, tasks::makeDayContext(0, 0), 1), 0u);
-  EXPECT_EQ(f.io.files, files);
-}
-
-TEST(ExpenseLinkedHabit, SessionChecksLeaveItAlone) {
-  Fixture f;
-  Totals t;
-  t.minutes = 999;
-  t.focus = 99;
-  applyLinkedHabits(f.list, f.book, Link::Reading, kNoon, f.ctx, t.provider(), 1);
-  applyLinkedHabits(f.list, f.book, Link::Focus, kNoon, f.ctx, t.provider(), 2);
-  EXPECT_EQ(applyLinkedHabits(f.list, f.book, Link::Expense, kNoon, f.ctx, t.provider(), 3), 0u);
-  EXPECT_FALSE(f.book.ticked(f.expense, f.ctx.today));
-}
-
-TEST(LinkedHabits, TheHoldEndsAtMidnight) {
-  Fixture f;
-  Totals t;
-  t.minutes = 30;
-  applyLinkedHabits(f.list, f.book, Link::Reading, kNoon, f.ctx, t.provider(), 1);
-  f.tick(f.reading, 0, false);
-  // The next Day: a fresh Day with its own total.
-  f.ctx = tasks::makeDayContext(kNoon + kDayLen, 0);
-  EXPECT_EQ(applyLinkedHabits(f.list, f.book, Link::Reading, kNoon + kDayLen, f.ctx, t.provider(), 2), 1u);
-  EXPECT_TRUE(f.book.ticked(f.reading, f.ctx.today));
-  EXPECT_FALSE(f.book.ticked(f.reading, f.ctx.today - 1));
-}
-
-TEST(LinkedHabits, ASessionOverMidnightCountsForTheDayItStarted) {
-  Fixture f;
-  Totals t;
-  t.minutes = 25;
-  const int64_t midnight = kNoon + 43200;            // next UTC midnight
-  f.ctx = tasks::makeDayContext(midnight + 600, 0);  // saved at 00:10
-  const int64_t started = midnight - 1200;           // 23:40 the Day before
-  EXPECT_EQ(applyLinkedHabits(f.list, f.book, Link::Reading, started, f.ctx, t.provider(), 1), 1u);
-  EXPECT_EQ(t.askedDay, f.ctx.today - 1);
-  EXPECT_TRUE(f.book.ticked(f.reading, f.ctx.today - 1));
-  EXPECT_FALSE(f.book.ticked(f.reading, f.ctx.today));
-}
-
-TEST(LinkedHabits, NothingHappensWithoutAClockOrALinkedHabit) {
-  Fixture f;
-  Totals t;
-  t.minutes = 99;
-  const auto unset = tasks::makeDayContext(0, 0);
-  EXPECT_EQ(applyLinkedHabits(f.list, f.book, Link::Reading, 0, unset, t.provider(), 1), 0u);
-  EXPECT_TRUE(f.io.files.count("/.flyleaf/ticks/") == 0);
-
-  FakeRecordIo io2;
-  HabitList list2(io2);
-  list2.load();
-  list2.add("Plain", Link::None, 0, kNoon, 1);
-  TickLog log2(io2);
-  TickBook book2(log2);
-  Totals t2;
-  EXPECT_EQ(applyLinkedHabits(list2, book2, Link::Reading, kNoon, f.ctx, t2.provider(), 1), 0u);
-  EXPECT_EQ(t2.calls, 0);  // no Linked Habit: the totals aren't even read
-}
-
-TEST(LinkedHabits, AnUnreadableTotalChangesNothing) {
-  Fixture f;
-  DayTotals bad;
-  bad.readMinutes = [](int64_t, uint32_t&) { return false; };
-  const auto files = f.io.files;
-  EXPECT_EQ(applyLinkedHabits(f.list, f.book, Link::Reading, kNoon, f.ctx, bad, 1), 0u);
+  EXPECT_EQ(tickLinkedHabits(f.list, f.book, Link::Reading, 0, enough, tasks::makeDayContext(0, 0), 1), 0u);
   EXPECT_EQ(f.io.files, files);
 }
 
 TEST(HabitTicker, AnUnreadNewestDayRefusesTheEdit) {
   Fixture f;
+  f.io.failReads = true;
   const auto files = f.io.files;
-  EXPECT_EQ(setTick(f.list, f.book, f.plain, f.ctx.today, true, false, f.ctx, kNewestUnknown, 7),
-            TickResult::ReadFailed);
+  EXPECT_EQ(setTick(f.list, f.book, f.plain, f.ctx.today, true, false, f.ctx, 7), TickResult::ReadFailed);
   EXPECT_EQ(f.io.files, files);
 }
 
@@ -376,4 +219,103 @@ TEST(HabitTicker, TheBestIsRescannedFromBeforeAHabitCreatedWithoutAClock) {
   EXPECT_EQ(f.best(late), 2u);
   EXPECT_EQ(f.tick(late, 0, false), TickResult::Ok);
   EXPECT_EQ(f.best(late), 1u);
+}
+
+// ---- the Tick cache keeps the newest Tick Day itself ----
+
+TEST(HabitTickerCache, SeveralTicksInARowReadTheCardOnlyForTheFirst) {
+  Fixture f;
+  EXPECT_EQ(f.tick(f.plain, -3, true), TickResult::Ok);
+  f.io.readAllCalls = 0;
+  EXPECT_EQ(f.tick(f.plain, -2, true), TickResult::Ok);
+  EXPECT_EQ(f.tick(f.plain, -1, true), TickResult::Ok);
+  EXPECT_EQ(f.tick(f.plain, 0, true), TickResult::Ok);
+  EXPECT_EQ(f.io.readAllCalls, 0);
+  EXPECT_EQ(f.streak(f.plain), 4u);
+}
+
+TEST(HabitTickerCache, ThePreparedNewestDayMakesTheFirstTickReadNothingMore) {
+  Fixture f;
+  ASSERT_TRUE(f.book.prepare(f.ctx.today));
+  EXPECT_EQ(f.tick(f.plain, 0, true), TickResult::Ok);
+  const int afterTick = f.io.readAllCalls;
+  EXPECT_EQ(f.tick(f.plain, -1, true), TickResult::Ok);
+  EXPECT_EQ(f.io.readAllCalls, afterTick);
+}
+
+TEST(HabitTickerCache, TheClockBehindATickJustMadeIsRefused) {
+  Fixture f;
+  ASSERT_EQ(f.tick(f.plain, 0, true), TickResult::Ok);
+  const tasks::DayContext behind = tasks::makeDayContext(kNoon - kDayLen, 0);
+  EXPECT_EQ(setTick(f.list, f.book, f.plain, behind.today, true, false, behind, 8), TickResult::ClockBehind);
+  EXPECT_EQ(setTick(f.list, f.book, f.plain, behind.today - 1, true, false, behind, 8), TickResult::ClockBehind);
+}
+
+TEST(HabitTickerCache, AnUntickedDayDoesNotMoveTheNewestDay) {
+  Fixture f;
+  ASSERT_EQ(f.tick(f.plain, -1, true), TickResult::Ok);
+  EXPECT_EQ(f.tick(f.plain, 0, false), TickResult::Ok);  // nothing to take back
+  const tasks::DayContext yesterday = tasks::makeDayContext(kNoon - kDayLen, 0);
+  EXPECT_EQ(setTick(f.list, f.book, f.plain, yesterday.today - 2, true, false, yesterday, 8), TickResult::Ok);
+}
+
+TEST(HabitTickerCache, ANewDayReadsTheNewestDayAgain) {
+  Fixture f;
+  ASSERT_EQ(f.tick(f.plain, 0, true), TickResult::Ok);
+  f.io.readAllCalls = 0;
+  const tasks::DayContext tomorrow = tasks::makeDayContext(kNoon + kDayLen, 0);
+  EXPECT_EQ(setTick(f.list, f.book, f.plain, tomorrow.today, true, false, tomorrow, 8), TickResult::Ok);
+  EXPECT_GT(f.io.readAllCalls, 0);
+}
+
+TEST(HabitTickerCache, ClearForgetsTheNewestDay) {
+  Fixture f;
+  ASSERT_EQ(f.tick(f.plain, 0, true), TickResult::Ok);
+  TickBook other(f.log);  // another writer puts a Tick on a later Day (a clock that ran ahead)
+  ASSERT_EQ(other.set(f.reading, f.ctx.today + 2, true, false, kNoon, 5), TickLog::Result::Ok);
+  EXPECT_EQ(f.tick(f.plain, -1, true), TickResult::Ok);  // the cache has not heard of it
+  f.book.clear();
+  EXPECT_EQ(f.tick(f.plain, -2, true), TickResult::ClockBehind);
+}
+
+TEST(HabitTickerCache, SwapBringsTheNewestDayOfTheSpareBook) {
+  Fixture f;
+  TickBook spare(f.log);
+  ASSERT_TRUE(spare.prepare(f.ctx.today));
+  ASSERT_EQ(spare.set(f.plain, f.ctx.today + 2, true, false, kNoon, 5), TickLog::Result::Ok);
+  f.book.swap(spare);
+  f.io.readAllCalls = 0;
+  EXPECT_EQ(f.tick(f.plain, 0, true), TickResult::ClockBehind);
+  EXPECT_EQ(f.io.readAllCalls, 0);
+}
+
+TEST(HabitTickerCache, AnUnreadMonthRefusesTheTickAndIsReadAgainNextTime) {
+  Fixture f;
+  f.io.failReads = true;
+  EXPECT_EQ(f.tick(f.plain, 0, true), TickResult::ReadFailed);
+  f.io.failReads = false;
+  EXPECT_EQ(f.tick(f.plain, 0, true), TickResult::Ok);
+  EXPECT_TRUE(f.book.ticked(f.plain, f.ctx.today));
+}
+
+TEST(HabitTickerCache, TheMonthOnScreenSurvivesTicksOnAnOlderMonth) {
+  Fixture f;
+  const int64_t aug = tasks::dayOfCivil(2026, 8, 15);
+  ASSERT_LT(aug, f.ctx.today - 30);
+  EXPECT_FALSE(f.book.ticked(f.plain, aug));  // the calendar shows August
+  EXPECT_EQ(setTick(f.list, f.book, f.plain, aug, true, false, f.ctx, 8), TickResult::Ok);
+  f.io.readAllCalls = 0;
+  EXPECT_EQ(setTick(f.list, f.book, f.plain, aug + 1, true, false, f.ctx, 9), TickResult::Ok);
+  EXPECT_TRUE(f.book.ticked(f.plain, aug));
+  EXPECT_EQ(f.io.readAllCalls, 0);
+}
+
+TEST(HabitTickerCache, FindingTheNewestDayDoesNotPushOutTheShownMonth) {
+  Fixture f;
+  const int64_t aug = tasks::dayOfCivil(2026, 8, 15);
+  EXPECT_FALSE(f.book.ticked(f.plain, aug));  // August is shown; this month and the next are not cached
+  EXPECT_TRUE(f.book.prepare(f.ctx.today));
+  f.io.readAllCalls = 0;
+  EXPECT_FALSE(f.book.ticked(f.plain, aug));
+  EXPECT_EQ(f.io.readAllCalls, 0);
 }

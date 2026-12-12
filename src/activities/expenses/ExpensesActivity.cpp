@@ -19,11 +19,11 @@
 #include "components/FlyleafStyle.h"
 #include "components/MonthNavRow.h"
 #include "components/UITheme.h"
+#include "day/Day.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
 #include "habits/HabitLinker.h"
 #include "records/SdRecordIo.h"
-#include "util/LocalUtcOffset.h"
 #include "util/TaskDueText.h"
 
 namespace fui = freeink::ui;
@@ -75,7 +75,7 @@ void ExpensesActivity::screenTrampoline(UiScreen& screen, void* user) {
 void ExpensesActivity::refreshClock() {
   // FocusService::now() is the trusted clock (0 until it is set); localtime_r applies the timezone.
   const int64_t now = FocusService::now();
-  const tasks::DayContext fresh = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+  const tasks::DayContext fresh = localday::contextAt(now);
   RenderLock lock(*this);
   day = fresh;
 }
@@ -83,7 +83,7 @@ void ExpensesActivity::refreshClock() {
 bool ExpensesActivity::dayRolledOver() {
   const tasks::DayContext drawn = day;
   refreshClock();
-  if (!tasks::dayChanged(drawn, day)) return false;
+  if (!localday::changed(drawn, day)) return false;
   // A new Day (or the clock was just set): start again on Today, shown together with its data.
   if (day.valid) {
     int year = 0, monthNumber = 0, dom = 0;
@@ -712,8 +712,10 @@ void ExpensesActivity::askDelete(const expenses::Expense& expense) {
 void ExpensesActivity::editWith(const expenses::Expense& expense, const expenses::ExpenseLog::Edit& change) {
   refreshClock();
   const auto result = log.edit(day, expense, change);
-  // An Expense moved onto a Day ticks the Habits linked to Expenses (other edits stay on their Day).
-  if (result == expenses::ExpenseLog::Result::Ok && change.day) habitlinker::onExpenseSaved(*change.day);
+  // The check decides whether the Expense is on a new Day (other edits stay on their Day and tick nothing).
+  if (result == expenses::ExpenseLog::Result::Ok) {
+    habitlinker::onExpenseSaved(change.day.value_or(expense.day), expense.day);
+  }
   reload();  // a moved Expense leaves this month at once
   requestUpdate();
   showResult(result);

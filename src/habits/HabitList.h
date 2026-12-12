@@ -5,10 +5,12 @@
 
 #include "HabitRules.h"
 #include "records/EditableStore.h"
+#include "records/RecordList.h"
 
 // The Habits file (/.flyleaf/habits.jsonl) as the screens and the web API use it: load once, then add /
 // edit / delete, each saved at once through EditableStore (temp file + rename). At most kMaxHabits (20)
-// live Habits. Pure: the file access is a RecordIo.
+// live Habits. Pure: the file access is a RecordIo. The default file's loads and
+// changes are reported to the Linked Habit check (habitlinker::noteHabitFile), which owns the "no links" shortcut.
 namespace habits {
 
 constexpr char kHabitsPath[] = "/.flyleaf/habits.jsonl";
@@ -31,16 +33,11 @@ class HabitList {
 
   // False when the file can't be read (the list is then empty and edits are refused).
   bool load();
-  bool loaded() const { return isLoaded; }
+  bool loaded() const { return list.loaded(); }
 
   // Live Habits in file order (oldest first). Valid until the next change.
-  const HabitVec& habits() const { return cache; }
-  const Habit* find(std::string_view id) const;
-
-  // True only when the Habits file was read or written this boot and no Habit has a link: a session end can
-  // then skip the SD card. Unknown (never loaded, a failed load) answers false.
-  static bool knownNoLinked() { return linkedState == LinkedState::None; }
-  static void forgetLinkedState() { linkedState = LinkedState::Unknown; }
+  const HabitVec& habits() const { return list.items(); }
+  const Habit* find(std::string_view id) const { return list.find(id); }
 
   // `now` is UTC epoch seconds and may be 0 when the clock was never set.
   Result add(std::string_view title, Link link, uint32_t amount, int64_t now, uint32_t random,
@@ -52,19 +49,10 @@ class HabitList {
   Result remove(const std::string& id, int64_t now);
 
  private:
-  static Result fromStore(records::EditableStore::Result r);
-  Result closeAfterOom();
-  bool rebuildCache();
-  bool fillCache();
-  Result replaceLine(const std::string& line);
+  static Result fromStore(records::EditableStore::Result r) { return records::listResult(r, Result::CapReached); }
+  Result replaceLine(const std::string& line) { return fromStore(list.replace(line)); }
 
-  enum class LinkedState : uint8_t { Unknown, None, Some };
-  static inline LinkedState linkedState = LinkedState::Unknown;  // of the default Habits file only
-
-  records::EditableStore store;
-  bool isDefaultFile;
-  HabitVec cache;
-  bool isLoaded = false;
+  records::RecordList<Habit> list;
 };
 
 }  // namespace habits

@@ -78,17 +78,3 @@ TEST(PlannerStats, WithoutAClockOnlyPinnedTasksCount) {
   EXPECT_EQ(0u, c.overdue);
   EXPECT_EQ(0, c.oldestOverdueDays);
 }
-
-TEST(PlannerStats, DayBoundsFollowTheTimeZone) {
-  const DayContext utc = makeDayContext(kNow, 0);
-  DayBounds b = dayBoundsUtc(utc);
-  EXPECT_EQ(kToday * 86400, b.from);
-  EXPECT_EQ(kToday * 86400 + 86400, b.to);
-
-  const DayContext plus2 = makeDayContext(kNow, 2 * 3600);
-  b = dayBoundsUtc(plus2);
-  EXPECT_EQ(plus2.today * 86400 - 2 * 3600, b.from);
-  EXPECT_EQ(86400, b.to - b.from);
-  EXPECT_LE(b.from, kNow);
-  EXPECT_GT(b.to, kNow);
-}

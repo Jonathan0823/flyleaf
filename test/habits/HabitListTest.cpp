@@ -30,30 +30,6 @@ TEST(HabitList, AddsAndReloads) {
   EXPECT_EQ(again.find(id)->title, "Stretch");
 }
 
-TEST(HabitList, KnowsWhetherAnyHabitIsLinkedWithoutAnotherRead) {
-  HabitList::forgetLinkedState();
-  FakeRecordIo io;
-  HabitList list{io};
-  EXPECT_FALSE(HabitList::knownNoLinked());  // never loaded: unknown
-  ASSERT_TRUE(list.load());
-  EXPECT_TRUE(HabitList::knownNoLinked());  // an empty file has nothing linked
-  std::string plain;
-  ASSERT_EQ(list.add("Stretch", Link::None, 0, kNow, 1, &plain), HabitList::Result::Ok);
-  EXPECT_TRUE(HabitList::knownNoLinked());
-  std::string linked;
-  ASSERT_EQ(list.add("Read", Link::Reading, 10, kNow, 2, &linked), HabitList::Result::Ok);
-  EXPECT_FALSE(HabitList::knownNoLinked());
-  HabitEdit unlink;
-  unlink.setLink = true;
-  ASSERT_EQ(list.update(linked, unlink, kNow + 1), HabitList::Result::Ok);
-  EXPECT_TRUE(HabitList::knownNoLinked());
-  ASSERT_EQ(list.add("Focus", Link::Focus, 2, kNow, 3, &linked), HabitList::Result::Ok);
-  EXPECT_FALSE(HabitList::knownNoLinked());
-  ASSERT_EQ(list.remove(linked, kNow + 2), HabitList::Result::Ok);
-  EXPECT_TRUE(HabitList::knownNoLinked());
-  HabitList::forgetLinkedState();
-}
-
 TEST(HabitList, RefusesAnEmptyTitleOrBadLink) {
   Fixture f;
   EXPECT_EQ(f.list.add("   ", Link::None, 0, kNow, 1), HabitList::Result::BadTitle);

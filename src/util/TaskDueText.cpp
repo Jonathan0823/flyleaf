@@ -12,6 +12,27 @@ std::string taskNextDueText(const int64_t dueDay, const tasks::DayContext& today
   return text;
 }
 
+std::string taskTickNoticeText(const tasks::TickNotice& notice, const tasks::DayContext& today) {
+  using Kind = tasks::TickNotice::Kind;
+  switch (notice.kind) {
+    case Kind::None:
+      return "";
+    case Kind::NextDue:
+      return taskNextDueText(notice.dueDay, today);
+    case Kind::SetClock:
+      return tr(STR_TASKS_SET_CLOCK_FIRST);
+    case Kind::Newer:
+      return tr(STR_TASKS_NEWER);
+    case Kind::Limit:
+      return tr(STR_TASKS_LIMIT);
+    case Kind::SaveFailed:
+      return tr(STR_TASKS_SAVE_FAILED);
+    case Kind::NoMemory:
+      return tr(STR_TASKS_NO_MEMORY);
+  }
+  return "";
+}
+
 std::string taskDueText(const int64_t dueDay, const tasks::DayContext& today) {
   const tasks::DueLabels labels = {
       {tr(STR_WEEKDAY_SHORT_MON), tr(STR_WEEKDAY_SHORT_TUE), tr(STR_WEEKDAY_SHORT_WED), tr(STR_WEEKDAY_SHORT_THU),

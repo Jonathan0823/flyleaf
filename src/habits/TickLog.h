@@ -87,8 +87,16 @@ class TickBook {
   bool ticked(std::string_view habit, int64_t day);
   TickState state(std::string_view habit, int64_t day);
   // The newest Tick Day in `today`'s month and the next one (a clock set back shows up there). Returns
-  // kNewestUnknown when one of those files could not be read: the check cannot be trusted then.
+  // kNewestUnknown when one of those files could not be read: the check cannot be trusted then, and nothing is
+  // remembered, so the next call reads again. The answer is remembered for that `today`, follows swap(), is
+  // forgotten by clear() and kept up to date by set(), so ticking never has to ask again. Today's month
+  // takes a free slot; any other uncached month is read into a scratch copy, so this never pushes a cached month (the
+  // one on screen) out.
+  // setTick calls it itself; screens call prepare() before taking the render lock so that no read happens in it.
   int64_t newestDay(int64_t today);
+  bool prepare(int64_t today) { return newestDay(today) != kNewestUnknown; }
+  // True when newestDay(today) answers from memory, without a read.
+  bool prepared(int64_t today) const { return newestKnown && newestToday == today; }
   TickLog::Result set(std::string_view habit, int64_t day, bool on, bool automatic, int64_t now, uint32_t random);
   // Forget everything cached (the files may have changed: Transfer, a new Day).
   void clear();
@@ -99,6 +107,9 @@ class TickBook {
 
  private:
   MonthTicks* view(int year, int month);
+  // The cached month, else `scratch` loaded from the card (no slot is evicted). Null when it could not be read.
+  const MonthTicks* peek(int year, int month, MonthTicks& scratch);
+  bool inNewestWindow(int64_t day) const;
 
   TickLog& ticks;
   MonthTicks slots[2];
@@ -106,6 +117,9 @@ class TickBook {
   unsigned stamp[2] = {0, 0};
   unsigned clock = 0;
   bool failed = false;
+  bool newestKnown = false;
+  int64_t newestToday = 0;  // the Day newest was worked out for
+  int64_t newest = kNoDay;  // the newest Tick Day of newestToday's month and the next
 };
 
 }  // namespace habits

@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -98,7 +99,8 @@ class TasksActivity final : public UiListActivity {
   void applyRepeat(const std::string& id, const tasks::RepeatRule& rule);
   void showMessage(StrId message);
   void showMessageText(const char* text);
-  void showResult(tasks::TaskList::Result result);
+  // Says why a Task change failed, or the next due date (`rolledDue`) after a recurring Task rolled; else nothing.
+  void showResult(tasks::TaskList::Result result, const std::optional<int64_t>& rolledDue = std::nullopt);
   void switchView(View next);
 
   // Habits (#61). Edits run under the render lock like the Task edits; files are read outside it.
@@ -123,8 +125,6 @@ class TasksActivity final : public UiListActivity {
   habits::TickLog tickLog;
   habits::TickBook tickBook;
   HabitInfo habitInfo[habits::kMaxHabits];
-  int64_t newestTick = habits::kNoDay;  // newest Tick Day on file, for the "clock is behind" check
-  int64_t newestTickFor = INT64_MIN;    // the Day newestTick was read for (read again only on a new Day)
   bool habitsLoaded = false;
   struct HabitLine {
     int left = 0;          // from the row's left edge
