@@ -20,9 +20,4 @@ PlannerCounts plannerCounts(std::span<const Task> tasks, const DayContext& ctx) 
   return plannerCounts(tasks, ctx, sections);
 }
 
-DayBounds dayBoundsUtc(const DayContext& ctx) {
-  const int64_t from = ctx.today * 86400 - ctx.utcOffset;
-  return {from, from + 86400};
-}
-
 }  // namespace tasks

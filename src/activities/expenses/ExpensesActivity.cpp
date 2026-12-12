@@ -19,11 +19,11 @@
 #include "components/FlyleafStyle.h"
 #include "components/MonthNavRow.h"
 #include "components/UITheme.h"
+#include "day/Day.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
 #include "habits/HabitLinker.h"
 #include "records/SdRecordIo.h"
-#include "util/LocalUtcOffset.h"
 #include "util/TaskDueText.h"
 
 namespace fui = freeink::ui;
@@ -75,7 +75,7 @@ void ExpensesActivity::screenTrampoline(UiScreen& screen, void* user) {
 void ExpensesActivity::refreshClock() {
   // FocusService::now() is the trusted clock (0 until it is set); localtime_r applies the timezone.
   const int64_t now = FocusService::now();
-  const tasks::DayContext fresh = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+  const tasks::DayContext fresh = localday::contextAt(now);
   RenderLock lock(*this);
   day = fresh;
 }
@@ -83,7 +83,7 @@ void ExpensesActivity::refreshClock() {
 bool ExpensesActivity::dayRolledOver() {
   const tasks::DayContext drawn = day;
   refreshClock();
-  if (!tasks::dayChanged(drawn, day)) return false;
+  if (!localday::changed(drawn, day)) return false;
   // A new Day (or the clock was just set): start again on Today, shown together with its data.
   if (day.valid) {
     int year = 0, monthNumber = 0, dom = 0;

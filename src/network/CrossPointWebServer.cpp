@@ -46,12 +46,12 @@
 #include "WebDAVHandler.h"
 #include "WifiCredentialStore.h"
 #include "WifiPowerSaveGuard.h"
+#include "day/Day.h"
 #include "expenses/CategoryApi.h"
 #include "expenses/ExpenseApi.h"
 #include "focus/FocusLog.h"
 #include "focus/FocusService.h"
 #include "habits/HabitApi.h"
-#include "habits/HabitClock.h"
 #include "habits/HabitLinker.h"
 #include "html/ArtworkPageHtml.generated.h"
 #include "html/ExpensesPageHtml.generated.h"
@@ -78,7 +78,6 @@
 #include "util/BookCacheUtils.h"
 #include "util/DictionaryRegistry.h"
 #include "util/FirmwareIdentity.h"
-#include "util/LocalUtcOffset.h"
 #include "util/PluginHttp.h"
 #include "util/PluginLocations.h"
 #include "util/TaskWatchdog.h"
@@ -1683,11 +1682,10 @@ void CrossPointWebServer::handleTasksPage() const {
 // The device's own Day and UTC offset, so a page limits dates and Today to them, not to the browser's clock and time
 // zone. Sent before the body.
 void CrossPointWebServer::sendDeviceDay(const int64_t now) const {
-  const int32_t offset = localUtcOffsetSeconds(now);
-  const tasks::DayContext ctx = tasks::makeDayContext(now, offset);
+  const tasks::DayContext ctx = localday::contextAt(now);
   if (!ctx.valid) return;
   server->sendHeader("X-Device-Day", tasks::formatDay(ctx.today).c_str());
-  server->sendHeader("X-Device-Utc-Offset", String(offset));
+  server->sendHeader("X-Device-Utc-Offset", String(ctx.utcOffset));
 }
 
 void CrossPointWebServer::sendApiResponse(int status, const std::string& body) const {
@@ -1708,10 +1706,10 @@ struct TasksApiOps {
     tasks::api::listJson(list, sink);
   }
   static records::api::Response create(List& list, std::string_view body, int64_t now, uint32_t random) {
-    return tasks::api::create(list, body, now, random, tasks::makeDayContext(now, localUtcOffsetSeconds(now)));
+    return tasks::api::create(list, body, now, random, localday::contextAt(now));
   }
   static records::api::Response update(List& list, std::string_view id, std::string_view body, int64_t now) {
-    return tasks::api::update(list, id, body, now, tasks::makeDayContext(now, localUtcOffsetSeconds(now)));
+    return tasks::api::update(list, id, body, now, localday::contextAt(now));
   }
   static records::api::Response remove(List& list, std::string_view id, int64_t clientUpdated, int64_t now) {
     return tasks::api::remove(list, id, clientUpdated, now);
@@ -1728,8 +1726,9 @@ struct HabitsApiOps {
     habits::TickLog ticks(io);
     habits::TickBook book(ticks);
     // Today's Reading minutes and Focus Sessions, read from the same logs and Day bounds as the Linked Habit check.
-    const int64_t from = habits::localMidnight(now, 0);
-    const int64_t to = habits::localMidnight(now, -1);
+    const localday::DayBounds bounds = localday::boundsAt(now);
+    const int64_t from = bounds.from;
+    const int64_t to = bounds.to;
     habits::DayTotals totals;
     totals.readMinutes = [&](int64_t, uint32_t& minutes) {
       const reading::ReadingLog log(io);
@@ -1739,7 +1738,7 @@ struct HabitsApiOps {
       const focuslog::FocusLog log(io);
       return log.completedBetween(from, to, sessions);
     };
-    habits::api::listJson(list, book, tasks::makeDayContext(now, localUtcOffsetSeconds(now)), sink, totals);
+    habits::api::listJson(list, book, localday::contextAt(now), sink, totals);
   }
   static records::api::Response create(List& list, std::string_view body, int64_t now, uint32_t random) {
     return habits::api::create(list, body, now, random);
@@ -1865,7 +1864,7 @@ void CrossPointWebServer::handleHabitTickApi() const {
     return;
   }
   const int64_t now = FocusService::now();
-  const tasks::DayContext ctx = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+  const tasks::DayContext ctx = localday::contextAt(now);
   sendDeviceDay(now);
   habits::TickLog ticks(records::SdRecordIo::instance());
   habits::TickBook book(ticks);
@@ -1908,7 +1907,7 @@ void CrossPointWebServer::handleExpensesApi() const {
     return;
   }
   const int64_t now = FocusService::now();
-  const tasks::DayContext ctx = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+  const tasks::DayContext ctx = localday::contextAt(now);
   const auto reply = [this](const records::api::Response& r) {
     if (r.status >= 400) LOG_ERR("WEB", "Expenses API: %d", r.status);
     sendApiResponse(r.status, r.body);

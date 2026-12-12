@@ -14,9 +14,9 @@
 #include "components/FlyleafStyle.h"
 #include "components/MonthNavRow.h"
 #include "components/UITheme.h"
+#include "day/DayClock.h"
 #include "fontIds.h"
 #include "habits/HabitCalendarView.h"
-#include "habits/HabitClock.h"
 #include "habits/HabitStreak.h"
 #include "records/SdRecordIo.h"
 
@@ -81,7 +81,7 @@ void HabitDetailActivity::onEnter() {
 }
 
 void HabitDetailActivity::refreshToday() {
-  today = habits::localDayContext();
+  today = localday::current();
   newestTick = today.valid ? book.newestDay(today.today) : habits::kNoDay;
 }
 
@@ -103,8 +103,8 @@ HabitDetailActivity::Streaks HabitDetailActivity::computeStreaks(habits::TickBoo
 // its tap. No timer: only on entry and before a tap.
 bool HabitDetailActivity::dayRolledOver() {
   const tasks::DayContext drawn = today;
-  const tasks::DayContext fresh = habits::localDayContext();  // just the clock: no file is read for this
-  if (!tasks::dayChanged(drawn, fresh)) {
+  const tasks::DayContext fresh = localday::current();  // just the clock: no file is read for this
+  if (!localday::changed(drawn, fresh)) {
     RenderLock lock(*this);
     today = fresh;
     return false;

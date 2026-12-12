@@ -18,6 +18,7 @@ add_executable(HabitsTest
   ${REPO_ROOT}/src/habits/HabitWeek.cpp
   ${REPO_ROOT}/src/habits/HabitCalendarView.cpp
   ${REPO_ROOT}/src/tasks/TaskRules.cpp
+  ${REPO_ROOT}/src/day/Day.cpp
   ${REPO_ROOT}/src/records/RecordApi.cpp
   ${REPO_ROOT}/src/records/JsonLine.cpp
   ${REPO_ROOT}/src/records/Record.cpp
@@ -31,6 +32,7 @@ target_include_directories(HabitsTest PRIVATE
   ${REPO_ROOT}/src/habits
   ${REPO_ROOT}/src/records
   ${REPO_ROOT}/test/records
+  ${REPO_ROOT}/test/day
 )
 
 target_link_libraries(HabitsTest PRIVATE

@@ -2,6 +2,7 @@
 
 #include <iterator>
 
+#include "day/Day.h"
 #include "records/JsonLine.h"
 
 namespace habits {
@@ -104,9 +105,9 @@ std::string withBest(std::string_view line, uint32_t best, int64_t stamp) {
   return records::setFields(line, {{"u", std::to_string(stamp)}, {"best", std::to_string(best)}});
 }
 
-int64_t startDay(const Habit& habit, int32_t utcOffset, int64_t today) {
+int64_t startDay(const Habit& habit, int64_t today) {
   if (!records::clockIsSane(habit.created)) return today;
-  return tasks::dayOf(habit.created, utcOffset);
+  return localday::dayOf(habit.created);
 }
 
 EditCheck canEditDay(const tasks::DayContext& ctx, int64_t day, int64_t start, int64_t newestTickDay) {
@@ -117,7 +118,7 @@ EditCheck canEditDay(const tasks::DayContext& ctx, int64_t day, int64_t start, i
   return EditCheck::Ok;
 }
 
-int64_t sessionDay(int64_t sessionStart, int32_t utcOffset) { return tasks::dayOf(sessionStart, utcOffset); }
+int64_t sessionDay(int64_t sessionStart) { return localday::dayOf(sessionStart); }
 
 bool linkedMet(const Habit& habit, uint32_t readMinutes, uint32_t focusCompleted, uint32_t expenseCount) {
   switch (habit.link) {

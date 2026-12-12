@@ -9,7 +9,7 @@
 
 #include "activities/util/IntervalSelectionActivity.h"
 #include "components/UITheme.h"
-#include "habits/HabitClock.h"
+#include "day/DayClock.h"
 #include "tasks/TaskRules.h"
 
 freeink::ui::Insets expenseContentInsets(GfxRenderer& renderer) {
@@ -31,7 +31,7 @@ void showExpenseMessage(OptionPopup& popup, StrId message) {
 // The farthest back checkDay allows: today back to the same calendar date one year earlier (29 Feb falls back to 28
 // Feb).
 static int maxDaysBack() {
-  const int64_t today = habits::localDayContext().today;
+  const int64_t today = localday::current().today;
   int year, month, dom;
   tasks::civilOfDay(today, year, month, dom);
   const int64_t oldest = tasks::dayOfCivil(year - 1, month, std::min(dom, tasks::monthLength(year - 1, month)));

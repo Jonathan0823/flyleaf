@@ -3,8 +3,8 @@
 #include <Logging.h>
 #include <esp_random.h>
 
-#include "HabitClock.h"
 #include "HabitTicker.h"
+#include "day/DayClock.h"
 #include "focus/FocusLog.h"
 #include "reading/ClockHint.h"
 #include "reading/ReadingLog.h"
@@ -17,7 +17,7 @@ namespace {
 
 void run(const habits::Link kind, const int64_t sessionStart) {
   if (habits::HabitList::knownNoLinked()) return;  // nothing to tick: no SD read at all
-  const tasks::DayContext ctx = habits::localDayContext();
+  const tasks::DayContext ctx = localday::current();
   if (!ctx.valid || !records::clockIsSane(sessionStart)) {
     reading::clockHint().noteSessionSkipped();  // a Tick that could not be made: Home asks for the clock
     return;
@@ -28,8 +28,9 @@ void run(const habits::Link kind, const int64_t sessionStart) {
   if (!list.load() || list.habits().empty()) return;
 
   // The Day's bounds: the session belongs to the Day it started in.
-  const int64_t from = habits::localMidnight(sessionStart, 0);
-  const int64_t to = habits::localMidnight(sessionStart, -1);
+  const localday::DayBounds bounds = localday::boundsAt(sessionStart);
+  const int64_t from = bounds.from;
+  const int64_t to = bounds.to;
   habits::DayTotals totals;
   totals.readMinutes = [&](int64_t, uint32_t& minutes) {
     reading::ReadingLog log(io);
@@ -51,7 +52,7 @@ void run(const habits::Link kind, const int64_t sessionStart) {
 
 void onExpenseSaved(const int64_t day) {
   if (habits::HabitList::knownNoLinked()) return;  // nothing to tick: no SD read at all
-  const tasks::DayContext ctx = habits::localDayContext();
+  const tasks::DayContext ctx = localday::current();
   if (!ctx.valid) return;  // an Expense can't be saved without a clock, so this is a race at most
 
   records::RecordIo& io = records::SdRecordIo::instance();
