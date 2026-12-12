@@ -659,7 +659,8 @@ void FlyleafHomeUi::drawDesk(UiScreen& screen, const Box& area, const Action sel
     } else {
       snprintf(date, sizeof(date), "%d %s", drawn.clock.day, monthName(drawn.clock.month));
     }
-    textFitted(renderer, SMALL_FONT_ID, l.left, l.dateBaseline, date, leftWidth);
+    flyleafstyle::fitInPlace(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, date, sizeof(date), leftWidth);
+    textAt(renderer, SMALL_FONT_ID, l.left, l.dateBaseline, date);
   }
   textAt(renderer, CLOCK_50_FONT_ID, l.left, l.clockBaseline, drawn.clock.digits);
   if (drawn.clock.suffix[0] != '\0') {
