@@ -87,6 +87,37 @@ TEST(Day, DayLastsTwentyFiveHoursWhenTheClocksGoBack) {
   }
 }
 
+// These zones change their clocks at midnight, so 00:00 can be skipped or happen twice.
+TEST(Day, ClockChangesAtMidnightKeepTheDayWhole) {
+  {
+    ZoneGuard zone("AZOT1AZOST,M3.5.0/0,M10.5.0/1");                // Azores
+    const DayBounds spring = boundsOfDay(dayOfCivil(2026, 3, 29));  // starts at 01:00
+    EXPECT_EQ(spring.from, utc(2026, 3, 29, 1));
+    EXPECT_EQ(spring.to, utc(2026, 3, 30, 0));
+    const DayBounds autumn = boundsOfDay(dayOfCivil(2026, 10, 25));  // 00:00 to 01:00 happens twice
+    EXPECT_EQ(autumn.from, utc(2026, 10, 25, 0));
+    EXPECT_EQ(autumn.to, utc(2026, 10, 26, 1));
+  }
+  {
+    ZoneGuard zone("EET-2EEST,M4.5.5/0,M10.5.4/24");  // Cairo
+    const DayBounds spring = boundsOfDay(dayOfCivil(2026, 4, 24));
+    EXPECT_EQ(spring.from, utc(2026, 4, 23, 22));
+    EXPECT_EQ(spring.to, utc(2026, 4, 24, 21));
+    const DayBounds autumn = boundsOfDay(dayOfCivil(2026, 10, 29));
+    EXPECT_EQ(autumn.from, utc(2026, 10, 28, 21));
+    EXPECT_EQ(autumn.to, utc(2026, 10, 29, 22));
+  }
+  {
+    ZoneGuard zone("CLT4CLST,M9.1.6/24,M4.1.6/24");  // Santiago
+    const DayBounds spring = boundsOfDay(dayOfCivil(2026, 9, 6));
+    EXPECT_EQ(spring.from, utc(2026, 9, 6, 4));
+    EXPECT_EQ(spring.to, utc(2026, 9, 7, 3));
+    const DayBounds autumn = boundsOfDay(dayOfCivil(2026, 4, 4));
+    EXPECT_EQ(autumn.from, utc(2026, 4, 4, 3));
+    EXPECT_EQ(autumn.to, utc(2026, 4, 5, 4));
+  }
+}
+
 TEST(Day, EveryMomentFallsInsideItsOwnBounds) {
   ZoneGuard zone(kBerlin);
   // Every 20 minutes across both clock changes: the bounds hold the moment and last 23 to 25 hours.

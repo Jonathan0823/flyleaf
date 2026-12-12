@@ -1,6 +1,6 @@
 #include "Day.h"
 
-#include <ctime>
+#include <algorithm>
 
 #include "util/LocalUtcOffset.h"
 
@@ -13,16 +13,13 @@ tasks::DayContext contextAt(const int64_t utcNow) {
 int64_t dayOf(const int64_t utcEpoch) { return tasks::dayOf(utcEpoch, localUtcOffsetSeconds(utcEpoch)); }
 
 int64_t startOfDay(const int64_t day) {
-  int year = 0, month = 0, dayOfMonth = 0;
-  tasks::civilOfDay(day, year, month, dayOfMonth);
-  struct tm local{};
-  local.tm_year = year - 1900;
-  local.tm_mon = month - 1;
-  local.tm_mday = dayOfMonth;
-  local.tm_isdst = -1;  // let the zone rules decide whether daylight saving applies at that midnight
-  const time_t epoch = mktime(&local);
-  if (epoch == static_cast<time_t>(-1)) return day * 86400;  // the zone could not resolve it: read it as UTC
-  return static_cast<int64_t>(epoch);
+  // Not mktime: some zones change their clocks at midnight, so 00:00 can happen twice or not at all. Try the offsets
+  // in force on either side and take the first moment that falls in the Day.
+  const int64_t utcMidnight = day * 86400;
+  const int64_t a = utcMidnight - localUtcOffsetSeconds(utcMidnight - 86400);
+  const int64_t b = utcMidnight - localUtcOffsetSeconds(utcMidnight + 86400);
+  const int64_t first = std::min(a, b);
+  return dayOf(first) == day ? first : std::max(a, b);
 }
 
 DayBounds boundsOfDay(const int64_t day) { return {startOfDay(day), startOfDay(day + 1)}; }
