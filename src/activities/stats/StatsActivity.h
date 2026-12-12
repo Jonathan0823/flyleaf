@@ -20,10 +20,6 @@ class StatsActivity final : public Activity {
   void loop() override;
   void render(RenderLock&&) override;
 
-  // Start of the local Day (device time zone) `daysBack` Days before the one containing `epoch`, as a UTC epoch.
-  // Use it to build the [dayStart, dayEnd) bounds for reading::ReadingLog::minutesRead (e.g. Linked Habits).
-  static int64_t localDayStart(int64_t epoch, int daysBack = 0);
-
  private:
   reading::Totals today;
   reading::Totals week;

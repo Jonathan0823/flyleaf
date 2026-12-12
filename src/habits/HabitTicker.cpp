@@ -56,7 +56,7 @@ TickResult setTick(HabitList& list, TickBook& book, const std::string& habitId, 
   const Habit* habit = list.find(habitId);
   if (habit == nullptr) return TickResult::NotFound;
   if (newestTickDay == kNewestUnknown) return TickResult::ReadFailed;  // the clock check cannot be made
-  const int64_t start = startDay(*habit, ctx.utcOffset, ctx.today);
+  const int64_t start = startDay(*habit, ctx.today);
   const EditCheck check = canEditDay(ctx, day, start, newestTickDay);
   if (check != EditCheck::Ok) return fromEdit(check);
 
@@ -87,7 +87,7 @@ TickResult setTick(HabitList& list, TickBook& book, const std::string& habitId, 
 size_t applyLinkedHabits(HabitList& list, TickBook& book, Link kind, int64_t sessionStart, const tasks::DayContext& ctx,
                          const DayTotals& totals, uint32_t random) {
   if (!ctx.valid || kind == Link::None || kind == Link::Expense) return 0;  // Expenses: applyExpenseLinkedHabits
-  const int64_t day = sessionDay(sessionStart, ctx.utcOffset);
+  const int64_t day = sessionDay(sessionStart);
 
   // Only the Habits of this kind; their ids are copied because ticking may rebuild the list.
   // Out of memory: nothing is ticked (no Tick was changed yet).

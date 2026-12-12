@@ -14,10 +14,10 @@
 #include "MappedInputManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
+#include "day/Day.h"
 #include "focus/FocusLog.h"
 #include "focus/FocusService.h"
 #include "records/SdRecordIo.h"
-#include "util/LocalUtcOffset.h"
 
 namespace fui = freeink::ui;
 
@@ -50,7 +50,7 @@ void FocusIntentActivity::rebuildRows() {
 
   const auto& all = list.tasks();
   const int64_t now = FocusService::now();
-  const tasks::DayContext day = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+  const tasks::DayContext day = localday::contextAt(now);
   size_t shown = 0;
   const size_t firstTaskRow = rows.size();
   for (const auto& row : tasks::todayRows(all, day)) {

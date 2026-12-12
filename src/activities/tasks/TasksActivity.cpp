@@ -23,6 +23,7 @@
 #include "components/FlyleafStyle.h"
 #include "components/MonthNavRow.h"
 #include "components/UITheme.h"
+#include "day/Day.h"
 #include "devicemode/DeviceModeUi.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
@@ -32,7 +33,6 @@
 #include "reading/ReadingLog.h"
 #include "records/SdRecordIo.h"
 #include "tasks/TaskTickNotice.h"
-#include "util/LocalUtcOffset.h"
 #include "util/TaskDueText.h"
 
 namespace fui = freeink::ui;
@@ -223,15 +223,13 @@ void TasksActivity::drawPlanner(const int top) const {
 }
 
 void TasksActivity::refreshClock() {
-  // FocusService::now() is the trusted clock (0 until it is set); localtime_r applies the timezone.
-  const int64_t now = FocusService::now();
-  day = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+  day = localday::contextAt(FocusService::now());  // the trusted clock, 0 until it is set
 }
 
 bool TasksActivity::dayRolledOver() {
   const tasks::DayContext drawn = day;
   refreshClock();
-  if (!tasks::dayChanged(drawn, day)) return false;
+  if (!localday::changed(drawn, day)) return false;
   rebuildRows();  // local midnight passed: Today changed
   requestUpdate();
   return true;
@@ -254,7 +252,7 @@ void TasksActivity::rebuildRows() {
 void TasksActivity::rebuildRowsLocked() {
   refreshClock();
   // Midnight passed since the Habit info and reading minutes were read: finishEdit() reads them again.
-  infoStale = tasks::dayChanged(infoFor, day);
+  infoStale = localday::changed(infoFor, day);
   rowsOutOfMemory = false;
   closeRouting();  // the old table maps row positions that no longer mean the same rows; the next render reopens it
   const auto& all = list.tasks();
@@ -513,7 +511,7 @@ void TasksActivity::refreshHabitInfo() {
   std::fill(std::begin(habitInfo), std::end(habitInfo), HabitInfo{});
   readMinutesToday = 0;
   if (day.valid && plannerShown()) {  // only the Planner header shows it
-    const tasks::DayBounds bounds = tasks::dayBoundsUtc(day);
+    const localday::DayBounds bounds = localday::boundsOfDay(day.today);
     uint32_t minutes = 0;
     reading::ReadingLog log(records::SdRecordIo::instance());
     if (log.minutesRead(bounds.from, bounds.to, minutes)) readMinutesToday = minutes;

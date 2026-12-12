@@ -7,10 +7,10 @@
 #include <cstdio>
 
 #include "activities/RenderLock.h"
+#include "day/Day.h"
 #include "focus/FocusService.h"
 #include "records/SdRecordIo.h"
 #include "tasks/TaskTickNotice.h"
-#include "util/LocalUtcOffset.h"
 #include "util/TaskDueText.h"
 
 namespace {
@@ -34,7 +34,7 @@ DeskTasks::DeskTasks() : list(records::SdRecordIo::instance()) {}
 
 void DeskTasks::refreshDay() {
   const int64_t now = FocusService::now();  // the trusted clock, 0 until it is set
-  day = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+  day = localday::contextAt(now);
 }
 
 void DeskTasks::load() {
@@ -45,7 +45,7 @@ void DeskTasks::load() {
 
 bool DeskTasks::dayChanged() const {
   const int64_t now = FocusService::now();
-  return tasks::dayChanged(day, tasks::makeDayContext(now, localUtcOffsetSeconds(now)));
+  return localday::changed(day, localday::contextAt(now));
 }
 
 DeskTasks::TickResult DeskTasks::tick(const int slot) {

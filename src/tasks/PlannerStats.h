@@ -21,11 +21,4 @@ struct PlannerCounts {
 PlannerCounts plannerCounts(std::span<const Task> tasks, const DayContext& ctx, const LedgerSections& sections);
 PlannerCounts plannerCounts(std::span<const Task> tasks, const DayContext& ctx);
 
-// The UTC epoch range [from, to) of the Day in `ctx` (local midnight to the next one), for the reading-minutes query.
-struct DayBounds {
-  int64_t from = 0;
-  int64_t to = 0;
-};
-DayBounds dayBoundsUtc(const DayContext& ctx);
-
 }  // namespace tasks

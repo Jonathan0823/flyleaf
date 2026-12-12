@@ -65,8 +65,8 @@ std::string withBest(std::string_view line, uint32_t best, int64_t stamp);
 // --- Days ------------------------------------------------------------------------------
 
 // The first Day a Habit can be ticked for: the Day it was created. A Habit made while the clock was unset
-// can only be ticked for `today`.
-int64_t startDay(const Habit& habit, int32_t utcOffset, int64_t today);
+// can only be ticked for `today`. The creation Day uses the UTC offset in force when the Habit was made.
+int64_t startDay(const Habit& habit, int64_t today);
 
 enum class EditCheck : uint8_t { Ok, ClockUnset, ClockBehind, Future, BeforeStart };
 constexpr int64_t kNoDay = INT64_MIN;
@@ -83,8 +83,9 @@ EditCheck canEditDay(const tasks::DayContext& ctx, int64_t day, int64_t startDay
 // for that Day. A manual Tick that was taken back counts as None.
 enum class TickState : uint8_t { None, Live, UndoneAuto };
 
-// The Day a session belongs to: the Day it started in (a session over midnight counts for the Day before).
-int64_t sessionDay(int64_t sessionStart, int32_t utcOffset);
+// The Day a session belongs to: the Day it started in (a session over midnight counts for the Day before), by the
+// UTC offset in force when it started.
+int64_t sessionDay(int64_t sessionStart);
 
 // True when a Linked Habit's Day total reaches its amount. `readMinutes` / `focusCompleted` / `expenseCount` are
 // the Day's totals (expenseCount: Expenses saved on that Day).

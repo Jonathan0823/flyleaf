@@ -1,9 +1,15 @@
 #include <gtest/gtest.h>
 
 #include "HabitRules.h"
+#include "ZoneGuard.h"
+#include "day/Day.h"
 #include "records/RecordId.h"
 
 using namespace habits;
+
+// Every test in the HabitsTest binary runs in UTC unless it picks a zone with ZoneGuard.
+[[maybe_unused]] static ::testing::Environment* const kUtcZone =
+    ::testing::AddGlobalTestEnvironment(new UtcZoneEnvironment);
 
 namespace {
 constexpr int64_t kNow = 1'790'000'000;  // 2026-09-21
@@ -93,9 +99,17 @@ TEST(HabitRules, BestIsStoredOnTheRecord) {
 TEST(HabitRules, StartDayIsTheCreationDayOrTodayWithoutAClock) {
   Habit h;
   h.created = kNow;
-  EXPECT_EQ(startDay(h, 0, 99999), tasks::dayOf(kNow, 0));
+  EXPECT_EQ(startDay(h, 99999), tasks::dayOf(kNow, 0));
   h.created = 0;
-  EXPECT_EQ(startDay(h, 0, 20000), 20000);
+  EXPECT_EQ(startDay(h, 20000), 20000);
+}
+
+TEST(HabitRules, StartDayUsesTheOffsetInForceWhenTheHabitWasMade) {
+  ZoneGuard zone("CET-1CEST,M3.5.0,M10.5.0/3");
+  Habit h;
+  h.created = tasks::dayOfCivil(2026, 3, 10) * 86400 + 22 * 3600 + 1800;  // 23:30 local on 10 Mar (UTC+1)
+  const int64_t summerToday = tasks::dayOfCivil(2026, 7, 11);
+  EXPECT_EQ(startDay(h, summerToday), tasks::dayOfCivil(2026, 3, 10));
 }
 
 TEST(HabitRules, EditChecksDate) {
@@ -164,10 +178,16 @@ TEST(LinkedHabit, UndoHoldsForTheDay) {
 }
 
 TEST(LinkedHabit, SessionOverMidnightBelongsToTheDayItStarted) {
-  const int32_t offset = 3600;                                                        // UTC+1
-  const int64_t midnight = 1'790'000'000 - (1'790'000'000 + offset) % 86400 + 86400;  // local midnight, a UTC epoch
-  const int64_t start = midnight - 600;                                               // 23:50
-  const int64_t end = midnight + 600;                                                 // 00:10 next Day
-  EXPECT_EQ(sessionDay(start, offset), tasks::dayOf(end, offset) - 1);
-  EXPECT_NE(sessionDay(start, offset), sessionDay(end, offset));
+  ZoneGuard zone("WIB-7");
+  const int64_t midnight = localday::startOfDay(tasks::dayOfCivil(2026, 9, 22));  // local midnight, a UTC epoch
+  const int64_t start = midnight - 600;                                           // 23:50
+  const int64_t end = midnight + 600;                                             // 00:10 next Day
+  EXPECT_EQ(sessionDay(start), tasks::dayOfCivil(2026, 9, 21));
+  EXPECT_EQ(sessionDay(end), tasks::dayOfCivil(2026, 9, 22));
+}
+
+TEST(LinkedHabit, SessionBeforeAClockChangeKeepsItsDay) {
+  ZoneGuard zone("CET-1CEST,M3.5.0,M10.5.0/3");
+  const int64_t lateWinter = tasks::dayOfCivil(2026, 3, 10) * 86400 + 22 * 3600 + 1800;  // 23:30 local, UTC+1
+  EXPECT_EQ(sessionDay(lateWinter), tasks::dayOfCivil(2026, 3, 10));
 }

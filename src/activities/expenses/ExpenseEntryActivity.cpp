@@ -14,12 +14,12 @@
 #include "MappedInputManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
+#include "day/Day.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
 #include "habits/HabitLinker.h"
 #include "records/SdRecordIo.h"
 #include "tasks/TaskRules.h"
-#include "util/LocalUtcOffset.h"
 
 namespace fui = freeink::ui;
 
@@ -166,7 +166,7 @@ void ExpenseEntryActivity::goNext() {
     const int64_t now = FocusService::now();
     expenses::ExpenseLog::Edit change;
     change.amount = entry.value();
-    finishWith(log.edit(tasks::makeDayContext(now, localUtcOffsetSeconds(now)), editing, change));
+    finishWith(log.edit(localday::contextAt(now), editing, change));
     return;
   }
   if (categories.names().empty()) {
@@ -208,7 +208,7 @@ void ExpenseEntryActivity::pickCategory(int index) {
 
 void ExpenseEntryActivity::saveWithCategory(std::string_view category) {
   const int64_t now = FocusService::now();
-  const tasks::DayContext ctx = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+  const tasks::DayContext ctx = localday::contextAt(now);
   if (mode == Mode::EditCategory) {
     expenses::ExpenseLog::Edit change;
     change.category = std::string(category);
@@ -435,7 +435,7 @@ void ExpenseEntryActivity::openMore() {
     askExpenseDay(*this, renderer, mappedInput, optionPopup, [this](uint32_t daysBack) {
       // Kept as a Day, not as an offset, so a save after midnight does not slide it.
       const int64_t now = FocusService::now();
-      const tasks::DayContext ctx = tasks::makeDayContext(now, localUtcOffsetSeconds(now));
+      const tasks::DayContext ctx = localday::contextAt(now);
       if (ctx.valid) pendingDay = ctx.today - static_cast<int64_t>(daysBack);
     });
   });
