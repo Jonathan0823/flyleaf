@@ -563,7 +563,7 @@ void PomodoroActivity::buildScreen(UiScreen& screen) {
   const fui::Rect bodyRect = screen.body();
   const pomodorolayout::Box body{bodyRect.x, bodyRect.y, bodyRect.width, bodyRect.height};
 
-  // The label above the minutes: the phase in capitals, or PAUSED.
+  // The label above the minutes: the phase, or Paused.
   const char* phaseWord = tr(STR_POMODORO_WORK);
   if (paused) {
     phaseWord = tr(STR_POMODORO_PAUSED);
