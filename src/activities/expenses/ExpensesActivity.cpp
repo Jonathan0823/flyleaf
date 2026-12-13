@@ -619,7 +619,13 @@ void ExpensesActivity::loop() {
     } else if (focusAction == 2) {
       openSummary();
     } else {
-      openRow(rowSel < 0 ? firstRow : rowSel);  // no focus: the first row drawn
+      int row = rowSel;
+      if (row < 0) {
+        // No focus: the first row drawn. firstRow can sit inside a page when the rows per page grew (a deletion).
+        RenderLock lock(*this);  // layout() writes the shared calendar grid
+        row = page(layout(), dayCount()).first;
+      }
+      openRow(row);
     }
     return;
   }
