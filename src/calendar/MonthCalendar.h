@@ -23,10 +23,10 @@ class MonthCalendar {
   void setMonth(int year, int month);  // also clears the selected Day
 
   int year() const { return year_; }
-  int month() const { return month_; }              // 1..12
-  int length() const { return length_; }            // Days in the month
-  int firstColumn() const { return firstColumn_; }  // weekday of the 1st, Monday = 0
-  int64_t firstDay() const { return firstDay_; }    // the Day (see tasks::dayOfCivil) of the 1st
+  int month() const { return month_; }                           // 1..12
+  int length() const { return length_; }                         // Days in the month
+  int firstColumn() const { return firstColumn_; }               // weekday of the 1st, Monday = 0
+  int64_t firstDay() const { return firstDay_; }                 // the Day (see tasks::dayOfCivil) of the 1st
   int rows() const { return (firstColumn_ + length_ + 6) / 7; }  // week rows of the month
   int64_t dayOf(int dayOfMonth) const { return firstDay_ + dayOfMonth - 1; }
 

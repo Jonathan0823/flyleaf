@@ -155,7 +155,7 @@ TEST(MonthCalendarWeek, FirstWeekHasOnlyTheDaysOfTheMonth) {
   std::vector<int> seen;
   c.forEachCell([&](int dom, int64_t, const calendar::CellRect&) { seen.push_back(dom); });
   EXPECT_EQ(seen, (std::vector<int>{1, 2, 3, 4, 5, 6}));
-  EXPECT_EQ(c.dayAt(5, 105), 0);   // Monday before the 1st: blank
+  EXPECT_EQ(c.dayAt(5, 105), 0);  // Monday before the 1st: blank
   EXPECT_EQ(c.dayAt(15, 105), 1);
 }
 
