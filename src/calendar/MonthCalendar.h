@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 
 // A month grid shared by the Habit detail and Expenses screens (#99). Pure geometry and selection: it knows no
@@ -22,11 +23,11 @@ class MonthCalendar {
   void setMonth(int year, int month);  // also clears the selected Day
 
   int year() const { return year_; }
-  int month() const { return month_; }              // 1..12
-  int length() const { return length_; }            // Days in the month
-  int firstColumn() const { return firstColumn_; }  // weekday of the 1st, Monday = 0
-  int64_t firstDay() const { return firstDay_; }    // the Day (see tasks::dayOfCivil) of the 1st
-  int rows() const { return (firstColumn_ + length_ + 6) / 7; }
+  int month() const { return month_; }                           // 1..12
+  int length() const { return length_; }                         // Days in the month
+  int firstColumn() const { return firstColumn_; }               // weekday of the 1st, Monday = 0
+  int64_t firstDay() const { return firstDay_; }                 // the Day (see tasks::dayOfCivil) of the 1st
+  int rows() const { return (firstColumn_ + length_ + 6) / 7; }  // week rows of the month
   int64_t dayOf(int dayOfMonth) const { return firstDay_ + dayOfMonth - 1; }
 
   // Places the grid: its left edge and width (centred in it), its top and the room below the top. Cells are as
@@ -39,6 +40,12 @@ class MonthCalendar {
   int cellH() const { return cellH_; }
   CellRect cellRect(int dayOfMonth) const;
 
+  // Week mode: the grid is the single week holding the selected Day (the first week when none is), laid out
+  // in its first row with the same cells as the month. Off by default; the Habit screen never turns it on.
+  void setWeekOnly(bool on) { weekOnly_ = on; }
+  bool weekOnly() const { return weekOnly_; }
+  int shownRows() const { return weekOnly_ ? 1 : rows(); }  // rows drawn and hit-tested
+
   // The day of the month (1..length) under a point, or 0 when it is not on a Day of this month.
   int dayAt(int x, int y) const;
   // A tap: selects the Day under the point and returns its Day in `day`; false (selection unchanged) on a miss.
@@ -47,13 +54,18 @@ class MonthCalendar {
   int selected() const { return selected_; }  // day of the month, 0 = none
   void select(int dayOfMonth);                // ignores a Day outside the month
 
-  // Calls fn(dayOfMonth, day, CellRect) for every Day of the month, in order.
+  // Calls fn(dayOfMonth, day, CellRect) for every Day shown (the month, or the selected week), in order.
   template <typename Fn>
   void forEachCell(Fn&& fn) const {
-    for (int dom = 1; dom <= length_; ++dom) fn(dom, dayOf(dom), cellRect(dom));
+    const int last = lastShown();
+    for (int dom = firstShown(); dom <= last; ++dom) fn(dom, dayOf(dom), cellRect(dom));
   }
 
  private:
+  int firstRow() const { return weekOnly_ && selected_ > 0 ? (firstColumn_ + selected_ - 1) / 7 : 0; }
+  int firstShown() const { return weekOnly_ ? std::max(1, firstRow() * 7 - firstColumn_ + 1) : 1; }
+  int lastShown() const { return weekOnly_ ? std::min(length_, firstRow() * 7 + 7 - firstColumn_) : length_; }
+
   int year_ = 0;
   int month_ = 1;
   int length_ = 0;
@@ -64,6 +76,7 @@ class MonthCalendar {
   int cellW_ = 1;
   int cellH_ = 1;
   int selected_ = 0;
+  bool weekOnly_ = false;
 };
 
 }  // namespace calendar
