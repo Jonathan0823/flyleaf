@@ -43,7 +43,6 @@ class MonthCalendar {
   // Week mode: the grid is the single week holding the selected Day (the first week when none is), laid out
   // in its first row with the same cells as the month. Off by default; the Habit screen never turns it on.
   void setWeekOnly(bool on) { weekOnly_ = on; }
-  bool weekOnly() const { return weekOnly_; }
   int shownRows() const { return weekOnly_ ? 1 : rows(); }  // rows drawn and hit-tested
 
   // The day of the month (1..length) under a point, or 0 when it is not on a Day of this month.

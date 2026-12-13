@@ -215,7 +215,6 @@ TEST(MonthCalendarWeek, OffByDefaultAndHabitBehaviourIsUnchanged) {
   MonthCalendar c;
   c.setMonth(2026, 12);
   c.select(12);
-  EXPECT_FALSE(c.weekOnly());
   EXPECT_EQ(c.shownRows(), c.rows());
   c.setWeekOnly(true);
   c.setWeekOnly(false);
