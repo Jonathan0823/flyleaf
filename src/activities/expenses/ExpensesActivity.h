@@ -14,6 +14,7 @@
 #include "components/UiAppHost.h"
 #include "expenses/ExpenseCalendar.h"
 #include "expenses/ExpenseLog.h"
+#include "expenses/ExpensePaging.h"
 #include "tasks/TaskRules.h"
 
 // The Expenses screen (#100): a month calendar whose Days are shaded by their spend, the month's and today's
@@ -75,6 +76,13 @@ class ExpensesActivity final : public Activity, private UiAppHost {
     int listY = 0;  // first Expense row
     int rowH = 0;
     int listBottom = 0;
+    int pagingH = 0;         // the "+N more" / position line under the rows
+    bool collapsed = false;  // the calendar shows only the selected Day's week (never side by side)
+    int toggleX = 0;         // the collapse / expand arrow at the end of the Day heading (stacked only)
+    int toggleY = 0;         // its touch target: taller than the heading, reaching up to toggleAbove
+    int toggleW = 0;
+    int toggleH = 0;
+    int toggleAbove = 0;
   };
 
   static constexpr freeink::ui::ActionId ACTION_MONTH = 1;  // value -1 / +1: the month arrows
@@ -84,6 +92,8 @@ class ExpensesActivity final : public Activity, private UiAppHost {
   static constexpr freeink::ui::ActionId ACTION_ROW = 5;        // value: index in the Day's list
   static constexpr freeink::ui::ActionId ACTION_MORE_ROWS = 6;  // the "+N more" line
   static constexpr freeink::ui::ActionId ACTION_REVEAL = 7;     // value: the row whose swipe button shows
+  static constexpr freeink::ui::ActionId ACTION_TOGGLE = 8;     // the heading arrow: collapse or expand the calendar
+  static constexpr freeink::ui::ActionId ACTION_COLLAPSE = 9;   // the "+N more" line of the full calendar
 
   static void screenTrampoline(UiScreen& screen, void* user);
   void buildScreen(UiScreen& screen);  // draws the screen and publishes its hit controls
@@ -110,8 +120,16 @@ class ExpensesActivity final : public Activity, private UiAppHost {
   // The Expenses of the selected Day are the ones of `month` with that Day, in its order (newest first).
   int dayCount() const;
   const expenses::Expense* nthOfDay(int n) const;
-  int visibleRows(const Layout& l, int count) const;
-  int firstVisible(const Layout& l, int count) const;
+  // Expense rows per page (all of them when they fit; else the paging line takes pagingH of the room).
+  int rowsPerPage(const Layout& l, int count) const;
+  // The page of the Day's list shown (expenses::pageAt over firstRow). Caller holds the render lock.
+  expenses::ExpensePage page(const Layout& l, int count) const;
+  // Shows the page after / before the current one (swipe: no wrap; the position line: wraps). False when the list
+  // is not paged. Caller holds the render lock.
+  bool turnPage(int delta, bool wrap);
+  // Collapses the calendar to the selected Day's week (or expands it) when the layout is stacked: one redraw, no
+  // card read. False, with nothing changed, when already so or when the list is beside the calendar.
+  bool setWeekCollapsed(bool on);
   void moveRow(int delta);  // button focus: Add, Summary, then the Day's Expenses
   void openRow(int n);
   // Index (in the Day's list) of the Expense row drawn at (x, y), or -1. Caller holds the render lock.
@@ -144,9 +162,10 @@ class ExpensesActivity final : public Activity, private UiAppHost {
   int viewYear = 0;  // the month shown; 0 until the first load (then this month)
   int viewMonth = 0;
   int64_t selectedDay = 0;
-  int rowSel = -1;       // highlighted Expense of the Day (button navigation), -1 = none
-  int focusAction = 0;   // highlighted button instead of a row: 0 none, 1 Add, 2 Summary
-  int firstRow = 0;      // first Expense of the Day shown
+  int rowSel = -1;             // highlighted Expense of the Day (button navigation), -1 = none
+  int focusAction = 0;         // highlighted button instead of a row: 0 none, 1 Add, 2 Summary
+  int firstRow = 0;            // first Expense of the Day shown
+  bool weekCollapsed = false;  // asked for; no effect side by side (layout().collapsed); render lock
   int revealedRow = -1;  // Expense of the Day whose swipe button is showing, -1 = none (changed under the render lock)
   OptionPopup optionPopup;
 

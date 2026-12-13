@@ -114,3 +114,111 @@ TEST(MonthCalendar, EveryDayIsVisitedOnceInItsCell) {
   EXPECT_EQ(seen.front(), 1);
   EXPECT_EQ(seen.back(), 31);
 }
+
+// Week mode (#188): the grid shows only the week of the selected Day, in the same cells as the full month.
+TEST(MonthCalendarWeek, ShowsOnlyTheSelectedDaysWeekInRowZero) {
+  MonthCalendar c;
+  c.setMonth(2026, 12);  // the 1st is a Tuesday (column 1)
+  c.layout(0, 70, 100, 600, 10);
+  c.select(12);  // Saturday: the week of Mon 7 to Sun 13
+  c.setWeekOnly(true);
+  EXPECT_EQ(c.shownRows(), 1);
+  std::vector<int> seen;
+  c.forEachCell([&](int dom, int64_t, const calendar::CellRect& r) {
+    seen.push_back(dom);
+    EXPECT_EQ(r.y, 100);
+    EXPECT_EQ(r.h, c.cellH());
+  });
+  EXPECT_EQ(seen, (std::vector<int>{7, 8, 9, 10, 11, 12, 13}));
+  EXPECT_EQ(c.cellRect(7).x, 0);
+  EXPECT_EQ(c.cellRect(13).x, 60);
+}
+
+TEST(MonthCalendarWeek, CellHeightMatchesTheFullMonth) {
+  MonthCalendar full, week;
+  full.setMonth(2026, 12);
+  week.setMonth(2026, 12);
+  week.select(12);
+  week.setWeekOnly(true);
+  full.layout(0, 70, 100, 600, 10);
+  week.layout(0, 70, 100, 600, 10);
+  EXPECT_EQ(week.cellH(), full.cellH());
+  EXPECT_EQ(week.cellW(), full.cellW());
+}
+
+TEST(MonthCalendarWeek, FirstWeekHasOnlyTheDaysOfTheMonth) {
+  MonthCalendar c;
+  c.setMonth(2026, 12);
+  c.layout(0, 70, 100, 600, 10);
+  c.select(1);
+  c.setWeekOnly(true);
+  std::vector<int> seen;
+  c.forEachCell([&](int dom, int64_t, const calendar::CellRect&) { seen.push_back(dom); });
+  EXPECT_EQ(seen, (std::vector<int>{1, 2, 3, 4, 5, 6}));
+  EXPECT_EQ(c.dayAt(5, 105), 0);  // Monday before the 1st: blank
+  EXPECT_EQ(c.dayAt(15, 105), 1);
+}
+
+TEST(MonthCalendarWeek, LastWeekHasOnlyTheDaysOfTheMonth) {
+  MonthCalendar c;
+  c.setMonth(2026, 12);
+  c.layout(0, 70, 100, 600, 10);
+  c.select(31);
+  c.setWeekOnly(true);
+  std::vector<int> seen;
+  c.forEachCell([&](int dom, int64_t, const calendar::CellRect&) { seen.push_back(dom); });
+  EXPECT_EQ(seen, (std::vector<int>{28, 29, 30, 31}));
+  EXPECT_EQ(c.dayAt(35, 105), 31);
+  EXPECT_EQ(c.dayAt(45, 105), 0);  // Friday after the 31st: blank
+}
+
+TEST(MonthCalendarWeek, SixthRowMonthEndsInAOneDayWeek) {
+  MonthCalendar c;
+  c.setMonth(2026, 8);  // 1 Aug is a Saturday; the 31st is alone in a sixth row
+  c.layout(0, 70, 100, 600, 10);
+  c.select(31);
+  c.setWeekOnly(true);
+  EXPECT_EQ(c.dayAt(5, 105), 31);
+  EXPECT_EQ(c.dayAt(15, 105), 0);
+  c.select(1);
+  EXPECT_EQ(c.dayAt(55, 105), 1);
+  EXPECT_EQ(c.dayAt(65, 105), 2);
+}
+
+TEST(MonthCalendarWeek, TapsOutsideTheStripAreIgnoredAndTapSelects) {
+  MonthCalendar c;
+  c.setMonth(2026, 12);
+  c.layout(0, 70, 100, 600, 10);
+  c.select(12);
+  c.setWeekOnly(true);
+  int64_t day = 0;
+  EXPECT_FALSE(c.tap(15, 115, day));  // where the second row of the month was
+  EXPECT_FALSE(c.tap(15, 95, day));
+  EXPECT_EQ(c.selected(), 12);
+  EXPECT_TRUE(c.tap(15, 105, day));  // Tuesday 8
+  EXPECT_EQ(day, c.dayOf(8));
+  EXPECT_EQ(c.selected(), 8);
+}
+
+TEST(MonthCalendarWeek, StripFollowsTheSelectedDay) {
+  MonthCalendar c;
+  c.setMonth(2026, 12);
+  c.layout(0, 70, 100, 600, 10);
+  c.select(12);
+  c.setWeekOnly(true);
+  c.select(14);  // next Monday
+  EXPECT_EQ(c.dayAt(5, 105), 14);
+  EXPECT_EQ(c.dayAt(5, 95), 0);
+}
+
+TEST(MonthCalendarWeek, OffByDefaultAndHabitBehaviourIsUnchanged) {
+  MonthCalendar c;
+  c.setMonth(2026, 12);
+  c.select(12);
+  EXPECT_EQ(c.shownRows(), c.rows());
+  c.setWeekOnly(true);
+  c.setWeekOnly(false);
+  c.layout(0, 70, 100, 600, 10);
+  EXPECT_EQ(c.dayAt(15, 105), 1);
+  EXPECT_EQ(c.dayAt(5, 115), 7);
+}

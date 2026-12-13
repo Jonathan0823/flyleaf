@@ -20,6 +20,7 @@
 #include "components/MonthNavRow.h"
 #include "components/UITheme.h"
 #include "day/Day.h"
+#include "expenses/ExpensePaging.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
 #include "habits/HabitLinker.h"
@@ -63,6 +64,7 @@ ExpensesActivity::ExpensesActivity(GfxRenderer& renderer, MappedInputManager& ma
 void ExpensesActivity::onEnter() {
   Activity::onEnter();
   resetUi();
+  weekCollapsed = false;  // a visit always starts on the full calendar
   app.setScreen(&ExpensesActivity::screenTrampoline, this);
   reload();  // surfaces a failed read itself
   requestUpdate();
@@ -222,17 +224,17 @@ ExpensesActivity::Layout ExpensesActivity::layout() {
   l.rowH = lh + sh + 8;
   l.legendH = sh + 10;
   l.headingH = lh + 8;
+  l.toggleW = std::max(l.navH, 44);
   l.listBottom = pageHeight - metrics.buttonHintsHeight - gap;
   // A cell stacks its number (an ascender-high band) over its amount line when 6 px of padding still leave both
   // (drawGrid's `cramped`).
   const int minCell = renderer.getFontAscenderSize(UI_10_FONT_ID) + 4 + sh + 8;
+  l.pagingH = lh + 6;
 
-  // Stacked: month row, totals, grid, legend, then the Day's list. Portrait always stacks; its cells shrink to the
-  // room left (down to one line: drawGrid's cramped form) rather than switching to columns too narrow for the
-  // totals and buttons. Landscape (Desk's 480 pixels) stacks only when the grid fits at its minimum cell height
-  // plus one Expense row (the list scrolls by Day anyway), and uses the two columns below otherwise.
-  // The check counts the worst-case 6 week rows, not this month's: the grid's cells are sized for 6 rows anyway
-  // (MonthCalendar::layout), and a month that starts late in the week must not flip the screen into two columns.
+  // Stacked: month row, totals, grid, legend, then the Day's list. Portrait always stacks, its cells shrinking
+  // rather than switching to columns too narrow for the totals and buttons. Landscape (Desk) stacks only when the
+  // grid fits 6 minimum cells plus one Expense row, else it uses two columns. The check counts 6 week rows so a
+  // month starting late in the week cannot flip the layout.
   int y = l.navY + l.navH + gap;
   const int stackedTotalsY = y;
   y += l.totalsH + gap;
@@ -242,6 +244,8 @@ ExpensesActivity::Layout ExpensesActivity::layout() {
   const int below = l.legendH + gap * 2 + 2 + l.headingH + l.rowH;  // 2: the rule above the heading (headingY)
   const bool landscape = pageWidth > pageHeight;
   l.sideBySide = landscape && l.listBottom - y - below < kMaxWeekRows * minCell;
+  l.collapsed = weekCollapsed && !l.sideBySide;
+  cal.setWeekOnly(l.collapsed);
 
   if (!l.sideBySide) {
     l.navLeft = l.left;
@@ -256,18 +260,28 @@ ExpensesActivity::Layout ExpensesActivity::layout() {
     l.addH = l.totalsH;
     l.weekdayY = stackedWeekdayY;
     l.legendX = l.left;
-    cal.layout(l.left, l.width, y, l.listBottom - y - below, landscape ? minCell : lh + 8);
-    y += cal.rows() * cal.cellH() + gap;
-    l.legendY = y;
-    y += l.legendH + gap;
-    // The Summary link at the right of the legend row.
-    l.summaryX = l.left + l.width / 2;
-    l.summaryW = l.width / 2;
-    l.summaryY = l.legendY - 4;
-    l.summaryH = l.legendH + 8;
+    // Cells are sized for 6 week rows. The paging line needs its height below the list's rows: a month of fewer rows
+    // has the unused rows' height for it, a 6-row month gives the grid up the rest. A collapsed week has room to spare.
+    const int room = l.listBottom - y - below;
+    const int spare = (kMaxWeekRows - cal.rows()) * std::min(l.width / 7, room / kMaxWeekRows);
+    const int shrink = l.collapsed ? 0 : std::max(0, l.pagingH - spare);
+    const int gridRoom = landscape ? std::max(room - shrink, std::min(room, kMaxWeekRows * minCell)) : room - shrink;
+    cal.layout(l.left, l.width, y, gridRoom, (landscape || l.collapsed) ? minCell : lh + 8);
+    const int gridBottom = y + cal.shownRows() * cal.cellH();
+    y = gridBottom + gap;
+    if (!l.collapsed) {
+      l.legendY = y;
+      y += l.legendH + gap;
+      // The Summary link at the right of the legend row.
+      l.summaryX = l.left + l.width / 2;
+      l.summaryW = l.width / 2;
+      l.summaryY = l.legendY - 4;
+      l.summaryH = l.legendH + 8;
+    }
     l.listX = l.left;
     l.listW = l.width;
     l.ruleY = y;
+    l.toggleAbove = l.collapsed ? gridBottom : l.summaryY + l.summaryH;
   } else {
     // Left: the month row, the grid and the legend. Right: the totals, Add and Summary, then the Day's list.
     const int columnGap = gap * 3;
@@ -299,55 +313,85 @@ ExpensesActivity::Layout ExpensesActivity::layout() {
   }
   l.headingY = l.ruleY + 2;
   l.listY = l.headingY + l.headingH;
+  if (l.sideBySide) {
+    l.toggleW = 0;
+  } else {
+    // At least 44 px high where it fits: it reaches up into the gap above the heading, never over the grid, Summary
+    // or the first row.
+    l.toggleX = l.listX + l.listW - l.toggleW;
+    l.toggleY = std::max(l.toggleAbove, l.listY - std::max(l.toggleW, l.headingH));
+    l.toggleH = l.listY - l.toggleY;
+  }
   return l;
 }
 
-// How many Expense rows are drawn: all of them when they fit, else one fewer than fit (the last line is "+N more").
-// 0 when not even one fits.
-int ExpensesActivity::visibleRows(const Layout& l, const int count) const {
-  const int fit = std::max(0, (l.listBottom - l.listY) / l.rowH);  // 0 when no row is visible
-  if (count <= fit) return count;
-  return fit > 1 ? fit - 1 : fit;
+int ExpensesActivity::rowsPerPage(const Layout& l, const int count) const {
+  return expenses::rowsPerPage(count, l.listBottom - l.listY, l.rowH, l.pagingH);
 }
 
-int ExpensesActivity::firstVisible(const Layout& l, const int count) const {
-  const int shown = visibleRows(l, count);
-  return std::max(0, std::min(firstRow, count - shown));
+expenses::ExpensePage ExpensesActivity::page(const Layout& l, const int count) const {
+  return expenses::pageAt(count, rowsPerPage(l, count), firstRow);
 }
 
-// Button focus walks Add, Summary, then the Day's Expenses (a position of -1 is none).
+bool ExpensesActivity::turnPage(const int delta, const bool wrap) {
+  const int count = dayCount();
+  const Layout l = layout();
+  const expenses::ExpensePage current = page(l, count);
+  if (!current.paged || current.shown == 0) return false;
+  const expenses::ExpensePage next = expenses::stepPage(count, rowsPerPage(l, count), firstRow, delta, wrap);
+  if (next.first == current.first) return false;
+  firstRow = next.first;
+  if (rowSel >= 0) rowSel = next.first;  // button focus stays on a row that is drawn
+  revealedRow = -1;
+  closeRouting();  // the rows the table indexes changed
+  return true;
+}
+
+// Button focus walks Add, Summary (not while collapsed), then the Day's Expenses (a position of -1 is none).
 void ExpensesActivity::moveRow(const int delta) {
   {
     RenderLock lock(*this);  // layout() writes the shared calendar grid, and the rows are the render task's too
     const int count = dayCount();
     const Layout l = layout();
-    const int shown = visibleRows(l, count);
-    const int total = 2 + count;
+    const int lead = l.collapsed ? 1 : 2;  // Add, and Summary unless the calendar is collapsed
+    const int total = lead + count;
     revealedRow = -1;
-    const int current = rowSel >= 0 ? rowSel + 2 : (focusAction > 0 ? focusAction - 1 : -1);
+    const int current = rowSel >= 0 ? rowSel + lead : (focusAction > 0 ? focusAction - 1 : -1);
     const int next = current < 0 ? (delta > 0 ? 0 : total - 1) : std::clamp(current + delta, 0, total - 1);
-    focusAction = next < 2 ? next + 1 : 0;
-    rowSel = next >= 2 ? next - 2 : -1;
+    focusAction = next < lead ? next + 1 : 0;
+    rowSel = next >= lead ? next - lead : -1;
     if (rowSel >= 0) {
-      const int first = firstVisible(l, count);
-      if (rowSel < first)
-        firstRow = rowSel;
-      else if (rowSel >= first + shown)
-        firstRow = rowSel - shown + 1;
-      else
-        firstRow = first;
-      closeRouting();  // the rows the table indexes scrolled
+      firstRow = expenses::pageAt(count, rowsPerPage(l, count), rowSel).first;  // the page holding the focused row
+      closeRouting();                                                           // the rows the table indexes scrolled
     }
   }
   requestUpdate();
+}
+
+bool ExpensesActivity::setWeekCollapsed(const bool on) {
+  {
+    RenderLock lock(*this);  // layout() writes the shared calendar grid
+    if (weekCollapsed == on || layout().sideBySide) return false;
+    weekCollapsed = on;
+    closeRouting();  // the controls the table holds are the other geometry's
+    revealedRow = -1;
+    if (on && focusAction == 2) focusAction = 0;  // Summary is hidden: Confirm must not open it
+    // The pages change size: keep the page that holds the focused row (or the first one drawn).
+    const Layout l = layout();
+    const int count = dayCount();
+    firstRow = expenses::pageAt(count, rowsPerPage(l, count), rowSel >= 0 ? rowSel : firstRow).first;
+  }
+  requestUpdate();
+  return true;
 }
 
 int ExpensesActivity::rowAt(const Layout& l, const int x, const int y) const {
   const int count = dayCount();
   if (count == 0 || x < l.listX || x >= l.listX + l.listW || y < l.listY || y >= l.listBottom) return -1;
   const int slot = (y - l.listY) / l.rowH;
-  if (slot >= visibleRows(l, count)) return -1;
-  return firstVisible(l, count) + slot;
+  const expenses::ExpensePage p = page(l, count);
+  if (slot >= p.shown) return -1;
+  return p.first + slot;
 }
 
 int ExpensesActivity::revealWidth(const Layout& l) const { return std::max(l.rowH, 72); }
@@ -369,6 +413,21 @@ bool ExpensesActivity::handleSwipe() {
   int y = 0;
   const auto swipe = mappedInput.wasSwipe(&x, &y);
   if (swipe == MappedInputManager::SwipeDir::None) return false;
+  if (swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Down) {
+    // An open swipe button closes first; otherwise a page turn (no wrap), as in UiListActivity.
+    if (revealedRow >= 0) {
+      closeReveal();
+      return true;
+    }
+    if (dayRolledOver()) return true;
+    bool turned = false;
+    {
+      RenderLock lock(*this);
+      turned = turnPage(swipe == MappedInputManager::SwipeDir::Up ? 1 : -1, /*wrap=*/false);
+    }
+    if (turned) requestUpdate();
+    return turned;
+  }
   if (swipe == MappedInputManager::SwipeDir::Left) {
     if (dayRolledOver()) return true;
     int n = -1;
@@ -484,17 +543,17 @@ void ExpensesActivity::onTouch(const fui::ActionEvent& event, const fui::InputSn
     case ACTION_REVEAL:
       openRow(event.value);
       return;
+    case ACTION_TOGGLE:
+      setWeekCollapsed(!weekCollapsed);
+      return;
+    case ACTION_COLLAPSE:
+      setWeekCollapsed(true);
+      return;
     case ACTION_MORE_ROWS: {
       // The "+N more" line: the next page of Expenses, wrapping round to the first.
       {
         RenderLock lock(*this);
-        const int count = dayCount();
-        const Layout l = layout();
-        const int shown = visibleRows(l, count);
-        const int first = firstVisible(l, count);
-        if (shown == 0 || count <= shown) return;
-        firstRow = first + shown >= count ? 0 : first + shown;
-        closeRouting();  // the rows the table indexes scrolled
+        if (!turnPage(1, /*wrap=*/true)) return;
       }
       requestUpdate();
       return;
@@ -527,6 +586,7 @@ void ExpensesActivity::loop() {
       closeReveal();
       return;
     }
+    if (setWeekCollapsed(false)) return;  // a second Back leaves
     finish();
     return;
   }
@@ -559,7 +619,13 @@ void ExpensesActivity::loop() {
     } else if (focusAction == 2) {
       openSummary();
     } else {
-      openRow(rowSel < 0 ? 0 : rowSel);
+      int row = rowSel;
+      if (row < 0) {
+        // No focus: the first row drawn. firstRow can sit inside a page when the rows per page grew (a deletion).
+        RenderLock lock(*this);  // layout() writes the shared calendar grid
+        row = page(layout(), dayCount()).first;
+      }
+      openRow(row);
     }
     return;
   }
@@ -785,7 +851,7 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
     const int monthW = (viewingNow ? l.todayX : stop) - l.totalsX - 8;
     const int todayW = stop - l.todayX - 8;
     const int totalW = renderer.getTextWidth(UI_10_FONT_ID, text.dayTotal, EpdFontFamily::BOLD);
-    const int headingW = l.listW - totalW - 8;
+    const int headingW = l.listW - l.toggleW - totalW - 8;
     if (!fitted.valid || fitted.monthW != monthW || fitted.todayW != todayW || fitted.headingW != headingW) {
       flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::BOLD, text.monthTotal, monthW, fitted.month,
                             sizeof(fitted.month));
@@ -814,7 +880,7 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
     drawCentered(renderer, SMALL_FONT_ID, cal.gridX() + c * cal.cellW(), l.weekdayY, cal.cellW(), l.weekdayH, wd, true,
                  EpdFontFamily::BOLD);
   }
-  publish(cal.gridX(), cal.gridY(), cal.cellW() * 7, cal.cellH() * cal.rows(), ACTION_GRID, 0, kTap);
+  publish(cal.gridX(), cal.gridY(), cal.cellW() * 7, cal.cellH() * cal.shownRows(), ACTION_GRID, 0, kTap);
   const int64_t biggest = spend.biggest();
   cal.forEachCell([&](const int dom, const int64_t d, const calendar::CellRect& r) {
     const int64_t amount = spend.on(dom);
@@ -887,8 +953,8 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
     }
     if (dom == cal.selected()) renderer.drawRoundedRect(r.x, r.y, r.w, r.h, 3, 8, true);
   });
-  // Legend (less ... more) and the Summary link.
-  {
+  // Legend (less ... more) and the Summary link: not while collapsed.
+  if (!l.collapsed) {
     int x = l.legendX;
     const char* less = tr(STR_EXPENSES_LEGEND_LESS);
     renderer.drawText(SMALL_FONT_ID, x, l.legendY, less, true, EpdFontFamily::REGULAR);
@@ -916,22 +982,35 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
   }
   flyleafstyle::sectionRule(renderer, l.listX, l.ruleY, l.listW);
 
-  publish(l.summaryX, l.summaryY, l.summaryW, l.summaryH, ACTION_SUMMARY, 0, kTap);
+  if (!l.collapsed) publish(l.summaryX, l.summaryY, l.summaryW, l.summaryH, ACTION_SUMMARY, 0, kTap);
 
   // The selected Day: heading, its total, then its Expenses.
   {
     const int textY = l.headingY + (l.headingH - lh) / 2;
     const int totalW = renderer.getTextWidth(UI_10_FONT_ID, text.dayTotal, EpdFontFamily::BOLD);
     renderer.drawText(UI_10_FONT_ID, l.listX, textY, fitted.heading, true, EpdFontFamily::BOLD);
-    renderer.drawText(UI_10_FONT_ID, l.listX + l.listW - totalW, textY, text.dayTotal, true, EpdFontFamily::BOLD);
+    renderer.drawText(UI_10_FONT_ID, l.listX + l.listW - l.toggleW - totalW, textY, text.dayTotal, true,
+                      EpdFontFamily::BOLD);
+    if (l.toggleW > 0) {
+      // A chevron (two lines, no glyph): up while the calendar is full (tap to fold it), down while collapsed.
+      const int cx = l.toggleX + l.toggleW / 2;
+      const int cy = l.headingY + l.headingH / 2;
+      const int reach = 7;
+      const int tip = l.collapsed ? cy + reach / 2 : cy - reach / 2;
+      const int base = l.collapsed ? cy - reach / 2 : cy + reach / 2;
+      renderer.drawLine(cx - reach, base, cx, tip, 2, true);
+      renderer.drawLine(cx, tip, cx + reach, base, 2, true);
+      publish(l.toggleX, l.toggleY, l.toggleW, l.toggleH, ACTION_TOGGLE, 0, kTap);
+    }
 
     const int count = dayCount();
     if (count == 0) {
       renderer.drawText(UI_10_FONT_ID, l.listX, l.listY + 4, tr(STR_EXPENSES_NONE_ON_DAY), true,
                         EpdFontFamily::REGULAR);
     } else {
-      const int shown = visibleRows(l, count);
-      const int first = firstVisible(l, count);
+      const expenses::ExpensePage pg = page(l, count);
+      const int shown = pg.shown;
+      const int first = pg.first;
       for (int k = 0; k < shown; ++k) {
         const expenses::Expense* e = nthOfDay(first + k);
         if (e == nullptr) break;
@@ -962,12 +1041,19 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
           publish(l.listX + l.listW - rw, rowY, rw, l.rowH - 1, ACTION_REVEAL, first + k, kTap);
         }
       }
-      if (count > shown && shown > 0) {
-        char more[32];
-        snprintf(more, sizeof(more), tr(STR_EXPENSES_N_MORE), static_cast<unsigned>(count - shown));
+      const expenses::PagingLine line = expenses::pagingLine(pg, /*moreFolds=*/!l.sideBySide && !l.collapsed);
+      if (line != expenses::PagingLine::None && shown > 0) {
+        char more[40];
+        if (line == expenses::PagingLine::Position)
+          snprintf(more, sizeof(more), tr(STR_EXPENSES_POSITION), static_cast<unsigned>(first + 1),
+                   static_cast<unsigned>(first + shown), static_cast<unsigned>(count));
+        else
+          snprintf(more, sizeof(more), tr(STR_EXPENSES_N_MORE), static_cast<unsigned>(count - shown));
         const int moreY = l.listY + shown * l.rowH;
-        renderer.drawText(UI_10_FONT_ID, l.listX, moreY + 4, more, true, EpdFontFamily::BOLD);
-        publish(l.listX, moreY, l.listW, std::min(l.rowH, l.listBottom - moreY), ACTION_MORE_ROWS, 0, kTap);
+        renderer.drawText(UI_10_FONT_ID, l.listX, moreY + 3, more, true, EpdFontFamily::BOLD);
+        // "+N more" folds the calendar; the position line pages. The touch target reaches down to the list's end.
+        const fui::ActionId moreAction = line == expenses::PagingLine::More ? ACTION_COLLAPSE : ACTION_MORE_ROWS;
+        publish(l.listX, moreY, l.listW, l.listBottom - moreY, moreAction, 0, kTap);
       }
     }
   }
