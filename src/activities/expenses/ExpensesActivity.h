@@ -14,6 +14,7 @@
 #include "components/UiAppHost.h"
 #include "expenses/ExpenseCalendar.h"
 #include "expenses/ExpenseLog.h"
+#include "expenses/ExpensePaging.h"
 #include "tasks/TaskRules.h"
 
 // The Expenses screen (#100): a month calendar whose Days are shaded by their spend, the month's and today's
@@ -110,8 +111,13 @@ class ExpensesActivity final : public Activity, private UiAppHost {
   // The Expenses of the selected Day are the ones of `month` with that Day, in its order (newest first).
   int dayCount() const;
   const expenses::Expense* nthOfDay(int n) const;
-  int visibleRows(const Layout& l, int count) const;
-  int firstVisible(const Layout& l, int count) const;
+  // Lines of the Day list that fit (the paging line takes one of them when the list is paged).
+  int fitRows(const Layout& l) const;
+  // The page of the Day's list shown (expenses::pageAt over firstRow). Caller holds the render lock.
+  expenses::ExpensePage page(const Layout& l, int count) const;
+  // Shows the page after / before the current one (swipe: no wrap; the position line: wraps). False when the list
+  // is not paged. Caller holds the render lock.
+  bool turnPage(int delta, bool wrap);
   void moveRow(int delta);  // button focus: Add, Summary, then the Day's Expenses
   void openRow(int n);
   // Index (in the Day's list) of the Expense row drawn at (x, y), or -1. Caller holds the render lock.
