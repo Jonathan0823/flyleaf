@@ -30,15 +30,15 @@ void MonthCalendar::layout(const int left, const int width, const int top, const
 
 CellRect MonthCalendar::cellRect(const int dayOfMonth) const {
   const int slot = firstColumn_ + dayOfMonth - 1;
-  return CellRect{gridX_ + (slot % 7) * cellW_, gridY_ + (slot / 7) * cellH_, cellW_, cellH_};
+  return CellRect{gridX_ + (slot % 7) * cellW_, gridY_ + (slot / 7 - firstRow()) * cellH_, cellW_, cellH_};
 }
 
 int MonthCalendar::dayAt(const int x, const int y) const {
   if (x < gridX_ || y < gridY_ || x >= gridX_ + cellW_ * 7) return 0;
   const int row = (y - gridY_) / cellH_;
   const int col = (x - gridX_) / cellW_;
-  if (row >= rows()) return 0;
-  const int dayOfMonth = row * 7 + col - firstColumn_ + 1;
+  if (row >= shownRows()) return 0;
+  const int dayOfMonth = (row + firstRow()) * 7 + col - firstColumn_ + 1;
   return (dayOfMonth >= 1 && dayOfMonth <= length_) ? dayOfMonth : 0;
 }
 
