@@ -322,6 +322,7 @@ bool ExpensesActivity::turnPage(const int delta, const bool wrap) {
   const expenses::ExpensePage next = expenses::stepPage(count, fitRows(l), firstRow, delta, wrap);
   if (next.first == current.first) return false;
   firstRow = next.first;
+  if (rowSel >= 0) rowSel = next.first;  // button focus stays on a row that is drawn
   revealedRow = -1;
   closeRouting();  // the rows the table indexes changed
   return true;
@@ -340,8 +341,8 @@ void ExpensesActivity::moveRow(const int delta) {
     focusAction = next < 2 ? next + 1 : 0;
     rowSel = next >= 2 ? next - 2 : -1;
     if (rowSel >= 0) {
-      firstRow = page(l, count).first;  // the page holding the focused row
-      closeRouting();                   // the rows the table indexes scrolled
+      firstRow = expenses::pageAt(count, fitRows(l), rowSel).first;  // the page holding the focused row
+      closeRouting();                                                // the rows the table indexes scrolled
     }
   }
   requestUpdate();
@@ -574,7 +575,7 @@ void ExpensesActivity::loop() {
     } else if (focusAction == 2) {
       openSummary();
     } else {
-      openRow(rowSel < 0 ? 0 : rowSel);
+      openRow(rowSel < 0 ? firstRow : rowSel);  // no focus: the first row drawn
     }
     return;
   }
