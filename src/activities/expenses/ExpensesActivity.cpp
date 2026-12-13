@@ -20,6 +20,7 @@
 #include "components/MonthNavRow.h"
 #include "components/UITheme.h"
 #include "day/Day.h"
+#include "expenses/ExpensePaging.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
 #include "habits/HabitLinker.h"
@@ -256,7 +257,12 @@ ExpensesActivity::Layout ExpensesActivity::layout() {
     l.addH = l.totalsH;
     l.weekdayY = stackedWeekdayY;
     l.legendX = l.left;
-    cal.layout(l.left, l.width, y, l.listBottom - y - below, landscape ? minCell : lh + 8);
+    // The paging line ("+N more") is a row high and sits under the list's rows, so the grid leaves room for it as
+    // well. `below` itself is unchanged: it decides sideBySide above. Landscape keeps the room that decision
+    // promised (6 minimum cells) so its cells do not shrink below usable; portrait just gives the line its row.
+    const int room = l.listBottom - y - below;
+    const int gridRoom = landscape ? std::max(room - l.rowH, std::min(room, kMaxWeekRows * minCell)) : room - l.rowH;
+    cal.layout(l.left, l.width, y, gridRoom, landscape ? minCell : lh + 8);
     y += cal.rows() * cal.cellH() + gap;
     l.legendY = y;
     y += l.legendH + gap;
@@ -302,17 +308,24 @@ ExpensesActivity::Layout ExpensesActivity::layout() {
   return l;
 }
 
-// How many Expense rows are drawn: all of them when they fit, else one fewer than fit (the last line is "+N more").
-// 0 when not even one fits.
-int ExpensesActivity::visibleRows(const Layout& l, const int count) const {
-  const int fit = std::max(0, (l.listBottom - l.listY) / l.rowH);  // 0 when no row is visible
-  if (count <= fit) return count;
-  return fit > 1 ? fit - 1 : fit;
+int ExpensesActivity::fitRows(const Layout& l) const { return std::max(0, (l.listBottom - l.listY) / l.rowH); }
+
+expenses::ExpensePage ExpensesActivity::page(const Layout& l, const int count) const {
+  return expenses::pageAt(count, fitRows(l), firstRow);
 }
 
-int ExpensesActivity::firstVisible(const Layout& l, const int count) const {
-  const int shown = visibleRows(l, count);
-  return std::max(0, std::min(firstRow, count - shown));
+bool ExpensesActivity::turnPage(const int delta, const bool wrap) {
+  const int count = dayCount();
+  const Layout l = layout();
+  const expenses::ExpensePage current = page(l, count);
+  if (!current.paged || current.shown == 0) return false;
+  const expenses::ExpensePage next = expenses::stepPage(count, fitRows(l), firstRow, delta, wrap);
+  if (next.first == current.first) return false;
+  firstRow = next.first;
+  if (rowSel >= 0) rowSel = next.first;  // button focus stays on a row that is drawn
+  revealedRow = -1;
+  closeRouting();  // the rows the table indexes changed
+  return true;
 }
 
 // Button focus walks Add, Summary, then the Day's Expenses (a position of -1 is none).
@@ -321,7 +334,6 @@ void ExpensesActivity::moveRow(const int delta) {
     RenderLock lock(*this);  // layout() writes the shared calendar grid, and the rows are the render task's too
     const int count = dayCount();
     const Layout l = layout();
-    const int shown = visibleRows(l, count);
     const int total = 2 + count;
     revealedRow = -1;
     const int current = rowSel >= 0 ? rowSel + 2 : (focusAction > 0 ? focusAction - 1 : -1);
@@ -329,14 +341,8 @@ void ExpensesActivity::moveRow(const int delta) {
     focusAction = next < 2 ? next + 1 : 0;
     rowSel = next >= 2 ? next - 2 : -1;
     if (rowSel >= 0) {
-      const int first = firstVisible(l, count);
-      if (rowSel < first)
-        firstRow = rowSel;
-      else if (rowSel >= first + shown)
-        firstRow = rowSel - shown + 1;
-      else
-        firstRow = first;
-      closeRouting();  // the rows the table indexes scrolled
+      firstRow = expenses::pageAt(count, fitRows(l), rowSel).first;  // the page holding the focused row
+      closeRouting();                                                // the rows the table indexes scrolled
     }
   }
   requestUpdate();
@@ -346,8 +352,9 @@ int ExpensesActivity::rowAt(const Layout& l, const int x, const int y) const {
   const int count = dayCount();
   if (count == 0 || x < l.listX || x >= l.listX + l.listW || y < l.listY || y >= l.listBottom) return -1;
   const int slot = (y - l.listY) / l.rowH;
-  if (slot >= visibleRows(l, count)) return -1;
-  return firstVisible(l, count) + slot;
+  const expenses::ExpensePage p = page(l, count);
+  if (slot >= p.shown) return -1;
+  return p.first + slot;
 }
 
 int ExpensesActivity::revealWidth(const Layout& l) const { return std::max(l.rowH, 72); }
@@ -369,6 +376,21 @@ bool ExpensesActivity::handleSwipe() {
   int y = 0;
   const auto swipe = mappedInput.wasSwipe(&x, &y);
   if (swipe == MappedInputManager::SwipeDir::None) return false;
+  if (swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Down) {
+    // An open swipe button closes first; otherwise a page turn (no wrap), as in UiListActivity.
+    if (revealedRow >= 0) {
+      closeReveal();
+      return true;
+    }
+    if (dayRolledOver()) return true;
+    bool turned = false;
+    {
+      RenderLock lock(*this);
+      turned = turnPage(swipe == MappedInputManager::SwipeDir::Up ? 1 : -1, /*wrap=*/false);
+    }
+    if (turned) requestUpdate();
+    return turned;
+  }
   if (swipe == MappedInputManager::SwipeDir::Left) {
     if (dayRolledOver()) return true;
     int n = -1;
@@ -488,13 +510,7 @@ void ExpensesActivity::onTouch(const fui::ActionEvent& event, const fui::InputSn
       // The "+N more" line: the next page of Expenses, wrapping round to the first.
       {
         RenderLock lock(*this);
-        const int count = dayCount();
-        const Layout l = layout();
-        const int shown = visibleRows(l, count);
-        const int first = firstVisible(l, count);
-        if (shown == 0 || count <= shown) return;
-        firstRow = first + shown >= count ? 0 : first + shown;
-        closeRouting();  // the rows the table indexes scrolled
+        if (!turnPage(1, /*wrap=*/true)) return;
       }
       requestUpdate();
       return;
@@ -559,7 +575,7 @@ void ExpensesActivity::loop() {
     } else if (focusAction == 2) {
       openSummary();
     } else {
-      openRow(rowSel < 0 ? 0 : rowSel);
+      openRow(rowSel < 0 ? firstRow : rowSel);  // no focus: the first row drawn
     }
     return;
   }
@@ -930,8 +946,9 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
       renderer.drawText(UI_10_FONT_ID, l.listX, l.listY + 4, tr(STR_EXPENSES_NONE_ON_DAY), true,
                         EpdFontFamily::REGULAR);
     } else {
-      const int shown = visibleRows(l, count);
-      const int first = firstVisible(l, count);
+      const expenses::ExpensePage pg = page(l, count);
+      const int shown = pg.shown;
+      const int first = pg.first;
       for (int k = 0; k < shown; ++k) {
         const expenses::Expense* e = nthOfDay(first + k);
         if (e == nullptr) break;
@@ -962,9 +979,14 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
           publish(l.listX + l.listW - rw, rowY, rw, l.rowH - 1, ACTION_REVEAL, first + k, kTap);
         }
       }
-      if (count > shown && shown > 0) {
-        char more[32];
-        snprintf(more, sizeof(more), tr(STR_EXPENSES_N_MORE), static_cast<unsigned>(count - shown));
+      if (pg.paged && shown > 0) {
+        // "+N more" on the first page, "7-12 of 14" on the others: the rows drawn above.
+        char more[40];
+        if (expenses::showsPosition(pg))
+          snprintf(more, sizeof(more), tr(STR_EXPENSES_POSITION), static_cast<unsigned>(first + 1),
+                   static_cast<unsigned>(first + shown), static_cast<unsigned>(count));
+        else
+          snprintf(more, sizeof(more), tr(STR_EXPENSES_N_MORE), static_cast<unsigned>(count - shown));
         const int moreY = l.listY + shown * l.rowH;
         renderer.drawText(UI_10_FONT_ID, l.listX, moreY + 4, more, true, EpdFontFamily::BOLD);
         publish(l.listX, moreY, l.listW, std::min(l.rowH, l.listBottom - moreY), ACTION_MORE_ROWS, 0, kTap);
