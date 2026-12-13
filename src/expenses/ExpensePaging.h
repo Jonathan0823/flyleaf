@@ -10,8 +10,8 @@
 namespace expenses {
 
 struct ExpensePage {
-  int first = 0;  // index of the first row drawn
-  int shown = 0;  // rows drawn (0 when not even one fits)
+  int first = 0;       // index of the first row drawn
+  int shown = 0;       // rows drawn (0 when not even one fits)
   bool paged = false;  // more rows than one page: the "+N more" / position line is drawn below them
 };
 

@@ -20,10 +20,10 @@
 #include "components/MonthNavRow.h"
 #include "components/UITheme.h"
 #include "day/Day.h"
+#include "expenses/ExpensePaging.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
 #include "habits/HabitLinker.h"
-#include "expenses/ExpensePaging.h"
 #include "records/SdRecordIo.h"
 #include "util/TaskDueText.h"
 
@@ -341,7 +341,7 @@ void ExpensesActivity::moveRow(const int delta) {
     rowSel = next >= 2 ? next - 2 : -1;
     if (rowSel >= 0) {
       firstRow = page(l, count).first;  // the page holding the focused row
-      closeRouting();  // the rows the table indexes scrolled
+      closeRouting();                   // the rows the table indexes scrolled
     }
   }
   requestUpdate();
