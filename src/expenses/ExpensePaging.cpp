@@ -4,36 +4,37 @@
 
 namespace expenses {
 
-int rowsPerPage(const int count, const int fit) {
-  if (fit <= 0 || count <= 0) return 0;
-  if (count <= fit) return count;
-  return fit > 1 ? fit - 1 : fit;
+int rowsPerPage(const int count, const int room, const int rowH, const int lineH) {
+  if (count <= 0 || rowH <= 0 || room < rowH) return 0;
+  if (count * rowH <= room) return count;
+  return std::max(1, (room - lineH) / rowH);
 }
 
-ExpensePage pageAt(const int count, const int fit, const int firstRow) {
+ExpensePage pageAt(const int count, const int perPage, const int firstRow) {
   ExpensePage page;
-  const int perPage = rowsPerPage(count, fit);
-  if (perPage <= 0) return page;
-  page.paged = count > fit;
+  if (perPage <= 0 || count <= 0) return page;
+  page.paged = count > perPage;
   const int row = std::clamp(firstRow, 0, count - 1);
   page.first = row / perPage * perPage;
   page.shown = std::min(perPage, count - page.first);
   return page;
 }
 
-ExpensePage stepPage(const int count, const int fit, const int firstRow, const int delta, const bool wrap) {
-  const int perPage = rowsPerPage(count, fit);
-  if (perPage <= 0) return pageAt(count, fit, 0);
+ExpensePage stepPage(const int count, const int perPage, const int firstRow, const int delta, const bool wrap) {
+  if (perPage <= 0 || count <= 0) return pageAt(count, perPage, 0);
   const int pages = (count + perPage - 1) / perPage;
-  const int current = pageAt(count, fit, firstRow).first / perPage;
+  const int current = pageAt(count, perPage, firstRow).first / perPage;
   int target = current + delta;
   if (wrap)
     target = ((target % pages) + pages) % pages;
   else
     target = std::clamp(target, 0, pages - 1);
-  return pageAt(count, fit, target * perPage);
+  return pageAt(count, perPage, target * perPage);
 }
 
-bool showsPosition(const ExpensePage& page) { return page.paged && page.first > 0; }
+PagingLine pagingLine(const ExpensePage& page, const bool moreFolds) {
+  if (!page.paged) return PagingLine::None;
+  return (moreFolds && page.first == 0) ? PagingLine::More : PagingLine::Position;
+}
 
 }  // namespace expenses
