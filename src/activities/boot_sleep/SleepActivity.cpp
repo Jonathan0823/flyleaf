@@ -25,6 +25,7 @@
 
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
+#include "SleepSelectionPolicy.h"
 #include "activities/reader/ReaderUtils.h"
 #include "components/UITheme.h"
 #include "devicemode/DeviceModeService.h"
@@ -487,32 +488,32 @@ void setLCGState(const SleepRecentKind kind, uint32_t seed, uint32_t state, uint
   }
 }
 
-bool findNextValidSleepImage(HalFile& dir, const SleepRecentKind recentKind, char* name) {
+// Extension-only candidate filter: no image header is read here.
+bool isSleepCandidateName(const char* name, const SleepRecentKind recentKind) {
+  if (name[0] == '\0' || name[0] == '.') return false;
+  return FsHelpers::hasBmpExtension(name) ||
+         (recentKind == SleepRecentKind::Overlay && FsHelpers::hasPngExtension(std::string_view{name}));
+}
+
+// Opens the next file whose name has a supported extension; the file is left open for validation.
+HalFile openNextSleepCandidate(HalFile& dir, const SleepRecentKind recentKind, char* name) {
   for (auto dirFile = dir.openNextFile(); dirFile; dirFile = dir.openNextFile()) {
     if (dirFile.isDirectory()) continue;
-
     dirFile.getName(name, MAX_SLEEP_FILE_NAME_LEN);
-    if (name[0] == '\0' || name[0] == '.') continue;
-
-    const bool isBmp = FsHelpers::hasBmpExtension(name);
-    const bool isPng = recentKind == SleepRecentKind::Overlay && FsHelpers::hasPngExtension(std::string_view{name});
-    if (!isBmp && !isPng) {
-      LOG_DBG("SLP", "Skipping unsupported sleep image: %s", name);
-      continue;
-    }
-
-    const bool isValid = isBmp ? [&dirFile]() {
-      Bitmap bitmap(dirFile);
-      return bitmap.parseHeaders() == BmpReaderError::Ok;
-    }()
-                               : isValidPngHeader(dirFile);
-    if (!isValid) {
-      LOG_DBG("SLP", "Skipping invalid sleep image: %s", name);
-      continue;
-    }
-    return true;
+    if (!isSleepCandidateName(name, recentKind)) continue;
+    return dirFile;
   }
-  return false;
+  return HalFile();
+}
+
+bool isValidSleepCandidate(HalFile& file, const char* name) {
+  const bool isValid = FsHelpers::hasBmpExtension(name) ? [&file]() {
+    Bitmap bitmap(file);
+    return bitmap.parseHeaders() == BmpReaderError::Ok;
+  }()
+                                                        : isValidPngHeader(file);
+  if (!isValid) LOG_DBG("SLP", "Skipping invalid sleep image: %s", name);
+  return isValid;
 }
 
 bool selectRandomSleepFile(const char* firstDirPath, const char* secondDirPath, const SleepRecentKind recentKind,
@@ -532,7 +533,7 @@ bool selectRandomSleepFile(const char* firstDirPath, const char* secondDirPath, 
     if (!dir || !dir.isDirectory()) continue;
 
     const auto remainingCapacity = static_cast<uint16_t>(UINT16_MAX - fileCount);
-    while (directoryCounts[i] < remainingCapacity && findNextValidSleepImage(dir, recentKind, name.get())) {
+    while (directoryCounts[i] < remainingCapacity && openNextSleepCandidate(dir, recentKind, name.get())) {
       directoryCounts[i]++;
     }
     fileCount = static_cast<uint16_t>(fileCount + directoryCounts[i]);
@@ -540,109 +541,58 @@ bool selectRandomSleepFile(const char* firstDirPath, const char* secondDirPath, 
 
   if (fileCount == 0) return false;
 
-  uint16_t randomFileIndex = 0;
-
-  // Hull-Dobell theorem conditions for full period over mod 2^k: odd increment c and multiplier a = 5
-  // (a - 1 divisible by 4) give period m for any seed; m = 1 is trivial.
-  // https://en.wikipedia.org/wiki/Linear_congruential_generator#Period_length
-  // Cycle-walking skips states >= fileCount, visiting every image once per cycle and finding a valid index
-  // within at most lcgM steps.
-  uint16_t lcgIndexesLeft, lcgIndexesTotal;
-  uint32_t lcgSeed, lcgState;
-  uint32_t lcgM = 1;
-
-  getLCGState(recentKind, lcgSeed, lcgState, lcgIndexesLeft, lcgIndexesTotal);
-
-  while (lcgM < fileCount) {
-    lcgM <<= 1;
-  }
-
-  uint32_t lcgC = (lcgSeed * 2u + 1u) % lcgM;
-
-  if (lcgIndexesLeft == 0 || lcgIndexesTotal != fileCount || lcgIndexesLeft > fileCount || lcgState >= lcgM) {
-    uint16_t previousIndexes[CrossPointState::SLEEP_AVOID_REPEAT_LOOKBACK];
-    uint8_t previousCount = 0;
-    const uint8_t window =
-        static_cast<uint8_t>(std::min<uint16_t>(fileCount / 2, CrossPointState::SLEEP_AVOID_REPEAT_LOOKBACK));
-    if (lcgIndexesLeft == 0 && lcgIndexesTotal == fileCount && lcgState < fileCount) {
-      // Invert the completed cycle (5 * 0xCCCCCCCD = 1 mod 2^32) to obtain recently shown image indexes
-      static constexpr uint32_t LCG_MULTIPLIER_INVERSE = 0xCCCCCCCDu;
-      uint32_t previousState = lcgState;
-      for (uint32_t step = 0; step < lcgM && previousCount < window; ++step) {
-        if (previousState < fileCount) previousIndexes[previousCount++] = static_cast<uint16_t>(previousState);
-        previousState = (LCG_MULTIPLIER_INVERSE * (previousState - lcgC)) & (lcgM - 1u);
-      }
+  // Opens the candidate at a global index (directory order, first dir then second); leaves its name in 'name'.
+  const auto openCandidate = [&](const uint16_t globalIndex) {
+    size_t directoryIndex = 0;
+    uint16_t localIndex = globalIndex;
+    if (globalIndex >= directoryCounts[0]) {
+      directoryIndex = 1;
+      localIndex = static_cast<uint16_t>(globalIndex - directoryCounts[0]);
     }
-
-    lcgIndexesLeft = lcgIndexesTotal = fileCount;
-    const auto isPreviousIndex = [&](uint32_t index) {
-      return std::find(previousIndexes, previousIndexes + previousCount, index) != previousIndexes + previousCount;
-    };
-
-    // Find a new seed that
-    // 1. doesn't immediately repeat an image
-    // 2. has the fewest overlaps with previousIndexes in the remaining first "window" generations
-    // 3. ideally isn't the same seed as the previous one
-    uint8_t bestOverlapCount = window + 1;
-    const uint32_t prevLcgSeed = lcgSeed;
-    static constexpr uint8_t MAX_SEED_ATTEMPTS = 16;
-    for (uint8_t attempt = 0; attempt < MAX_SEED_ATTEMPTS; ++attempt) {
-      const uint32_t candidateSeed = static_cast<uint32_t>(random(lcgM));
-      const uint32_t candidateC = (candidateSeed * 2u + 1u) % lcgM;
-      uint32_t candidateState = candidateSeed;
-      for (uint32_t step = 0; step < lcgM; ++step) {
-        candidateState = (5u * candidateState + candidateC) % lcgM;
-        if (candidateState < fileCount && !isPreviousIndex(candidateState)) break;
-      }
-
-      const uint32_t firstState = candidateState;
-      uint8_t overlapCount = 0;
-
-      if (previousCount > 0 && candidateSeed == prevLcgSeed) {
-        // assume some overlaps for the previous seed to penalize it for selection.
-        overlapCount = window > 1 ? window / 2 : 1;
-      } else {
-        uint8_t generatedCount = 1;
-        for (uint32_t step = 0; step < lcgM && generatedCount < window && previousCount > 0; ++step) {
-          candidateState = (5u * candidateState + candidateC) % lcgM;
-          if (candidateState >= fileCount) continue;
-          ++generatedCount;
-          if (isPreviousIndex(candidateState)) ++overlapCount;
-        }
-      }
-
-      if (overlapCount < bestOverlapCount) {
-        bestOverlapCount = overlapCount;
-        lcgSeed = candidateSeed;
-        lcgState = firstState;
-      }
-      if (overlapCount == 0) break;
+    auto dir = Storage.open(dirPaths[directoryIndex]);
+    if (!dir || !dir.isDirectory()) return HalFile();
+    HalFile file;
+    for (uint16_t index = 0; index <= localIndex; ++index) {
+      file = openNextSleepCandidate(dir, recentKind, name.get());
+      if (!file) return HalFile();
     }
-    randomFileIndex = static_cast<uint16_t>(lcgState);
-  } else {
-    for (uint32_t attempt = 0; attempt < lcgM; ++attempt) {
-      lcgState = (5u * lcgState + lcgC) % lcgM;
-      if (lcgState < fileCount) {
-        randomFileIndex = lcgState;
-        break;
+    return file;
+  };
+
+  sleepselection::ShuffleState shuffle;
+  getLCGState(recentKind, shuffle.seed, shuffle.state, shuffle.indexesLeft, shuffle.indexesTotal);
+
+  const auto isValid = [&](const uint16_t index) {
+    auto file = openCandidate(index);
+    return file && isValidSleepCandidate(file, name.get());
+  };
+  const auto validateAll = [&](sleepselection::ValidityMap& valid) {
+    uint32_t globalIndex = 0;
+    for (size_t i = 0; i < DIRECTORY_COUNT; i++) {
+      auto dir = Storage.open(dirPaths[i]);
+      if (!dir || !dir.isDirectory()) continue;
+      for (uint16_t n = 0; n < directoryCounts[i]; ++n, ++globalIndex) {
+        auto file = openNextSleepCandidate(dir, recentKind, name.get());
+        if (!file) break;
+        if (isValidSleepCandidate(file, name.get())) valid.set(globalIndex);
       }
+      globalIndex = 0;
+      for (size_t k = 0; k <= i; ++k) globalIndex += directoryCounts[k];
     }
-  }
+  };
 
-  size_t directoryIndex = 0;
-  uint16_t localIndex = randomFileIndex;
-  if (randomFileIndex >= directoryCounts[0]) {
-    directoryIndex = 1;
-    localIndex = static_cast<uint16_t>(randomFileIndex - directoryCounts[0]);
-  }
+  const auto choice = sleepselection::chooseCandidate(
+      fileCount, shuffle, CrossPointState::SLEEP_AVOID_REPEAT_LOOKBACK, isValid, validateAll,
+      [](const uint32_t m) { return static_cast<uint32_t>(random(static_cast<long>(m))); });
+  if (!choice.found) return false;
 
-  auto dir = Storage.open(dirPaths[directoryIndex]);
-  if (!dir || !dir.isDirectory()) {
-    LOG_ERR("SLP", "Failed to open selected sleep image directory: %s", dirPaths[directoryIndex]);
-    return false;
-  }
-  for (uint16_t index = 0; index <= localIndex; ++index) {
-    if (!findNextValidSleepImage(dir, recentKind, name.get())) return false;
+  size_t directoryIndex = choice.index >= directoryCounts[0] ? 1 : 0;
+  {
+    auto chosen = openCandidate(choice.index);
+    if (!chosen) {
+      LOG_ERR("SLP", "Failed to reopen selected sleep image");
+      return false;
+    }
   }
 
   const char* selectedDirPath = dirPaths[directoryIndex];
@@ -650,7 +600,7 @@ bool selectRandomSleepFile(const char* firstDirPath, const char* secondDirPath, 
   selectedPath = selectedDirPath;
   selectedPath += "/";
   selectedPath += name.get();
-  setLCGState(recentKind, lcgSeed, lcgState, lcgIndexesLeft - 1, lcgIndexesTotal);
+  setLCGState(recentKind, shuffle.seed, shuffle.state, shuffle.indexesLeft, shuffle.indexesTotal);
   APP_STATE.saveToFile();
   return true;
 }
