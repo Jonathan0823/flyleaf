@@ -5,6 +5,9 @@
 #include <memory>
 #include <new>
 
+#include "Logging.h"
+#include "Memory.h"
+
 // Pure policy for picking a random sleep image out of a pool counted by file extension alone.
 // Only the picked candidate is validated; if it is invalid the whole pool is validated once into a
 // one-bit-per-image map and the shuffle continues over valid entries only.
@@ -21,8 +24,9 @@ struct ShuffleState {
 class ValidityMap {
  public:
   explicit ValidityMap(const uint32_t count) : bytes_((count + 7u) / 8u) {
-    bits_.reset(new (std::nothrow) uint8_t[bytes_ ? bytes_ : 1]);
-    if (bits_) std::fill(bits_.get(), bits_.get() + bytes_, uint8_t{0});
+    const size_t allocBytes = bytes_ ? bytes_ : 1;
+    bits_ = makeUniqueNoThrow<uint8_t[]>(allocBytes);  // zero-initialised
+    if (!bits_) LOG_ERR("SLP", "OOM: sleep validity map (%u bytes)", static_cast<unsigned>(allocBytes));
   }
   bool ok() const { return static_cast<bool>(bits_); }
   void set(const uint32_t index) { bits_[index >> 3] = static_cast<uint8_t>(bits_[index >> 3] | (1u << (index & 7u))); }
@@ -128,6 +132,10 @@ Choice chooseCandidate(const uint16_t count, ShuffleState& st, const uint8_t loo
   Choice choice;
   if (count == 0) return choice;
 
+  // The image returned by the previous call is the persisted state (always a returned index).
+  const bool hasPrevious = st.indexesTotal == count && st.state < count;
+  const uint32_t previous = st.state;
+
   ShuffleState work = st;
   const uint16_t pick = nextCandidate(count, work, lookback, random);
   if (isValid(pick)) {
@@ -139,29 +147,46 @@ Choice chooseCandidate(const uint16_t count, ShuffleState& st, const uint8_t loo
 
   ValidityMap valid(count);
   if (!valid.ok()) {
-    // No memory for the map: take the next valid candidate after the pick, in index order.
-    for (uint32_t step = 1; step < count; ++step) {
-      const uint16_t candidate = static_cast<uint16_t>((pick + step) % count);
-      if (isValid(candidate)) {
-        st = work;
-        choice.found = true;
-        choice.index = candidate;
-        return choice;
+    // No memory for the map: keep walking the shuffle, validating one candidate at a time, so the returned image
+    // is the one consumed from the state. A repeat of the previous image is used only if nothing else is valid.
+    ShuffleState repeatState;
+    bool repeatFound = false;
+    const uint32_t fallbackSteps = 2u * count + 2u;
+    for (uint32_t step = 0; step < fallbackSteps; ++step) {
+      const uint16_t candidate = nextCandidate(count, work, lookback, random);
+      if (!isValid(candidate)) continue;
+      if (hasPrevious && candidate == previous) {
+        if (!repeatFound) {
+          repeatFound = true;
+          repeatState = work;
+        }
+        continue;
       }
+      st = work;
+      choice.found = true;
+      choice.index = candidate;
+      return choice;
+    }
+    if (repeatFound) {
+      st = repeatState;
+      choice.found = true;
+      choice.index = static_cast<uint16_t>(previous);
     }
     return choice;
   }
 
   validateAll(valid);
-  bool anyValid = false;
-  for (uint32_t i = 0; i < count && !anyValid; ++i) anyValid = valid.test(i);
-  if (!anyValid) return choice;
+  uint32_t validCount = 0;
+  for (uint32_t i = 0; i < count; ++i) validCount += valid.test(i) ? 1u : 0u;
+  if (validCount == 0) return choice;
+  // Skipping invalid candidates can land on the previous image again; avoid that unless it is the only valid one.
+  const bool avoidPrevious = hasPrevious && validCount > 1;
 
   // Two full cycles always reach a valid entry (a new cycle starts when the old one runs out).
   const uint32_t maxSteps = 2u * count + 2u;
   for (uint32_t step = 0; step < maxSteps; ++step) {
     const uint16_t candidate = nextCandidate(count, work, lookback, random);
-    if (valid.test(candidate)) {
+    if (valid.test(candidate) && !(avoidPrevious && candidate == previous)) {
       st = work;
       choice.found = true;
       choice.index = candidate;

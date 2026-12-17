@@ -40,6 +40,18 @@ TEST(SpanWriter, PortraitRunDrawsBlackAndWhiteFromTheMasks) {
   EXPECT_EQ(blackPixels, 6);
 }
 
+TEST(SpanWriter, ColumnsOutsideTheRowAreDroppedNotWrittenToNeighbouringRows) {
+  // A run along x on physical row 3 that starts left of the row and ends beyond it.
+  const int startX = -3;
+  const int runLength = kStride * 8 + 6;
+  std::vector<uint8_t> levels(runLength, 0);
+  std::vector<uint8_t> fb(kStride * kRows, 0xFF);
+  const imageops::FramebufferSpan span{fb.data(), kStride, 0, kRows, startX, 3, 1, 0, 0b0111, 0b0111};
+  imageops::writeLevelSpan(span, levels.data(), levels.size());
+  for (int y = 0; y < kRows; ++y)
+    for (int x = 0; x < kStride * 8; ++x) EXPECT_EQ(whiteAt(fb, x, y), y != 3) << x << "," << y;
+}
+
 TEST(SpanWriter, AbsoluteGrayPlanesWriteWhiteAsWellAsBlack) {
   // Absolute MSB plane: levels 0,1 black; 2,3 white; every level drawn.
   std::vector<uint8_t> fb(kStride * kRows, 0x00);

@@ -211,8 +211,9 @@ void HomeActivity::loadGridCover(RecentBook& book, int height, bool& showingLoad
     }
     book.coverBmpPath = xtc->getThumbBmpPath();
     if (Storage.exists(xtc->getThumbBmpPath(height).c_str())) return;
-    if (!xtc->load()) {
-      coverFailures.add(book.path);
+    bool transientFailure = false;
+    if (!xtc->load(&transientFailure)) {
+      if (!transientFailure) coverFailures.add(book.path);
     } else {
       showLoadingOnce();
       if (xtc->generateThumbBmp(height)) return;
@@ -267,8 +268,9 @@ bool HomeActivity::loadRecentCovers(int coverHeight) {
         } else if (FsHelpers::hasXtcExtension(book.path)) {
           // Handle XTC file
           Xtc xtc(book.path, "/.crosspoint");
-          if (!xtc.load()) {
-            coverFailures.add(book.path);
+          bool transientFailure = false;
+          if (!xtc.load(&transientFailure)) {
+            if (!transientFailure) coverFailures.add(book.path);
           } else {
             // Try to generate thumbnail image for Continue Reading card
             if (!showingLoading) {

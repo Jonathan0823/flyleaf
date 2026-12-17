@@ -37,7 +37,8 @@ class Xtc {
    * Load XTC file
    * @return true on success
    */
-  bool load();
+  // transientFailure (optional) is set when the failure was an allocation failure that may succeed later.
+  bool load(bool* transientFailure = nullptr);
 
   /**
    * Clear cached data

@@ -23,13 +23,15 @@ void yieldDuringThumbnail(uint8_t& rowsSinceYield) {
 
 #include "../Memory/Memory.h"
 
-bool Xtc::load() {
+bool Xtc::load(bool* transientFailure) {
+  if (transientFailure) *transientFailure = false;
   LOG_DBG("XTC", "Loading XTC: %s", filepath.c_str());
 
   // Initialize parser
   parser = makeUniqueNoThrow<xtc::XtcParser>();
   if (!parser) {
     LOG_ERR("XTC", "OOM: XtcParser");
+    if (transientFailure) *transientFailure = true;
     return false;
   }
 

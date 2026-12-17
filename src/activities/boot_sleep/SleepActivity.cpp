@@ -583,8 +583,10 @@ bool selectRandomSleepFile(const char* firstDirPath, const char* secondDirPath, 
     return file && isValidSleepCandidate(file, name.get());
   };
   const auto validateAll = [&](sleepselection::ValidityMap& valid) {
-    uint32_t globalIndex = 0;
-    for (size_t i = 0; i < DIRECTORY_COUNT; i++) {
+    uint32_t directoryBase = 0;
+    for (size_t i = 0; i < DIRECTORY_COUNT; directoryBase += directoryCounts[i], i++) {
+      // The base depends only on the counts, so an unreadable directory cannot shift later ones.
+      uint32_t globalIndex = directoryBase;
       auto dir = Storage.open(dirPaths[i]);
       if (!dir || !dir.isDirectory()) continue;
       for (uint16_t n = 0; n < directoryCounts[i]; ++n, ++globalIndex) {
@@ -592,8 +594,6 @@ bool selectRandomSleepFile(const char* firstDirPath, const char* secondDirPath, 
         if (!file) break;
         if (isValidSleepCandidate(file, name.get())) valid.set(globalIndex);
       }
-      globalIndex = 0;
-      for (size_t k = 0; k <= i; ++k) globalIndex += directoryCounts[k];
     }
   };
 

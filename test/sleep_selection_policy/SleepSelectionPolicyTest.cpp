@@ -151,3 +151,30 @@ TEST(SleepSelectionPolicy, FailedChoiceKeepsPersistedState) {
   EXPECT_EQ(st.indexesLeft, 4);
   EXPECT_EQ(st.state, 2u);
 }
+
+TEST(SleepSelectionPolicy, SkippingInvalidCandidatesNeverRepeatsThePreviousImage) {
+  // Two valid images and a corrupt one: skipping the corrupt pick must not land on the image just shown.
+  const std::vector<std::vector<bool>> pools = {{true, true, false}, {true, false, true, false}, {false, true, true}};
+  for (const auto& valid : pools) {
+    Pool pool(valid);
+    ShuffleState st;
+    int previous = -1;
+    for (int i = 0; i < 300; ++i) {
+      const auto c = pool.pick(st);
+      ASSERT_TRUE(c.found);
+      ASSERT_TRUE(valid[c.index]);
+      EXPECT_NE(static_cast<int>(c.index), previous) << "pool size " << valid.size() << " pick " << i;
+      previous = c.index;
+    }
+  }
+}
+
+TEST(SleepSelectionPolicy, ValidityMapAllocatesAndStoresBits) {
+  ValidityMap map(20);
+  ASSERT_TRUE(map.ok());
+  map.set(0);
+  map.set(19);
+  EXPECT_TRUE(map.test(0));
+  EXPECT_TRUE(map.test(19));
+  EXPECT_FALSE(map.test(1));
+}

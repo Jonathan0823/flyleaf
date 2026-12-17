@@ -974,7 +974,7 @@ bool Epub::generateThumbBmp(int height, bool* permanentFailure) const {
     return false;
   }
 
-  if (bookMetadataCache->coreMetadata.coverItemHref.empty() && permanentFailure) *permanentFailure = true;
+  // An empty cached href may come from a transient guide read failure, so it stays retryable.
   return generateThumbBmpForCover(height, bookMetadataCache->coreMetadata.coverItemHref);
 }
 
@@ -999,17 +999,16 @@ bool Epub::generateThumbBmpFromSource(int height, bool* permanentFailure) {
   }
   if (!zip->open()) {
     LOG_ERR("EBP", "Could not open EPUB for cover metadata");
-    if (permanentFailure) *permanentFailure = true;
     return false;
   }
   bool noCoverPathFound = false;
+  // The guide cover page of a protected book is encrypted too, so open protection before the parse reads it.
+  if (!decryptor && !openProtection()) return false;
   if (!parseContentOpf(*metadata, /*writeSpineEntries=*/false, /*metadataOnly=*/false, zip.get(),
                        /*normalizeLookup=*/false, &noCoverPathFound)) {
     return false;
   }
   zip.reset();
-  // The cover of a protected book is encrypted like everything else.
-  if (!decryptor && !openProtection()) return false;
   setupCacheDir();
   // The package declares no cover: leave an empty thumbnail marker so the check isn't repeated after a reboot. Only
   // reached after a fully successful parse; transient failures above return without a marker.

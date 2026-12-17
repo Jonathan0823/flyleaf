@@ -262,6 +262,8 @@ void writeLevelSpan(const FramebufferSpan& span, const uint8_t* levels, size_t c
     // One unsigned compare drops off-band rows and out-of-frame rows together.
     const int row = phyY - span.originY;
     if (static_cast<unsigned>(row) >= static_cast<unsigned>(span.clipRows)) continue;
+    // Likewise one unsigned compare drops columns left of or beyond the physical row.
+    if (static_cast<unsigned>(phyX) >= static_cast<unsigned>(span.strideBytes) * 8u) continue;
     uint8_t& byte = span.fb[static_cast<size_t>(row) * span.strideBytes + (static_cast<unsigned>(phyX) >> 3)];
     const uint8_t bit = static_cast<uint8_t>(1u << (7 - (phyX & 7)));
     if ((span.blackMask >> level) & 1u) {

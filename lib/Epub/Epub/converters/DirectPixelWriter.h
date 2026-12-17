@@ -256,6 +256,8 @@ struct DirectPixelWriter {
     // mode) and any out-of-frame row (full-frame mode) in one branch.
     const int sy = phyY - originY;
     if (static_cast<unsigned>(sy) >= static_cast<unsigned>(clipRows)) return;
+    // Same for columns: a negative or too-wide phyX must not index outside the row.
+    if (static_cast<unsigned>(phyX) >= static_cast<unsigned>(displayWidthBytes) * 8u) return;
 
     const uint16_t byteIndex = static_cast<uint16_t>(sy * displayWidthBytes + (phyX >> 3));
     const uint8_t bitMask = 1 << (7 - (phyX & 7));
