@@ -36,6 +36,7 @@
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "FlyleafVersion.h"
+#include "InterfaceFont.h"
 #include "KOReaderCredentialStore.h"
 #include "LcpPassphraseStore.h"
 #include "MappedInputManager.h"
@@ -558,12 +559,14 @@ void setupDisplayAndFonts(bool seamless = false) {
 #endif
 
   display.begin(seamless);
+#ifndef SIMULATOR  // the simulator's HalDisplay has no gray-level query: keep the defaults
   {
     // Image dithering and cached image names follow the levels this panel reports.
     uint8_t levels[4];
     display.imageGrayLevels(levels);
     setPanelGrayLevels(levels);
   }
+#endif
   renderer.begin();
   activityManager.begin();
   LOG_DBG("MAIN", "Display initialized");
@@ -588,6 +591,9 @@ void setupDisplayAndFonts(bool seamless = false) {
 
   // Discover and load SD card fonts
   sdFontSystem.begin(renderer);
+
+  // The registry is discovered: swap the built-in interface faces for the chosen TTF, if any.
+  interfacefont::apply(renderer, sdFontSystem.registry());
 
   LOG_DBG("MAIN", "Fonts setup");
 }
@@ -965,6 +971,9 @@ void loop() {
     if (lock.ownsLock()) gaugeCapacityPending = BatteryMonitor::loadDesignCapacity();
   }
 
+  // A web settings change asked for a new interface font or size: swap the faces here, not in the web handler.
+  if (interfacefont::applyIfRequested(renderer, sdFontSystem.registry())) activityManager.requestUpdate();
+
   renderer.setFadingFix(SETTINGS.fadingFix);
 
   // The ROM console does not depend on Arduino USB CDC's connection state.
@@ -1209,12 +1218,20 @@ void loop() {
       // press shorter than one 50 ms sleep could land in a single sample and be lost.
       const unsigned long idleStart = millis();
       // A GT911 INT edge also ends the nap; it only shortens the sleep, touch is still read by the input manager.
+#ifndef SIMULATOR  // the simulator has no GT911 INT line
       gpio.armTouchEdgeLatch();
+#endif
       while (millis() - idleStart < 50) {
         delay(10);
+#ifndef SIMULATOR
         if (gpio.rawInputActive() || gpio.consumeTouchEdge()) break;
+#else
+        if (gpio.rawInputActive()) break;
+#endif
       }
+#ifndef SIMULATOR
       gpio.disarmTouchEdgeLatch();
+#endif
     } else {
       // Short delay to prevent tight loop while still being responsive
       delay(10);

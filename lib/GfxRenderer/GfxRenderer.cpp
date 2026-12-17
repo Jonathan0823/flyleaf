@@ -3,6 +3,7 @@
 #include <BidiUtils.h>
 #include <BoardConfig.h>
 #include <BuildScratch.h>
+#include <FallbackChain.h>
 #include <FontDecompressor.h>
 #include <HalGPIO.h>
 #include <Logging.h>
@@ -268,35 +269,51 @@ void GfxRenderer::insertFont(const int fontId, EpdFontFamily font) {
 }
 
 int GfxRenderer::resolveTextFontId(const int fontId, const char* text, const EpdFontFamily::Style style) const {
-  if (fallbackFontMap_.empty() || text == nullptr || *text == '\0') {
+  if ((fallbackFontMap_.empty() && scriptFallbackMap_.empty()) || text == nullptr || *text == '\0') {
     return fontId;
   }
-  const auto fbIt = fallbackFontMap_.find(fontId);
-  if (fbIt == fallbackFontMap_.end()) {
-    return fontId;  // no fallback registered for this font
-  }
-  const int fallbackFontId = fbIt->second;
+  // Chain: script fallback (built-in face), then the CJK/reader fallback. Entries whose face is not
+  // registered are dropped.
   const auto fontIt = fontMap.find(fontId);
-  const auto fallbackIt = fontMap.find(fallbackFontId);
-  if (fontIt == fontMap.end() || fallbackIt == fontMap.end()) {
-    return fontId;  // unknown primary or fallback not loaded — let the caller handle it
+  if (fontIt == fontMap.end()) return fontId;  // unknown primary: let the caller handle it
+  int chain[2] = {fallbackchain::kNone, fallbackchain::kNone};
+  const EpdFontFamily* faces[2] = {nullptr, nullptr};
+  size_t chainLen = 0;
+  for (const auto* map : {&scriptFallbackMap_, &fallbackFontMap_}) {
+    const auto it = map->find(fontId);
+    if (it == map->end()) continue;
+    const auto faceIt = fontMap.find(it->second);
+    if (faceIt == fontMap.end()) continue;
+    chain[chainLen] = it->second;
+    faces[chainLen] = &faceIt->second;
+    ++chainLen;
   }
+  if (chainLen == 0) return fontId;  // no fallback registered or loaded for this font
   const EpdFontFamily& primary = fontIt->second;
-  const EpdFontFamily& fallback = fallbackIt->second;
-  const char* cursor = text;
+  const auto covers = [&](const int id, const uint32_t cp) {
+    if (id == fontId) return primary.hasCodepoint(cp, style);
+    for (size_t i = 0; i < chainLen; ++i) {
+      if (chain[i] == id) return faces[i]->hasCodepoint(cp, style);
+    }
+    return false;
+  };
+  // Scan what drawText renders: Arabic is shaped into presentation forms, which is all the built-in
+  // faces carry (no base letters). Text without RTL lead bytes comes back unchanged.
+  std::string visual;
+  const char* cursor = resolveVisualText(text, visual, BidiUtils::BidiBaseDir::AUTO);
+  // Redirect whenever the primary font cannot draw a codepoint a fallback can, otherwise the string
+  // renders with holes. Not just CJK: Greek, Cyrillic, or any script the built-in UI fonts lack
+  // qualifies. ASCII is skipped outright (every registered font covers it), keeping Latin strings on
+  // the fast path. A fallback that covers every non-ASCII codepoint wins, so mixed-script strings do
+  // not drop glyphs the primary (or another fallback) could draw.
+  fallbackchain::StringPick pick(fontId, chain, chainLen);
   uint32_t cp;
   while ((cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&cursor)))) {
-    // Redirect whenever the primary font cannot draw a codepoint the fallback
-    // can — otherwise the string renders with holes. Not just CJK: Greek,
-    // Cyrillic, or any script the built-in UI fonts lack qualifies. ASCII is
-    // skipped outright (every registered font covers it), keeping Latin
-    // strings on the fast path, and a partial-coverage fallback is not worth
-    // dragging the whole string into for glyphs it would also miss.
-    if (cp >= 0x80 && !primary.hasCodepoint(cp, style) && fallback.hasCodepoint(cp, style)) {
-      return fallbackFontId;
-    }
+    if (cp < 0x80) continue;
+    pick.add(cp, covers);
+    if (pick.settled()) break;
   }
-  return fontId;
+  return pick.result();
 }
 
 void GfxRenderer::prewarmFallbackText(const int fontId, const TextGetter getter, const void* ctx,

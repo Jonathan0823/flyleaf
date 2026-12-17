@@ -6,6 +6,7 @@
 #include <HalTiltSensor.h>
 #include <I18n.h>
 #include <SdCardFontRegistry.h>
+#include <VectorFontSupport.h>
 
 #include <algorithm>
 #include <cstring>
@@ -20,6 +21,7 @@
 #include "ReaderLineSpacing.h"
 #include "activities/settings/SettingsActivity.h"
 #include "components/UITheme.h"
+#include "components/UiTextSize.h"
 #include "devicemode/DeviceModeService.h"
 #include "power/SleepOrientation.h"
 #include "util/DictionaryRegistry.h"
@@ -98,6 +100,41 @@ inline SettingInfo buildFontFamilySetting(const SdCardFontRegistry* registry) {
     }
   };
 
+  return s;
+}
+
+// Interface Font row (Display): Built-in plus every vector (TTF/OTF) family on the card. .cpfont
+// families are left out: only vector fonts draw any interface size. The stored name is kept when its
+// family is missing from the card (the row then shows Built-in).
+inline SettingInfo buildInterfaceFontSetting(const SdCardFontRegistry& registry) {
+  std::vector<std::string> names;
+  for (const auto& f : registry.getFamilies()) {
+    // A name that does not fit the setting could never be found again: leave it out.
+    if (f.vector && f.name.size() < sizeof(SETTINGS.interfaceFontName)) names.push_back(f.name);
+  }
+  SettingInfo s;
+  s.nameId = StrId::STR_INTERFACE_FONT;
+  s.type = SettingType::ENUM;
+  s.enumValues = {StrId::STR_BUILT_IN};
+  s.enumStringValues.reserve(names.size() + 1);
+  s.enumStringValues.push_back(I18N.get(StrId::STR_BUILT_IN));
+  s.enumStringValues.insert(s.enumStringValues.end(), names.begin(), names.end());
+  s.key = "interfaceFont";
+  s.category = StrId::STR_CAT_DISPLAY;
+  s.valueGetter = [names]() -> uint8_t {
+    for (size_t i = 0; i < names.size(); i++) {
+      if (names[i] == SETTINGS.interfaceFontName) return static_cast<uint8_t>(i + 1);
+    }
+    return 0;
+  };
+  s.valueSetter = [names](uint8_t v) {
+    if (v == 0) {
+      SETTINGS.interfaceFontName[0] = '\0';
+    } else if (v - 1 < static_cast<int>(names.size())) {
+      strncpy(SETTINGS.interfaceFontName, names[v - 1].c_str(), sizeof(SETTINGS.interfaceFontName) - 1);
+      SETTINGS.interfaceFontName[sizeof(SETTINGS.interfaceFontName) - 1] = '\0';
+    }
+  };
   return s;
 }
 
@@ -305,8 +342,12 @@ void forEachBaseSetting(Fn& fn) {
 std::vector<SettingInfo> getBaseSettingsList(size_t extraCapacity = 0);
 
 // UI callers own the list for runtime filtering and font/dictionary options.
+// keepTextSizeRow: keep the Interface Text Size row even when no TTF interface font shows it. The web POST
+// applies against such a list, so one request can change the font and the size together; row visibility is
+// display-only.
 inline std::vector<SettingInfo> getSettingsList(const SdCardFontRegistry* registry = nullptr,
-                                                const std::vector<DictionaryEntry>* dictionaries = nullptr) {
+                                                const std::vector<DictionaryEntry>* dictionaries = nullptr,
+                                                const bool keepTextSizeRow = false) {
   auto v = getBaseSettingsList(dictionaries && !dictionaries->empty() ? 1 : 0);
   // Frontlit and lightless variants of a board share one binary (EEGO A4);
   // presence is the I2C probe result from Frontlight.begin(). UI-only: the probe
@@ -340,6 +381,26 @@ inline std::vector<SettingInfo> getSettingsList(const SdCardFontRegistry* regist
                            [](const SettingInfo& s) { return s.nameId == StrId::STR_SLEEP_AUTO_ROTATE; }),
             v.end());
   }
+  // Interface Text Size applies only to a TTF interface font. UI-only: the stored value stays.
+  if (!keepTextSizeRow && !uitextsize::textSizeRowVisible()) {
+    v.erase(
+        std::remove_if(v.begin(), v.end(), [](const SettingInfo& s) { return s.nameId == StrId::STR_UI_TEXT_SIZE; }),
+        v.end());
+  }
+  // Interface Font: dynamic row after Interface Text Size. Without vector fonts neither row exists.
+#if CROSSPOINT_VECTOR_FONTS
+  // Listed with a vector family to choose, or a stored name (a missing family can then be reset to Built-in).
+  if (registry &&
+      uifont::interfaceFontRowVisible(true,
+                                      std::any_of(registry->getFamilies().begin(), registry->getFamilies().end(),
+                                                  [](const SdCardFontFamilyInfo& f) { return f.vector; }),
+                                      SETTINGS.interfaceFontName[0] != '\0')) {
+    // After the theme row, so it sits beside Interface Text Size (hidden unless a TTF is loaded).
+    const auto theme =
+        std::find_if(v.begin(), v.end(), [](const SettingInfo& s) { return s.nameId == StrId::STR_UI_THEME; });
+    if (theme != v.end()) v.insert(theme + 1, buildInterfaceFontSetting(*registry));
+  }
+#endif
   // Clock settings need the RTC, as on the device (ClockSettingsActivity).
   if (!halClock.isAvailable()) {
     v.erase(std::remove_if(v.begin(), v.end(),

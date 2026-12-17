@@ -110,12 +110,17 @@ class GfxRenderer {
   // appears at the same point size as the surrounding UI text. Populated by the
   // app-level SD font setup when an SD family is loaded. See resolveTextFontId().
   std::map<int, int> fallbackFontMap_;
+  // Script fallback map: primary UI font id -> a registered face tried BEFORE fallbackFontMap_ (the
+  // built-in interface face behind a TTF interface font). Independent slot, so the two owners never
+  // clear each other's entries. See resolveTextFontId() and FallbackChain.h.
+  std::map<int, int> scriptFallbackMap_;
   FontVariantProvider fontVariantProvider_;
 
-  // If `text` contains a CJK codepoint that `fontId` cannot render and `fontId`
-  // has a registered fallback, returns the fallback id; otherwise returns
-  // fontId unchanged. The whole string is routed as a unit so each draw/measure
-  // call stays single-font (consistent bit depth, metrics, wrapping).
+  // If `text` contains a non-ASCII codepoint that `fontId` cannot render and a
+  // registered fallback can, returns that fallback id (one covering every
+  // non-ASCII codepoint when there is one, see FallbackChain.h); otherwise
+  // returns fontId unchanged. The whole string is routed as a unit so each
+  // draw/measure call stays single-font (consistent bit depth, metrics, wrapping).
   int resolveTextFontId(int fontId, const char* text, EpdFontFamily::Style style) const;
 
   // Batch-load `text`'s glyphs into an SD-card font's resident mini tables
@@ -203,6 +208,13 @@ class GfxRenderer {
   // setFallbackFont maps a primary UI font id to an SD font id of the same size.
   void setFallbackFont(int primaryFontId, int fallbackFontId) { fallbackFontMap_[primaryFontId] = fallbackFontId; }
   void clearFallbackFonts() { fallbackFontMap_.clear(); }
+  // Removes one primary's CJK fallback only (leaves other ids and the script fallbacks alone).
+  void clearFallbackFont(int primaryFontId) { fallbackFontMap_.erase(primaryFontId); }
+  // Script fallback tried before the CJK fallback (chain: primary -> script -> CJK).
+  void setScriptFallbackFont(int primaryFontId, int fallbackFontId) {
+    scriptFallbackMap_[primaryFontId] = fallbackFontId;
+  }
+  void clearScriptFallbackFont(int primaryFontId) { scriptFallbackMap_.erase(primaryFontId); }
 
   void setFontVariantProvider(const FontVariantProvider& provider) { fontVariantProvider_ = provider; }
   int resolveFontVariant(const int fontId, const float scale) const {

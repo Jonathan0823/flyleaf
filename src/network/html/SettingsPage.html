@@ -327,6 +327,14 @@
       }
 
       showWebToast('Settings saved successfully!', false);
+      // The device loads the interface font on its main loop, and that decides whether Interface Text
+      // Size is offered: refetch the controls once it has had time to apply.
+      if ('interfaceFont' in changes) {
+        btn.textContent = 'Save Settings';
+        await new Promise(function(resolve) { setTimeout(resolve, 1500); });
+        await loadSettings();
+        return;
+      }
     } catch (e) {
       console.error(e);
       showWebToast('Error: ' + e.message, true);
