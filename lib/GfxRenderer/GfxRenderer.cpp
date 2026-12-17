@@ -1077,15 +1077,21 @@ template <Color C>
 void GfxRenderer::fillRectImpl(const int x, const int y, const int width, const int height) const {
 #ifdef BOARD_HAS_PSRAM
   if (_grayPairMsb) {
-    // Fill each plane in turn with the pair target temporarily unpaired.
-    uint8_t* lsb = _stripBuf;
-    uint8_t* msb = _grayPairMsb;
+    // Fill each plane in turn with the pair target temporarily unpaired; the guard restores it on any exit.
+    struct PairRestore {
+      uint8_t*& strip;
+      uint8_t*& pairMsb;
+      uint8_t* const lsb;
+      uint8_t* const msb;
+      ~PairRestore() {
+        strip = lsb;
+        pairMsb = msb;
+      }
+    } restore{_stripBuf, _grayPairMsb, _stripBuf, _grayPairMsb};
     _grayPairMsb = nullptr;
     fillRectImpl<C>(x, y, width, height);
-    _stripBuf = msb;
+    _stripBuf = restore.msb;
     fillRectImpl<C>(x, y, width, height);
-    _stripBuf = lsb;
-    _grayPairMsb = msb;
     return;
   }
 #endif

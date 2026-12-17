@@ -135,6 +135,62 @@ TEST(GlyphBitmap, MatchesPerPixelReferenceAcrossOrientationsRotationsPlanesAndCl
   }
 }
 
+// A pair draw must leave both planes byte-identical to two single-plane draws.
+static void expectPairMatchesSingles(int orientation, int rotation, bool twoBit, bool absolute, bool state, Rect clip) {
+  SCOPED_TRACE(::testing::Message() << orientation << ',' << rotation << ',' << twoBit << ',' << absolute << ','
+                                    << state << " clip=" << clip.left << ',' << clip.top << ',' << clip.right << ','
+                                    << clip.bottom);
+  constexpr int width = 13;
+  constexpr int height = 11;
+  constexpr int x = 14;
+  constexpr int y = 12;
+  const auto [dxX, dxY, dyX, dyY] = AXES[rotation];
+  const glyphBitmap::Frame logical{x, y, dxX, dxY, dyX, dyY};
+  std::vector<uint8_t> bitmap((width * height * (twoBit ? 2 : 1) + 7) / 8);
+  for (size_t i = 0; i < bitmap.size(); ++i) bitmap[i] = static_cast<uint8_t>(i * 91 + 0x2d);
+  std::vector<uint8_t> background(PANEL_HEIGHT * STRIDE);
+  for (size_t i = 0; i < background.size(); ++i) background[i] = static_cast<uint8_t>(i * 37 + 0x5c);
+
+  glyphBitmap::Clip local{0, 0, width, height};
+  glyphBitmap::clipToRect(logical, clip.left, clip.top, clip.right, clip.bottom, local);
+  const auto [px, py] = physical(orientation, x, y);
+  const auto [xx, xy] = physical(orientation, x + dxX, y + dxY);
+  const auto [yx, yy] = physical(orientation, x + dyX, y + dyY);
+  glyphBitmap::Target target{
+      nullptr, PANEL_WIDTH, STRIDE, 0, PANEL_HEIGHT, {px, py, xx - px, xy - py, yx - px, yy - py}};
+
+  auto pairLsb = background;
+  auto pairMsb = background;
+  target.buffer = pairLsb.data();
+  glyphBitmap::drawGrayPair(bitmap.data(), width, height, twoBit, absolute, state, target, pairMsb.data(), local);
+
+  auto singleLsb = background;
+  auto singleMsb = background;
+  target.buffer = singleLsb.data();
+  glyphBitmap::draw(bitmap.data(), width, height, twoBit, absolute ? Plane::BW : Plane::GrayLSB, state, target, local);
+  target.buffer = singleMsb.data();
+  glyphBitmap::draw(bitmap.data(), width, height, twoBit, absolute ? Plane::BW : Plane::GrayMSB, state, target, local);
+  EXPECT_EQ(singleLsb, pairLsb);
+  EXPECT_EQ(singleMsb, pairMsb);
+}
+
+TEST(GlyphBitmap, PairDrawMatchesTwoSinglePlaneDrawsForBothDepthsAndEveryClippedEdge) {
+  // The glyph covers logical x 14..26 and y 12..22 (or its rotation); each clip trims one edge.
+  const Rect clips[] = {{-20, -20, 60, 60}, {17, -20, 60, 60}, {-20, 15, 60, 60}, {-20, -20, 22, 60}, {-20, -20, 60, 19},
+                        {17, 15, 22, 19}};
+  for (int orientation = 0; orientation < 4; ++orientation) {
+    for (int rotation = 0; rotation < 2; ++rotation) {
+      for (bool twoBit : {false, true}) {
+        for (bool absolute : {false, true}) {
+          for (bool state : {false, true}) {
+            for (const Rect& clip : clips) expectPairMatchesSingles(orientation, rotation, twoBit, absolute, state, clip);
+          }
+        }
+      }
+    }
+  }
+}
+
 TEST(GlyphBitmap, EmptyAndFullyClippedGlyphsDoNotWrite) {
   for (int orientation = 0; orientation < 4; ++orientation) {
     for (int rotation = 0; rotation < 2; ++rotation) {

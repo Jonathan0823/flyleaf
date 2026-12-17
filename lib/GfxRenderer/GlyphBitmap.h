@@ -91,6 +91,11 @@ __attribute__((always_inline)) inline void paint(uint8_t* buffer, int destinatio
 //   both grays, LSB paints dark gray only. 1bpp glyphs paint ink with state on
 //   every plane.
 // Clipping happens before pixel decoding, so fully hidden glyphs cost nothing.
+//
+// Private detail: a template only so the paired/unpaired choice is resolved at compile time. A runtime flag
+// would add a branch to every pixel write in the hottest loop under -Os. Exactly two instantiations exist,
+// both used by the wrappers below.
+namespace detail {
 template <bool paired>
 inline void drawImpl(const uint8_t* bitmap, int width, int height, bool twoBit, Plane plane, bool state,
                      const Target& target, Clip clip, uint8_t* secondBuffer) {
@@ -161,17 +166,18 @@ inline void drawImpl(const uint8_t* bitmap, int width, int height, bool twoBit, 
     }
   }
 }
+}  // namespace detail
 
 inline void draw(const uint8_t* bitmap, int width, int height, bool twoBit, Plane plane, bool state,
                  const Target& target, Clip clip) {
-  drawImpl<false>(bitmap, width, height, twoBit, plane, state, target, clip, nullptr);
+  detail::drawImpl<false>(bitmap, width, height, twoBit, plane, state, target, clip, nullptr);
 }
 
 // Paints the LSB plane into lsb.buffer and the MSB plane into msb (same layout) in one pass.
 // absolute selects the absolute-gray convention, where both planes take the BW rules.
 inline void drawGrayPair(const uint8_t* bitmap, int width, int height, bool twoBit, bool absolute, bool state,
                          const Target& lsb, uint8_t* msb, Clip clip) {
-  drawImpl<true>(bitmap, width, height, twoBit, absolute ? Plane::BW : Plane::GrayLSB, state, lsb, clip, msb);
+  detail::drawImpl<true>(bitmap, width, height, twoBit, absolute ? Plane::BW : Plane::GrayLSB, state, lsb, clip, msb);
 }
 
 }  // namespace glyphBitmap
