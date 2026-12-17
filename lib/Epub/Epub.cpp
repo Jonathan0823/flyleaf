@@ -127,6 +127,7 @@ bool Epub::parseContentOpf(BookMetadataCache::BookMetadata& bookMetadata, const 
   }
 
   bookMetadata.coverItemHref = opfParser.coverItemHref;
+  // True only when nothing names a cover, or a guide wrapper was read in full and holds no usable image.
   if (noCoverPathFound) *noCoverPathFound = opfParser.coverItemHref.empty() && opfParser.guideCoverPageHref.empty();
 
   // Guide-based cover fallback: if no cover found via metadata/properties,
@@ -146,30 +147,13 @@ bool Epub::parseContentOpf(BookMetadataCache::BookMetadata& bookMetadata, const 
         coverPageBase = opfParser.guideCoverPageHref.substr(0, lastSlash + 1);
       }
 
-      // Search for image references: xlink:href="..." (SVG) and src="..." (img)
-      std::string imageRef;
-      for (const char* pattern : {"xlink:href=\"", "src=\""}) {
-        auto pos = coverPageHtml.find(pattern);
-        while (pos != std::string::npos) {
-          pos += strlen(pattern);
-          const auto endPos = coverPageHtml.find('"', pos);
-          if (endPos != std::string::npos) {
-            const auto ref = std::string_view{coverPageHtml}.substr(pos, endPos - pos);
-            // Cover BMP generation supports JPG/PNG/GIF. Skip unsupported wrappers so a later
-            // supported raster image can still be selected.
-            if (FsHelpers::hasPngExtension(ref) || FsHelpers::hasJpgExtension(ref) || FsHelpers::hasGifExtension(ref)) {
-              imageRef = ref;
-              break;
-            }
-          }
-          pos = coverPageHtml.find(pattern, pos);
-        }
-        if (!imageRef.empty()) break;
-      }
+      const std::string imageRef = ContentOpfParser::findGuideCoverImageRef(coverPageHtml);
 
       if (!imageRef.empty()) {
         bookMetadata.coverItemHref = FsHelpers::normalisePath(FsHelpers::decodeUriEscapes(coverPageBase + imageRef));
         LOG_DBG("EBP", "Found cover image from guide: %s", bookMetadata.coverItemHref.c_str());
+      } else if (noCoverPathFound) {
+        *noCoverPathFound = true;
       }
     }
   }
@@ -978,7 +962,8 @@ bool Epub::generateCoverBmp(bool cropped, bool originalThresholds) const {
 std::string Epub::getThumbBmpPath() const { return cachePath + "/thumb_[HEIGHT].bmp"; }
 std::string Epub::getThumbBmpPath(int height) const { return cachePath + "/thumb_" + std::to_string(height) + ".bmp"; }
 
-bool Epub::generateThumbBmp(int height) const {
+bool Epub::generateThumbBmp(int height, bool* permanentFailure) const {
+  if (permanentFailure) *permanentFailure = false;
   // Already generated, return true
   if (Storage.exists(getThumbBmpPath(height).c_str())) {
     return true;
@@ -989,14 +974,19 @@ bool Epub::generateThumbBmp(int height) const {
     return false;
   }
 
+  if (bookMetadataCache->coreMetadata.coverItemHref.empty() && permanentFailure) *permanentFailure = true;
   return generateThumbBmpForCover(height, bookMetadataCache->coreMetadata.coverItemHref);
 }
 
-bool Epub::generateThumbBmpFromSource(int height) {
+bool Epub::generateThumbBmpFromSource(int height, bool* permanentFailure) {
+  if (permanentFailure) *permanentFailure = false;
   if (Storage.exists(getThumbBmpPath(height).c_str())) return true;
   if (Txt::isTxtOrMd(filepath)) {
     std::string companionCover = Txt::findCompanionCoverImage(filepath);
-    if (companionCover.empty()) return false;
+    if (companionCover.empty()) {
+      if (permanentFailure) *permanentFailure = true;
+      return false;
+    }
     setupCacheDir();
     return generateThumbBmpForCover(height, companionCover);
   }
@@ -1009,6 +999,7 @@ bool Epub::generateThumbBmpFromSource(int height) {
   }
   if (!zip->open()) {
     LOG_ERR("EBP", "Could not open EPUB for cover metadata");
+    if (permanentFailure) *permanentFailure = true;
     return false;
   }
   bool noCoverPathFound = false;
@@ -1029,6 +1020,7 @@ bool Epub::generateThumbBmpFromSource(int height) {
     } else {
       LOG_ERR("EBP", "Could not cache missing thumbnail");
     }
+    if (permanentFailure) *permanentFailure = true;
     return false;
   }
   return generateThumbBmpForCover(height, metadata->coverItemHref);

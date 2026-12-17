@@ -106,6 +106,9 @@ class ContentOpfParser final : public Print {
         metadataOnly(metadataOnly) {}
   ~ContentOpfParser() override;
 
+  // First JPG/PNG/GIF reference (SVG xlink:href, then img src) in a guide cover wrapper; empty if there is none.
+  static std::string findGuideCoverImageRef(std::string_view coverPageHtml);
+
   bool setup();
 
   size_t write(uint8_t) override;

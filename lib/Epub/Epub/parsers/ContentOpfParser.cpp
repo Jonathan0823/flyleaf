@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <string_view>
 
 #include "Epub/BookMetadataCache.h"
 
@@ -110,6 +111,26 @@ std::optional<float> parseFiniteFloat(const std::string& value) {
   return parsed;
 }
 }  // namespace
+
+std::string ContentOpfParser::findGuideCoverImageRef(const std::string_view coverPageHtml) {
+  for (const char* pattern : {"xlink:href=\"", "src=\""}) {
+    auto pos = coverPageHtml.find(pattern);
+    while (pos != std::string_view::npos) {
+      pos += strlen(pattern);
+      const auto endPos = coverPageHtml.find('"', pos);
+      if (endPos != std::string_view::npos) {
+        const auto ref = coverPageHtml.substr(pos, endPos - pos);
+        // Cover BMP generation supports JPG/PNG/GIF. Skip unsupported wrappers so a later supported raster image can
+        // still be selected.
+        if (FsHelpers::hasPngExtension(ref) || FsHelpers::hasJpgExtension(ref) || FsHelpers::hasGifExtension(ref)) {
+          return std::string(ref);
+        }
+      }
+      pos = coverPageHtml.find(pattern, pos);
+    }
+  }
+  return {};
+}
 
 bool ContentOpfParser::setup() {
   parser = XML_ParserCreate(nullptr);

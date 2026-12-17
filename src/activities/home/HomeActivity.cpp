@@ -132,13 +132,14 @@ void HomeActivity::fillCoverGridFromLibrary() {
 }
 
 namespace {
-// Books whose cover could not be made this boot; not retried on every return to Home.
-homemodel::CoverFailureList gridCoverFailures;
+// Owner: this translation unit, for the whole boot (HomeActivity is recreated on every return to Home). Holds books
+// whose cover can never be made (no cover, unreadable); transient failures are not recorded so they are retried.
+homemodel::CoverFailureList coverFailures;
 }  // namespace
 
 void HomeActivity::resolveGridCoverPaths() {
   for (auto& book : recentBooks) {
-    if (gridCoverFailures.contains(book.path)) {
+    if (coverFailures.contains(book.path)) {
       book.coverBmpPath.clear();
       continue;
     }
@@ -164,7 +165,7 @@ void HomeActivity::resolveGridCoverPaths() {
 }
 
 void HomeActivity::loadGridCover(RecentBook& book, int height, bool& showingLoading, Rect& popupRect) {
-  if (gridCoverFailures.contains(book.path)) {
+  if (coverFailures.contains(book.path)) {
     book.coverBmpPath.clear();
     return;
   }
@@ -187,17 +188,22 @@ void HomeActivity::loadGridCover(RecentBook& book, int height, bool& showingLoad
     }
     book.coverBmpPath = epub->getThumbBmpPath();
     if (Storage.exists(epub->getThumbBmpPath(height).c_str())) return;
-    // A text book without a companion image has nothing to convert: no popup, and not asked again this boot.
+    // A text book without a companion image has nothing to convert: no popup.
     if (Txt::isTxtOrMd(book.path) && Txt::findCompanionCoverImage(book.path).empty()) {
-      gridCoverFailures.add(book.path);
+      coverFailures.add(book.path);
       book.coverBmpPath.clear();
       return;
     }
     showLoadingOnce();
-    if (epub->generateThumbBmpFromSource(height)) {
+    bool permanentFailure = false;
+    if (epub->generateThumbBmpFromSource(height, &permanentFailure)) {
       return;
     }
-  } else if (FsHelpers::hasXtcExtension(book.path)) {
+    if (permanentFailure) coverFailures.add(book.path);
+    book.coverBmpPath.clear();
+    return;
+  }
+  if (FsHelpers::hasXtcExtension(book.path)) {
     auto xtc = makeUniqueNoThrow<Xtc>(book.path, "/.crosspoint");
     if (!xtc) {
       LOG_ERR("HOME", "OOM: cover XTC");
@@ -205,12 +211,13 @@ void HomeActivity::loadGridCover(RecentBook& book, int height, bool& showingLoad
     }
     book.coverBmpPath = xtc->getThumbBmpPath();
     if (Storage.exists(xtc->getThumbBmpPath(height).c_str())) return;
-    if (xtc->load()) {
+    if (!xtc->load()) {
+      coverFailures.add(book.path);
+    } else {
       showLoadingOnce();
       if (xtc->generateThumbBmp(height)) return;
     }
   }
-  gridCoverFailures.add(book.path);
   book.coverBmpPath.clear();
 }
 
@@ -233,7 +240,7 @@ bool HomeActivity::loadRecentCovers(int coverHeight) {
       if (showingLoading) GUI.fillPopupProgress(renderer, popupRect, progress * 100 / recentBooks.size());
       continue;
     }
-    if (!book.coverBmpPath.empty()) {
+    if (!book.coverBmpPath.empty() && !coverFailures.contains(book.path)) {
       std::string coverPath = UITheme::getCoverThumbPath(book.coverBmpPath, thumbHeight);
       if (!Storage.exists(coverPath.c_str())) {
         // If epub/txt/md, try to load the metadata for title/author and cover
@@ -248,8 +255,10 @@ bool HomeActivity::loadRecentCovers(int coverHeight) {
             popupRect = GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
           }
           GUI.fillPopupProgress(renderer, popupRect, 10 + progress * (90 / recentBooks.size()));
-          bool success = epub.generateThumbBmp(thumbHeight);
+          bool permanentFailure = false;
+          bool success = epub.generateThumbBmp(thumbHeight, &permanentFailure);
           if (!success) {
+            if (permanentFailure) coverFailures.add(book.path);
             RECENT_BOOKS.updateBook(book.path, book.title, book.author, "");
             book.coverBmpPath = "";
           }
@@ -258,7 +267,9 @@ bool HomeActivity::loadRecentCovers(int coverHeight) {
         } else if (FsHelpers::hasXtcExtension(book.path)) {
           // Handle XTC file
           Xtc xtc(book.path, "/.crosspoint");
-          if (xtc.load()) {
+          if (!xtc.load()) {
+            coverFailures.add(book.path);
+          } else {
             // Try to generate thumbnail image for Continue Reading card
             if (!showingLoading) {
               showingLoading = true;
@@ -566,7 +577,6 @@ void HomeActivity::render(RenderLock&&) {
   // self-insets in drawHeader, so only the cover/menu need it here.
   const Rect content = UITheme::getInstance().getContentArea(renderer);
 
-  renderer.clearScreen();
   if (coverGridUi) {
     const auto drawGrid = [&] {
       renderer.clearScreen();
@@ -579,12 +589,8 @@ void HomeActivity::render(RenderLock&&) {
       GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     };
     drawGrid();
-    // Slot heights are recorded during the draw above; a change (first ever
-    // layout pass, orientation switch) means the paths must point at those
-    // sizes and any missing thumbs must be generated. Resolve the covers
-    // before the panel is touched and redraw into the framebuffer, so Home
-    // refreshes once. The height is remembered between visits, so normally the
-    // first draw already used the right paths and no redraw is needed.
+    // The slot height is remembered between visits, so a first layout pass or an orientation switch is the only
+    // time the draw above used stale paths. Covers load before the panel is touched, then redraw into the framebuffer.
     const bool heightChanged = coverGridUi->takeThumbHeightChanged();
     if (heightChanged) {
       coverGridUi->refreshCoverPaths();
@@ -592,7 +598,8 @@ void HomeActivity::render(RenderLock&&) {
     }
     if (!recentsLoaded && !recentsLoading) {
       const bool coversChanged = loadRecentCovers(CoverGridHomeUi::THUMB_HEIGHT);
-      if (homemodel::gridNeedsRedraw(coversChanged, heightChanged)) {
+      // A Loading popup refreshes the panel itself; the redraw then paints the new covers before the final refresh.
+      if (coversChanged || heightChanged) {
         coverGridUi->refreshCoverPaths();
         drawGrid();
         if (coverGridUi->takeThumbHeightChanged()) {
@@ -607,6 +614,7 @@ void HomeActivity::render(RenderLock&&) {
     firstRenderDone = true;
     return;
   }
+  renderer.clearScreen();
   bool bufferRestored = coverRendered && coverBufferStored && restoreCoverBuffer();
 
   // Band spans topPadding..homeTopPadding: the cover tile starts at the fixed
