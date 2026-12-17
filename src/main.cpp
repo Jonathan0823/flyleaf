@@ -1213,12 +1213,20 @@ void loop() {
       // press shorter than one 50 ms sleep could land in a single sample and be lost.
       const unsigned long idleStart = millis();
       // A GT911 INT edge also ends the nap; it only shortens the sleep, touch is still read by the input manager.
+#ifndef SIMULATOR  // the simulator has no GT911 INT line
       gpio.armTouchEdgeLatch();
+#endif
       while (millis() - idleStart < 50) {
         delay(10);
+#ifndef SIMULATOR
         if (gpio.rawInputActive() || gpio.consumeTouchEdge()) break;
+#else
+        if (gpio.rawInputActive()) break;
+#endif
       }
+#ifndef SIMULATOR
       gpio.disarmTouchEdgeLatch();
+#endif
     } else {
       // Short delay to prevent tight loop while still being responsive
       delay(10);
