@@ -389,11 +389,11 @@ inline std::vector<SettingInfo> getSettingsList(const SdCardFontRegistry* regist
   // Interface Font: dynamic row after Interface Text Size. Without vector fonts neither row exists.
 #if CROSSPOINT_VECTOR_FONTS
   // Listed with a vector family to choose, or a stored name (a missing family can then be reset to Built-in).
-  if (registry && uifont::interfaceFontRowVisible(
-                      true,
-                      std::any_of(registry->getFamilies().begin(), registry->getFamilies().end(),
-                                  [](const SdCardFontFamilyInfo& f) { return f.vector; }),
-                      SETTINGS.interfaceFontName[0] != '\0')) {
+  if (registry &&
+      uifont::interfaceFontRowVisible(true,
+                                      std::any_of(registry->getFamilies().begin(), registry->getFamilies().end(),
+                                                  [](const SdCardFontFamilyInfo& f) { return f.vector; }),
+                                      SETTINGS.interfaceFontName[0] != '\0')) {
     // After the theme row, so it sits beside Interface Text Size (hidden unless a TTF is loaded).
     const auto theme =
         std::find_if(v.begin(), v.end(), [](const SettingInfo& s) { return s.nameId == StrId::STR_UI_THEME; });

@@ -13,8 +13,8 @@
 #include <string>
 
 #include "CrossPointSettings.h"
-#include "activities/RenderLock.h"
 #include "SdCardFontSystem.h"
+#include "activities/RenderLock.h"
 #include "components/UiFontPlan.h"
 #include "components/UiTextSize.h"
 #include "fontIds.h"
@@ -75,9 +75,8 @@ struct UiFace {
   std::unique_ptr<TtfEpdFont> State::* font;
   bool allowBold;
 };
-const UiFace kUiFaces[] = {{SMALL_FONT_ID, &State::small, false},
-                           {UI_10_FONT_ID, &State::body, true},
-                           {UI_12_FONT_ID, &State::title, true}};
+const UiFace kUiFaces[] = {
+    {SMALL_FONT_ID, &State::small, false}, {UI_10_FONT_ID, &State::body, true}, {UI_12_FONT_ID, &State::title, true}};
 
 unsigned long prefixRead(void* ctx, const unsigned long offset, unsigned char* buffer, const unsigned long count) {
   auto* s = static_cast<Source*>(ctx);
@@ -132,7 +131,8 @@ bool openSource(Source& s, const char* path) {
     } else {
       s.bytes.clear();  // fall back to pure streaming
       freeink::font::PsramVector<uint8_t>().swap(s.bytes);
-      LOG_DBG(kTag, "TTF prefix cache unavailable (%u KB wanted), pure streaming", static_cast<unsigned>(prefix / 1024));
+      LOG_DBG(kTag, "TTF prefix cache unavailable (%u KB wanted), pure streaming",
+              static_cast<unsigned>(prefix / 1024));
     }
   }
   s.size = static_cast<unsigned long>(len);

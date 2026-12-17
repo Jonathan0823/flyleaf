@@ -21,7 +21,9 @@ struct PointSizes {
   uint8_t body;
   uint8_t title;
 
-  constexpr bool operator==(const PointSizes& o) const { return small == o.small && body == o.body && title == o.title; }
+  constexpr bool operator==(const PointSizes& o) const {
+    return small == o.small && body == o.body && title == o.title;
+  }
   constexpr bool operator!=(const PointSizes& o) const { return !(*this == o); }
 };
 

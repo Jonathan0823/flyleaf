@@ -48,9 +48,7 @@ uifont::Plan currentPlan() {
 
 }  // namespace
 
-PointSizes current() {
-  return currentPlan().sizes;
-}
+PointSizes current() { return currentPlan().sizes; }
 
 bool textSizeRowVisible() { return currentPlan().showTextSizeRow; }
 
