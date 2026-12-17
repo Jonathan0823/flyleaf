@@ -40,4 +40,35 @@ void unpackIndexSpan(const uint8_t* input, uint8_t* output, size_t count, IndexD
 void prepareIndexedPalette(const uint8_t* palette, IndexDepth depth, bool hasAlpha, bool retainAlpha, uint8_t* gray,
                            uint8_t* alpha);
 
+// A run of pixels in a 1bpp framebuffer (bit set = white, MSB first). The run
+// starts at physical pixel (phyX, phyY) and moves (stepX, stepY) per pixel, so
+// one description covers every orientation (portrait rows walk down a column).
+// Rows are clipped to [originY, originY + clipRows) like DirectPixelWriter;
+// columns are never clipped, the caller guarantees them. Bit v of drawMask says
+// whether level v (0..3) is drawn, bit v of blackMask whether it clears the bit.
+struct FramebufferSpan {
+  uint8_t* fb;
+  size_t strideBytes;
+  int originY;
+  int clipRows;
+  int phyX;
+  int phyY;
+  int stepX;
+  int stepY;
+  uint8_t drawMask;
+  uint8_t blackMask;
+};
+
+// Write count levels (0..3 each) along the span.
+void writeLevelSpan(const FramebufferSpan& span, const uint8_t* levels, size_t count);
+
+// Same as writeLevelSpan for 2bpp MSB-first packed levels starting at pixel
+// first. span describes pixel first. Needs no scratch from the caller.
+void writePackedLevels2Span(const FramebufferSpan& span, const uint8_t* packed, size_t first, size_t count);
+
+// Store count levels (0..3) into a 2bpp MSB-first packed row at pixel localX,
+// leaving every other pixel untouched. Pixels outside [0, rowBytes * 4) are
+// dropped.
+void storePackedLevels2(uint8_t* row, size_t rowBytes, int localX, const uint8_t* levels, size_t count);
+
 }  // namespace imageops

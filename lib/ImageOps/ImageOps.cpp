@@ -258,6 +258,56 @@ void unpackIndexSpan(const uint8_t* input, uint8_t* output, size_t count, IndexD
   unpackScalar(input, output, count, bits);
 }
 
+void writeLevelSpan(const FramebufferSpan& span, const uint8_t* levels, size_t count) {
+  int phyX = span.phyX;
+  int phyY = span.phyY;
+  for (size_t i = 0; i < count; ++i, phyX += span.stepX, phyY += span.stepY) {
+    const unsigned level = levels[i] & 3u;
+    if (!((span.drawMask >> level) & 1u)) continue;
+    // One unsigned compare drops off-band rows and out-of-frame rows together.
+    const int row = phyY - span.originY;
+    if (static_cast<unsigned>(row) >= static_cast<unsigned>(span.clipRows)) continue;
+    uint8_t& byte = span.fb[static_cast<size_t>(row) * span.strideBytes + (static_cast<unsigned>(phyX) >> 3)];
+    const uint8_t bit = static_cast<uint8_t>(1u << (7 - (phyX & 7)));
+    if ((span.blackMask >> level) & 1u) {
+      byte &= static_cast<uint8_t>(~bit);
+    } else {
+      byte |= bit;
+    }
+  }
+}
+
+void writePackedLevels2Span(const FramebufferSpan& span, const uint8_t* packed, size_t first, size_t count) {
+  uint8_t levels[64];
+  FramebufferSpan chunk = span;
+  while (count) {
+    const size_t n = count < sizeof(levels) ? count : sizeof(levels);
+    unpackIndexSpan(packed, levels, n, IndexDepth::Bits2, first);
+    writeLevelSpan(chunk, levels, n);
+    chunk.phyX += chunk.stepX * static_cast<int>(n);
+    chunk.phyY += chunk.stepY * static_cast<int>(n);
+    first += n;
+    count -= n;
+  }
+}
+
+void storePackedLevels2(uint8_t* row, size_t rowBytes, int localX, const uint8_t* levels, size_t count) {
+  const int limit = static_cast<int>(rowBytes * 4);
+  size_t i = 0;
+  // Drop pixels left of the row.
+  if (localX < 0) {
+    const size_t skip = static_cast<size_t>(-static_cast<long>(localX));
+    if (skip >= count) return;
+    i = skip;
+    localX = 0;
+  }
+  for (; i < count && localX < limit; ++i, ++localX) {
+    const unsigned shift = 6u - (static_cast<unsigned>(localX) & 3u) * 2u;
+    uint8_t& byte = row[static_cast<unsigned>(localX) >> 2];
+    byte = static_cast<uint8_t>((byte & ~(3u << shift)) | ((levels[i] & 3u) << shift));
+  }
+}
+
 void prepareIndexedPalette(const uint8_t* palette, IndexDepth depth, bool hasAlpha, bool retainAlpha, uint8_t* gray,
                            uint8_t* alpha) {
   const unsigned entries = 1u << static_cast<unsigned>(depth);
