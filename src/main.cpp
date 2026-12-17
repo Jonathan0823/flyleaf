@@ -971,6 +971,9 @@ void loop() {
     if (lock.ownsLock()) gaugeCapacityPending = BatteryMonitor::loadDesignCapacity();
   }
 
+  // A web settings change asked for a new interface font or size: swap the faces here, not in the web handler.
+  if (interfacefont::applyIfRequested(renderer, sdFontSystem.registry())) activityManager.requestUpdate();
+
   renderer.setFadingFix(SETTINGS.fadingFix);
 
   // The ROM console does not depend on Arduino USB CDC's connection state.

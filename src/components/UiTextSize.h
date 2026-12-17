@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+#include "components/UiFontPlan.h"
+
 class GfxRenderer;
 
 // Interface text size (Settings > Display). Every UI screen draws through three
@@ -24,11 +26,7 @@ void setBuiltInScriptFallbacks(GfxRenderer& renderer);
 // Drops those fallbacks (the UI ids hold the built-in faces themselves again).
 void clearBuiltInScriptFallbacks(GfxRenderer& renderer);
 
-struct PointSizes {
-  uint8_t small;
-  uint8_t body;
-  uint8_t title;
-};
+using PointSizes = uifont::PointSizes;
 
 // Planned point sizes of the interface fonts.
 PointSizes current();
@@ -44,7 +42,8 @@ void apply(GfxRenderer& renderer);
 // that was dropped). Clears the font cache. Call under the render lock once the UI is running.
 void registerBuiltIn(GfxRenderer& renderer);
 
-// The interface font plan treats the stored family as loaded only after InterfaceFont registers it.
-void setTtfLoaded(bool loaded);
+// What InterfaceFont found for the stored family: on the card as a vector family (present) and its faces
+// registered (loaded). The interface font plan counts the family only when both hold.
+void setInterfaceFontState(bool present, bool loaded);
 
 }  // namespace uitextsize

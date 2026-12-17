@@ -16,6 +16,14 @@ namespace interfacefont {
 // Clears the font cache when the registered faces change.
 void apply(GfxRenderer& renderer, const SdCardFontRegistry& registry);
 
+// Asks the main loop to run apply() (and repaint the screen) soon. Thread-safe; for the web server, which
+// must not touch the renderer from its handlers.
+void requestApply();
+
+// Runs apply() when requested, under the render lock. Returns true when it ran, so the caller can request a
+// repaint. Call from the main loop only.
+bool applyIfRequested(GfxRenderer& renderer, const SdCardFontRegistry& registry);
+
 // Called by the reader font system before its master unloads or reloads: when the interface faces
 // borrow the master (same family), destroys them and shows the built-in faces. Does nothing
 // otherwise. The caller must follow up with apply() once the master is back (or gone).

@@ -8,10 +8,12 @@
 #include <SdCardFontRegistry.h>
 #include <VectorFontSupport.h>
 
+#include <atomic>
 #include <cstring>
 #include <string>
 
 #include "CrossPointSettings.h"
+#include "activities/RenderLock.h"
 #include "SdCardFontSystem.h"
 #include "components/UiFontPlan.h"
 #include "components/UiTextSize.h"
@@ -34,7 +36,7 @@ namespace {
 constexpr const char* kTag = "UIFNT";
 
 // Style roles the interface uses: regular and bold. Italic never draws in the interface.
-constexpr uint8_t kRoles = 2;
+constexpr uint8_t kStyleCount = 2;
 
 // One style source: the file stays open and streams from SD behind a PSRAM prefix cache of its head.
 struct Source {
@@ -51,7 +53,7 @@ constexpr size_t kBorrowerCacheBytes = 16 * 1024;
 constexpr uint16_t kBorrowerMaxGlyphs = 384;
 
 struct State {
-  Source sources[kRoles];
+  Source sources[kStyleCount];
   std::string sourcesFamily;  // family the open sources belong to ("" = none)
   // body is the master (owns the FreeType faces); small and title borrow its faces and die first.
   std::unique_ptr<TtfEpdFont> body, small, title;
@@ -65,6 +67,17 @@ State& state() {
   static State s;
   return s;
 }
+
+// The three interface font ids, with the face each one shows. Small is regular-only; without a bold
+// file, bold text draws the regular face.
+struct UiFace {
+  int id;
+  std::unique_ptr<TtfEpdFont> State::* font;
+  bool allowBold;
+};
+const UiFace kUiFaces[] = {{SMALL_FONT_ID, &State::small, false},
+                           {UI_10_FONT_ID, &State::body, true},
+                           {UI_12_FONT_ID, &State::title, true}};
 
 unsigned long prefixRead(void* ctx, const unsigned long offset, unsigned char* buffer, const unsigned long count) {
   auto* s = static_cast<Source*>(ctx);
@@ -112,8 +125,14 @@ bool openSource(Source& s, const char* path) {
   const size_t prefix = ttfprefix::prefixBytes(head.get(), headLen, len);
   if (heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) > prefix + 256 * 1024) {
     s.bytes.resize(prefix);
-    if (!(s.file.seek(0) && static_cast<size_t>(s.file.read(s.bytes.data(), prefix)) == prefix)) {
-      s.bytes.clear();  // pure streaming
+    if (s.bytes.size() == prefix && s.file.seek(0) &&
+        static_cast<size_t>(s.file.read(s.bytes.data(), prefix)) == prefix) {
+      LOG_DBG(kTag, "Cached %u KB TTF prefix in PSRAM (of %u KB)", static_cast<unsigned>(prefix / 1024),
+              static_cast<unsigned>(len / 1024));
+    } else {
+      s.bytes.clear();  // fall back to pure streaming
+      freeink::font::PsramVector<uint8_t>().swap(s.bytes);
+      LOG_DBG(kTag, "TTF prefix cache unavailable (%u KB wanted), pure streaming", static_cast<unsigned>(prefix / 1024));
     }
   }
   s.size = static_cast<unsigned long>(len);
@@ -125,7 +144,7 @@ bool openSource(Source& s, const char* path) {
 bool openSources(State& st, const SdCardFontFamilyInfo& family) {
   char path[SdCardFontFamilyInfo::PATH_BUFFER_SIZE];
   for (const auto& file : family.files) {
-    if (file.style >= kRoles || st.sources[file.style].present) continue;
+    if (file.style >= kStyleCount || st.sources[file.style].present) continue;
     if (!family.filePath(file, path, sizeof(path))) {
       LOG_ERR(kTag, "Font path too long in family %s", family.name.c_str());
       continue;
@@ -140,9 +159,9 @@ bool openSources(State& st, const SdCardFontFamilyInfo& family) {
 // Faces go before the sources: they read them.
 void destroyFaces(State& st, GfxRenderer& renderer) {
   if (st.active) {
-    for (const int id : {SMALL_FONT_ID, UI_10_FONT_ID, UI_12_FONT_ID}) {
-      renderer.unregisterTtfFont(id);
-      renderer.removeFont(id);
+    for (const auto& ui : kUiFaces) {
+      renderer.unregisterTtfFont(ui.id);
+      renderer.removeFont(ui.id);
     }
   }
   st.title.reset();  // borrowers before the master
@@ -154,12 +173,12 @@ void destroyFaces(State& st, GfxRenderer& renderer) {
 }
 
 void addSources(State& st, TtfEpdFont& font) {
-  for (uint8_t i = 0; i < kRoles; ++i) {
+  for (uint8_t i = 0; i < kStyleCount; ++i) {
     if (st.sources[i].present) font.addStreamSource(i, &prefixRead, &st.sources[i], st.sources[i].size);
   }
 }
 
-bool buildFaces(State& st, const uifont::PointSizes& sizes) {
+bool allocFaces(State& st) {
   st.body = makeUniqueNoThrow<TtfEpdFont>();
   st.small = makeUniqueNoThrow<TtfEpdFont>();
   st.title = makeUniqueNoThrow<TtfEpdFont>();
@@ -167,13 +186,28 @@ bool buildFaces(State& st, const uifont::PointSizes& sizes) {
     LOG_ERR(kTag, "OOM: interface faces");
     return false;
   }
+  return true;
+}
+
+// Sizes the small and title faces (and the body when bodyBorrows) as borrowers of master's faces.
+bool loadBorrowers(State& st, TtfEpdFont& master, const uifont::PointSizes& sizes, const bool bodyBorrows) {
+  if (bodyBorrows && !st.body->loadSharing(master, sizes.body, true, kBodyCacheBytes, kBodyMaxGlyphs)) return false;
+  if (!st.small->loadSharing(master, sizes.small, true, kBorrowerCacheBytes, kBorrowerMaxGlyphs) ||
+      !st.title->loadSharing(master, sizes.title, true, kBodyCacheBytes, kBodyMaxGlyphs)) {
+    return false;
+  }
+  return true;
+}
+
+// Own sources: the body face is the master (FreeType faces over the open sources).
+bool buildFaces(State& st, const uifont::PointSizes& sizes) {
+  if (!allocFaces(st)) return false;
   addSources(st, *st.body);
   if (!st.body->load(sizes.body, /*twoBit=*/true, kBodyCacheBytes, kBodyMaxGlyphs)) {
     LOG_ERR(kTag, "FreeInkFont could not load the interface font");
     return false;
   }
-  if (!st.small->loadSharing(*st.body, sizes.small, true, kBorrowerCacheBytes, kBorrowerMaxGlyphs) ||
-      !st.title->loadSharing(*st.body, sizes.title, true, kBodyCacheBytes, kBodyMaxGlyphs)) {
+  if (!loadBorrowers(st, *st.body, sizes, /*bodyBorrows=*/false)) {
     LOG_ERR(kTag, "Could not size the interface faces");
     return false;
   }
@@ -184,16 +218,8 @@ bool buildFaces(State& st, const uifont::PointSizes& sizes) {
 // Same family as the reader: all three faces borrow the reader master (#226 contract). They are destroyed by
 // releaseShared() before the master unloads or reloads.
 bool buildSharedFaces(State& st, TtfEpdFont& master, const uifont::PointSizes& sizes) {
-  st.body = makeUniqueNoThrow<TtfEpdFont>();
-  st.small = makeUniqueNoThrow<TtfEpdFont>();
-  st.title = makeUniqueNoThrow<TtfEpdFont>();
-  if (!st.body || !st.small || !st.title) {
-    LOG_ERR(kTag, "OOM: shared interface faces");
-    return false;
-  }
-  if (!st.body->loadSharing(master, sizes.body, true, kBodyCacheBytes, kBodyMaxGlyphs) ||
-      !st.small->loadSharing(master, sizes.small, true, kBorrowerCacheBytes, kBorrowerMaxGlyphs) ||
-      !st.title->loadSharing(master, sizes.title, true, kBodyCacheBytes, kBodyMaxGlyphs)) {
+  if (!allocFaces(st)) return false;
+  if (!loadBorrowers(st, master, sizes, /*bodyBorrows=*/true)) {
     LOG_ERR(kTag, "Could not size the shared interface faces");
     return false;
   }
@@ -201,20 +227,12 @@ bool buildSharedFaces(State& st, TtfEpdFont& master, const uifont::PointSizes& s
 }
 
 void registerFaces(State& st, GfxRenderer& renderer, const bool bold) {
-  // Small is regular-only. Without a bold file, bold text draws the regular face.
-  struct Entry {
-    int id;
-    TtfEpdFont* font;
-    bool allowBold;
-  };
-  const Entry entries[] = {{SMALL_FONT_ID, st.small.get(), false},
-                           {UI_10_FONT_ID, st.body.get(), bold},
-                           {UI_12_FONT_ID, st.title.get(), bold}};
-  for (const auto& e : entries) {
-    renderer.removeFont(e.id);  // the built-in family
-    renderer.unregisterTtfFont(e.id);
-    renderer.insertFont(e.id, e.allowBold ? e.font->family() : e.font->regularFamily());
-    renderer.registerTtfFont(e.id, e.font);
+  for (const auto& ui : kUiFaces) {
+    TtfEpdFont* font = (st.*ui.font).get();
+    renderer.removeFont(ui.id);  // the built-in family
+    renderer.unregisterTtfFont(ui.id);
+    renderer.insertFont(ui.id, ui.allowBold && bold ? font->family() : font->regularFamily());
+    renderer.registerTtfFont(ui.id, font);
   }
   // Scripts the TTF lacks (Hebrew, Arabic, ...) draw in the built-in Normal faces; CJK still reaches
   // the reader-font fallback behind them.
@@ -224,6 +242,19 @@ void registerFaces(State& st, GfxRenderer& renderer, const bool bold) {
 }  // namespace
 #endif  // CROSSPOINT_VECTOR_FONTS
 
+namespace {
+std::atomic<bool> applyRequested{false};
+}  // namespace
+
+void requestApply() { applyRequested.store(true, std::memory_order_release); }
+
+bool applyIfRequested(GfxRenderer& renderer, const SdCardFontRegistry& registry) {
+  if (!applyRequested.exchange(false, std::memory_order_acquire)) return false;
+  RenderLock lock;  // the render task may be drawing with the fonts this replaces
+  apply(renderer, registry);
+  return true;
+}
+
 void releaseShared(GfxRenderer& renderer) {
 #if CROSSPOINT_VECTOR_FONTS
   State& st = state();
@@ -231,7 +262,7 @@ void releaseShared(GfxRenderer& renderer) {
   // The faces read the reader master that is about to unload or reload: drop them now and keep the
   // built-in faces registered until the caller rebuilds through apply().
   destroyFaces(st, renderer);
-  uitextsize::setTtfLoaded(false);
+  uitextsize::setInterfaceFontState(/*present=*/true, /*loaded=*/false);
   uitextsize::registerBuiltIn(renderer);
   if (auto* cache = renderer.getFontCacheManager()) cache->clearCache();
 #else
@@ -244,62 +275,64 @@ void apply(GfxRenderer& renderer, const SdCardFontRegistry& registry) {
   State& st = state();
   const char* name = SETTINGS.interfaceFontName;
   const bool chosen = name[0] != '\0';
-  // Sizes the TTF would get; the plan is Built-in until the faces actually load.
-  const uifont::PointSizes want = uifont::plan({true, chosen, true, true, SETTINGS.uiTextSize}).sizes;
-  const auto same = [&](const uifont::PointSizes& a) {
-    return a.small == want.small && a.body == want.body && a.title == want.title;
-  };
+  const SdCardFontFamilyInfo* family = chosen ? registry.findFamily(name) : nullptr;
+  const bool present = family && family->vector;
+  // Sizes the TTF would get: the planner decides, asked as if the family were there and loaded (a card
+  // that went missing keeps the faces already open, as before).
+  const uifont::PointSizes want =
+      uifont::plan({true, chosen, /*familyPresent=*/true, /*familyLoaded=*/true, SETTINGS.uiTextSize}).sizes;
   // Borrow the reader master when it is the same family: no second source set or master.
-  TtfEpdFont* master = chosen ? sdFontSystem.readerMaster(name) : nullptr;
-  const bool share = master && uifont::sharesReaderFace(name, sdFontSystem.readerFamily().c_str());
-  if (st.active && st.activeFamily == name && same(st.activeSizes) && st.shared == share) return;
+  const SdCardFontSystem::ReaderFace reader = chosen ? sdFontSystem.readerFace(name) : SdCardFontSystem::ReaderFace{};
+  TtfEpdFont* master = reader.master;
+  const bool share = master != nullptr;
+  const bool sameAsActive = st.active && st.activeFamily == name && st.activeSizes == want && st.shared == share;
+  if (sameAsActive) return;
   if (!chosen && !st.active) {
     uitextsize::apply(renderer);  // built-in faces (idempotent)
     return;
   }
 
+  const bool wasActive = st.active;
   const auto before = uitextsize::current();
   bool loaded = false;
-  if (chosen) {
-    const SdCardFontFamilyInfo* family = registry.findFamily(name);
-    if (!family || !family->vector) {
-      LOG_ERR(kTag, "Interface font %s is not on the card: using built-in", name);
+  if (!present) {
+    if (chosen) LOG_ERR(kTag, "Interface font %s is not on the card: using built-in", name);
+  } else {
+    const bool reuseSources = !share && st.sourcesFamily == name && st.sources[0].present;
+    destroyFaces(st, renderer);
+    if (!reuseSources) freeSources(st);  // sharing never keeps sources of its own
+    if (share) {
+      loaded = buildSharedFaces(st, *master, want);
+    } else if (reuseSources || openSources(st, *family)) {
+      loaded = buildFaces(st, want);
     } else {
-      const bool reuseSources = !share && st.sourcesFamily == name && st.sources[0].present;
-      destroyFaces(st, renderer);
-      if (!reuseSources) freeSources(st);  // sharing never keeps sources of its own
-      if (share) {
-        loaded = buildSharedFaces(st, *master, want);
-      } else if (reuseSources || openSources(st, *family)) {
-        loaded = buildFaces(st, want);
-      } else {
-        LOG_ERR(kTag, "Interface font %s: regular file failed to open: using built-in", name);
-      }
+      LOG_ERR(kTag, "Interface font %s: regular file failed to open: using built-in", name);
     }
   }
 
   if (loaded) {
-    registerFaces(st, renderer, share ? sdFontSystem.readerHasBold() : st.sources[1].present);
+    registerFaces(st, renderer, share ? reader.hasBold : st.sources[1].present);
     st.active = true;
     st.shared = share;
     st.activeFamily = name;
     st.activeSizes = want;
-    uitextsize::setTtfLoaded(true);
+    uitextsize::setInterfaceFontState(present, true);
     if (auto* cache = renderer.getFontCacheManager()) cache->clearCache();
     LOG_DBG(kTag, "Interface font %s @ %u/%u/%u pt%s", name, want.small, want.body, want.title,
             share ? " (shares reader faces)" : "");
   } else {
     destroyFaces(st, renderer);
     freeSources(st);
-    uitextsize::setTtfLoaded(false);
-    uitextsize::registerBuiltIn(renderer);
+    uitextsize::setInterfaceFontState(present, false);
+    // Already on the built-in faces (a repeated failure): leave them and the font cache alone.
+    if (wasActive) {
+      uitextsize::registerBuiltIn(renderer);
+      if (auto* cache = renderer.getFontCacheManager()) cache->clearCache();
+    }
   }
 
   // Reader-font UI fallbacks were sized for the previous interface sizes.
-  const auto after = uitextsize::current();
-  if (before.small != after.small || before.body != after.body || before.title != after.title) {
-    sdFontSystem.rebuildUiFallbacks(renderer);
-  }
+  if (before != uitextsize::current()) sdFontSystem.rebuildUiFallbacks(renderer);
 #else
   (void)registry;
   uitextsize::apply(renderer);

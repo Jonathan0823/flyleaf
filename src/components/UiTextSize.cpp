@@ -32,7 +32,8 @@ const EpdFontFamily kBody(10, &noto10Regular, &noto10Bold);
 const EpdFontFamily kTitle(12, &noto12Regular, &noto12Bold);
 
 bool applied = false;
-bool ttfLoaded = false;  // the interface font from the SD card is registered (InterfaceFont.cpp)
+bool ttfPresent = false;  // the stored family is a vector family on the card (InterfaceFont.cpp)
+bool ttfLoaded = false;   // and its faces are registered
 
 // Interface font source: the stored family counts once its faces are loaded.
 uifont::Plan currentPlan() {
@@ -42,14 +43,13 @@ uifont::Plan currentPlan() {
   constexpr bool kVector = false;
 #endif
   const bool chosen = SETTINGS.interfaceFontName[0] != '\0';
-  return uifont::plan({kVector, chosen, ttfLoaded, ttfLoaded, SETTINGS.uiTextSize});
+  return uifont::plan({kVector, chosen, ttfPresent, ttfLoaded, SETTINGS.uiTextSize});
 }
 
 }  // namespace
 
 PointSizes current() {
-  const auto s = currentPlan().sizes;
-  return {s.small, s.body, s.title};
+  return currentPlan().sizes;
 }
 
 bool textSizeRowVisible() { return currentPlan().showTextSizeRow; }
@@ -66,7 +66,10 @@ void clearBuiltInScriptFallbacks(GfxRenderer& renderer) {
   renderer.clearScriptFallbackFont(UI_12_FONT_ID);
 }
 
-void setTtfLoaded(bool loaded) { ttfLoaded = loaded; }
+void setInterfaceFontState(bool present, bool loaded) {
+  ttfPresent = present;
+  ttfLoaded = loaded;
+}
 
 void apply(GfxRenderer& renderer) {
   if (applied) return;

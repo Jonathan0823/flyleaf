@@ -341,8 +341,12 @@ void forEachBaseSetting(Fn& fn) {
 std::vector<SettingInfo> getBaseSettingsList(size_t extraCapacity = 0);
 
 // UI callers own the list for runtime filtering and font/dictionary options.
+// keepTextSizeRow: keep the Interface Text Size row even when no TTF interface font shows it. The web POST
+// applies against such a list, so one request can change the font and the size together; row visibility is
+// display-only.
 inline std::vector<SettingInfo> getSettingsList(const SdCardFontRegistry* registry = nullptr,
-                                                const std::vector<DictionaryEntry>* dictionaries = nullptr) {
+                                                const std::vector<DictionaryEntry>* dictionaries = nullptr,
+                                                const bool keepTextSizeRow = false) {
   auto v = getBaseSettingsList(dictionaries && !dictionaries->empty() ? 1 : 0);
   // Frontlit and lightless variants of a board share one binary (EEGO A4);
   // presence is the I2C probe result from Frontlight.begin(). UI-only: the probe
@@ -377,15 +381,19 @@ inline std::vector<SettingInfo> getSettingsList(const SdCardFontRegistry* regist
             v.end());
   }
   // Interface Text Size applies only to a TTF interface font. UI-only: the stored value stays.
-  if (!uitextsize::textSizeRowVisible()) {
+  if (!keepTextSizeRow && !uitextsize::textSizeRowVisible()) {
     v.erase(
         std::remove_if(v.begin(), v.end(), [](const SettingInfo& s) { return s.nameId == StrId::STR_UI_TEXT_SIZE; }),
         v.end());
   }
   // Interface Font: dynamic row after Interface Text Size. Without vector fonts neither row exists.
 #if CROSSPOINT_VECTOR_FONTS
-  if (registry && std::any_of(registry->getFamilies().begin(), registry->getFamilies().end(),
-                              [](const SdCardFontFamilyInfo& f) { return f.vector; })) {
+  // Listed with a vector family to choose, or a stored name (a missing family can then be reset to Built-in).
+  if (registry && uifont::interfaceFontRowVisible(
+                      true,
+                      std::any_of(registry->getFamilies().begin(), registry->getFamilies().end(),
+                                  [](const SdCardFontFamilyInfo& f) { return f.vector; }),
+                      SETTINGS.interfaceFontName[0] != '\0')) {
     // After the theme row, so it sits beside Interface Text Size (hidden unless a TTF is loaded).
     const auto theme =
         std::find_if(v.begin(), v.end(), [](const SettingInfo& s) { return s.nameId == StrId::STR_UI_THEME; });

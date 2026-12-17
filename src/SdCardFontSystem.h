@@ -44,10 +44,14 @@ class SdCardFontSystem {
   void rebuildUiFallbacks(GfxRenderer& renderer);
 
 #if CROSSPOINT_VECTOR_FONTS
-  /// The loaded reader master when its family is `family` (the interface font borrows it), else null.
-  TtfEpdFont* readerMaster(const char* family) { return (ttf_ && ttfFamily_ == family) ? ttf_.get() : nullptr; }
-  const std::string& readerFamily() const { return ttfFamily_; }
-  bool readerHasBold() const { return ttfSources_[1].present; }
+  /// The loaded reader master and whether it has a real bold file.
+  struct ReaderFace {
+    TtfEpdFont* master;
+    bool hasBold;
+  };
+  /// The reader master when its family is the same non-empty `family` (the interface font borrows it), else
+  /// {nullptr, false}.
+  ReaderFace readerFace(const char* family);
 #endif
 
   /// Resolve an SD card font ID from family name + reader point size.
@@ -64,14 +68,13 @@ class SdCardFontSystem {
   /// Thread-safe: can be called from the web server task.
   void markRegistryDirty() { registryDirty_.store(true, std::memory_order_release); }
 
-  /// If the registry is dirty, re-scan the SD card now and clear the flag.
-  /// Used by the web UI so uploaded/deleted fonts appear in the list
-  /// without waiting for the reader activity to run ensureLoaded().
-  void refreshIfDirty() {
-    if (registryDirty_.exchange(false, std::memory_order_acquire)) {
-      registry_.discover();
-    }
-  }
+  bool registryDirty() const { return registryDirty_.load(std::memory_order_acquire); }
+
+  /// If the registry is dirty, re-scan the SD card now and clear the flag, then re-apply the interface font
+  /// (a family missing before may be back). Used by the web UI and Settings so uploaded/deleted fonts appear
+  /// in the list without waiting for the reader activity to run ensureLoaded(). The caller holds the render
+  /// lock (the rescan and the face swap race the render task).
+  void refreshIfDirty();
 
  private:
   // Load the active SD family at the built-in UI point sizes and register each

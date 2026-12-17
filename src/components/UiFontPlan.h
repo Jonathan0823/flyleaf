@@ -20,6 +20,9 @@ struct PointSizes {
   uint8_t small;
   uint8_t body;
   uint8_t title;
+
+  constexpr bool operator==(const PointSizes& o) const { return small == o.small && body == o.body && title == o.title; }
+  constexpr bool operator!=(const PointSizes& o) const { return !(*this == o); }
 };
 
 struct Plan {
@@ -51,6 +54,13 @@ inline constexpr PointSizes tierSizes(uint8_t tier) {
 inline bool sharesReaderFace(const char* interfaceFamily, const char* readerFamily) {
   return interfaceFamily && readerFamily && interfaceFamily[0] != '\0' &&
          std::strcmp(interfaceFamily, readerFamily) == 0;
+}
+
+// Whether the Interface Font row is listed (Settings and web GET). Needs a vector build, and either a
+// vector family on the card to choose or a stored name (so a family missing from the card can be reset
+// to Built-in).
+inline constexpr bool interfaceFontRowVisible(bool vectorFontsCompiledIn, bool vectorFamilyOnCard, bool storedNameSet) {
+  return vectorFontsCompiledIn && (vectorFamilyOnCard || storedNameSet);
 }
 
 inline constexpr Plan plan(const PlanInput& in) {

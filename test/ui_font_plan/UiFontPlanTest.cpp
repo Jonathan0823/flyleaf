@@ -73,3 +73,22 @@ TEST(UiFontPlan, BuildWithoutVectorFontsIsAlwaysBuiltIn) {
   expectSizes(p, 8, 10, 12);
   EXPECT_FALSE(p.showTextSizeRow);
 }
+
+TEST(UiFontPlan, PointSizesCompareByValue) {
+  EXPECT_TRUE((PointSizes{8, 10, 12}) == (PointSizes{8, 10, 12}));
+  EXPECT_TRUE((PointSizes{8, 10, 12}) != (PointSizes{8, 10, 14}));
+  EXPECT_TRUE((PointSizes{7, 10, 12}) != (PointSizes{8, 10, 12}));
+  EXPECT_TRUE(plan(ttf(kTierLarge)).sizes == tierSizes(kTierLarge));
+}
+
+TEST(UiFontPlan, FontRowShowsForACardFamilyOrAStoredName) {
+  EXPECT_TRUE(interfaceFontRowVisible(true, true, false));
+  EXPECT_TRUE(interfaceFontRowVisible(true, false, true));  // stored family missing: can reset to Built-in
+  EXPECT_TRUE(interfaceFontRowVisible(true, true, true));
+  EXPECT_FALSE(interfaceFontRowVisible(true, false, false));
+}
+
+TEST(UiFontPlan, FontRowHiddenWithoutVectorFonts) {
+  EXPECT_FALSE(interfaceFontRowVisible(false, true, true));
+  EXPECT_FALSE(interfaceFontRowVisible(false, false, true));
+}

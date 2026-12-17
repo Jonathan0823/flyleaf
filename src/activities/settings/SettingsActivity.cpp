@@ -89,7 +89,10 @@ constexpr size_t EXTRA_ROWS_PER_SECTION = 6;
 void SettingsActivity::rebuildSettings() {
   // Pick up any fonts uploaded/deleted over the web server since the last
   // reader activity ran — otherwise the font-family picker shows stale list.
-  sdFontSystem.refreshIfDirty();
+  if (sdFontSystem.registryDirty()) {
+    RenderLock lock(*this);  // the rescan re-applies the interface font while the render task may be drawing
+    sdFontSystem.refreshIfDirty();
+  }
 
   // Rescan /dictionaries on every rebuild: cheap (one directory listing) and
   // picks up dictionaries copied to the SD card since the last visit.

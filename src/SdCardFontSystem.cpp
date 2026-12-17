@@ -17,6 +17,7 @@
 #include "CrossPointSettings.h"
 #include "InterfaceFont.h"
 #include "ReaderFontSizes.h"
+#include "components/UiFontPlan.h"
 #include "components/UiTextSize.h"
 #include "fontIds.h"
 
@@ -128,6 +129,12 @@ void SdCardFontSystem::begin(GfxRenderer& renderer) {
   LOG_DBG("SDFS", "SD font system ready (%d families discovered)", registry_.getFamilyCount());
 }
 
+void SdCardFontSystem::refreshIfDirty() {
+  if (!registryDirty_.exchange(false, std::memory_order_acquire)) return;
+  registry_.discover();
+  if (renderer_) interfacefont::apply(*renderer_, registry_);
+}
+
 void SdCardFontSystem::rebuildUiFallbacks(GfxRenderer& renderer) {
 #if CROSSPOINT_VECTOR_FONTS
   if (ttf_) {
@@ -165,10 +172,11 @@ void SdCardFontSystem::ensureLoaded(GfxRenderer& renderer) {
   }
   // Not on a vector family — ensure any previously-loaded TTF font is released
   // before the pre-rasterized/built-in path below takes over.
-  if (!ttfFamily_.empty()) {
-    unloadTtf(renderer);
-    interfacefont::apply(renderer, registry_);  // the interface was borrowing it: move to its own sources
-  }
+  const bool unloaded = !ttfFamily_.empty();
+  if (unloaded) unloadTtf(renderer);
+  // The interface may have borrowed the reader master (move to its own sources), or its family may be back
+  // after a rescan. apply() does nothing when the faces already match.
+  if (unloaded || registryWasDirty) interfacefont::apply(renderer, registry_);
 #endif
 
   const std::string& currentFamily = manager_.currentFamilyName();
@@ -416,6 +424,11 @@ int SdCardFontSystem::resolveFontId(const char* familyName, uint8_t /*pointSize*
 }
 
 #if CROSSPOINT_VECTOR_FONTS
+
+SdCardFontSystem::ReaderFace SdCardFontSystem::readerFace(const char* family) {
+  if (!ttf_ || !uifont::sharesReaderFace(family, ttfFamily_.c_str())) return {nullptr, false};
+  return {ttf_.get(), ttfSources_[1].present};
+}
 
 void SdCardFontSystem::freeTtfSources() {
   for (auto& s : ttfSources_) {

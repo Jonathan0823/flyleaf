@@ -84,8 +84,13 @@
 #include "util/TaskWatchdog.h"
 #include "util/UrlUtils.h"
 
-class GfxRenderer;
-extern GfxRenderer renderer;  // main.cpp; the interface font is applied to it on a web settings change
+// Picks up fonts uploaded or deleted since the last rescan. Under the render lock: the rescan swaps the registry
+// and re-applies the interface font while the render task may be drawing.
+static void refreshFontRegistry() {
+  if (!sdFontSystem.registryDirty()) return;
+  RenderLock lock;
+  sdFontSystem.refreshIfDirty();
+}
 
 static void sendStaticContent(WebServer* server, const char* data, size_t len, const char* etag,
                               const char* contentType);
@@ -1489,7 +1494,7 @@ void CrossPointWebServer::handleGetSettings() const {
   std::vector<DictionaryEntry> dictionaries;
   DictionaryRegistry::discover(dictionaries);
   // Pick up fonts uploaded since the last refresh, so the Interface Font list is current.
-  const_cast<SdCardFontSystem&>(sdFontSystem).refreshIfDirty();
+  refreshFontRegistry();
   const auto& settings = getSettingsList(&sdFontSystem.registry(), &dictionaries);
 
   server->setContentLength(CONTENT_LENGTH_UNKNOWN);
@@ -1617,8 +1622,11 @@ void CrossPointWebServer::handlePostSettings() {
   std::vector<DictionaryEntry> dictionaries;
   DictionaryRegistry::discover(dictionaries);
   // Refresh first: the Interface Font enum index must match the list the page was built from.
-  const_cast<SdCardFontSystem&>(sdFontSystem).refreshIfDirty();
-  const auto& settings = getSettingsList(&sdFontSystem.registry(), &dictionaries);
+  refreshFontRegistry();
+  // Keeps the Interface Text Size row even while hidden, so one request can change the font and the size.
+  const auto& settings = getSettingsList(&sdFontSystem.registry(), &dictionaries, /*keepTextSizeRow=*/true);
+  const std::string fontBefore = SETTINGS.interfaceFontName;
+  const uint8_t sizeBefore = SETTINGS.uiTextSize;
   int applied = 0;
 
   for (const auto& s : settings) {
@@ -1677,12 +1685,9 @@ void CrossPointWebServer::handlePostSettings() {
 
   SETTINGS.saveToFile();
 
-  // Interface Font and Interface Text Size take effect on the device now, as on the Settings screen.
-  // apply() does nothing when the faces already match.
-  {
-    RenderLock lock;  // the render task may be drawing with the fonts this replaces
-    interfacefont::apply(renderer, sdFontSystem.registry());
-  }
+  // Interface Font and Interface Text Size take effect on the device soon, as on the Settings screen: the main
+  // loop swaps the faces under the render lock and repaints.
+  if (fontBefore != SETTINGS.interfaceFontName || sizeBefore != SETTINGS.uiTextSize) interfacefont::requestApply();
 
   LOG_DBG("WEB", "Applied %d setting(s)", applied);
   server->send(200, "text/plain", String("Applied ") + String(applied) + " setting(s)");
@@ -3551,7 +3556,7 @@ void CrossPointWebServer::handleFontsPage() const {
 
 void CrossPointWebServer::handleFontList() const {
   // Pick up any uploads/deletes that happened since the last reader load.
-  const_cast<SdCardFontSystem&>(sdFontSystem).refreshIfDirty();
+  refreshFontRegistry();
   const auto& families = sdFontSystem.registry().getFamilies();
 
   // Stream one family per chunk: with many families, the whole document plus
