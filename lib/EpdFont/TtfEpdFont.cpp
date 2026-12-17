@@ -106,8 +106,24 @@ void TtfEpdFont::resolveFaces() {
 
 bool TtfEpdFont::load(const uint16_t pointSize, const bool twoBit, const size_t glyphCacheBytes,
                       const uint16_t maxGlyphs) {
+  master_ = nullptr;
+  return loadImpl(pointSize, twoBit, glyphCacheBytes, maxGlyphs);
+}
+
+bool TtfEpdFont::loadSharing(TtfEpdFont& master, const uint16_t pointSize, const bool twoBit,
+                             const size_t glyphCacheBytes, const uint16_t maxGlyphs) {
   loaded_ = false;
-  if (!sources_[Regular].present) return false;
+  // Share the root's faces even if handed another variant.
+  TtfEpdFont* root = master.master_ ? master.master_ : &master;
+  if (root == this || !root->loaded_) return false;
+  master_ = root;
+  return loadImpl(pointSize, twoBit, glyphCacheBytes, maxGlyphs);
+}
+
+bool TtfEpdFont::loadImpl(const uint16_t pointSize, const bool twoBit, const size_t glyphCacheBytes,
+                          const uint16_t maxGlyphs) {
+  loaded_ = false;
+  if (!master_ && !sources_[Regular].present) return false;
   pointSize_ = pointSize;
   // CrossPoint speaks point-size-at-150-DPI (matching the .cpfont converter's
   // FT_Set_Char_Size(size, size, 150, 150)); FreeInkFont speaks pixels. Convert
@@ -117,10 +133,11 @@ bool TtfEpdFont::load(const uint16_t pointSize, const bool twoBit, const size_t 
   // rounded form for the integer-pixel Font API).
   size26_6_ = (static_cast<uint32_t>(pointSize) * FONT_RASTER_DPI * 64u + 36u) / 72u;
   const uint16_t sizePx = static_cast<uint16_t>((size26_6_ + 32u) >> 6);
-  resolveFaces();
+  if (!master_) resolveFaces();
   for (int i = 0; i < 4; ++i) {
     Face& f = faces_[i];
     f.owner = this;
+    f.idx = static_cast<uint8_t>(i);
     f.twoBit = twoBit;
     f.sizePx = sizePx;
     // Regular face: two-tier when the budget is the full reader budget, else
@@ -150,6 +167,20 @@ bool TtfEpdFont::load(const uint16_t pointSize, const bool twoBit, const size_t 
 void TtfEpdFont::initFace(Face& f) {
   if (f.inited) return;
   f.inited = true;
+  if (master_) {
+    // Borrow: the master owns (and lazily inits) the FreeType face and has
+    // resolved the ligatures; take a copy of its pair table.
+    Face& m = master_->faces_[f.idx];
+    if (!m.inited) master_->initFace(m);
+    f.ready = m.ready;
+    f.ligPairCount = m.ligPairCount;
+    for (int i = 0; i < 5; ++i) {
+      f.ligGid[i] = m.ligGid[i];
+      f.ligPairs[i] = m.ligPairs[i];
+    }
+    setupFace(f);
+    return;
+  }
   const Source& s = sources_[f.srcIndex];
   if (!s.present) {
     f.ready = false;
@@ -217,7 +248,14 @@ void TtfEpdFont::resolveLigatures(Face& f) {
 void TtfEpdFont::setupFace(Face& f) {
   // Metrics from this face once live, else borrow the (always-live) regular
   // face's — same font/size, so a fine placeholder until this face is faulted.
-  freeink::font::FtFont& src = f.ready ? f.ft : faces_[0].ft;
+  freeink::font::FtFont* srcp;
+  if (master_) {
+    Face& m = master_->faces_[f.idx];
+    srcp = m.ready ? &m.ft : &master_->faces_[0].ft;
+  } else {
+    srcp = f.ready ? &f.ft : &faces_[0].ft;
+  }
+  freeink::font::FtFont& src = *srcp;
   // Fractional-ppem line metrics, rounded once here rather than per-call.
   freeink::font::FtFont::LineMetrics lm;
   int ascent, lineHeight;
@@ -291,6 +329,11 @@ void TtfEpdFont::releaseResidentCaches() {
     // Shed the lazy bold/italic/bold-italic faces entirely; they re-init on the
     // next glyph fault for that style.
     if (i == 0) continue;
+    if (master_) {
+      f.inited = false;  // borrowed: re-copy from the master on next use, never deinit it
+      f.ready = false;
+      continue;
+    }
     if (f.inited) {
       f.ft.deinit();
       f.inited = false;
@@ -299,16 +342,28 @@ void TtfEpdFont::releaseResidentCaches() {
   }
 }
 
-const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
+freeink::font::FtFont* TtfEpdFont::liveFt(Face& f) {
+  if (!master_) {
+    if (!f.inited) initFace(f);
+    return f.ready ? &f.ft : nullptr;
+  }
+  Face& m = master_->faces_[f.idx];
+  if (!m.inited) master_->initFace(m);  // master may have shed this lazy face
+  if (!m.ready) return nullptr;
   if (!f.inited) initFace(f);
-  if (!f.ready) return nullptr;
+  return &m.ft;
+}
+
+const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
+  freeink::font::FtFont* ft = liveFt(f);
+  if (ft == nullptr) return nullptr;
   for (GlyphCache& c : f.tiers) {
     if (const EpdGlyph* hit = findCached(c, cp)) return hit;
   }
 
   // Resolve to a glyph ID: cmap first, then the GSUB result for the ligature
   // presentation codepoints (whose glyphs commonly have no cmap entry at all).
-  freeink::font::FtFont::GlyphId gid = f.ft.glyphId(cp);
+  freeink::font::FtFont::GlyphId gid = ft->glyphId(cp);
   if (gid == 0 && cp >= 0xFB00u && cp <= 0xFB04u) gid = f.ligGid[cp - 0xFB00u];
   if (gid == 0 && cp != REPLACEMENT_GLYPH) return nullptr;
 
@@ -318,8 +373,8 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
   // renderer's differential rounding — GlyphBitmap.advance is whole pixels.
   const uint32_t size26_6 = f.owner->size26_6_;
   freeink::font::FtFont::GlyphMetrics gm;
-  const bool haveMetrics = f.ft.metricsGlyph26_6(gid, size26_6, gm);
-  const freeink::font::GlyphBitmap* g = f.ft.rasterizeGlyph26_6(gid, size26_6);
+  const bool haveMetrics = ft->metricsGlyph26_6(gid, size26_6, gm);
+  const freeink::font::GlyphBitmap* g = ft->rasterizeGlyph26_6(gid, size26_6);
   uint32_t px = (g && g->pixels) ? static_cast<uint32_t>(g->width) * g->height : 0;
   size_t bytes = px ? (f.twoBit ? (px + 3) / 4 : (px + 7) / 8) : 0;
   if (bytes > f.policy.maxGlyphBytes()) {
@@ -346,9 +401,15 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
            reserveChecked(c.slot, c.slot.size() + 1, kTableStep, c.maxGlyphs);
   };
   const auto evictOthers = [&]() {
+    // A variant also pins its master: releasing the master's lazy faces now
+    // would pull the FreeType face out from under this fault.
+    TtfEpdFont* root = master_ ? master_ : this;
+    const bool rootWasLocked = root->evictionLocked_;
     evictionLocked_ = true;
+    root->evictionLocked_ = true;
     freeink::MemoryManager::instance().ensureFree(16 * 1024);
     evictionLocked_ = false;
+    root->evictionLocked_ = rootWasLocked;
   };
   if (!growTables()) {
     evictOthers();
@@ -421,8 +482,8 @@ const EpdGlyph* TtfEpdFont::findCached(GlyphCache& c, const uint32_t cp) {
 
 int8_t TtfEpdFont::faultKern(Face& f, const uint32_t leftCp, const uint32_t rightCp) {
   if (leftCp == 0 || rightCp == 0) return 0;
-  if (!f.inited) initFace(f);
-  if (!f.ready) return 0;
+  freeink::font::FtFont* ft = liveFt(f);
+  if (ft == nullptr) return 0;
   const uint64_t key = (uint64_t(leftCp) << 32) | rightCp;
   {
     const auto it = std::lower_bound(f.kernKeys.begin(), f.kernKeys.end(), key);
@@ -431,7 +492,7 @@ int8_t TtfEpdFont::faultKern(Face& f, const uint32_t leftCp, const uint32_t righ
 
   // 26.6 → 4.4 (round-half-away), clamped to the int8 contract (±8px, far
   // beyond any real kern at reader sizes).
-  const int32_t k26 = f.ft.kerning26_6(leftCp, rightCp, f.owner->size26_6_);
+  const int32_t k26 = ft->kerning26_6(leftCp, rightCp, f.owner->size26_6_);
   int32_t k4 = (k26 + (k26 < 0 ? -2 : 2)) / 4;
   if (k4 < -128) k4 = -128;
   if (k4 > 127) k4 = 127;
@@ -479,7 +540,8 @@ const uint8_t* TtfEpdFont::bitmapThunk(void* ctx, const EpdGlyph* glyph) {
 }
 bool TtfEpdFont::coverageThunk(void* ctx, const uint32_t codepoint) {
   // All styles share one file → coverage comes from the always-live regular face.
-  Face& reg = static_cast<Face*>(ctx)->owner->faces_[0];
+  TtfEpdFont* o = static_cast<Face*>(ctx)->owner;
+  Face& reg = o->master_ ? o->master_->faces_[0] : o->faces_[0];
   if (reg.ft.hasGlyph(codepoint)) return true;
   // Ligature presentation codepoints resolvable through GSUB despite no cmap
   // entry (some EPUBs carry literal U+FB01/U+FB02 in their text).

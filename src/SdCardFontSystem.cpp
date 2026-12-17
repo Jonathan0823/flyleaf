@@ -413,31 +413,32 @@ void SdCardFontSystem::freeTtfSources() {
 }
 
 bool SdCardFontSystem::loadTtfVariant(const uint8_t pointSize, const int fontId) {
-  for (auto& variant : ttfVariants_) {
-    if (variant.fontId == fontId) {
-      variant.lastUse = ++variantClock_;
-      return true;
-    }
-  }
-  if (ttfVariants_.size() >= MAX_TTF_VARIANTS) {
-    const auto oldest = std::min_element(ttfVariants_.begin(), ttfVariants_.end(),
-                                         [](const auto& a, const auto& b) { return a.lastUse < b.lastUse; });
-    renderer_->unregisterTtfFont(oldest->fontId);
-    renderer_->removeFont(oldest->fontId);
-    ttfVariants_.erase(oldest);
-  }
+  if (ttfLru_.touch(fontId)) return true;
+  if (!ttf_) return false;
   auto font = makeUniqueNoThrow<TtfEpdFont>();
   if (!font) {
     LOG_ERR("SDFS", "OOM: TtfEpdFont variant @%upt", pointSize);
     return false;
   }
   // Variants carry headings and inline runs, so a modest cache covers them.
-  addTtfSources(*font);
-  if (!font->load(pointSize, /*twoBit=*/true, /*glyphCacheBytes=*/64 * 1024, /*maxGlyphs=*/512)) return false;
+  // The variant borrows the reader font's faces and sources (only the size
+  // differs), so it opens no FreeType face of its own.
+  if (!font->loadSharing(*ttf_, pointSize, /*twoBit=*/true, /*glyphCacheBytes=*/64 * 1024, /*maxGlyphs=*/512)) {
+    return false;
+  }
   font->build(" ");
+  // Make room only now that the new variant is ready (LRU order kept).
+  int evicted = 0;
+  if (ttfLru_.add(fontId, evicted)) {
+    renderer_->unregisterTtfFont(evicted);
+    renderer_->removeFont(evicted);
+    ttfVariants_.erase(std::remove_if(ttfVariants_.begin(), ttfVariants_.end(),
+                                      [evicted](const TtfVariant& v) { return v.fontId == evicted; }),
+                       ttfVariants_.end());
+  }
   renderer_->insertFont(fontId, font->family());
   renderer_->registerTtfFont(fontId, font.get());
-  ttfVariants_.push_back({fontId, ++variantClock_, std::move(font)});
+  ttfVariants_.push_back({fontId, std::move(font)});
   return true;
 }
 
@@ -447,12 +448,11 @@ void SdCardFontSystem::clearTtfVariants(GfxRenderer& renderer) {
     renderer.removeFont(variant.fontId);
   }
   ttfVariants_.clear();
+  ttfLru_.clear();
 }
 
-void SdCardFontSystem::unloadTtf(GfxRenderer& renderer) {
-  clearTtfVariants(renderer);  // they borrow ttfSources_
-  if (ttfFamily_.empty() && ttfFontId_ == 0 && ttfUiIds_.empty()) return;
-  // UI-size fallbacks first (they borrow ttfSources_).
+void SdCardFontSystem::clearTtfUi(GfxRenderer& renderer) {
+  // UI fallbacks borrow the reader font's faces: destroy them before it.
   for (const int id : ttfUiIds_) {
     renderer.unregisterTtfFont(id);
     renderer.removeFont(id);
@@ -460,6 +460,12 @@ void SdCardFontSystem::unloadTtf(GfxRenderer& renderer) {
   ttfUiIds_.clear();
   ttfUi_.clear();
   renderer.clearFallbackFonts();
+}
+
+void SdCardFontSystem::unloadTtf(GfxRenderer& renderer) {
+  clearTtfVariants(renderer);  // they borrow ttf_'s faces: destroy before the master
+  if (ttfFamily_.empty() && ttfFontId_ == 0 && ttfUiIds_.empty()) return;
+  clearTtfUi(renderer);
   if (ttfFontId_ != 0) {
     renderer.unregisterTtfFont(ttfFontId_);
     renderer.removeFont(ttfFontId_);  // drop from the renderer's fontMap
@@ -557,13 +563,14 @@ void SdCardFontSystem::setupTtfUiFallbacks(GfxRenderer& renderer) {
         continue;
       }
     }
+    if (!ttf_) return;
     auto f = makeUniqueNoThrow<TtfEpdFont>();
     if (!f) {
       LOG_ERR("SDFS", "OOM: TtfEpdFont for UI fallback @%upt", ui.pointSize);
       continue;  // built-in bitmap UI fonts keep covering this size
     }
-    addTtfSources(*f);
-    const bool ok = f->load(ui.pointSize, /*twoBit=*/true, /*glyphCacheBytes=*/16 * 1024, /*maxGlyphs=*/384);
+    const bool ok = f->loadSharing(*ttf_, ui.pointSize, /*twoBit=*/true, /*glyphCacheBytes=*/16 * 1024,
+                                   /*maxGlyphs=*/384);
     if (!ok) continue;
     LOG_DBG("SDFS", "TTF UI fallback @%upt loaded (heap free %u)", ui.pointSize, (unsigned)ESP.getFreeHeap());
     // Distinct id from the reader-size font: a UI size can equal the reader size
@@ -606,6 +613,7 @@ void SdCardFontSystem::loadTtfFamily(const SdCardFontFamilyInfo& family, GfxRend
   // instead of reopening all four and rebuilding every UI fallback.
   if (!registryWasDirty && ttf_ && ttfFamily_ == family.name) {
     clearTtfVariants(renderer);  // their ids derive from the old reader size
+    clearTtfUi(renderer);        // borrowers go before the master reloads; rebuilt below
     renderer.unregisterTtfFont(ttfFontId_);
     renderer.removeFont(ttfFontId_);
     if (ttf_->load(size, /*twoBit=*/true, cacheBytes, maxGlyphs)) {
@@ -614,6 +622,7 @@ void SdCardFontSystem::loadTtfFamily(const SdCardFontFamilyInfo& family, GfxRend
       renderer.insertFont(ttfFontId_, ttf_->family());
       renderer.registerTtfFont(ttfFontId_, ttf_.get());
       ttfPointSize_ = size;
+      setupTtfUiFallbacks(renderer);
       return;
     }
     // Resize failed: fall through to a clean full reload.
