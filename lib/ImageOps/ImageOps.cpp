@@ -52,11 +52,13 @@ alignas(16) constexpr uint32_t PACKED_MASKS[] = {0x00330033, 0x00330033, 0x00330
                                                  0x55555555, 0x55555555, 0x33333333, 0x33333333, 0x33333333,
                                                  0x33333333, 0x0F0F0F0F, 0x0F0F0F0F, 0x0F0F0F0F, 0x0F0F0F0F};
 
-alignas(16) constexpr uint8_t MASK1[16] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
-alignas(16) constexpr uint8_t MASK2[16] = {3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3};
-alignas(16) constexpr uint8_t MASK4[16] = {15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15};
+alignas(16) constexpr uint8_t INDEX_VALUE_MASK_1BIT[16] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+alignas(16) constexpr uint8_t INDEX_VALUE_MASK_2BIT[16] = {3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3};
+alignas(16) constexpr uint8_t INDEX_VALUE_MASK_4BIT[16] = {15, 15, 15, 15, 15, 15, 15, 15,
+                                                           15, 15, 15, 15, 15, 15, 15, 15};
 
-// count is a positive multiple of eight pixels.
+// count is a positive multiple of eight pixels. The kernel reads input with l32i and writes output with s32i, so both
+// pointers need exactly 4-byte alignment (checked here); the weights are 16-byte aligned constants.
 void convertRgbBlocks(const uint8_t* input, uint8_t* output, size_t count, const int16_t* weights) {
   if (((reinterpret_cast<uintptr_t>(input) | reinterpret_cast<uintptr_t>(output)) & 3) == 0) {
     imageOpsRgb24GrayS3Blocks(input, output, count / 8, weights);
@@ -77,6 +79,34 @@ void convertRgbBlocks(const uint8_t* input, uint8_t* output, size_t count, const
 void rgbToGrayScalar(const uint8_t* input, uint8_t* output, size_t count, unsigned wFirst, unsigned wLast) {
   for (size_t x = 0; x < count; ++x) {
     output[x] = static_cast<uint8_t>((wFirst * input[x * 3] + 150u * input[x * 3 + 1] + wLast * input[x * 3 + 2]) >> 8);
+  }
+}
+
+// Shared by both channel orders; only the weights differ.
+void graySpan(const uint8_t* input, uint8_t* output, size_t count, const bool bgr) {
+  if (count == 0) return;
+#if USE_SIMD_S3_PIE
+  const size_t vectorCount = count & ~size_t{7};
+  if (vectorCount) convertRgbBlocks(input, output, vectorCount, bgr ? BGR_WEIGHTS : RGB_WEIGHTS);
+  input += vectorCount * 3;
+  output += vectorCount;
+  count -= vectorCount;
+#endif
+  rgbToGrayScalar(input, output, count, bgr ? 29u : 77u, bgr ? 77u : 29u);
+}
+
+// planes[c] = low bits of column c, planes[8 + c] = high bits; row 0 is bit 7. levelAt(row, column) is 0..3.
+template <typename LevelAt>
+void tileToPlanesScalar(uint8_t* planes, LevelAt levelAt) {
+  for (int column = 0; column < 8; ++column) {
+    uint8_t low = 0, high = 0;
+    for (int row = 0; row < 8; ++row) {
+      const uint8_t level = levelAt(row, column);
+      low |= static_cast<uint8_t>((level & 1) << (7 - row));
+      high |= static_cast<uint8_t>((level >> 1) << (7 - row));
+    }
+    planes[column] = low;
+    planes[8 + column] = high;
   }
 }
 
@@ -111,29 +141,9 @@ void unpackScalar(const uint8_t* input, uint8_t* output, size_t count, unsigned 
 
 }  // namespace
 
-void rgb24ToGraySpan(const uint8_t* input, uint8_t* output, size_t count) {
-  if (count == 0) return;
-#if USE_SIMD_S3_PIE
-  const size_t vectorCount = count & ~size_t{7};
-  if (vectorCount) convertRgbBlocks(input, output, vectorCount, RGB_WEIGHTS);
-  input += vectorCount * 3;
-  output += vectorCount;
-  count -= vectorCount;
-#endif
-  rgbToGrayScalar(input, output, count, 77u, 29u);
-}
+void rgb24ToGraySpan(const uint8_t* input, uint8_t* output, size_t count) { graySpan(input, output, count, false); }
 
-void bgr24ToGraySpan(const uint8_t* input, uint8_t* output, size_t count) {
-  if (count == 0) return;
-#if USE_SIMD_S3_PIE
-  const size_t vectorCount = count & ~size_t{7};
-  if (vectorCount) convertRgbBlocks(input, output, vectorCount, BGR_WEIGHTS);
-  input += vectorCount * 3;
-  output += vectorCount;
-  count -= vectorCount;
-#endif
-  rgbToGrayScalar(input, output, count, 29u, 77u);
-}
+void bgr24ToGraySpan(const uint8_t* input, uint8_t* output, size_t count) { graySpan(input, output, count, true); }
 
 void ditherBayer4LevelSpan(const uint8_t* input, uint8_t* output, size_t count, int x, int y) {
   if (count == 0) return;
@@ -174,16 +184,8 @@ void levelTile8x8ToPlanes(const uint8_t* levels, uint8_t* planes) {
   imageOpsLevelTilePlanesS3(source, destination, LEVEL_MASKS);
   if (destination != planes) memcpy(planes, output, sizeof(output));
 #else
-  for (int column = 0; column < 8; ++column) {
-    uint8_t low = 0, high = 0;
-    for (int row = 0; row < 8; ++row) {
-      const uint8_t level = levels[row * 8 + column];
-      low |= static_cast<uint8_t>((level & 1) << (7 - row));
-      high |= static_cast<uint8_t>((level >> 1) << (7 - row));
-    }
-    planes[column] = low;
-    planes[8 + column] = high;
-  }
+  tileToPlanesScalar(planes,
+                     [levels](int row, int column) { return static_cast<uint8_t>(levels[row * 8 + column] & 3); });
 #endif
 }
 
@@ -199,16 +201,9 @@ void packed2BitTile8x8ToPlanes(const uint8_t* const rows[8], uint8_t* planes) {
   imageOpsPackedTilePlanesS3(input, destination, PACKED_MASKS);
   if (destination != planes) memcpy(planes, output, sizeof(output));
 #else
-  for (int column = 0; column < 8; ++column) {
-    uint8_t low = 0, high = 0;
-    for (int row = 0; row < 8; ++row) {
-      const uint8_t level = (rows[row][column / 4] >> (6 - (column & 3) * 2)) & 3;
-      low |= static_cast<uint8_t>((level & 1) << (7 - row));
-      high |= static_cast<uint8_t>((level >> 1) << (7 - row));
-    }
-    planes[column] = low;
-    planes[8 + column] = high;
-  }
+  tileToPlanesScalar(planes, [rows](int row, int column) {
+    return static_cast<uint8_t>((rows[row][column / 4] >> (6 - (column & 3) * 2)) & 3);
+  });
 #endif
 }
 
@@ -227,13 +222,13 @@ void unpackIndexSpan(const uint8_t* input, uint8_t* output, size_t count, IndexD
   input += first / perByte;
 #if USE_SIMD_S3_PIE
   using UnpackBlocks = void (*)(const uint8_t*, uint8_t*, size_t, const uint8_t*);
-  const uint8_t* mask = MASK1;
+  const uint8_t* mask = INDEX_VALUE_MASK_1BIT;
   UnpackBlocks kernel = imageOpsUnpackIndex1S3;
   if (depth == IndexDepth::Bits2) {
-    mask = MASK2;
+    mask = INDEX_VALUE_MASK_2BIT;
     kernel = imageOpsUnpackIndex2S3;
   } else if (depth == IndexDepth::Bits4) {
-    mask = MASK4;
+    mask = INDEX_VALUE_MASK_4BIT;
     kernel = imageOpsUnpackIndex4S3;
   }
   const size_t perBlock = perByte * 16;

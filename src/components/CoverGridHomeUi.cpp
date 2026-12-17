@@ -28,7 +28,8 @@ constexpr fui::ActionId SELECT = 1;
 // inset so the cover columns land on the header chrome's inset line.
 constexpr int16_t COVER_CELL_INSET = 6;
 constexpr int COVER_ROW_EXTRA_HEIGHT = 8;
-// The slot height from the last Home visit, so the first draw of the next one already has the cover paths.
+// Owner: this translation unit, for the boot. Written by noteThumbHeight, read by begin(), so the first draw of the
+// next Home visit already has the right cover paths.
 int rememberedThumbHeight = 0;
 }  // namespace
 

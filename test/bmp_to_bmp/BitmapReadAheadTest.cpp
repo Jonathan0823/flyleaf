@@ -1,5 +1,6 @@
 #include <Bitmap.h>
 #include <HalStorage.h>
+#include <ImageOps.h>
 #include <gtest/gtest.h>
 
 #include <cstdint>
@@ -176,4 +177,31 @@ TEST_F(ReadAheadTest, RandomAccessRowDropsTheWindowLikeAnyOtherSeek) {
 TEST_F(ReadAheadTest, TooSmallWindowFallsBackToRowByRow) {
   store(makeBmp(33, 12, 24));
   EXPECT_EQ(readAll(path, 10, false).out, readAll(path, 0, false).out);
+}
+
+TEST_F(ReadAheadTest, DecodedPackedRowsReplayThroughSpanWritersLikePerPixelWrites) {
+  constexpr int width = 33;
+  constexpr int height = 12;
+  constexpr int stride = 2;     // 16 physical pixels hold the 12 rows
+  constexpr int physRows = 40;  // portrait: physical x = row, physical y = (physRows - 1) - column
+  for (const int bpp : {1, 2, 4, 8, 24}) {
+    store(makeBmp(width, height, bpp));
+    const Rows rows = readAll(path, Bitmap::kAutoReadAhead, false);
+    ASSERT_EQ(rows.out.size(), static_cast<size_t>(height)) << bpp;
+    for (const int first : {0, 1, 5}) {
+      std::vector<uint8_t> viaSpan(stride * physRows, 0xFF), viaPixels(stride * physRows, 0xFF);
+      for (int y = 0; y < height; ++y) {
+        const imageops::FramebufferSpan span = {viaSpan.data(),       stride, 0,  physRows, y,
+                                                physRows - 1 - first, 0,      -1, 0b1111,   0b0011};
+        imageops::writePackedLevels2Span(span, rows.out[y].data(), first, width - first);
+        for (int x = first; x < width; ++x) {
+          const int level = (rows.out[y][x >> 2] >> (6 - (x & 3) * 2)) & 3;
+          const uint8_t bit = static_cast<uint8_t>(0x80 >> (y & 7));
+          uint8_t& byte = viaPixels[(physRows - 1 - x) * stride + (y >> 3)];
+          byte = level < 2 ? static_cast<uint8_t>(byte & ~bit) : static_cast<uint8_t>(byte | bit);
+        }
+      }
+      EXPECT_EQ(viaSpan, viaPixels) << bpp << "bpp first=" << first;
+    }
+  }
 }

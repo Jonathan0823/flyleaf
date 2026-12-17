@@ -278,6 +278,20 @@ TEST(ContentOpfParserCover, GuideOnlyCoverHasAPathWithoutAResolvedImage) {
   EXPECT_EQ(parser.guideCoverPageHref, "OPS/cover.xhtml");
 }
 
+TEST(ContentOpfParserCover, GuideWrapperWithoutRasterImageResolvesToNothing) {
+  EXPECT_TRUE(ContentOpfParser::findGuideCoverImageRef(
+                  R"(<html><body><svg><image xlink:href="cover.svg"/></svg></body></html>)")
+                  .empty());
+  EXPECT_TRUE(ContentOpfParser::findGuideCoverImageRef(R"(<html><body><p>Title page</p></body></html>)").empty());
+}
+
+TEST(ContentOpfParserCover, GuideWrapperPicksFirstSupportedRasterImage) {
+  EXPECT_EQ(ContentOpfParser::findGuideCoverImageRef(R"(<img src="logo.svg"/><img src="art/cover.jpg"/>)"),
+            "art/cover.jpg");
+  EXPECT_EQ(ContentOpfParser::findGuideCoverImageRef(R"(<svg><image xlink:href="c.png"/></svg><img src="d.jpg"/>)"),
+            "c.png");
+}
+
 TEST(ContentOpfParserCover, ReadingParserStillOpensManifestCache) {
   const std::string xml = R"(<package><metadata/>
     <manifest><item id="cover" href="cover.png" media-type="image/png" properties="cover-image"/></manifest>

@@ -26,9 +26,9 @@ TEST(CoverFailureListTest, AddingTwiceKeepsOneEntry) {
 
 TEST(CoverFailureListTest, DropsTheOldestWhenFull) {
   CoverFailureList list;
-  for (size_t i = 0; i < CoverFailureList::kMaxEntries + 1; ++i) list.add("/book" + std::to_string(i));
-  EXPECT_EQ(list.size(), CoverFailureList::kMaxEntries);
+  for (size_t i = 0; i < CoverFailureList::MAX_ENTRIES + 1; ++i) list.add("/book" + std::to_string(i));
+  EXPECT_EQ(list.size(), CoverFailureList::MAX_ENTRIES);
   EXPECT_FALSE(list.contains("/book0"));
   EXPECT_TRUE(list.contains("/book1"));
-  EXPECT_TRUE(list.contains("/book" + std::to_string(CoverFailureList::kMaxEntries)));
+  EXPECT_TRUE(list.contains("/book" + std::to_string(CoverFailureList::MAX_ENTRIES)));
 }

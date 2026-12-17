@@ -19,7 +19,8 @@ constexpr bool USE_ATKINSON = true;  // Use Atkinson dithering instead of Floyd-
 
 // Read-ahead window for sequential rows: about 128 rows per SD read, capped in bytes.
 constexpr size_t READ_AHEAD_ROWS = 128;
-constexpr size_t READ_AHEAD_MAX_BYTES = 32 * 1024;
+// 192 KB keeps wide 24bpp rows (800 px = 2400 B) near 80 rows and 480 px rows at the full 128; PSRAM only.
+constexpr size_t READ_AHEAD_MAX_BYTES = 192 * 1024;
 // ============================================================================
 
 Bitmap::~Bitmap() {

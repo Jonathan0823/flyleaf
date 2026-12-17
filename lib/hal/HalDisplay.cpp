@@ -14,6 +14,8 @@ HalDisplay::Controller HalDisplay::getController() const { return BoardConfig::A
 
 const char* HalDisplay::getControllerName() const { return einkDisplay.getControllerName(); }
 
+void HalDisplay::imageGrayLevels(uint8_t levels[4]) const { einkDisplay.imageGrayLevels(levels); }
+
 void HalDisplay::begin(bool seamless) {
   // Set X3-specific panel mode before initializing.
   if (gpio.deviceIsX3()) {

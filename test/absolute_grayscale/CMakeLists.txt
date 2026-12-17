@@ -1,3 +1,3 @@
-add_executable(AbsoluteGrayscaleTest AbsoluteGrayscaleTest.cpp)
+add_executable(AbsoluteGrayscaleTest AbsoluteGrayscaleTest.cpp ${REPO_ROOT}/lib/ImageOps/ImageOps.cpp)
 target_link_libraries(AbsoluteGrayscaleTest PRIVATE crosspoint_test_common GTest::gtest_main)
 gtest_discover_tests(AbsoluteGrayscaleTest)

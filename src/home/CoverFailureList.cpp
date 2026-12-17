@@ -10,7 +10,7 @@ bool CoverFailureList::contains(const std::string_view path) const {
 
 void CoverFailureList::add(const std::string_view path) {
   if (contains(path)) return;
-  if (paths.size() >= kMaxEntries) paths.erase(paths.begin());
+  if (paths.size() >= MAX_ENTRIES) paths.erase(paths.begin());
   paths.emplace_back(path);
 }
 

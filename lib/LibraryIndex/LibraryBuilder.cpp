@@ -442,6 +442,9 @@ struct DedupFrame {
 // a subfolder is entered through the handle the listing returned, so the parent
 // is never reopened by path (which scans the grandparent from its first entry)
 // and never needs a seek back. The caller owns and closes `dir`.
+// Open directory handles: one per depth level, at most LIBRARY_MAX_DEPTH + 1 (root plus each nested folder), plus the
+// entry being listed. SdFat has no fixed open-file table (each FsFile is caller-owned memory) and neither the HAL nor
+// the SDK config sets an open-file limit, so this nesting needs no limit check.
 void walk(WalkState& st, HalFile& dir, const std::string& path, const int depth) {
   if (st.failed || depth > LIBRARY_MAX_DEPTH || st.books >= CLIX_MAX_RECORDS) return;
 
@@ -480,13 +483,10 @@ void walk(WalkState& st, HalFile& dir, const std::string& path, const int depth)
     const bool isDir = entry.isDirectory();
     const uint32_t size = isDir ? 0 : static_cast<uint32_t>(entry.fileSize());
     const uint32_t modificationTime = isDir ? 0 : entry.modificationTime();
-    // A subfolder's handle is kept open: it is the one the walk descends through.
-    if (!isDir) entry.close();
-
-    if (st.nameBuf[0] == '\0' || isHiddenOrSidecar(st.nameBuf)) {
-      entry.close();
-      continue;
-    }
+    const bool skip = st.nameBuf[0] == '\0' || isHiddenOrSidecar(st.nameBuf);
+    // A kept subfolder's handle is the one the walk descends through; every other entry is closed here.
+    if (!isDir || skip) entry.close();
+    if (skip) continue;
     const std::string name(st.nameBuf);
 
     if (isDir) {
