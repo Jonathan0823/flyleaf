@@ -3,9 +3,11 @@
 #include <BitmapHelpers.h>
 #include <GfxRenderer.h>
 #include <HalDisplay.h>
+#include <ImageOps.h>
 #include <stdint.h>
 
 #include <cassert>
+#include <cstring>
 
 // Direct framebuffer writer that eliminates per-pixel overhead from the image
 // rendering hot path.  Pre-computes orientation transform as linear coefficients
@@ -148,6 +150,72 @@ struct DirectPixelWriter {
     if (colStart > colEnd) colStart = colEnd;
   }
 
+  // Describe the run of logical pixels starting at logicalX in the current row
+  // as a framebuffer span for imageops. Sets drawMask/blackMask from the render
+  // mode exactly like writePixel(); returns false when a span cannot be used
+  // (per-position B/W dithering) or nothing would be drawn.
+  inline bool spanFor(int logicalX, bool writeWhiteInBw, imageops::FramebufferSpan& span) const {
+    if (mode == GfxRenderer::BW && ditherBw) return false;
+    uint8_t drawMask = 0, blackMask = 0;
+    for (uint8_t level = 0; level < 4; ++level) {
+      bool draw, state;
+      if (mode == GfxRenderer::BW) {
+        state = level < 3;
+        draw = writeWhiteInBw || state;
+      } else if (mode == GfxRenderer::GRAYSCALE_MSB || mode == GfxRenderer::GRAYSCALE_LSB) {
+        if (ditherBw) return false;  // the text-AA pass must leave the dithered image as drawn
+        const auto pixel = grayPlanePixel(level, mode == GfxRenderer::GRAYSCALE_MSB, absolute);
+        draw = pixel.write;
+        state = pixel.black;
+      } else {
+        return false;
+      }
+      if (draw) drawMask |= static_cast<uint8_t>(1u << level);
+      if (state) blackMask |= static_cast<uint8_t>(1u << level);
+    }
+    if (drawMask == 0) return false;
+    span = {fb,
+            displayWidthBytes,
+            originY,
+            clipRows,
+            rowPhyXBase + logicalX * phyXStepX,
+            rowPhyYBase + logicalX * phyYStepX,
+            phyXStepX,
+            phyYStepX,
+            drawMask,
+            blackMask};
+    return true;
+  }
+
+  // Write count 2-bit levels for logical pixels logicalX.. of the current row.
+  // Output is identical to calling writePixel() for each level in order.
+  inline void writeSpan(int logicalX, const uint8_t* levels, int count, bool writeWhiteInBw = false) const {
+    if (count <= 0) return;
+    imageops::FramebufferSpan span;
+    if (spanFor(logicalX, writeWhiteInBw, span)) {
+      imageops::writeLevelSpan(span, levels, static_cast<size_t>(count));
+    } else if (mode == GfxRenderer::BW && ditherBw) {
+      for (int i = 0; i < count; ++i) writePixel(logicalX + i, levels[i], writeWhiteInBw);
+    }
+  }
+
+  // Replay columns [colStart, colEnd) of a packed 2bpp row (column 0 is logical
+  // pixel xBase). Output is identical to writePixel() per column.
+  inline void writePackedRow2(int xBase, const uint8_t* packed, int colStart, int colEnd) const {
+    if (colEnd <= colStart) return;
+    imageops::FramebufferSpan span;
+    if (spanFor(xBase + colStart, false, span)) {
+      imageops::writePackedLevels2Span(span, packed, static_cast<size_t>(colStart),
+                                       static_cast<size_t>(colEnd - colStart));
+      return;
+    }
+    if (mode == GfxRenderer::BW && ditherBw) {
+      for (int col = colStart; col < colEnd; ++col) {
+        writePixel(xBase + col, (packed[col >> 2] >> (6 - (col & 3) * 2)) & 0x03);
+      }
+    }
+  }
+
   // Write a single 2-bit dithered pixel value to the framebuffer.
   // Must be called after beginRow() for the current row.
   // No bounds checking — caller guarantees coordinates are valid.
@@ -241,5 +309,73 @@ struct DirectCacheWriter {
     if (static_cast<unsigned>(byteIdx) >= static_cast<unsigned>(bytesPerRow)) return;
     const int bitShift = 6 - (localX & 3) * 2;  // MSB first: pixel 0 at bits 6-7
     rowPtr[byteIdx] = (rowPtr[byteIdx] & ~(0x03 << bitShift)) | ((value & 0x03) << bitShift);
+  }
+
+  // Write count levels starting at screenX; same result as writePixel() per level.
+  inline void writeSpan(int screenX, const uint8_t* levels, int count) const {
+    if (!rowPtr || count <= 0) return;
+    imageops::storePackedLevels2(rowPtr, static_cast<size_t>(bytesPerRow), screenX - originX, levels,
+                                 static_cast<size_t>(count));
+  }
+};
+
+// Buffers one row of contiguous, ascending-X gray pixels, quantizes them to four
+// levels in place (Bayer span or plain threshold) and hands them to the screen
+// and cache writers as spans. beginRow() on both writers must already be done.
+struct LevelRowEmitter {
+  enum class Quantize : uint8_t { Div85, Shift6 };
+  static constexpr int CHUNK = 128;
+
+  const DirectPixelWriter* pw;
+  const DirectCacheWriter* cw;  // null when not caching
+  bool dither;
+  Quantize quantize;
+  bool writeWhiteInBw;
+  int outY;
+  int nextX;
+  int count = 0;
+  alignas(16) uint8_t buf[CHUNK];
+
+  void begin(const DirectPixelWriter& screen, const DirectCacheWriter* cache, bool useDithering, Quantize q,
+             bool whiteInBw, int y, int firstX) {
+    pw = &screen;
+    cw = cache;
+    dither = useDithering;
+    quantize = q;
+    writeWhiteInBw = whiteInBw;
+    outY = y;
+    nextX = firstX;
+    count = 0;
+  }
+
+  inline void push(uint8_t gray) {
+    buf[count++] = gray;
+    if (count == CHUNK) flush();
+  }
+
+  inline void pushSpan(const uint8_t* gray, int n) {
+    while (n > 0) {
+      const int take = n < CHUNK - count ? n : CHUNK - count;
+      memcpy(buf + count, gray, static_cast<size_t>(take));
+      count += take;
+      gray += take;
+      n -= take;
+      if (count == CHUNK) flush();
+    }
+  }
+
+  inline void flush() {
+    if (count == 0) return;
+    if (dither) {
+      imageops::ditherBayer4LevelSpan(buf, buf, static_cast<size_t>(count), nextX, outY);
+    } else if (quantize == Quantize::Shift6) {
+      for (int i = 0; i < count; ++i) buf[i] >>= 6;
+    } else {
+      for (int i = 0; i < count; ++i) buf[i] = buf[i] / 85 > 3 ? 3 : buf[i] / 85;
+    }
+    pw->writeSpan(nextX, buf, count, writeWhiteInBw);
+    if (cw) cw->writeSpan(nextX, buf, count);
+    nextX += count;
+    count = 0;
   }
 };
