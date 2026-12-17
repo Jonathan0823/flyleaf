@@ -234,6 +234,6 @@ TEST(CategoryTotals, SumsOnlyTheSelectedCurrency) {
   EXPECT_EQ(totals[1].amount, 50);
   EXPECT_EQ(countIn(items, tasks::dayOfCivil(2026, 12, 1), 31), 5);
   EXPECT_EQ(countOtherIn(items, tasks::dayOfCivil(2026, 12, 1), 31, "USD"), 2);
-  EXPECT_EQ(countOtherIn(items, tasks::dayOfCivil(2026, 12, 1), 31), 3);
+  EXPECT_EQ(countOtherIn(items, tasks::dayOfCivil(2026, 12, 1), 31), 4);  // default IDR: the 3 USD and 1 EUR
   EXPECT_EQ(countOtherIn(items, tasks::dayOfCivil(2027, 1, 1), 31, "USD"), 0);
 }
