@@ -301,7 +301,7 @@ class SdCardFont {
   OverflowEntry overflow_[OVERFLOW_CAPACITY] = {};
 #ifdef BOARD_HAS_PSRAM
   // Staging buffer for batched bitmap reads during prewarm. Allocated lazily in
-  // PSRAM; freed with the other resident caches. Null falls back to single reads.
+  // PSRAM only (HalMemory::allocatePsram); freed with the other resident caches. Null falls back to single reads.
   static constexpr uint32_t BITMAP_READ_BYTES = 16 * 1024;
   uint8_t* bitmapReadBuffer_ = nullptr;
 #endif

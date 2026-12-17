@@ -1,6 +1,9 @@
 #include "SdCardFont.h"
 
 #include <FontPsram.h>  // PSRAM-preferring resident buffers (font memory lift)
+#ifdef BOARD_HAS_PSRAM
+#include <HalMemory.h>
+#endif
 #include <HalStorage.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -249,7 +252,7 @@ void SdCardFont::freeStyleAll(PerStyle& s) {
 
 void SdCardFont::releaseBitmapReadBuffer() {
 #ifdef BOARD_HAS_PSRAM
-  psramDeleteArray(bitmapReadBuffer_);
+  HalMemory::PsramDeleter{}(bitmapReadBuffer_);
   bitmapReadBuffer_ = nullptr;
 #endif
 }
@@ -1467,7 +1470,8 @@ int SdCardFont::prewarmStyle(uint8_t styleIdx, const uint32_t* codepoints, uint3
 
 #ifdef BOARD_HAS_PSRAM
     if (!bitmapReadBuffer_ && validCount > 1) {
-      bitmapReadBuffer_ = psramNewArray<uint8_t>(BITMAP_READ_BYTES);
+      // PSRAM only: psramNewArray would fall back to 16 KB of internal RAM, where single reads are the better trade.
+      bitmapReadBuffer_ = HalMemory::allocatePsram(BITMAP_READ_BYTES).release();
       if (!bitmapReadBuffer_) {
         LOG_ERR("SDCF", "Failed to allocate bitmap read buffer (%u bytes); using single reads",
                 static_cast<unsigned>(BITMAP_READ_BYTES));
