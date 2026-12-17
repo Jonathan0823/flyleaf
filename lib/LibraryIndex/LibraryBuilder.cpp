@@ -438,17 +438,16 @@ struct DedupFrame {
   ~DedupFrame() { state.activeDedupCount = base; }
 };
 
-void walk(WalkState& st, const std::string& path, const int depth) {
+// `dir` is an open directory handle for `path`. It stays open across recursion:
+// a subfolder is entered through the handle the listing returned, so the parent
+// is never reopened by path (which scans the grandparent from its first entry)
+// and never needs a seek back. The caller owns and closes `dir`.
+void walk(WalkState& st, HalFile& dir, const std::string& path, const int depth) {
   if (st.failed || depth > LIBRARY_MAX_DEPTH || st.books >= CLIX_MAX_RECORDS) return;
 
   const uint16_t dedupBase = st.activeDedupCount;
   const DedupFrame dedupFrame{st, dedupBase};
 
-  HalFile dir = Storage.open(path.c_str());
-  if (!dir || !dir.isDirectory()) {
-    if (dir) dir.close();
-    return;
-  }
   dir.rewindDirectory();
 
   // Identities already staged from THIS directory. A damaged FAT can enumerate
@@ -481,24 +480,36 @@ void walk(WalkState& st, const std::string& path, const int depth) {
     const bool isDir = entry.isDirectory();
     const uint32_t size = isDir ? 0 : static_cast<uint32_t>(entry.fileSize());
     const uint32_t modificationTime = isDir ? 0 : entry.modificationTime();
-    entry.close();
+    // A subfolder's handle is kept open: it is the one the walk descends through.
+    if (!isDir) entry.close();
 
-    if (st.nameBuf[0] == '\0' || isHiddenOrSidecar(st.nameBuf)) continue;
+    if (st.nameBuf[0] == '\0' || isHiddenOrSidecar(st.nameBuf)) {
+      entry.close();
+      continue;
+    }
     const std::string name(st.nameBuf);
 
     if (isDir) {
-      const size_t resumePosition = dir.position();
-      dir.close();
-      walk(st, joinLibraryPath(path, name), depth + 1);
-      if (st.failed || st.books >= CLIX_MAX_RECORDS) return;
-
-      dir = Storage.open(path.c_str());
-      if (!dir || !dir.isDirectory() || !dir.seekSet(resumePosition)) {
-        if (dir) dir.close();
-        LOG_ERR("LIBIDX", "cannot resume directory %s at %u", path.c_str(), static_cast<unsigned>(resumePosition));
-        st.failed = true;
-        return;
+      // Skip rules and limits are decided before descending.
+      if (depth >= LIBRARY_MAX_DEPTH) {
+        entry.close();
+        continue;
       }
+      const std::string childPath = joinLibraryPath(path, name);
+      // SdFat trims a leading or trailing space and a trailing dot during path
+      // lookup. Open such a folder by path so the scanned directory is the one
+      // the stored book paths will open.
+      if (name.front() == ' ' || name.back() == ' ' || name.back() == '.') {
+        entry.close();
+        entry = Storage.open(childPath.c_str());
+        if (!entry || !entry.isDirectory()) {
+          if (entry) entry.close();
+          continue;
+        }
+      }
+      walk(st, entry, childPath, depth + 1);
+      entry.close();
+      if (st.failed || st.books >= CLIX_MAX_RECORDS) break;
       continue;
     }
     if (!isLibraryBookFile(name)) continue;
@@ -557,7 +568,6 @@ void walk(WalkState& st, const std::string& path, const int depth) {
     }
     if (!stageRecord(st, name, size, myFolderId, joinLibraryPath(path, name), modificationTime)) break;
   }
-  dir.close();
 }
 
 // Shared by the offset and write passes so the name-blob layout has one source of
@@ -1185,7 +1195,9 @@ bool buildLibraryIndex(const char* rootPath, BuildStats& stats, const bool readM
   {
     serialization::BufferedFileWriter stageOut(st.stage, LIBRARY_IO_BUFFER_SIZE);
     st.stageOut = &stageOut;
-    walk(st, rootPath, 0);
+    HalFile root = Storage.open(rootPath);
+    if (root && root.isDirectory()) walk(st, root, rootPath, 0);
+    if (root) root.close();
     st.stageOut = nullptr;
     stageFlushed = stageOut.flush();
   }

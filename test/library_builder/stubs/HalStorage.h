@@ -34,6 +34,7 @@ inline unsigned seeks = 0;
 inline unsigned delays = 0;
 inline std::map<std::string, unsigned> writesByPath;
 inline std::map<std::string, unsigned> directoryEntriesByPath;
+inline std::map<std::string, unsigned> opensByPath;
 inline bool failureTriggered = false;
 inline std::map<std::string, std::vector<std::string>> extraDirectoryEntries;
 
@@ -65,6 +66,7 @@ inline void reset() {
   delays = 0;
   writesByPath.clear();
   directoryEntriesByPath.clear();
+  opensByPath.clear();
   failureTriggered = false;
   extraDirectoryEntries.clear();
 }
@@ -208,6 +210,7 @@ class HalStorage {
     return true;
   }
   HalFile open(const char* path) {
+    fake::opensByPath[path]++;
     HalFile file;
     const auto found = fake::files.find(path);
     if (found != fake::files.end()) {
