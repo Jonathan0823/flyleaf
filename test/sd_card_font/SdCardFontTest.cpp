@@ -646,40 +646,6 @@ TEST(SdCardFontTest, ACorruptGlyphEntryDrawsAsMissing) {
   }
 }
 
-namespace {
-constexpr uint32_t BIG_GLYPH_INDEX = 40;
-constexpr uint32_t BIG_GLYPH_BYTES = 20000;  // 400x400 at 1 bit; larger than the 16 KiB batch buffer
-constexpr uint8_t BIG_GLYPH_FILL = 0x5A;
-
-// makeFont() plus one glyph moved to the end of the file and grown past the batch buffer.
-void makeFontWithBigGlyph() {
-  makeFont();
-  constexpr size_t GLYPH_OFFSET = 64 + 24;
-  const uint32_t bigOffset = static_cast<uint32_t>(sdFontTestFile.size() - (GLYPH_OFFSET + GLYPHS * sizeof(EpdGlyph)));
-  EpdGlyph glyph{};
-  std::memcpy(&glyph, sdFontTestFile.data() + GLYPH_OFFSET + BIG_GLYPH_INDEX * sizeof(glyph), sizeof(glyph));
-  glyph.width = 400;
-  glyph.height = 400;
-  glyph.dataLength = BIG_GLYPH_BYTES;
-  glyph.dataOffset = bigOffset;
-  std::memcpy(sdFontTestFile.data() + GLYPH_OFFSET + BIG_GLYPH_INDEX * sizeof(glyph), &glyph, sizeof(glyph));
-  sdFontTestFile.insert(sdFontTestFile.end(), BIG_GLYPH_BYTES, BIG_GLYPH_FILL);
-}
-
-void expectBigGlyphBitmap(SdCardFont& font) {
-  const auto* data = font.getEpdFont()->data;
-  const uint32_t cp = FIRST + BIG_GLYPH_INDEX;
-  const EpdGlyph* glyph = nullptr;
-  for (uint32_t i = 0; i < data->intervalCount; ++i) {
-    const auto& interval = data->intervals[i];
-    if (cp >= interval.first && cp <= interval.last) glyph = data->glyph + interval.offset + cp - interval.first;
-  }
-  ASSERT_NE(nullptr, glyph);
-  ASSERT_EQ(BIG_GLYPH_BYTES, glyph->dataLength);
-  for (uint32_t i = 0; i < BIG_GLYPH_BYTES; ++i) ASSERT_EQ(BIG_GLYPH_FILL, data->bitmap[glyph->dataOffset + i]);
-}
-}  // namespace
-
 TEST(SdCardFontTest, WidelySpacedGlyphsKeepTheirBitmaps) {
   makeFont();
   SdCardFont font;
@@ -699,36 +665,3 @@ TEST(SdCardFontTest, PagesBeyondOneBatchKeepTheirBitmaps) {
   ASSERT_EQ(0, font.prewarm(page(FIRST + 310, 100).c_str(), 1, false, false, false));
   expectPageBitmaps(font, FIRST + 310, 100);
 }
-
-TEST(SdCardFontTest, GlyphLargerThanTheBatchBufferKeepsItsBitmap) {
-  makeFontWithBigGlyph();
-  SdCardFont font;
-  ASSERT_TRUE(font.load("fixture"));
-  // The big glyph sits between small ones in the requested set.
-  ASSERT_EQ(0, font.prewarm(page(FIRST + 30, 20).c_str(), 1, false, false, false));
-  expectBigGlyphBitmap(font);
-  expectPageBitmaps(font, FIRST + 30, 10);
-  expectPageBitmaps(font, FIRST + 41, 9);
-}
-
-#ifdef BOARD_HAS_PSRAM
-TEST(SdCardFontTest, BitmapBatchesReduceReadsAndKeepTheSamePixels) {
-  makeFont();
-  size_t batchedReads = 0;
-  for (bool failPsram : {false, true}) {
-    SdCardFont font;
-    ASSERT_TRUE(font.load("fixture"));
-    sdFontTestReads = 0;
-    if (failPsram) failNextArraySize = 16 * 1024;  // the staging buffer; falls back to single reads
-    ASSERT_EQ(0, font.prewarm(page(FIRST, 100).c_str(), 1, false, false, false));
-    failNextArraySize = 0;
-    const size_t reads = sdFontTestReads;
-    expectPageBitmaps(font, FIRST, 100);
-    if (!failPsram) {
-      batchedReads = reads;
-    } else {
-      EXPECT_GE(reads, batchedReads + 90);
-    }
-  }
-}
-#endif

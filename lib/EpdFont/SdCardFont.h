@@ -339,6 +339,8 @@ class SdCardFont {
   static inline std::atomic<bool> corruptGlyphNotice_{false};
   bool loaded_ = false;
 
+  void releaseBitmapReadBuffer();  // no-op without PSRAM
+
   // Per-style helpers
   void freeStyleMiniData(PerStyle& s);
   // Per-scope variant: drop the page's data, keep the allocations (see the
