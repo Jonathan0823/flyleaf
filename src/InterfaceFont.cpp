@@ -216,6 +216,9 @@ void registerFaces(State& st, GfxRenderer& renderer, const bool bold) {
     renderer.insertFont(e.id, e.allowBold ? e.font->family() : e.font->regularFamily());
     renderer.registerTtfFont(e.id, e.font);
   }
+  // Scripts the TTF lacks (Hebrew, Arabic, ...) draw in the built-in Normal faces; CJK still reaches
+  // the reader-font fallback behind them.
+  uitextsize::setBuiltInScriptFallbacks(renderer);
 }
 
 }  // namespace

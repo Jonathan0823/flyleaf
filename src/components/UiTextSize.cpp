@@ -53,6 +53,18 @@ PointSizes current() {
 
 bool textSizeRowVisible() { return currentPlan().showTextSizeRow; }
 
+void setBuiltInScriptFallbacks(GfxRenderer& renderer) {
+  renderer.setScriptFallbackFont(SMALL_FONT_ID, kBuiltInSmallFontId);
+  renderer.setScriptFallbackFont(UI_10_FONT_ID, kBuiltInBodyFontId);
+  renderer.setScriptFallbackFont(UI_12_FONT_ID, kBuiltInTitleFontId);
+}
+
+void clearBuiltInScriptFallbacks(GfxRenderer& renderer) {
+  renderer.clearScriptFallbackFont(SMALL_FONT_ID);
+  renderer.clearScriptFallbackFont(UI_10_FONT_ID);
+  renderer.clearScriptFallbackFont(UI_12_FONT_ID);
+}
+
 void setTtfLoaded(bool loaded) { ttfLoaded = loaded; }
 
 void apply(GfxRenderer& renderer) {
@@ -67,6 +79,12 @@ void registerBuiltIn(GfxRenderer& renderer) {
   renderer.insertFont(SMALL_FONT_ID, kSmall);
   renderer.insertFont(UI_10_FONT_ID, kBody);
   renderer.insertFont(UI_12_FONT_ID, kTitle);
+  // The same faces again under their own ids (script fallbacks of a TTF interface font).
+  for (const int id : {kBuiltInSmallFontId, kBuiltInBodyFontId, kBuiltInTitleFontId}) renderer.removeFont(id);
+  renderer.insertFont(kBuiltInSmallFontId, kSmall);
+  renderer.insertFont(kBuiltInBodyFontId, kBody);
+  renderer.insertFont(kBuiltInTitleFontId, kTitle);
+  clearBuiltInScriptFallbacks(renderer);
   if (auto* cache = renderer.getFontCacheManager()) cache->clearCache();
   applied = true;
   LOG_DBG("UITXT", "Interface fonts: built-in Normal 8/10/12 pt");

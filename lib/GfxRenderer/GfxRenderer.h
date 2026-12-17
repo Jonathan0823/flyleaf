@@ -110,6 +110,10 @@ class GfxRenderer {
   // appears at the same point size as the surrounding UI text. Populated by the
   // app-level SD font setup when an SD family is loaded. See resolveTextFontId().
   std::map<int, int> fallbackFontMap_;
+  // Script fallback map: primary UI font id -> a registered face tried BEFORE fallbackFontMap_ (the
+  // built-in interface face behind a TTF interface font). Independent slot, so the two owners never
+  // clear each other's entries. See resolveTextFontId() and FallbackChain.h.
+  std::map<int, int> scriptFallbackMap_;
   FontVariantProvider fontVariantProvider_;
 
   // If `text` contains a CJK codepoint that `fontId` cannot render and `fontId`
@@ -203,6 +207,11 @@ class GfxRenderer {
   // setFallbackFont maps a primary UI font id to an SD font id of the same size.
   void setFallbackFont(int primaryFontId, int fallbackFontId) { fallbackFontMap_[primaryFontId] = fallbackFontId; }
   void clearFallbackFonts() { fallbackFontMap_.clear(); }
+  // Removes one primary's CJK fallback only (leaves other ids and the script fallbacks alone).
+  void clearFallbackFont(int primaryFontId) { fallbackFontMap_.erase(primaryFontId); }
+  // Script fallback tried before the CJK fallback (chain: primary -> script -> CJK).
+  void setScriptFallbackFont(int primaryFontId, int fallbackFontId) { scriptFallbackMap_[primaryFontId] = fallbackFontId; }
+  void clearScriptFallbackFont(int primaryFontId) { scriptFallbackMap_.erase(primaryFontId); }
 
   void setFontVariantProvider(const FontVariantProvider& provider) { fontVariantProvider_ = provider; }
   int resolveFontVariant(const int fontId, const float scale) const {
