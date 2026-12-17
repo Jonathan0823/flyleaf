@@ -49,8 +49,8 @@ uint16_t nextCandidate(const uint16_t count, ShuffleState& st, const uint8_t loo
   if (st.indexesLeft == 0 || st.indexesTotal != count || st.indexesLeft > count || st.state >= lcgM) {
     uint16_t previousIndexes[AVOID_REPEAT_LOOKBACK_MAX];
     uint8_t previousCount = 0;
-    const uint8_t window = static_cast<uint8_t>(
-        std::min<uint16_t>(count / 2, std::min<uint8_t>(lookback, AVOID_REPEAT_LOOKBACK_MAX)));
+    const uint8_t window =
+        static_cast<uint8_t>(std::min<uint16_t>(count / 2, std::min<uint8_t>(lookback, AVOID_REPEAT_LOOKBACK_MAX)));
     if (st.indexesLeft == 0 && st.indexesTotal == count && st.state < count) {
       // Invert the completed cycle (5 * 0xCCCCCCCD = 1 mod 2^32) to obtain recently shown indexes.
       static constexpr uint32_t LCG_MULTIPLIER_INVERSE = 0xCCCCCCCDu;

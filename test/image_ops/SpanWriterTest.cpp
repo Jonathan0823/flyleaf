@@ -92,7 +92,10 @@ TEST(SpanWriter, PackedRowReplayMatchesPerPixelWritesForEveryWidthAndStart) {
       for (int i = 0; i < count; ++i) {
         const int y = rows - 1 - (first + i);
         const uint8_t bit = 0x80 >> 2;
-        if (levels[first + i] < 2) b[y * kStride] &= ~bit; else b[y * kStride] |= bit;
+        if (levels[first + i] < 2)
+          b[y * kStride] &= ~bit;
+        else
+          b[y * kStride] |= bit;
       }
       EXPECT_EQ(a, b) << "first=" << first << " count=" << count;
     }
@@ -115,7 +118,8 @@ TEST(SpanWriter, StorePackedLevelsKeepsNeighboursAndDropsOutOfRowPixels) {
       }
       imageops::storePackedLevels2(row.data(), rowBytes, localX, levels.data(), count);
       for (int i = 0; i < rowBytes * 4; ++i)
-        ASSERT_EQ((row[i >> 2] >> (6 - (i & 3) * 2)) & 3, model[i]) << "localX=" << localX << " count=" << count << " i=" << i;
+        ASSERT_EQ((row[i >> 2] >> (6 - (i & 3) * 2)) & 3, model[i])
+            << "localX=" << localX << " count=" << count << " i=" << i;
     }
   }
 }

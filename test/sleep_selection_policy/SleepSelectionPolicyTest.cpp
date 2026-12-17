@@ -6,8 +6,8 @@
 
 #include "SleepSelectionPolicy.h"
 
-using sleepselection::chooseCandidate;
 using sleepselection::Choice;
+using sleepselection::chooseCandidate;
 using sleepselection::ShuffleState;
 using sleepselection::ValidityMap;
 
