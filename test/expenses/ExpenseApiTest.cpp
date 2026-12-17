@@ -339,3 +339,19 @@ TEST(ExpenseApi, TheListTotalsOnlyTheSelectedCurrencyAndCountsTheRest) {
   EXPECT_TRUE(has(idr, "\"total\":1000,\"other\":2,"));
   EXPECT_TRUE(has(list("EUR"), "\"total\":0,\"other\":3,"));
 }
+
+TEST(ExpenseApi, EditingAnExpenseInAnUnknownCurrencyKeepsItAndTakesMinorUnits) {
+  Fixture f;
+  // A record from newer firmware or another table: "XYZ" is kept, edits only change the amount.
+  const std::string id = f.created(R"({"amount":1234,"cat":"Food"})");
+  std::string& file = f.io.files["/.flyleaf/expenses/2026-09.jsonl"];
+  const size_t at = file.find("\"cur\":\"IDR\"");
+  ASSERT_NE(at, std::string::npos) << file;
+  file.replace(at, 11, "\"cur\":\"XYZ\"");
+  const auto u = api::update(f.log, 2026, 9, id, R"({"amount":99})", ctxAt(kNow + 5));
+  ASSERT_EQ(u.status, 200) << u.body;
+  EXPECT_TRUE(has(u.body, "\"amount\":99,\"cur\":\"XYZ\""));
+  const auto bad = api::update(f.log, 2026, 9, id, R"({"amount":12.5})", ctxAt(kNow + 6));
+  EXPECT_EQ(errorOf(bad), "bad_amount");
+  EXPECT_TRUE(has(bad.body, "whole number"));
+}
