@@ -18,9 +18,9 @@
 #include "KOReaderCredentialStore.h"
 #include "ReaderFontSizes.h"
 #include "ReaderLineSpacing.h"
-#include "components/UiTextSize.h"
 #include "activities/settings/SettingsActivity.h"
 #include "components/UITheme.h"
+#include "components/UiTextSize.h"
 #include "devicemode/DeviceModeService.h"
 #include "power/SleepOrientation.h"
 #include "util/DictionaryRegistry.h"
@@ -343,8 +343,9 @@ inline std::vector<SettingInfo> getSettingsList(const SdCardFontRegistry* regist
   }
   // Interface Text Size applies only to a TTF interface font. UI-only: the stored value stays.
   if (!uitextsize::textSizeRowVisible()) {
-    v.erase(std::remove_if(v.begin(), v.end(), [](const SettingInfo& s) { return s.nameId == StrId::STR_UI_TEXT_SIZE; }),
-            v.end());
+    v.erase(
+        std::remove_if(v.begin(), v.end(), [](const SettingInfo& s) { return s.nameId == StrId::STR_UI_TEXT_SIZE; }),
+        v.end());
   }
   // Clock settings need the RTC, as on the device (ClockSettingsActivity).
   if (!halClock.isAvailable()) {
