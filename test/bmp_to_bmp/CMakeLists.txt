@@ -1,4 +1,4 @@
-add_executable(BmpToBmpTest BmpToBmpTest.cpp
+add_executable(BmpToBmpTest BmpToBmpTest.cpp BitmapReadAheadTest.cpp
   ${REPO_ROOT}/lib/BmpToBmpConverter/BmpToBmpConverter.cpp
   ${REPO_ROOT}/lib/GfxRenderer/Bitmap.cpp
   ${REPO_ROOT}/lib/GfxRenderer/BitmapHelpers.cpp)
