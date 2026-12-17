@@ -8,7 +8,9 @@ Covers v0.9.0..182723d (perf/tier2-2.1.0):
 - #208 Tier 1 reader performance, closes #199, #201-#207 (merged)
 - #217 Tier 2 images, covers, sleep and library, closes #209-#216 (merged)
 - #228 TTF fonts and touch fixes (merged)
-- #235 Interface font on the SD card, closes #229-#234 (open)
+- #235 Interface font on the SD card, closes #229-#234 (merged)
+- #237 Week starts on setting (merged)
+- #238 Currency setting for Expenses, closes #193 (open)
 To append later: git log --first-parent --oneline 182723d..main
 
 Not checked on a Sticky yet, so confirm before release:
@@ -22,10 +24,16 @@ Not checked on a Sticky yet, so confirm before release:
 - the ESP32-S3 image kernels have only been built, never run on the device
 - Interface Font: pick DejaVuSans/Ubuntu on a Sticky, change Interface Text Size, remove the font file and reboot, Hebrew/Arabic file names, web Settings page
 - touch after the GT911 fixes
+- Currency: pick USD, add 4.50 on the keypad and on the web page, check Summary cards with long amounts, change the currency and confirm old Expenses keep their own symbol
+- Week starts on: the Month calendar, Summary and Habits after changing it, with the clock not set
 -->
 ## Flyleaf X.Y.Z
 
 Less waiting: pages, books, Home covers, images, the library and the sleep screen all load faster. This release brings in the speed work from CrossPoint 2.1.0 and an updated display and SD card driver.
+
+### New
+- **Currency for Expenses:** pick your currency in Settings → General → Currency (30 to choose from, rupiah stays the default). Amounts can have cents where the currency uses them: the keypad gets a . key, and the Expenses web page takes decimals too. Each Expense keeps the currency it was saved in, and changing the setting never changes saved Expenses. Totals, Summary and the calendar add up only the selected currency and show "+N in other currencies" when others exist.
+- **Week starts on:** choose Monday, Sunday or Saturday for the calendars. It works without the clock being set.
 
 ### Improved
 - **Page turns:** pages with grey text (antialiasing) draw both grey shades in one pass, so they appear sooner. Pages with images draw as before.
@@ -51,6 +59,8 @@ Less waiting: pages, books, Home covers, images, the library and the sleep scree
 - **OPDS logins:** your OPDS username and password are only sent to the catalog server you set up. A download, licence or cover from another server gets no login, the same as CrossPoint 2.1.0. If a catalog keeps its books on another server that needs the login, those downloads now fail.
 - **Wi-Fi and SD card:** Wi-Fi transmit power is capped at 17 dBm and the SD card runs at 20 MHz, the same as Seeed's own firmware.
 - A book whose cover couldn't be made is tried again after a restart.
+- Expenses in a currency other than rupiah are stored in the smallest unit (4.50 USD is saved as 450). Going back to an older version would read them as rupiah, so stay on this version if you use another currency.
+- Thai baht, UAE dirham and Saudi riyal show their code (THB, AED, SAR) because the font has no symbol for them.
 - Large and Small interface text now need a font on the SD card; without one they show at Normal.
 - Your Tasks, Habits, Expenses, Pomodoro Presets and reading stats carry over from 0.9.
 
