@@ -1,5 +1,7 @@
 #include <BatteryMonitor.h>
 #include <HalGPIO.h>
+
+#include "DigitalNavScan.h"
 #include <Logging.h>
 #include <PowerManager.h>
 #include <Preferences.h>
@@ -13,6 +15,13 @@
 
 // Global HalGPIO instance
 HalGPIO gpio;
+
+namespace {
+TouchEdgeLatch touchEdgeLatch;
+int8_t touchLatchPin = -1;  // pin the latch is armed on, -1 when disarmed
+
+void IRAM_ATTR onTouchEdge() { touchEdgeLatch.set(); }
+}  // namespace
 
 namespace {
 constexpr char HW_NAMESPACE[] = "cphw";
@@ -146,16 +155,71 @@ bool HalGPIO::wasReleased(uint8_t buttonIndex) const { return inputMgr.wasReleas
 
 bool HalGPIO::wasAnyReleased() const { return inputMgr.wasAnyReleased(); }
 
+// Plain-GPIO nav buttons (Sticky Up/Down) are active-LOW. ADC-ladder boards have none, so they skip the scan.
+static bool digitalNavHeld() {
+  using Style = BoardConfig::InputStyle;
+  const auto& in = BoardConfig::ACTIVE.input;
+  const Style style = BoardConfig::ACTIVE.inputStyle;
+  int8_t pins[6];
+  size_t n = 0;
+  if (style == Style::XteinkAdcLadder) return false;
+  if (style == Style::OnePageAdcLadder) {
+    pins[n++] = in.up;
+    pins[n++] = in.down;
+  } else {
+    if (style != Style::DigitalConfirmBackHold && style != Style::DigitalConfirmPowerHold) {
+      pins[n++] = in.back;
+      pins[n++] = in.confirm;
+    }
+    pins[n++] = in.left;
+    pins[n++] = in.right;
+    pins[n++] = in.up;
+    pins[n++] = in.down;
+  }
+  return digitalnav::anyHeld(pins, n, [](int8_t pin) { return digitalRead(pin) == HIGH; });
+}
+
 bool HalGPIO::rawInputActive() {
   if (inputMgr.isPowerButtonPhysicallyPressed()) return true;
 #if FREEINK_DEVICE_LILYGO
   if (BoardConfig::ACTIVE.board == BoardConfig::Board::LilyGoT5S3 && BoardT5S3::readButton()) return true;
 #endif
+  if (digitalNavHeld()) return true;
   InputManager::ButtonAdcSample g1{}, g2{};
   inputMgr.readButtonAdc(g1, g2);
   // The Xteink ladder idles at the ADC full-scale rail (~4095); every button band sits below 3900.
   constexpr int kIdleRailMin = 4000;
   return (g1.raw >= 0 && g1.raw < kIdleRailMin) || (g2.raw >= 0 && g2.raw < kIdleRailMin);
+}
+
+void HalGPIO::armTouchEdgeLatch() {
+#ifndef SIMULATOR
+  if (touchLatchPin >= 0) return;
+  const int8_t pin = touchWakeIrqPin();
+  if (pin < 0) return;
+  touchEdgeLatch.consume();
+  attachInterrupt(digitalPinToInterrupt(pin), onTouchEdge, touchWakeIrqActiveLow() ? FALLING : RISING);
+  touchLatchPin = pin;
+#endif
+}
+
+void HalGPIO::disarmTouchEdgeLatch() {
+#ifndef SIMULATOR
+  if (touchLatchPin < 0) return;
+  detachInterrupt(digitalPinToInterrupt(touchLatchPin));
+  touchLatchPin = -1;
+#endif
+}
+
+bool HalGPIO::consumeTouchEdge() {
+#ifndef SIMULATOR
+  if (touchLatchPin < 0) return false;
+  const bool edge = touchEdgeLatch.consume();
+  const bool asserted = (digitalRead(touchLatchPin) == HIGH) != touchWakeIrqActiveLow();
+  return edge || asserted;
+#else
+  return false;
+#endif
 }
 
 unsigned long HalGPIO::getHeldTime() const { return inputMgr.getHeldTime(); }

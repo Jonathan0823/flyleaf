@@ -1,5 +1,7 @@
 #include "TtfEpdFont.h"
 
+#include "TtfKerningBudget.h"
+
 #if CROSSPOINT_VECTOR_FONTS
 
 #include <Logging.h>
@@ -172,12 +174,10 @@ void TtfEpdFont::initFace(Face& f) {
     if (!f.ft.setRenderOptions(ro)) {
       LOG_ERR("TTF", "Auto hinting unavailable (FREEINK_FONT_ENABLE_AUTOHINT not compiled)");
     }
-    // GPOS kerning for RESIDENT faces only (they borrow a view into the font
-    // bytes — free). Unlike GSUB, GPOS must stay resident for render-time
-    // pair queries, and a STREAMED face would need an owned DRAM copy exactly
-    // when the C3 is poorest (a font big enough to stream, i.e. CJK, where
-    // Latin pair kerning barely matters). Budget 0 = streamed faces skip it.
-    f.ft.setGposByteBudget(0);
+    // GPOS kerning: every source streams, so each face keeps an owned copy of
+    // GPOS (+ GDEF) in PSRAM up to a ~256 KB budget. Larger tables fall back to
+    // legacy 'kern' kerning without failing. No PSRAM -> budget 0 (no copy).
+    f.ft.setGposByteBudget(ttfkerning::gposBudgetBytes(heap_caps_get_total_size(MALLOC_CAP_SPIRAM) > 0));
     resolveLigatures(f);
   }
   // Caches are NOT pre-reserved: the byte arenas (tiers[].bmp) and the glyph tables
