@@ -16,15 +16,19 @@ FontCacheManager::FontCacheManager(const std::map<int, EpdFontFamily>& fontMap,
 
 void FontCacheManager::setFontDecompressor(FontDecompressor* d) { fontDecompressor_ = d; }
 
-void FontCacheManager::clearCache() {
+void FontCacheManager::clearCache(const bool includeTtf) {
   if (fontDecompressor_) fontDecompressor_->clearCache();
   for (auto& [id, font] : sdCardFonts_) {
     font->clearCache();
   }
 #if CROSSPOINT_VECTOR_FONTS
-  for (auto& [id, font] : ttfFonts_) {
-    if (font) font->clearCache();
+  if (includeTtf) {
+    for (auto& [id, font] : ttfFonts_) {
+      if (font) font->clearCache();
+    }
   }
+#else
+  (void)includeTtf;
 #endif
 }
 
@@ -88,6 +92,18 @@ void FontCacheManager::logStats(const char* label) {
   for (auto& [id, font] : sdCardFonts_) {
     font->logStats(label);
   }
+#if CROSSPOINT_VECTOR_FONTS
+  uint32_t hits = 0;
+  uint32_t misses = 0;
+  for (auto& [id, font] : ttfFonts_) {
+    if (!font) continue;
+    const auto s = font->cacheStats();
+    hits += s.hits;
+    misses += s.misses;
+  }
+  LOG_DBG("FCM", "[%s] TTF glyph cache: %u hits, %u misses (rasterized)", label, static_cast<unsigned>(hits),
+          static_cast<unsigned>(misses));
+#endif
 }
 
 void FontCacheManager::resetStats() {
@@ -95,6 +111,11 @@ void FontCacheManager::resetStats() {
   for (auto& [id, font] : sdCardFonts_) {
     font->resetStats();
   }
+#if CROSSPOINT_VECTOR_FONTS
+  for (auto& [id, font] : ttfFonts_) {
+    if (font) font->resetCacheStats();
+  }
+#endif
 }
 
 bool FontCacheManager::isScanning() const { return scanMode_ == ScanMode::Scanning; }
@@ -168,7 +189,7 @@ void FontCacheManager::recordText(const char* text, int fontId, EpdFontFamily::S
 
 FontCacheManager::PrewarmScope::PrewarmScope(FontCacheManager& manager) : manager_(&manager) {
   manager_->scanMode_ = ScanMode::Scanning;
-  manager_->clearCache();
+  manager_->clearCache(/*includeTtf=*/false);
   manager_->resetStats();
   manager_->scanCodepointCount_ = 0;
   manager_->scanFontCount_ = 0;
@@ -217,7 +238,7 @@ void FontCacheManager::PrewarmScope::endScanAndPrewarm() {
 FontCacheManager::PrewarmScope::~PrewarmScope() {
   if (active_) {
     endScanAndPrewarm();  // no-op if already called
-    manager_->clearCache();
+    manager_->clearCache(/*includeTtf=*/false);
   }
 }
 

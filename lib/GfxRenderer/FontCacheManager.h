@@ -16,7 +16,10 @@ class FontCacheManager {
 
   void setFontDecompressor(FontDecompressor* d);
 
-  void clearCache();
+  // includeTtf=false leaves the TTF glyph caches alone (a render scope must not discard glyphs the
+  // idle prewarm just rasterized); TTF caches then drop only via their retention policy, a size or
+  // font change, or releaseSdFontCaches().
+  void clearCache(bool includeTtf = true);
   // Release every rebuildable font cache while keeping the fonts loaded:
   //   * SD (.cpfont): mini glyph/kern arenas, ligature tables, overflow
   //     rings, advance tables (SdCardFont::releaseResidentCaches).
@@ -26,6 +29,8 @@ class FontCacheManager {
   // web-server + WiFi startup, image decode, dictionary, sleep).
   void releaseSdFontCaches();
   void prewarmCache(int fontId, const char* utf8Text, uint8_t styleMask = 0x0F, bool accumulate = true);
+  // Logs the SD font stats and, with vector fonts, the TTF glyph cache hits and misses summed over every
+  // registered TTF font since the last resetStats(). Call once per page render, never per glyph.
   void logStats(const char* label = "render");
   void resetStats();
 

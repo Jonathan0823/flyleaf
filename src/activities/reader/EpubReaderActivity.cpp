@@ -41,6 +41,7 @@
 #include "KOReaderCredentialStore.h"
 #include "KOReaderSyncActivity.h"
 #include "MappedInputManager.h"
+#include "PrewarmPlanner.h"
 #include "ProgressMapper.h"
 #include "QrDisplayActivity.h"
 #include "QueuedTurns.h"
@@ -424,6 +425,61 @@ bool EpubReaderActivity::anyButtonPressed() const {
   return false;
 }
 
+// Prepares one page ahead in the reading direction per pass. Never while input is active.
+void EpubReaderActivity::idlePrewarmTick() {
+  constexpr unsigned long IDLE_PREWARM_DEBOUNCE_MS = 400;
+  // The render task may reset section (a failed build): read nothing of it until the lock is ours.
+  RenderLock lock(RenderLock::Mode::Try);
+  if (!lock.ownsLock() || !section) return;
+  // The page on screen changed: restart the look-ahead and remember where the reader came from. Tracked before the
+  // other guards so a blocked tick cannot make the next one read the direction wrong.
+  if (prewarmState.spine != currentSpineIndex || prewarmState.page != section->currentPage) {
+    const bool sameSpine = prewarmState.spine == currentSpineIndex;
+    const bool pageSettled = prewarmState.page >= 0 && prewarmState.page < static_cast<int>(section->pageCount);
+    if (sameSpine && !pageSettled) {
+      // Leaving a placeholder page (the last-page jump before the build clamps it): keep the direction.
+    } else if (sameSpine) {
+      prewarmState.prevPage = prewarmState.page;
+    } else {
+      // Turning back from a chapter's first page lands on the previous chapter's end: keep going backward.
+      prewarmState.prevPage = currentSpineIndex == prewarmState.spine - 1 ? prewarm::kFromNextSection : -1;
+    }
+    prewarmState.spine = currentSpineIndex;
+    prewarmState.page = section->currentPage;
+    prewarmState.ahead = 0;
+  }
+  if (section->isBuilding() || !renderer.hasFrameBuffer() || lastRenderCompleteMs == 0 || overlay != Overlay::None) {
+    return;
+  }
+  // TTF glyphs survive renders, so they prepare at once; built-in and .cpfont caches keep the debounce.
+  const bool ttf = renderer.getTtfFonts().count(SETTINGS.getReaderFontId()) > 0;
+  if (!ttf && millis() - lastRenderCompleteMs <= IDLE_PREWARM_DEBOUNCE_MS) return;
+  // Built-in and .cpfont caches are cleared by each prewarm scope, so only the next page is worth preparing.
+  const int nextPage = prewarm::nextPage(prewarmState.page, prewarmState.prevPage, static_cast<int>(section->pageCount),
+                                         prewarmState.ahead, ttf ? prewarm::kLookAhead : 1);
+  if (nextPage == prewarm::kNone) return;
+  // Input first: a closed contact, a pressed button, a queued turn or a finger on the screen.
+  if (buttonContactClosed() || anyButtonPressed() || pendingManualTurn != 0) return;
+  int touchX = 0;
+  int touchY = 0;
+  if (mappedInput.hasTouch() && mappedInput.isScreenTouchHeld(touchX, touchY)) return;
+
+  if (ESP.getFreeHeap() <= RENDER_MIN_FREE_HEAP || ESP.getMaxAllocHeap() <= BACKGROUND_BUILD_MIN_MAX_ALLOC) return;
+  prewarmState.ahead++;
+  HalPowerManager::Lock powerLock;  // keep the CPU at full speed while prewarming
+  if (const auto p = section->loadPage(nextPage)) {
+    if (auto* fcm = renderer.getFontCacheManager()) {
+      const auto t0 = millis();
+      auto scope = fcm->createPrewarmScope();
+      p->render(renderer, SETTINGS.getReaderFontId(), 0, 0);
+      scope.endScanAndPrewarm();
+      LOG_DBG("ERS", "Idle prewarm: page %d in %lums", nextPage, millis() - t0);
+      fcm->logStats("prewarm");
+      fcm->resetStats();
+    }
+  }
+}
+
 void EpubReaderActivity::backgroundBuildTick() {
   RenderLock lock(RenderLock::Mode::Try);
   // Not under an open toolbar or panel: those repaint straight onto the page in the framebuffer.
@@ -674,31 +730,6 @@ void EpubReaderActivity::loop() {
     applyOrientation(ReaderUtils::readerOrientation());
     requestUpdate();
     return;
-  }
-
-  constexpr unsigned long IDLE_PREWARM_DEBOUNCE_MS = 400;
-  {
-    RenderLock lock(RenderLock::Mode::Try);
-    if (lock.ownsLock() && section && !section->isBuilding() && renderer.hasFrameBuffer() &&
-        lastRenderCompleteMs != 0 && millis() - lastRenderCompleteMs > IDLE_PREWARM_DEBOUNCE_MS &&
-        ESP.getFreeHeap() > RENDER_MIN_FREE_HEAP && ESP.getMaxAllocHeap() > BACKGROUND_BUILD_MIN_MAX_ALLOC &&
-        (idlePrewarmSpine != currentSpineIndex || idlePrewarmPage != section->currentPage)) {
-      idlePrewarmSpine = currentSpineIndex;
-      idlePrewarmPage = section->currentPage;
-      HalPowerManager::Lock powerLock;  // keep the CPU at full speed while prewarming
-      const int nextPage = section->currentPage + 1;
-      if (nextPage < static_cast<int>(section->pageCount)) {
-        if (const auto p = section->loadPage(nextPage)) {
-          if (auto* fcm = renderer.getFontCacheManager()) {
-            const auto t0 = millis();
-            auto scope = fcm->createPrewarmScope();
-            p->render(renderer, SETTINGS.getReaderFontId(), 0, 0);
-            scope.endScanAndPrewarm();
-            LOG_DBG("ERS", "Idle prewarm: page %d in %lums", nextPage, millis() - t0);
-          }
-        }
-      }
-    }
   }
 
   {
@@ -1017,6 +1048,7 @@ void EpubReaderActivity::loop() {
   if (!prevTriggered && !nextTriggered) {
     // Nothing to act on in this frame: build more of the chapter.
     backgroundBuildTick();
+    idlePrewarmTick();
     return;
   }
 
@@ -1987,6 +2019,10 @@ void EpubReaderActivity::renderBook() {
     const auto start = millis();
     renderContents(std::move(p), orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft);
     LOG_DBG("ERS", "Rendered page in %dms", millis() - start);
+    if (auto* fcm = renderer.getFontCacheManager()) {
+      fcm->logStats("render");
+      fcm->resetStats();
+    }
     lastRenderCompleteMs = millis();
     markPageRendered();
   }

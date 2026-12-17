@@ -1,5 +1,7 @@
 #include "TtfEpdFont.h"
 
+#include "TtfKerningBudget.h"
+
 #if CROSSPOINT_VECTOR_FONTS
 
 #include <Logging.h>
@@ -104,8 +106,24 @@ void TtfEpdFont::resolveFaces() {
 
 bool TtfEpdFont::load(const uint16_t pointSize, const bool twoBit, const size_t glyphCacheBytes,
                       const uint16_t maxGlyphs) {
+  master_ = nullptr;
+  return loadImpl(pointSize, twoBit, glyphCacheBytes, maxGlyphs);
+}
+
+bool TtfEpdFont::loadSharing(TtfEpdFont& master, const uint16_t pointSize, const bool twoBit,
+                             const size_t glyphCacheBytes, const uint16_t maxGlyphs) {
   loaded_ = false;
-  if (!sources_[Regular].present) return false;
+  // Share the root's faces even if handed another variant.
+  TtfEpdFont* root = master.master_ ? master.master_ : &master;
+  if (root == this || !root->loaded_) return false;
+  master_ = root;
+  return loadImpl(pointSize, twoBit, glyphCacheBytes, maxGlyphs);
+}
+
+bool TtfEpdFont::loadImpl(const uint16_t pointSize, const bool twoBit, const size_t glyphCacheBytes,
+                          const uint16_t maxGlyphs) {
+  loaded_ = false;
+  if (!master_ && !sources_[Regular].present) return false;
   pointSize_ = pointSize;
   // CrossPoint speaks point-size-at-150-DPI (matching the .cpfont converter's
   // FT_Set_Char_Size(size, size, 150, 150)); FreeInkFont speaks pixels. Convert
@@ -115,20 +133,26 @@ bool TtfEpdFont::load(const uint16_t pointSize, const bool twoBit, const size_t 
   // rounded form for the integer-pixel Font API).
   size26_6_ = (static_cast<uint32_t>(pointSize) * FONT_RASTER_DPI * 64u + 36u) / 72u;
   const uint16_t sizePx = static_cast<uint16_t>((size26_6_ + 32u) >> 6);
-  resolveFaces();
+  if (!master_) resolveFaces();
   for (int i = 0; i < 4; ++i) {
     Face& f = faces_[i];
     f.owner = this;
+    f.idx = static_cast<uint8_t>(i);
     f.twoBit = twoBit;
     f.sizePx = sizePx;
-    f.cap = glyphCacheBytes;
-    f.maxGlyphs = maxGlyphs;
+    // Regular face: two-tier when the budget is the full reader budget, else
+    // single. Bold/italic/bold-italic: small single tier (ttfcache::makeBudget).
+    const ttfcache::Budget budget = ttfcache::makeBudget(i == Regular, glyphCacheBytes, maxGlyphs);
+    f.tiers[0].cap = budget.coreBytes;
+    f.tiers[0].maxGlyphs = budget.coreGlyphs;
+    f.tiers[1].cap = budget.overflowBytes;
+    f.tiers[1].maxGlyphs = budget.overflowGlyphs;
+    f.policy.configure(budget);
     f.inited = false;
     f.ready = false;
-    // Flush the glyph/kern caches, not just the arena cursor: faultGlyph
-    // consults the lookup tables before anything else, so entries rasterized
-    // at a previous size would serve stale metrics — and their bitmaps get
-    // overwritten as new-size glyphs refill the arena from offset 0.
+    // A size or family change drops EVERY cached glyph (all tiers) and kerning:
+    // faultGlyph consults the lookup tables before anything else, so entries
+    // rasterized at a previous size would serve stale metrics.
     flushFace(f);
     f.ligPairCount = 0;                  // re-resolved in initFace; stale pairs must not leak
     for (uint32_t& g : f.ligGid) g = 0;  // across a reload with new sources
@@ -143,6 +167,19 @@ bool TtfEpdFont::load(const uint16_t pointSize, const bool twoBit, const size_t 
 void TtfEpdFont::initFace(Face& f) {
   if (f.inited) return;
   f.inited = true;
+  if (master_) {
+    // Borrow: the master owns (and lazily inits) the FreeType face and has
+    // resolved the ligatures; take a copy of its pair table.
+    Face& m = masterFace(f, /*init=*/true);
+    f.ready = m.ready;
+    f.ligPairCount = m.ligPairCount;
+    for (int i = 0; i < 5; ++i) {
+      f.ligGid[i] = m.ligGid[i];
+      f.ligPairs[i] = m.ligPairs[i];
+    }
+    setupFace(f);
+    return;
+  }
   const Source& s = sources_[f.srcIndex];
   if (!s.present) {
     f.ready = false;
@@ -167,17 +204,15 @@ void TtfEpdFont::initFace(Face& f) {
     if (!f.ft.setRenderOptions(ro)) {
       LOG_ERR("TTF", "Auto hinting unavailable (FREEINK_FONT_ENABLE_AUTOHINT not compiled)");
     }
-    // GPOS kerning for RESIDENT faces only (they borrow a view into the font
-    // bytes — free). Unlike GSUB, GPOS must stay resident for render-time
-    // pair queries, and a STREAMED face would need an owned DRAM copy exactly
-    // when the C3 is poorest (a font big enough to stream, i.e. CJK, where
-    // Latin pair kerning barely matters). Budget 0 = streamed faces skip it.
-    f.ft.setGposByteBudget(0);
+    // GPOS kerning: every source streams, so each face keeps an owned copy of
+    // GPOS (+ GDEF) in PSRAM up to a ~256 KB budget. Larger tables fall back to
+    // legacy 'kern' kerning without failing. No PSRAM -> budget 0 (no copy).
+    f.ft.setGposByteBudget(ttfkerning::gposBudgetBytes(heap_caps_get_total_size(MALLOC_CAP_SPIRAM) > 0));
     resolveLigatures(f);
   }
-  // Caches are NOT pre-reserved: the byte arena (f.bmp) and the glyph tables
+  // Caches are NOT pre-reserved: the byte arenas (tiers[].bmp) and the glyph tables
   // grow on demand in faultGlyph and converge on the book's page needs (see the
-  // header's memory note). f.cap is only the hard ceiling that triggers a flush.
+  // header's memory note). The tier caps are only the hard ceilings the retention policy flushes at.
   setupFace(f);
 }
 
@@ -212,7 +247,14 @@ void TtfEpdFont::resolveLigatures(Face& f) {
 void TtfEpdFont::setupFace(Face& f) {
   // Metrics from this face once live, else borrow the (always-live) regular
   // face's — same font/size, so a fine placeholder until this face is faulted.
-  freeink::font::FtFont& src = f.ready ? f.ft : faces_[0].ft;
+  freeink::font::FtFont* srcp;
+  if (master_) {
+    Face& m = masterFace(f, /*init=*/false);
+    srcp = m.ready ? &m.ft : &master_->faces_[0].ft;
+  } else {
+    srcp = f.ready ? &f.ft : &faces_[0].ft;
+  }
+  freeink::font::FtFont& src = *srcp;
   // Fractional-ppem line metrics, rounded once here rather than per-call.
   freeink::font::FtFont::LineMetrics lm;
   int ascent, lineHeight;
@@ -240,18 +282,31 @@ void TtfEpdFont::setupFace(Face& f) {
   f.data.kernHandler = &TtfEpdFont::kernThunk;
 }
 
+void TtfEpdFont::flushCache(GlyphCache& c) {
+  c.glyphs.clear();
+  c.cps.clear();
+  c.slot.clear();
+  c.used = 0;
+}
+
+void TtfEpdFont::releaseCache(GlyphCache& c) {
+  flushCache(c);
+  freeink::font::PsramVector<uint8_t>().swap(c.bmp);
+  freeink::font::PsramVector<EpdGlyph>().swap(c.glyphs);
+  freeink::font::PsramVector<uint32_t>().swap(c.cps);
+  freeink::font::PsramVector<uint16_t>().swap(c.slot);
+}
+
 void TtfEpdFont::flushFace(Face& f) {
-  f.glyphs.clear();
-  f.cps.clear();
-  f.slot.clear();
+  for (GlyphCache& c : f.tiers) flushCache(c);
+  f.policy.clearAll();
   f.kernKeys.clear();
   f.kernVals.clear();
-  f.used = 0;
 }
 
 void TtfEpdFont::clearCache() {
   // Drop cached page glyphs on every inited face but keep the allocations: the
-  // vectors keep capacity (clear() does not free) and f.bmp keeps its buffer, so
+  // vectors keep capacity (clear() does not free) and the arenas keep their buffers, so
   // the next prewarm re-faults into buffers already sized to the book.
   for (Face& f : faces_) {
     if (f.inited) flushFace(f);
@@ -265,10 +320,7 @@ void TtfEpdFont::releaseResidentCaches() {
     // Actually RELEASE the caches (swap-with-empty frees capacity; clear() alone
     // would not).
     flushFace(f);
-    freeink::font::PsramVector<uint8_t>().swap(f.bmp);
-    freeink::font::PsramVector<EpdGlyph>().swap(f.glyphs);
-    freeink::font::PsramVector<uint32_t>().swap(f.cps);
-    freeink::font::PsramVector<uint16_t>().swap(f.slot);
+    for (GlyphCache& c : f.tiers) releaseCache(c);
     freeink::font::PsramVector<uint64_t>().swap(f.kernKeys);
     freeink::font::PsramVector<int8_t>().swap(f.kernVals);
     // Keep the regular face's FreeType face live so coverage()/metrics still
@@ -276,6 +328,11 @@ void TtfEpdFont::releaseResidentCaches() {
     // Shed the lazy bold/italic/bold-italic faces entirely; they re-init on the
     // next glyph fault for that style.
     if (i == 0) continue;
+    if (master_) {
+      f.inited = false;  // borrowed: re-copy from the master on next use, never deinit it
+      f.ready = false;
+      continue;
+    }
     if (f.inited) {
       f.ft.deinit();
       f.inited = false;
@@ -284,17 +341,36 @@ void TtfEpdFont::releaseResidentCaches() {
   }
 }
 
-const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
+TtfEpdFont::Face& TtfEpdFont::masterFace(const Face& f, const bool init) {
+  Face& m = master_->faces_[f.idx];
+  if (init && !m.inited) master_->initFace(m);
+  return m;
+}
+
+freeink::font::FtFont* TtfEpdFont::liveFt(Face& f) {
+  if (!master_) {
+    if (!f.inited) initFace(f);
+    return f.ready ? &f.ft : nullptr;
+  }
+  Face& m = masterFace(f, /*init=*/true);  // the master may have shed this lazy face
+  if (!m.ready) return nullptr;
   if (!f.inited) initFace(f);
-  if (!f.ready) return nullptr;
-  {
-    const auto it = std::lower_bound(f.cps.begin(), f.cps.end(), cp);
-    if (it != f.cps.end() && *it == cp) return &f.glyphs[f.slot[static_cast<size_t>(it - f.cps.begin())]];
+  return &m.ft;
+}
+
+const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
+  freeink::font::FtFont* ft = liveFt(f);
+  if (ft == nullptr) return nullptr;
+  for (GlyphCache& c : f.tiers) {
+    if (const EpdGlyph* hit = findCached(c, cp)) {
+      ++cacheStats_.hits;
+      return hit;
+    }
   }
 
   // Resolve to a glyph ID: cmap first, then the GSUB result for the ligature
   // presentation codepoints (whose glyphs commonly have no cmap entry at all).
-  freeink::font::FtFont::GlyphId gid = f.ft.glyphId(cp);
+  freeink::font::FtFont::GlyphId gid = ft->glyphId(cp);
   if (gid == 0 && cp >= 0xFB00u && cp <= 0xFB04u) gid = f.ligGid[cp - 0xFB00u];
   if (gid == 0 && cp != REPLACEMENT_GLYPH) return nullptr;
 
@@ -303,16 +379,22 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
   // 26.6 advance, which the 12.4 EpdGlyph.advanceX preserves for the
   // renderer's differential rounding — GlyphBitmap.advance is whole pixels.
   const uint32_t size26_6 = f.owner->size26_6_;
+  ++cacheStats_.misses;
   freeink::font::FtFont::GlyphMetrics gm;
-  const bool haveMetrics = f.ft.metricsGlyph26_6(gid, size26_6, gm);
-  const freeink::font::GlyphBitmap* g = f.ft.rasterizeGlyph26_6(gid, size26_6);
+  const bool haveMetrics = ft->metricsGlyph26_6(gid, size26_6, gm);
+  const freeink::font::GlyphBitmap* g = ft->rasterizeGlyph26_6(gid, size26_6);
   uint32_t px = (g && g->pixels) ? static_cast<uint32_t>(g->width) * g->height : 0;
   size_t bytes = px ? (f.twoBit ? (px + 3) / 4 : (px + 7) / 8) : 0;
-  if (bytes > f.cap) {
+  if (bytes > f.policy.maxGlyphBytes()) {
     bytes = 0;
     px = 0;
   }
-  if (f.glyphs.size() >= f.maxGlyphs || f.used + bytes > f.cap) flushFace(f);
+  // The retention policy picks the tier and says whether it must be cleared
+  // first. A full overflow tier clears only itself; the sealed core survives.
+  const ttfcache::Decision decision = f.policy.decide(bytes);
+  f.policy.prepare(decision);
+  GlyphCache& c = f.tiers[static_cast<size_t>(decision.tier)];
+  if (decision.flush) flushCache(c);
 
   // All growth below is exact and heap-checked (see reserveChecked). On a
   // failed grow, ask the memory manager to evict rebuildable caches (render
@@ -322,24 +404,36 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
   // degrades to an advance-only glyph so layout survives.
   static constexpr size_t kTableStep = 64;
   const auto growTables = [&]() {
-    return reserveChecked(f.glyphs, f.glyphs.size() + 1, kTableStep, f.maxGlyphs) &&
-           reserveChecked(f.cps, f.cps.size() + 1, kTableStep, f.maxGlyphs) &&
-           reserveChecked(f.slot, f.slot.size() + 1, kTableStep, f.maxGlyphs);
+    return reserveChecked(c.glyphs, c.glyphs.size() + 1, kTableStep, c.maxGlyphs) &&
+           reserveChecked(c.cps, c.cps.size() + 1, kTableStep, c.maxGlyphs) &&
+           reserveChecked(c.slot, c.slot.size() + 1, kTableStep, c.maxGlyphs);
   };
   const auto evictOthers = [&]() {
+    // A variant also pins its master: releasing the master's lazy faces now
+    // would pull the FreeType face out from under this fault.
+    TtfEpdFont* root = master_ ? master_ : this;
+    const bool rootWasLocked = root->evictionLocked_;
     evictionLocked_ = true;
+    root->evictionLocked_ = true;
     freeink::MemoryManager::instance().ensureFree(16 * 1024);
     evictionLocked_ = false;
+    root->evictionLocked_ = rootWasLocked;
   };
   if (!growTables()) {
     evictOthers();
     if (!growTables()) return nullptr;
   }
-  if (px && !reserveChecked(f.bmp, f.used + bytes, 4096, f.cap)) {
+  // A failed rasterization or arena grow still lays out with the advance, but
+  // stays out of the cache so a later page retries the bitmap. Valid empty
+  // glyphs (spaces) rasterize to a non-null bitmap and are cached as usual.
+  bool retryLater = g == nullptr;
+  const size_t arenaStep = c.cap >= 256 * 1024 ? 32 * 1024 : 4096;
+  if (px && !reserveChecked(c.bmp, c.used + bytes, arenaStep, c.cap)) {
     evictOthers();
-    if (!reserveChecked(f.bmp, f.used + bytes, 4096, f.cap)) {
+    if (!reserveChecked(c.bmp, c.used + bytes, arenaStep, c.cap)) {
       bytes = 0;
       px = 0;
+      retryLater = true;
     }
   }
 
@@ -348,10 +442,10 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
   eg.advanceX = static_cast<uint16_t>(adv12_4 < 0 ? 0 : adv12_4);
   if (px && g && g->pixels) {
     // Grow the byte arena on demand toward the book's page high-water mark.
-    // flush above guarantees f.used + bytes <= f.cap, so this never exceeds the
-    // ceiling; capacity is retained across page turns (clearCache keeps it).
-    if (f.bmp.size() < f.used + bytes) f.bmp.resize(f.used + bytes, 0);
-    uint8_t* dst = f.bmp.data() + f.used;
+    // The policy guarantees c.used + bytes <= c.cap, so this never exceeds the
+    // ceiling; capacity is retained across flushes.
+    if (c.bmp.size() < c.used + bytes) c.bmp.resize(c.used + bytes, 0);
+    uint8_t* dst = c.bmp.data() + c.used;
     for (size_t i = 0; i < bytes; ++i) dst[i] = 0;
     for (uint32_t i = 0; i < px; ++i) {
       const uint8_t a = g->pixels[i];
@@ -375,27 +469,40 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
     // EpdGlyph.top is positive-above (renderer computes screen Y = cursorY - top,
     // matching the .cpfont converter's top = FreeType bitmap_top). Flip the sign.
     eg.top = static_cast<int16_t>(-g->yoff);
-    eg.dataOffset = static_cast<uint32_t>(f.used);
+    eg.dataOffset = static_cast<uint32_t>(c.used);
     eg.dataLength = static_cast<uint16_t>(bytes);
-    f.used += bytes;
+    c.used += bytes;
   } else {
-    eg.dataOffset = static_cast<uint32_t>(f.used);
+    eg.dataOffset = static_cast<uint32_t>(c.used);
     eg.dataLength = 0;
   }
 
-  f.glyphs.push_back(eg);
-  const uint16_t newIdx = static_cast<uint16_t>(f.glyphs.size() - 1);
-  const auto it = std::lower_bound(f.cps.begin(), f.cps.end(), cp);
-  const size_t pos = static_cast<size_t>(it - f.cps.begin());
-  f.cps.insert(it, cp);
-  f.slot.insert(f.slot.begin() + pos, newIdx);
-  return &f.glyphs[newIdx];
+  if (retryLater) {
+    // Advance-only, valid until the next fault (same lifetime as a cache
+    // entry, whose table may move on the next insert).
+    uncachedGlyph_ = eg;
+    return &uncachedGlyph_;
+  }
+  c.glyphs.push_back(eg);
+  f.policy.record(decision.tier, bytes);
+  const uint16_t newIdx = static_cast<uint16_t>(c.glyphs.size() - 1);
+  const auto it = std::lower_bound(c.cps.begin(), c.cps.end(), cp);
+  const size_t pos = static_cast<size_t>(it - c.cps.begin());
+  c.cps.insert(it, cp);
+  c.slot.insert(c.slot.begin() + pos, newIdx);
+  return &c.glyphs[newIdx];
+}
+
+const EpdGlyph* TtfEpdFont::findCached(GlyphCache& c, const uint32_t cp) {
+  const auto it = std::lower_bound(c.cps.begin(), c.cps.end(), cp);
+  if (it != c.cps.end() && *it == cp) return &c.glyphs[c.slot[static_cast<size_t>(it - c.cps.begin())]];
+  return nullptr;
 }
 
 int8_t TtfEpdFont::faultKern(Face& f, const uint32_t leftCp, const uint32_t rightCp) {
   if (leftCp == 0 || rightCp == 0) return 0;
-  if (!f.inited) initFace(f);
-  if (!f.ready) return 0;
+  freeink::font::FtFont* ft = liveFt(f);
+  if (ft == nullptr) return 0;
   const uint64_t key = (uint64_t(leftCp) << 32) | rightCp;
   {
     const auto it = std::lower_bound(f.kernKeys.begin(), f.kernKeys.end(), key);
@@ -404,7 +511,7 @@ int8_t TtfEpdFont::faultKern(Face& f, const uint32_t leftCp, const uint32_t righ
 
   // 26.6 → 4.4 (round-half-away), clamped to the int8 contract (±8px, far
   // beyond any real kern at reader sizes).
-  const int32_t k26 = f.ft.kerning26_6(leftCp, rightCp, f.owner->size26_6_);
+  const int32_t k26 = ft->kerning26_6(leftCp, rightCp, f.owner->size26_6_);
   int32_t k4 = (k26 + (k26 < 0 ? -2 : 2)) / 4;
   if (k4 < -128) k4 = -128;
   if (k4 > 127) k4 = 127;
@@ -440,11 +547,20 @@ int8_t TtfEpdFont::kernThunk(void* ctx, const uint32_t leftCp, const uint32_t ri
 }
 const uint8_t* TtfEpdFont::bitmapThunk(void* ctx, const EpdGlyph* glyph) {
   if (glyph == nullptr || glyph->dataLength == 0) return nullptr;
-  return static_cast<Face*>(ctx)->bmp.data() + glyph->dataOffset;
+  // The glyph lives in whichever tier's glyph table holds this pointer.
+  Face* f = static_cast<Face*>(ctx);
+  const uintptr_t p = reinterpret_cast<uintptr_t>(glyph);
+  for (GlyphCache& c : f->tiers) {
+    const uintptr_t lo = reinterpret_cast<uintptr_t>(c.glyphs.data());
+    const uintptr_t hi = lo + c.glyphs.size() * sizeof(EpdGlyph);
+    if (c.glyphs.size() && p >= lo && p < hi) return c.bmp.data() + glyph->dataOffset;
+  }
+  return nullptr;
 }
 bool TtfEpdFont::coverageThunk(void* ctx, const uint32_t codepoint) {
   // All styles share one file → coverage comes from the always-live regular face.
-  Face& reg = static_cast<Face*>(ctx)->owner->faces_[0];
+  TtfEpdFont* o = static_cast<Face*>(ctx)->owner;
+  Face& reg = o->master_ ? o->master_->faces_[0] : o->faces_[0];
   if (reg.ft.hasGlyph(codepoint)) return true;
   // Ligature presentation codepoints resolvable through GSUB despite no cmap
   // entry (some EPUBs carry literal U+FB01/U+FB02 in their text).
@@ -456,8 +572,7 @@ EpdFontFamily TtfEpdFont::family() const {
 }
 
 bool TtfEpdFont::build(const char* utf8) {
-  if (!loaded_) return false;
-  flushFace(faces_[0]);
+  // No flush: glyphs persist across renders, the retention policy bounds them.
   return addCoverage(utf8);
 }
 bool TtfEpdFont::addCoverage(const char* utf8) {

@@ -60,8 +60,13 @@ class EpubReaderActivity final : public ReaderActivity {
   StrId clippingMessage = StrId::STR_CLIPPING_SAVED;
   unsigned long clippingMessageTime = 0UL;
   bool currentPageBookmarked = false;
-  int idlePrewarmSpine = -1;
-  int idlePrewarmPage = -1;
+  // Idle prewarm look-ahead: the page on screen, where the reader came from, and pages already prepared.
+  struct PrewarmState {
+    int spine = -1;
+    int page = -1;
+    int prevPage = -1;
+    int ahead = 0;
+  } prewarmState;
   unsigned long lastRenderCompleteMs = 0;
   bool bookmarkRemoved = false;
   std::vector<BookmarkEntry> cachedBookmarks;
@@ -155,6 +160,7 @@ class EpubReaderActivity final : public ReaderActivity {
   // back as soon as a button is down, so a short press is seen before more pages are built.
   void backgroundBuildTick();
   bool anyButtonPressed() const;
+  void idlePrewarmTick();
   // A background build failed in this spine. The error would likely recur, so from then on the
   // spine is built only as far as the reader goes; pages from earlier build steps stay readable.
   int backgroundBuildFailedSpine = -1;

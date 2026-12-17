@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include <InputManager.h>
 
+#include "TouchEdgeLatch.h"
+
 // Display SPI pins (custom pins for XteinkX4, not hardware SPI defaults)
 #define EPD_SCLK 8   // SPI Clock
 #define EPD_MOSI 10  // SPI MOSI (Master Out Slave In)
@@ -86,6 +88,13 @@ class HalGPIO {
   // expander key, one I2C read), without going through the debounced state.
   // Cheap enough to call every few ms.
   bool rawInputActive();
+  // Awake-only touch edge latch on the GT911 INT pin, to end the idle nap early. Arm before napping and disarm
+  // after, so it never coexists with the light-sleep wake arming. A no-op when the INT pin is unusable.
+  void armTouchEdgeLatch();
+  void disarmTouchEdgeLatch();
+  // True once per latched edge (a touch already asserted at arm time counts as one). A level-asserted INT does not
+  // keep returning true.
+  bool consumeTouchEdge();
   bool hasTouch() const;
   // Capacitive Home key reported by the touch controller (X4 Pro). The tap
   // event fires on release and excludes a long hold.

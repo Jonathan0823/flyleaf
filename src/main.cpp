@@ -1208,10 +1208,13 @@ void loop() {
       // InputManager commits a press only when two consecutive polls agree, so a
       // press shorter than one 50 ms sleep could land in a single sample and be lost.
       const unsigned long idleStart = millis();
+      // A GT911 INT edge also ends the nap; it only shortens the sleep, touch is still read by the input manager.
+      gpio.armTouchEdgeLatch();
       while (millis() - idleStart < 50) {
         delay(10);
-        if (gpio.rawInputActive()) break;
+        if (gpio.rawInputActive() || gpio.consumeTouchEdge()) break;
       }
+      gpio.disarmTouchEdgeLatch();
     } else {
       // Short delay to prevent tight loop while still being responsive
       delay(10);

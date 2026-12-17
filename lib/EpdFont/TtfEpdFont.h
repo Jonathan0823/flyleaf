@@ -51,6 +51,7 @@
 #include "EpdFont.h"
 #include "EpdFontData.h"
 #include "EpdFontFamily.h"
+#include "TtfGlyphCachePolicy.h"
 
 class TtfEpdFont {
  public:
@@ -67,13 +68,34 @@ class TtfEpdFont {
   // Returns false if the regular source is missing or unparseable.
   bool load(uint16_t pointSize, bool twoBit = true, size_t glyphCacheBytes = 32 * 1024, uint16_t maxGlyphs = 768);
 
+  // Build a size VARIANT that borrows `master`'s FreeType faces and sources
+  // instead of opening its own: only the render size differs (the FtFont API
+  // takes the size per call). The master OWNS the faces; a variant never
+  // deinitializes them. The master must outlive every variant, so destroy
+  // variants first (unload, size change, family change). Glyph caches stay
+  // per-variant. Returns false if the master is not loaded.
+  // LIFETIME CONTRACT: variants (and UI fallbacks) hold a raw pointer to `master`. SdCardFontSystem destroys them,
+  // after unregistering them from the renderer, BEFORE the master unloads or reloads (unloadTtf, size change,
+  // family change). Nothing here keeps the master alive or checks it.
+  bool loadSharing(TtfEpdFont& master, uint16_t pointSize, bool twoBit = true, size_t glyphCacheBytes = 32 * 1024,
+                   uint16_t maxGlyphs = 768);
+
   EpdFontFamily family() const;
 
-  // Per-scope reset (mirrors SdCardFont::clearCache): drop every face's cached
-  // page glyphs but KEEP the allocations (byte arena + vector capacity), so a
-  // page turn re-faults into buffers already sized to the book and stops touching
-  // the allocator once converged. Driven by FontCacheManager::clearCache() /
-  // PrewarmScope, symmetrically with the SD fonts.
+  // Glyph cache lookups since the last resetCacheStats(): a hit is served from a cache tier, a miss
+  // rasterizes. Plain counters (render thread only), read for the once-per-page debug log.
+  struct CacheStats {
+    uint32_t hits = 0;
+    uint32_t misses = 0;
+  };
+  CacheStats cacheStats() const { return cacheStats_; }
+  void resetCacheStats() { cacheStats_ = CacheStats{}; }
+
+  // Explicit full drop: every face's cached glyphs (all tiers) go, but the
+  // allocations (byte arena + vector capacity) are KEPT. NOT called by
+  // PrewarmScope any more: TTF glyphs now persist across renders and leave the
+  // cache only via the retention policy (ttfcache::RetentionPolicy), a size or
+  // font change (load()), or releaseResidentCaches().
   void clearCache();
 
   // Heap-critical teardown (mirrors SdCardFont::releaseResidentCaches): free
@@ -100,13 +122,26 @@ class TtfEpdFont {
     unsigned long fileSize = 0;
   };
 
-  struct Face {
-    TtfEpdFont* owner = nullptr;
-    freeink::font::FtFont ft;
+  // One glyph arena + sorted codepoint -> glyph tables.
+  struct GlyphCache {
     freeink::font::PsramVector<uint8_t> bmp;
     size_t used = 0;
     size_t cap = 0;
     uint16_t maxGlyphs = 0;
+    freeink::font::PsramVector<EpdGlyph> glyphs;
+    freeink::font::PsramVector<uint32_t> cps;
+    freeink::font::PsramVector<uint16_t> slot;
+  };
+
+  struct Face {
+    TtfEpdFont* owner = nullptr;
+    freeink::font::FtFont ft;  // owned face; never initialized on a borrowing variant
+    uint8_t idx = 0;           // style slot (0..3), also the master's face to borrow
+    // Glyph storage. tiers[0] is the core (or only) tier; tiers[1] is the
+    // overflow tier and stays empty on single-tier faces. The policy decides
+    // which tier a new glyph lands in and when a tier is cleared.
+    GlyphCache tiers[2];
+    ttfcache::RetentionPolicy policy;
     bool twoBit = true;
     uint16_t sizePx = 0;
     uint8_t srcIndex = 0;     // which Source this face initializes from
@@ -122,9 +157,6 @@ class TtfEpdFont {
     uint32_t ligGid[5] = {0, 0, 0, 0, 0};
     EpdLigaturePair ligPairs[5] = {};
     uint8_t ligPairCount = 0;
-    freeink::font::PsramVector<EpdGlyph> glyphs;
-    freeink::font::PsramVector<uint32_t> cps;
-    freeink::font::PsramVector<uint16_t> slot;
     // Kern pair cache ((left<<32)|right → 4.4 value), sorted by key. Kerning
     // resolves through FtFont (legacy 'kern' table, then the GPOS 'kern'
     // feature) once per pair, then serves from here — getKerning runs for
@@ -140,19 +172,33 @@ class TtfEpdFont {
   static bool coverageThunk(void* ctx, uint32_t codepoint);
   static int8_t kernThunk(void* ctx, uint32_t leftCp, uint32_t rightCp);
 
-  void resolveFaces();             // map the 4 faces onto the configured sources
+  bool loadImpl(uint16_t pointSize, bool twoBit, size_t glyphCacheBytes, uint16_t maxGlyphs);
+  // The live FreeType face behind `f` (its own, or the master's for a variant),
+  // initializing lazily. nullptr when unavailable.
+  freeink::font::FtFont* liveFt(Face& f);
+  void resolveFaces();  // map the 4 faces onto the configured sources
+  // The master's face for `f`'s style (master_ != nullptr). `init` also runs its lazy init, which the master may
+  // have shed; setupFace passes false so placeholder metrics never force a bold/italic face to load.
+  Face& masterFace(const Face& f, bool init);
   void initFace(Face& f);          // lazy: create the FT face on first use
   void setupFace(Face& f);         // wire data handlers + metrics
   void resolveLigatures(Face& f);  // query GSUB once, build ligGid/ligPairs
   const EpdGlyph* faultGlyph(Face& f, uint32_t codepoint);
   int8_t faultKern(Face& f, uint32_t leftCp, uint32_t rightCp);
   static void flushFace(Face& f);
+  static void flushCache(GlyphCache& c);
+  static void releaseCache(GlyphCache& c);
+  static const EpdGlyph* findCached(GlyphCache& c, uint32_t codepoint);
 
   Source sources_[4];      // indexed by Style role
   Face faces_[4];          // 0=regular 1=bold 2=italic 3=bold-italic
   uint32_t size26_6_ = 0;  // exact 26.6 ppem (pt @150DPI), no whole-pixel rounding
   uint16_t pointSize_ = 0;
   bool loaded_ = false;
+  // Non-null: borrow this root font's faces (variant). Never owned; the root must outlive this font (see loadSharing).
+  TtfEpdFont* master_ = nullptr;
+  CacheStats cacheStats_;
+  EpdGlyph uncachedGlyph_{};  // faultGlyph's advance-only result for a glyph to retry later
   // Set while a glyph fault runs MemoryManager::ensureFree(): the eviction
   // sink calls releaseResidentCaches() on every TTF font, and tearing down
   // the very faces mid-fault would be use-after-free.
