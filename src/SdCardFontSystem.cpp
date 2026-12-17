@@ -15,8 +15,8 @@
 #include <iterator>
 
 #include "CrossPointSettings.h"
-#include "ReaderFontSizes.h"
 #include "InterfaceFont.h"
+#include "ReaderFontSizes.h"
 #include "components/UiTextSize.h"
 #include "fontIds.h"
 
@@ -484,7 +484,7 @@ void SdCardFontSystem::clearTtfUi(GfxRenderer& renderer) {
 // (this, and the resize fast path in loadTtfFamily) clears both first.
 void SdCardFontSystem::unloadTtf(GfxRenderer& renderer) {
   interfacefont::releaseShared(renderer);  // interface faces may borrow ttf_ too
-  clearTtfVariants(renderer);  // they borrow ttf_'s faces: destroy before the master
+  clearTtfVariants(renderer);              // they borrow ttf_'s faces: destroy before the master
   if (ttfFamily_.empty() && ttfFontId_ == 0 && ttfUiIds_.empty()) return;
   clearTtfUi(renderer);
   if (ttfFontId_ != 0) {
@@ -722,7 +722,7 @@ void SdCardFontSystem::loadTtfFamily(const SdCardFontFamilyInfo& family, GfxRend
   ttfPointSize_ = size;
   LOG_DBG("SDFS", "Reader TTF face loaded (heap free %u, max block %u)", (unsigned)ESP.getFreeHeap(),
           (unsigned)ESP.getMaxAllocHeap());
-  setupTtfUiFallbacks(renderer);  // CJK/script UI fallback at the built-in UI sizes
+  setupTtfUiFallbacks(renderer);              // CJK/script UI fallback at the built-in UI sizes
   interfacefont::apply(renderer, registry_);  // share the new master, or move to its own sources
   LOG_DBG("SDFS", "Loaded TTF font: %s @ %upt (id %d)", family.name.c_str(), size, ttfFontId_);
 }

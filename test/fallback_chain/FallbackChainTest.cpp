@@ -1,6 +1,5 @@
-#include <gtest/gtest.h>
-
 #include <FallbackChain.h>
+#include <gtest/gtest.h>
 
 namespace {
 

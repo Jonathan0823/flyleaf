@@ -210,7 +210,9 @@ class GfxRenderer {
   // Removes one primary's CJK fallback only (leaves other ids and the script fallbacks alone).
   void clearFallbackFont(int primaryFontId) { fallbackFontMap_.erase(primaryFontId); }
   // Script fallback tried before the CJK fallback (chain: primary -> script -> CJK).
-  void setScriptFallbackFont(int primaryFontId, int fallbackFontId) { scriptFallbackMap_[primaryFontId] = fallbackFontId; }
+  void setScriptFallbackFont(int primaryFontId, int fallbackFontId) {
+    scriptFallbackMap_[primaryFontId] = fallbackFontId;
+  }
   void clearScriptFallbackFont(int primaryFontId) { scriptFallbackMap_.erase(primaryFontId); }
 
   void setFontVariantProvider(const FontVariantProvider& provider) { fontVariantProvider_ = provider; }

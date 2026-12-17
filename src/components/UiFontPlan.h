@@ -49,7 +49,8 @@ inline constexpr PointSizes tierSizes(uint8_t tier) {
 
 // The interface borrows the reader's faces when both are the same, non-empty vector family.
 inline bool sharesReaderFace(const char* interfaceFamily, const char* readerFamily) {
-  return interfaceFamily && readerFamily && interfaceFamily[0] != '\0' && std::strcmp(interfaceFamily, readerFamily) == 0;
+  return interfaceFamily && readerFamily && interfaceFamily[0] != '\0' &&
+         std::strcmp(interfaceFamily, readerFamily) == 0;
 }
 
 inline constexpr Plan plan(const PlanInput& in) {
