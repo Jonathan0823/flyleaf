@@ -16,4 +16,9 @@ namespace interfacefont {
 // Clears the font cache when the registered faces change.
 void apply(GfxRenderer& renderer, const SdCardFontRegistry& registry);
 
+// Called by the reader font system before its master unloads or reloads: when the interface faces
+// borrow the master (same family), destroys them and shows the built-in faces. Does nothing
+// otherwise. The caller must follow up with apply() once the master is back (or gone).
+void releaseShared(GfxRenderer& renderer);
+
 }  // namespace interfacefont

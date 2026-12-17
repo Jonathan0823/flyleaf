@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstring>
 
 // Pure planner for the interface font: where the interface text comes from, the point sizes of the
 // three interface font ids (small, body, title) and whether the Interface Text Size row is shown.
@@ -44,6 +45,11 @@ inline constexpr PointSizes tierSizes(uint8_t tier) {
     default:  // Normal and out-of-range values
       return {8, 10, 12};
   }
+}
+
+// The interface borrows the reader's faces when both are the same, non-empty vector family.
+inline bool sharesReaderFace(const char* interfaceFamily, const char* readerFamily) {
+  return interfaceFamily && readerFamily && interfaceFamily[0] != '\0' && std::strcmp(interfaceFamily, readerFamily) == 0;
 }
 
 inline constexpr Plan plan(const PlanInput& in) {

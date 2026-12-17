@@ -16,6 +16,7 @@
 
 #include "CrossPointSettings.h"
 #include "ReaderFontSizes.h"
+#include "InterfaceFont.h"
 #include "components/UiTextSize.h"
 #include "fontIds.h"
 
@@ -164,7 +165,10 @@ void SdCardFontSystem::ensureLoaded(GfxRenderer& renderer) {
   }
   // Not on a vector family — ensure any previously-loaded TTF font is released
   // before the pre-rasterized/built-in path below takes over.
-  if (!ttfFamily_.empty()) unloadTtf(renderer);
+  if (!ttfFamily_.empty()) {
+    unloadTtf(renderer);
+    interfacefont::apply(renderer, registry_);  // the interface was borrowing it: move to its own sources
+  }
 #endif
 
   const std::string& currentFamily = manager_.currentFamilyName();
@@ -478,6 +482,7 @@ void SdCardFontSystem::clearTtfUi(GfxRenderer& renderer) {
 // Lifetime contract: variants and UI fallbacks borrow ttf_'s faces, so every path that unloads or reloads ttf_
 // (this, and the resize fast path in loadTtfFamily) clears both first.
 void SdCardFontSystem::unloadTtf(GfxRenderer& renderer) {
+  interfacefont::releaseShared(renderer);  // interface faces may borrow ttf_ too
   clearTtfVariants(renderer);  // they borrow ttf_'s faces: destroy before the master
   if (ttfFamily_.empty() && ttfFontId_ == 0 && ttfUiIds_.empty()) return;
   clearTtfUi(renderer);
@@ -640,6 +645,7 @@ void SdCardFontSystem::loadTtfFamily(const SdCardFontFamilyInfo& family, GfxRend
   if (!registryWasDirty && ttf_ && ttfFamily_ == family.name) {
     clearTtfVariants(renderer);  // their ids derive from the old reader size
     clearTtfUi(renderer);        // borrowers go before the master reloads; rebuilt below
+    interfacefont::releaseShared(renderer);
     renderer.unregisterTtfFont(ttfFontId_);
     renderer.removeFont(ttfFontId_);
     if (ttf_->load(size, /*twoBit=*/true, cacheBytes, maxGlyphs)) {
@@ -649,6 +655,7 @@ void SdCardFontSystem::loadTtfFamily(const SdCardFontFamilyInfo& family, GfxRend
       renderer.registerTtfFont(ttfFontId_, ttf_.get());
       ttfPointSize_ = size;
       setupTtfUiFallbacks(renderer);
+      interfacefont::apply(renderer, registry_);  // re-borrow the reloaded master
       return;
     }
     // Resize failed: fall through to a clean full reload.
@@ -715,6 +722,7 @@ void SdCardFontSystem::loadTtfFamily(const SdCardFontFamilyInfo& family, GfxRend
   LOG_DBG("SDFS", "Reader TTF face loaded (heap free %u, max block %u)", (unsigned)ESP.getFreeHeap(),
           (unsigned)ESP.getMaxAllocHeap());
   setupTtfUiFallbacks(renderer);  // CJK/script UI fallback at the built-in UI sizes
+  interfacefont::apply(renderer, registry_);  // share the new master, or move to its own sources
   LOG_DBG("SDFS", "Loaded TTF font: %s @ %upt (id %d)", family.name.c_str(), size, ttfFontId_);
 }
 
