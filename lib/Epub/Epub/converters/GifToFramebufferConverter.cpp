@@ -92,20 +92,12 @@ void renderCanvasRow(const uint8_t* grayRow, int srcY, GifContext& ctx) {
     const int outXBase = ctx.config->x;
     const bool useDithering = ctx.config->useDithering;
 
+    LevelRowEmitter emitter;
+    emitter.begin(pw, caching ? &cw : nullptr, useDithering, LevelRowEmitter::Quantize::Div85, false, outY, outXBase);
+
     for (int dstX = 0; dstX < ctx.dstWidth; ++dstX) {
       const int outX = outXBase + dstX;
-      if (outX < ctx.screenWidth) {
-        const uint8_t gray = grayRow[srcX];
-        uint8_t ditheredGray;
-        if (useDithering) {
-          ditheredGray = applyBayerDither4Level(gray, outX, outY);
-        } else {
-          ditheredGray = gray / 85;
-          if (ditheredGray > 3) ditheredGray = 3;
-        }
-        pw.writePixel(outX, ditheredGray);
-        if (caching) cw.writePixel(outX, ditheredGray);
-      }
+      if (outX < ctx.screenWidth) emitter.push(grayRow[srcX]);
 
       error += ctx.srcWidth;
       while (error >= ctx.dstWidth) {
@@ -117,6 +109,7 @@ void renderCanvasRow(const uint8_t* grayRow, int srcY, GifContext& ctx) {
         }
       }
     }
+    emitter.flush();
   }
 }
 

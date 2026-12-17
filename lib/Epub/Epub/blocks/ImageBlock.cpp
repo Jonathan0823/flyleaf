@@ -173,12 +173,7 @@ void renderRowsFromPxcSlot(GfxRenderer& renderer, int x, int y) {
     pw.beginRow(y + row);
     int colStart, colEnd;
     pw.bandColRange(x, pxcSlotWidth, colStart, colEnd);
-    for (int col = colStart; col < colEnd; col++) {
-      const int byteIdx = col >> 2;            // col / 4
-      const int bitShift = 6 - (col & 3) * 2;  // MSB first within byte
-      const uint8_t pixelValue = (rowBuffer[byteIdx] >> bitShift) & 0x03;
-      pw.writePixel(x + col, pixelValue);
-    }
+    pw.writePackedRow2(x, rowBuffer, colStart, colEnd);
   }
 }
 
@@ -269,13 +264,7 @@ bool renderFromCache(GfxRenderer& renderer, const std::string& cachePath, int x,
     // the active band; skip the rest instead of unpacking+clipping every pixel.
     int colStart, colEnd;
     pw.bandColRange(x, cachedWidth, colStart, colEnd);
-    for (int col = colStart; col < colEnd; col++) {
-      const int byteIdx = col >> 2;            // col / 4
-      const int bitShift = 6 - (col & 3) * 2;  // MSB first within byte
-      uint8_t pixelValue = (rowBuffer[byteIdx] >> bitShift) & 0x03;
-
-      pw.writePixel(x + col, pixelValue);
-    }
+    pw.writePackedRow2(x, rowBuffer, colStart, colEnd);
   }
 
   free(readBuffer);

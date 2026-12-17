@@ -3,6 +3,7 @@
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
+#include <ImageOps.h>
 #include <Logging.h>
 #include <Memory.h>
 #include <PNGdec.h>
@@ -168,6 +169,12 @@ void convertLineToGray(const uint8_t* pPixels, uint8_t* grayLine, int width, int
       break;
 
     case PNG_PIXEL_TRUECOLOR:
+      if (!hasAlpha) {
+        // No tRNS color to test, so every pixel is opaque.
+        imageops::rgb24ToGraySpan(pPixels, grayLine, static_cast<size_t>(width));
+        if (alphaLine) memset(alphaLine, 255, width);
+        break;
+      }
       for (int x = 0; x < width; x++) {
         const uint8_t* p = &pPixels[x * 3];
         const uint8_t gray = static_cast<uint8_t>((p[0] * 77 + p[1] * 150 + p[2] * 29) >> 8);
@@ -280,9 +287,20 @@ int pngDrawCallback(PNGDRAW* pDraw) {
     int srcX = ctx->cropLeft;
     int error = 0;
 
+    // Rows without an alpha channel write a contiguous run, so they go through
+    // the span writers; alpha rows skip pixels individually and stay per pixel.
+    const bool spanRow = ctx->alphaLineBuffer == nullptr;
+    LevelRowEmitter emitter;
+    if (spanRow) {
+      emitter.begin(pw, caching ? &cw : nullptr, useDithering, LevelRowEmitter::Quantize::Shift6, false, outY,
+                    outXBase);
+    }
+
     for (int dstX = 0; dstX < dstWidth; dstX++) {
       int outX = outXBase + dstX;
-      if (outX < screenWidth) {
+      if (spanRow) {
+        if (outX < screenWidth) emitter.push(ctx->grayLineBuffer[srcX]);
+      } else if (outX < screenWidth) {
         const uint8_t alpha = ctx->alphaLineBuffer ? ctx->alphaLineBuffer[srcX] : 255;
         if (alpha >= 8 && alpha > alphaThreshold4x4(outX, outY)) {
           uint8_t gray = ctx->grayLineBuffer[srcX];
@@ -305,6 +323,7 @@ int pngDrawCallback(PNGDRAW* pDraw) {
         srcX++;
       }
     }
+    if (spanRow) emitter.flush();
   }
 
   return 1;
