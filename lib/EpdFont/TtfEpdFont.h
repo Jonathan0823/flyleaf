@@ -51,6 +51,7 @@
 #include "EpdFont.h"
 #include "EpdFontData.h"
 #include "EpdFontFamily.h"
+#include "TtfGlyphCachePolicy.h"
 
 class TtfEpdFont {
  public:
@@ -69,11 +70,11 @@ class TtfEpdFont {
 
   EpdFontFamily family() const;
 
-  // Per-scope reset (mirrors SdCardFont::clearCache): drop every face's cached
-  // page glyphs but KEEP the allocations (byte arena + vector capacity), so a
-  // page turn re-faults into buffers already sized to the book and stops touching
-  // the allocator once converged. Driven by FontCacheManager::clearCache() /
-  // PrewarmScope, symmetrically with the SD fonts.
+  // Explicit full drop: every face's cached glyphs (all tiers) go, but the
+  // allocations (byte arena + vector capacity) are KEPT. NOT called by
+  // PrewarmScope any more: TTF glyphs now persist across renders and leave the
+  // cache only via the retention policy (ttfcache::RetentionPolicy), a size or
+  // font change (load()), or releaseResidentCaches().
   void clearCache();
 
   // Heap-critical teardown (mirrors SdCardFont::releaseResidentCaches): free
@@ -100,13 +101,25 @@ class TtfEpdFont {
     unsigned long fileSize = 0;
   };
 
-  struct Face {
-    TtfEpdFont* owner = nullptr;
-    freeink::font::FtFont ft;
+  // One glyph arena + sorted codepoint -> glyph tables.
+  struct GlyphCache {
     freeink::font::PsramVector<uint8_t> bmp;
     size_t used = 0;
     size_t cap = 0;
     uint16_t maxGlyphs = 0;
+    freeink::font::PsramVector<EpdGlyph> glyphs;
+    freeink::font::PsramVector<uint32_t> cps;
+    freeink::font::PsramVector<uint16_t> slot;
+  };
+
+  struct Face {
+    TtfEpdFont* owner = nullptr;
+    freeink::font::FtFont ft;
+    // Glyph storage. tiers[0] is the core (or only) tier; tiers[1] is the
+    // overflow tier and stays empty on single-tier faces. The policy decides
+    // which tier a new glyph lands in and when a tier is cleared.
+    GlyphCache tiers[2];
+    ttfcache::RetentionPolicy policy;
     bool twoBit = true;
     uint16_t sizePx = 0;
     uint8_t srcIndex = 0;     // which Source this face initializes from
@@ -122,9 +135,6 @@ class TtfEpdFont {
     uint32_t ligGid[5] = {0, 0, 0, 0, 0};
     EpdLigaturePair ligPairs[5] = {};
     uint8_t ligPairCount = 0;
-    freeink::font::PsramVector<EpdGlyph> glyphs;
-    freeink::font::PsramVector<uint32_t> cps;
-    freeink::font::PsramVector<uint16_t> slot;
     // Kern pair cache ((left<<32)|right → 4.4 value), sorted by key. Kerning
     // resolves through FtFont (legacy 'kern' table, then the GPOS 'kern'
     // feature) once per pair, then serves from here — getKerning runs for
@@ -147,6 +157,9 @@ class TtfEpdFont {
   const EpdGlyph* faultGlyph(Face& f, uint32_t codepoint);
   int8_t faultKern(Face& f, uint32_t leftCp, uint32_t rightCp);
   static void flushFace(Face& f);
+  static void flushCache(GlyphCache& c);
+  static void releaseCache(GlyphCache& c);
+  static const EpdGlyph* findCached(GlyphCache& c, uint32_t codepoint);
 
   Source sources_[4];      // indexed by Style role
   Face faces_[4];          // 0=regular 1=bold 2=italic 3=bold-italic

@@ -16,7 +16,10 @@ class FontCacheManager {
 
   void setFontDecompressor(FontDecompressor* d);
 
-  void clearCache();
+  // includeTtf=false leaves the TTF glyph caches alone (a render scope must not discard glyphs the
+  // idle prewarm just rasterized); TTF caches then drop only via their retention policy, a size or
+  // font change, or releaseSdFontCaches().
+  void clearCache(bool includeTtf = true);
   // Release every rebuildable font cache while keeping the fonts loaded:
   //   * SD (.cpfont): mini glyph/kern arenas, ligature tables, overflow
   //     rings, advance tables (SdCardFont::releaseResidentCaches).

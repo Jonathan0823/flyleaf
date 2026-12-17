@@ -123,14 +123,19 @@ bool TtfEpdFont::load(const uint16_t pointSize, const bool twoBit, const size_t 
     f.owner = this;
     f.twoBit = twoBit;
     f.sizePx = sizePx;
-    f.cap = glyphCacheBytes;
-    f.maxGlyphs = maxGlyphs;
+    // Regular face: two-tier when the budget is the full reader budget, else
+    // single. Bold/italic/bold-italic: small single tier (ttfcache::makeBudget).
+    const ttfcache::Budget budget = ttfcache::makeBudget(i == Regular, glyphCacheBytes, maxGlyphs);
+    f.tiers[0].cap = budget.coreBytes;
+    f.tiers[0].maxGlyphs = budget.coreGlyphs;
+    f.tiers[1].cap = budget.overflowBytes;
+    f.tiers[1].maxGlyphs = budget.overflowGlyphs;
+    f.policy.configure(budget);
     f.inited = false;
     f.ready = false;
-    // Flush the glyph/kern caches, not just the arena cursor: faultGlyph
-    // consults the lookup tables before anything else, so entries rasterized
-    // at a previous size would serve stale metrics — and their bitmaps get
-    // overwritten as new-size glyphs refill the arena from offset 0.
+    // A size or family change drops EVERY cached glyph (all tiers) and kerning:
+    // faultGlyph consults the lookup tables before anything else, so entries
+    // rasterized at a previous size would serve stale metrics.
     flushFace(f);
     f.ligPairCount = 0;                  // re-resolved in initFace; stale pairs must not leak
     for (uint32_t& g : f.ligGid) g = 0;  // across a reload with new sources
@@ -175,9 +180,9 @@ void TtfEpdFont::initFace(Face& f) {
     f.ft.setGposByteBudget(ttfkerning::gposBudgetBytes(heap_caps_get_total_size(MALLOC_CAP_SPIRAM) > 0));
     resolveLigatures(f);
   }
-  // Caches are NOT pre-reserved: the byte arena (f.bmp) and the glyph tables
+  // Caches are NOT pre-reserved: the byte arenas (tiers[].bmp) and the glyph tables
   // grow on demand in faultGlyph and converge on the book's page needs (see the
-  // header's memory note). f.cap is only the hard ceiling that triggers a flush.
+  // header's memory note). the tier caps are only the hard ceilings the retention policy flushes at.
   setupFace(f);
 }
 
@@ -240,18 +245,31 @@ void TtfEpdFont::setupFace(Face& f) {
   f.data.kernHandler = &TtfEpdFont::kernThunk;
 }
 
+void TtfEpdFont::flushCache(GlyphCache& c) {
+  c.glyphs.clear();
+  c.cps.clear();
+  c.slot.clear();
+  c.used = 0;
+}
+
+void TtfEpdFont::releaseCache(GlyphCache& c) {
+  flushCache(c);
+  freeink::font::PsramVector<uint8_t>().swap(c.bmp);
+  freeink::font::PsramVector<EpdGlyph>().swap(c.glyphs);
+  freeink::font::PsramVector<uint32_t>().swap(c.cps);
+  freeink::font::PsramVector<uint16_t>().swap(c.slot);
+}
+
 void TtfEpdFont::flushFace(Face& f) {
-  f.glyphs.clear();
-  f.cps.clear();
-  f.slot.clear();
+  for (GlyphCache& c : f.tiers) flushCache(c);
+  f.policy.clearAll();
   f.kernKeys.clear();
   f.kernVals.clear();
-  f.used = 0;
 }
 
 void TtfEpdFont::clearCache() {
   // Drop cached page glyphs on every inited face but keep the allocations: the
-  // vectors keep capacity (clear() does not free) and f.bmp keeps its buffer, so
+  // vectors keep capacity (clear() does not free) and the arenas keep their buffers, so
   // the next prewarm re-faults into buffers already sized to the book.
   for (Face& f : faces_) {
     if (f.inited) flushFace(f);
@@ -265,10 +283,7 @@ void TtfEpdFont::releaseResidentCaches() {
     // Actually RELEASE the caches (swap-with-empty frees capacity; clear() alone
     // would not).
     flushFace(f);
-    freeink::font::PsramVector<uint8_t>().swap(f.bmp);
-    freeink::font::PsramVector<EpdGlyph>().swap(f.glyphs);
-    freeink::font::PsramVector<uint32_t>().swap(f.cps);
-    freeink::font::PsramVector<uint16_t>().swap(f.slot);
+    for (GlyphCache& c : f.tiers) releaseCache(c);
     freeink::font::PsramVector<uint64_t>().swap(f.kernKeys);
     freeink::font::PsramVector<int8_t>().swap(f.kernVals);
     // Keep the regular face's FreeType face live so coverage()/metrics still
@@ -287,9 +302,8 @@ void TtfEpdFont::releaseResidentCaches() {
 const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
   if (!f.inited) initFace(f);
   if (!f.ready) return nullptr;
-  {
-    const auto it = std::lower_bound(f.cps.begin(), f.cps.end(), cp);
-    if (it != f.cps.end() && *it == cp) return &f.glyphs[f.slot[static_cast<size_t>(it - f.cps.begin())]];
+  for (GlyphCache& c : f.tiers) {
+    if (const EpdGlyph* hit = findCached(c, cp)) return hit;
   }
 
   // Resolve to a glyph ID: cmap first, then the GSUB result for the ligature
@@ -308,11 +322,16 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
   const freeink::font::GlyphBitmap* g = f.ft.rasterizeGlyph26_6(gid, size26_6);
   uint32_t px = (g && g->pixels) ? static_cast<uint32_t>(g->width) * g->height : 0;
   size_t bytes = px ? (f.twoBit ? (px + 3) / 4 : (px + 7) / 8) : 0;
-  if (bytes > f.cap) {
+  if (bytes > f.policy.maxGlyphBytes()) {
     bytes = 0;
     px = 0;
   }
-  if (f.glyphs.size() >= f.maxGlyphs || f.used + bytes > f.cap) flushFace(f);
+  // The retention policy picks the tier and says whether it must be cleared
+  // first. A full overflow tier clears only itself; the sealed core survives.
+  const ttfcache::Decision decision = f.policy.decide(bytes);
+  f.policy.prepare(decision);
+  GlyphCache& c = f.tiers[static_cast<size_t>(decision.tier)];
+  if (decision.flush) flushCache(c);
 
   // All growth below is exact and heap-checked (see reserveChecked). On a
   // failed grow, ask the memory manager to evict rebuildable caches (render
@@ -322,9 +341,9 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
   // degrades to an advance-only glyph so layout survives.
   static constexpr size_t kTableStep = 64;
   const auto growTables = [&]() {
-    return reserveChecked(f.glyphs, f.glyphs.size() + 1, kTableStep, f.maxGlyphs) &&
-           reserveChecked(f.cps, f.cps.size() + 1, kTableStep, f.maxGlyphs) &&
-           reserveChecked(f.slot, f.slot.size() + 1, kTableStep, f.maxGlyphs);
+    return reserveChecked(c.glyphs, c.glyphs.size() + 1, kTableStep, c.maxGlyphs) &&
+           reserveChecked(c.cps, c.cps.size() + 1, kTableStep, c.maxGlyphs) &&
+           reserveChecked(c.slot, c.slot.size() + 1, kTableStep, c.maxGlyphs);
   };
   const auto evictOthers = [&]() {
     evictionLocked_ = true;
@@ -335,9 +354,10 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
     evictOthers();
     if (!growTables()) return nullptr;
   }
-  if (px && !reserveChecked(f.bmp, f.used + bytes, 4096, f.cap)) {
+  const size_t arenaStep = c.cap >= 256 * 1024 ? 32 * 1024 : 4096;
+  if (px && !reserveChecked(c.bmp, c.used + bytes, arenaStep, c.cap)) {
     evictOthers();
-    if (!reserveChecked(f.bmp, f.used + bytes, 4096, f.cap)) {
+    if (!reserveChecked(c.bmp, c.used + bytes, arenaStep, c.cap)) {
       bytes = 0;
       px = 0;
     }
@@ -348,10 +368,10 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
   eg.advanceX = static_cast<uint16_t>(adv12_4 < 0 ? 0 : adv12_4);
   if (px && g && g->pixels) {
     // Grow the byte arena on demand toward the book's page high-water mark.
-    // flush above guarantees f.used + bytes <= f.cap, so this never exceeds the
-    // ceiling; capacity is retained across page turns (clearCache keeps it).
-    if (f.bmp.size() < f.used + bytes) f.bmp.resize(f.used + bytes, 0);
-    uint8_t* dst = f.bmp.data() + f.used;
+    // The policy guarantees c.used + bytes <= c.cap, so this never exceeds the
+    // ceiling; capacity is retained across flushes.
+    if (c.bmp.size() < c.used + bytes) c.bmp.resize(c.used + bytes, 0);
+    uint8_t* dst = c.bmp.data() + c.used;
     for (size_t i = 0; i < bytes; ++i) dst[i] = 0;
     for (uint32_t i = 0; i < px; ++i) {
       const uint8_t a = g->pixels[i];
@@ -375,21 +395,28 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
     // EpdGlyph.top is positive-above (renderer computes screen Y = cursorY - top,
     // matching the .cpfont converter's top = FreeType bitmap_top). Flip the sign.
     eg.top = static_cast<int16_t>(-g->yoff);
-    eg.dataOffset = static_cast<uint32_t>(f.used);
+    eg.dataOffset = static_cast<uint32_t>(c.used);
     eg.dataLength = static_cast<uint16_t>(bytes);
-    f.used += bytes;
+    c.used += bytes;
   } else {
-    eg.dataOffset = static_cast<uint32_t>(f.used);
+    eg.dataOffset = static_cast<uint32_t>(c.used);
     eg.dataLength = 0;
   }
 
-  f.glyphs.push_back(eg);
-  const uint16_t newIdx = static_cast<uint16_t>(f.glyphs.size() - 1);
-  const auto it = std::lower_bound(f.cps.begin(), f.cps.end(), cp);
-  const size_t pos = static_cast<size_t>(it - f.cps.begin());
-  f.cps.insert(it, cp);
-  f.slot.insert(f.slot.begin() + pos, newIdx);
-  return &f.glyphs[newIdx];
+  c.glyphs.push_back(eg);
+  f.policy.record(decision.tier, bytes);
+  const uint16_t newIdx = static_cast<uint16_t>(c.glyphs.size() - 1);
+  const auto it = std::lower_bound(c.cps.begin(), c.cps.end(), cp);
+  const size_t pos = static_cast<size_t>(it - c.cps.begin());
+  c.cps.insert(it, cp);
+  c.slot.insert(c.slot.begin() + pos, newIdx);
+  return &c.glyphs[newIdx];
+}
+
+const EpdGlyph* TtfEpdFont::findCached(GlyphCache& c, const uint32_t cp) {
+  const auto it = std::lower_bound(c.cps.begin(), c.cps.end(), cp);
+  if (it != c.cps.end() && *it == cp) return &c.glyphs[c.slot[static_cast<size_t>(it - c.cps.begin())]];
+  return nullptr;
 }
 
 int8_t TtfEpdFont::faultKern(Face& f, const uint32_t leftCp, const uint32_t rightCp) {
@@ -440,7 +467,15 @@ int8_t TtfEpdFont::kernThunk(void* ctx, const uint32_t leftCp, const uint32_t ri
 }
 const uint8_t* TtfEpdFont::bitmapThunk(void* ctx, const EpdGlyph* glyph) {
   if (glyph == nullptr || glyph->dataLength == 0) return nullptr;
-  return static_cast<Face*>(ctx)->bmp.data() + glyph->dataOffset;
+  // The glyph lives in whichever tier's glyph table holds this pointer.
+  Face* f = static_cast<Face*>(ctx);
+  const uintptr_t p = reinterpret_cast<uintptr_t>(glyph);
+  for (GlyphCache& c : f->tiers) {
+    const uintptr_t lo = reinterpret_cast<uintptr_t>(c.glyphs.data());
+    const uintptr_t hi = lo + c.glyphs.size() * sizeof(EpdGlyph);
+    if (c.glyphs.size() && p >= lo && p < hi) return c.bmp.data() + glyph->dataOffset;
+  }
+  return nullptr;
 }
 bool TtfEpdFont::coverageThunk(void* ctx, const uint32_t codepoint) {
   // All styles share one file → coverage comes from the always-live regular face.
@@ -456,8 +491,7 @@ EpdFontFamily TtfEpdFont::family() const {
 }
 
 bool TtfEpdFont::build(const char* utf8) {
-  if (!loaded_) return false;
-  flushFace(faces_[0]);
+  // No flush: glyphs persist across renders, the retention policy bounds them.
   return addCoverage(utf8);
 }
 bool TtfEpdFont::addCoverage(const char* utf8) {
