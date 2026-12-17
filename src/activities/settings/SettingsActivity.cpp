@@ -84,8 +84,9 @@ SettingsSection sectionFor(const SettingInfo& setting) {
   return SettingsSection::End;
 }
 
-// Device-only action rows added per section, beyond the shared list.
-constexpr size_t EXTRA_ROWS_PER_SECTION = 8;
+// Device-only action rows added per section, beyond the shared list. General has the most: Language, Keyboard layouts,
+// Currency, Clock, Check for updates, SD firmware update and About.
+constexpr size_t EXTRA_ROWS_PER_SECTION = 7;
 }  // namespace
 
 void SettingsActivity::rebuildSettings() {

@@ -48,8 +48,6 @@ DayCheck checkDay(int64_t day, int64_t today) {
   return day < oldest ? DayCheck::TooOld : DayCheck::Ok;
 }
 
-std::string formatRupiah(int64_t amount) { return formatAmount(amount, kDefaultCurrency); }
-
 std::string newExpenseLine(std::string_view id, int64_t now, int64_t amount, std::string_view category,
                            std::string_view note, int64_t at, int64_t day, std::string_view currency) {
   if (!currencyCodeValid(currency)) currency = kDefaultCurrency;
@@ -100,19 +98,19 @@ bool parseExpense(std::string_view line, Expense& out, bool* outOfMemory) {
 
 int64_t monthTotal(std::span<const Expense> expenses, std::string_view currency) {
   return std::accumulate(expenses.begin(), expenses.end(), int64_t{0}, [currency](int64_t sum, const Expense& e) {
-    return std::string_view(e.cur) == currency ? sum + e.amount : sum;
+    return currencyOf(e) == currency ? sum + e.amount : sum;
   });
 }
 
 int64_t dayTotal(std::span<const Expense> expenses, int64_t day, std::string_view currency) {
   return std::accumulate(expenses.begin(), expenses.end(), int64_t{0}, [day, currency](int64_t sum, const Expense& e) {
-    return e.day == day && std::string_view(e.cur) == currency ? sum + e.amount : sum;
+    return e.day == day && currencyOf(e) == currency ? sum + e.amount : sum;
   });
 }
 
 int countOtherCurrency(std::span<const Expense> expenses, std::string_view currency) {
   return static_cast<int>(std::count_if(expenses.begin(), expenses.end(),
-                                        [currency](const Expense& e) { return std::string_view(e.cur) != currency; }));
+                                        [currency](const Expense& e) { return currencyOf(e) != currency; }));
 }
 
 }  // namespace expenses

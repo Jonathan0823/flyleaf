@@ -54,7 +54,7 @@ void ExpenseEntryActivity::onEnter() {
   Activity::onEnter();
   step = mode == Mode::EditCategory ? Step::Category : Step::Amount;
   // New Expenses use the setting; editing keeps the record's own currency.
-  entry = expenses::AmountEntry{mode == Mode::Add ? selectedCurrency() : recordCurrency()};
+  entry = expenses::AmountEntry{mode == Mode::Add ? selectedCurrency() : expenses::currencyOf(editing)};
   if (mode != Mode::Add) seedEntry();
   highlight = 0;
   highlightShown = !mappedInput.hasTouch();  // touch boards: hidden until a button press
@@ -164,10 +164,6 @@ void ExpenseEntryActivity::pressKey(int value) {
   requestUpdate();
 }
 
-std::string_view ExpenseEntryActivity::recordCurrency() const {
-  return std::string_view(editing.cur, strnlen(editing.cur, sizeof(editing.cur)));
-}
-
 const char* ExpenseEntryActivity::padLabel(const int index) const {
   return index == kThousandsPad && entry.decimals() > 0 ? "." : kPadLabels[index];
 }
@@ -178,7 +174,7 @@ int ExpenseEntryActivity::padValue(const int index) const {
 
 // Types the saved amount (minor units) into the pad: "4.5" for 450 cents, "25000" for rupiah.
 void ExpenseEntryActivity::seedEntry() {
-  const int64_t perMajor = expenses::minorPerMajor(recordCurrency());
+  const int64_t perMajor = expenses::minorPerMajor(expenses::currencyOf(editing));
   const int64_t amount = std::max<int64_t>(editing.amount, 0);
   for (const char c : std::to_string(amount / perMajor)) entry.digit(c - '0');
   int64_t fraction = amount % perMajor;

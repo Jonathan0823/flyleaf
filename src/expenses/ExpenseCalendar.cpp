@@ -18,7 +18,7 @@ void MonthSpend::build(std::span<const Expense> items, const int64_t firstDay, c
   for (const Expense& e : items) {
     const int64_t offset = e.day - firstDay;
     if (offset < 0 || offset >= length_) continue;
-    if (std::string_view(e.cur) != currency) {
+    if (currencyOf(e) != currency) {
       ++others_;
       continue;
     }

@@ -142,7 +142,7 @@ std::string expenseJson(const Expense& e) {
   records::LineWriter w;
   w.str("id", std::string_view(e.id))
       .num("amount", e.amount)
-      .str("cur", std::string_view(e.cur))
+      .str("cur", currencyOf(e))
       .raw("fmt", currencyJson(e.cur))
       .str("cat", std::string_view(e.category.data(), e.category.size()))
       .str("note", std::string_view(e.note.data(), e.note.size()))

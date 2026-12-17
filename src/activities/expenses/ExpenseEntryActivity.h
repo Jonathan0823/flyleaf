@@ -47,7 +47,6 @@ class ExpenseEntryActivity final : public Activity, private UiAppHost {
   static constexpr int kKeyPoint = 102;        // the decimal point, in place of "000" for a currency with decimals
   static constexpr int kNextIndex = kPadKeys;  // the Next button follows the keys in the highlight order
 
-  std::string_view recordCurrency() const;  // the edited Expense's own currency
   const char* padLabel(int index) const;
   int padValue(int index) const;
   void seedEntry();  // types the edited Expense's amount into the pad

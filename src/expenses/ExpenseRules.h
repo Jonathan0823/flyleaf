@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstring>
 #include <span>
 #include <string>
 #include <string_view>
@@ -38,6 +39,9 @@ struct Expense {
   uint32_t rev = 1;  // goes up by one on every change (docs/adr/0001)
 };
 
+// The currency an Expense was saved in: its "cur" as text (never longer than the buffer, whatever the record held).
+inline std::string_view currencyOf(const Expense& e) { return std::string_view(e.cur, strnlen(e.cur, sizeof(e.cur))); }
+
 bool amountValid(int64_t amount);
 
 // A copy of the plain members (id, amount, times, Day, version, rev); Category and note are left empty, so nothing
@@ -52,9 +56,6 @@ std::string cleanNote(std::string_view note);
 enum class DayCheck : uint8_t { Ok, Future, TooOld };
 // Today or earlier, and no further back than the same date twelve months ago (29 Feb falls back to 28 Feb).
 DayCheck checkDay(int64_t day, int64_t today);
-
-// "Rp 25.000": formatAmount(amount, "IDR"). Kept for old callers; new code uses formatAmount (Currency.h).
-std::string formatRupiah(int64_t amount);
 
 // `category` and `note` must already be cleaned; an empty note is left out. `currency` is written as "cur" and must
 // pass currencyCodeValid (anything else is written as IDR).

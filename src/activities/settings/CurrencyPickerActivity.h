@@ -1,5 +1,5 @@
 #pragma once
-#include <vector>
+#include <memory>
 
 #include "activities/UiListActivity.h"
 
@@ -17,5 +17,6 @@ class CurrencyPickerActivity final : public UiListActivity {
   void activateIndex(int index) override;
   const char* headerTitle() const override;
 
-  std::vector<freeink::ui::ListItem> rowItems_;
+  std::unique_ptr<freeink::ui::ListItem[]> rowItems_;  // null (and rowCount_ 0) when allocation failed
+  size_t rowCount_ = 0;
 };

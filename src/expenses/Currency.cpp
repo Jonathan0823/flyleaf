@@ -71,7 +71,8 @@ struct Out {
 
 // The digits of the whole part with the thousands separator, then the fraction.
 void putNumber(Out& out, int64_t amount, const Currency* cur, int decimals, int fractionShown, bool mark) {
-  const uint64_t magnitude = amount < 0 ? static_cast<uint64_t>(-amount) : static_cast<uint64_t>(amount);
+  // Negate in unsigned arithmetic: -INT64_MIN overflows a signed value.
+  const uint64_t magnitude = amount < 0 ? 0 - static_cast<uint64_t>(amount) : static_cast<uint64_t>(amount);
   const uint64_t scale = static_cast<uint64_t>(pow10(decimals));
   const uint64_t whole = magnitude / scale;
   const uint64_t fraction = magnitude % scale;

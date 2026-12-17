@@ -43,11 +43,6 @@ void fillShade(const GfxRenderer& renderer, int x, int y, int w, int h, int leve
   if (level == 3) renderer.fillRect(x, y, w, h, true);
 }
 
-// The currency an Expense was saved in (its own "cur", whatever the setting is now).
-std::string_view currencyOf(const expenses::Expense& e) {
-  return std::string_view(e.cur, strnlen(e.cur, sizeof(e.cur)));
-}
-
 }  // namespace
 
 ExpensesActivity::ExpensesActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
@@ -177,7 +172,7 @@ void ExpensesActivity::refreshTexts() {
   const int others = month.countOther(currency);
   if (others > 0) {
     char note[40];
-    snprintf(note, sizeof(note), tr(STR_EXPENSES_OTHER_CURRENCIES), others);
+    formatOtherCurrencies(note, sizeof(note), others);
     snprintf(text.monthLabel, sizeof(text.monthLabel), "%s  %s", tr(STR_EXPENSES_MONTH), note);
   } else {
     snprintf(text.monthLabel, sizeof(text.monthLabel), "%s", tr(STR_EXPENSES_MONTH));
@@ -187,7 +182,9 @@ void ExpensesActivity::refreshTexts() {
     if (amount > 0)
       snprintf(text.cell[dom], sizeof(text.cell[dom]), "%s", expenses::shortAmount(amount, decimals).c_str());
   }
-  expenses::formatAmount(text.dayTotal, month.totalOn(selectedDay, currency), currency);
+  // A Day whose Expenses are all in other currencies has no total in this one: show none rather than a zero.
+  const int64_t dayTotal = month.totalOn(selectedDay, currency);
+  if (dayTotal > 0 || dayCount() == 0) expenses::formatAmount(text.dayTotal, dayTotal, currency);
   const std::string due = taskDueText(selectedDay, day);
   if (selectedDay == day.today) {
     snprintf(text.heading, sizeof(text.heading), "%s  (%s)", due.c_str(), tr(STR_TASKS_TODAY));
@@ -459,7 +456,7 @@ bool ExpensesActivity::handleSwipe() {
 void ExpensesActivity::openRow(const int n) {
   const expenses::Expense* row = nthOfDay(n);
   if (row == nullptr) return;
-  const std::string title = expenses::formatAmount(row->amount, currencyOf(*row)) + "  " +
+  const std::string title = expenses::formatAmount(row->amount, expenses::currencyOf(*row)) + "  " +
                             std::string(row->category.data(), row->category.size());
   showExpenseMenu(expenses::withoutText(*row), title);  // a copy: the menu outlives a reload
 }
@@ -1026,7 +1023,7 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
         char amountText[40];
         char label[96];
         char fittedLabel[96];
-        expenses::formatAmount(amountText, e->amount, currencyOf(*e));
+        expenses::formatAmount(amountText, e->amount, expenses::currencyOf(*e));
         snprintf(label, sizeof(label), "%s  %.*s", amountText, static_cast<int>(e->category.size()),
                  e->category.data());
         flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::REGULAR, label, l.listW, fittedLabel,

@@ -57,7 +57,6 @@ TEST(FormatAmount, ZeroDecimalSymbolBeforeWithDotThousands) {  // IDR
   EXPECT_EQ(formatAmount(1'234'567, "IDR"), "Rp 1.234.567");
   EXPECT_EQ(formatAmount(999'999'999, "IDR"), "Rp 999.999.999");
   EXPECT_EQ(formatAmount(-25000, "IDR"), "-Rp 25.000");
-  EXPECT_EQ(formatRupiah(25000), "Rp 25.000");  // the old name still agrees
 }
 
 TEST(FormatAmount, ZeroDecimalSymbolBeforeWithCommaThousands) {  // JPY
@@ -195,6 +194,10 @@ TEST(ParseAmount, RoundTripsWithFormat) {
   }
 }
 
+TEST(Currency, MostNegativeAmountDoesNotOverflow) {
+  EXPECT_EQ(formatAmount(INT64_MIN, "IDR"), "-Rp 9.223.372.036.854.775.808");
+}
+
 TEST(Currency, JsonDescribesHowToFormat) {
   EXPECT_EQ(currencyJson("USD"),
             "{\"code\":\"USD\",\"symbol\":\"$\",\"after\":false,\"space\":false,\"thousands\":\",\",\"decimal\":\".\","
@@ -207,8 +210,11 @@ TEST(Currency, JsonDescribesHowToFormat) {
             "\"decimals\":0}");
 }
 
-// The interface font covers U+0020-007E, U+00A0-017F and the currency signs U+20A0-20C0. A symbol outside those
-// would draw as a blank box, so such a currency must use its ISO code as the symbol.
+// A symbol the interface font cannot draw would show as a blank box, so such a currency must use its ISO code as the
+// symbol. The intervals are copied from the generated interface faces (lib/EpdFont/builtinFonts/notoui_*.h, built by
+// lib/EpdFont/scripts/convert-builtin-fonts.sh ui_face; fontconvert.py keeps only code points some face in the stack
+// has): { 0x20, 0x7E }, { 0xA0, 0x17F } and { 0x20A0, 0x20C0 } in every one of them (e.g. notoui_10_regularIntervals).
+// U+0E3F (THB), the Arabic dirham and riyal signs are not among them, so THB, AED and SAR use their codes.
 TEST(Currency, EverySymbolHasAGlyphInTheInterfaceFont) {
   auto covered = [](uint32_t cp) {
     return (cp >= 0x20 && cp <= 0x7E) || (cp >= 0xA0 && cp <= 0x17F) || (cp >= 0x20A0 && cp <= 0x20C0);

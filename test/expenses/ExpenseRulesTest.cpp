@@ -102,11 +102,11 @@ TEST(ExpenseDay, LimitsHoldOnTheLastDayOfAMonth) {
 }
 
 TEST(ExpenseFormat, ShowsRupiahWithDotSeparators) {
-  EXPECT_EQ(formatRupiah(0), "Rp 0");
-  EXPECT_EQ(formatRupiah(999), "Rp 999");
-  EXPECT_EQ(formatRupiah(25000), "Rp 25.000");
-  EXPECT_EQ(formatRupiah(1'234'567), "Rp 1.234.567");
-  EXPECT_EQ(formatRupiah(999'999'999), "Rp 999.999.999");
+  EXPECT_EQ(formatAmount(0, "IDR"), "Rp 0");
+  EXPECT_EQ(formatAmount(999, "IDR"), "Rp 999");
+  EXPECT_EQ(formatAmount(25000, "IDR"), "Rp 25.000");
+  EXPECT_EQ(formatAmount(1'234'567, "IDR"), "Rp 1.234.567");
+  EXPECT_EQ(formatAmount(999'999'999, "IDR"), "Rp 999.999.999");
 }
 
 TEST(ExpenseTotals, SumTheMonthAndOneDay) {

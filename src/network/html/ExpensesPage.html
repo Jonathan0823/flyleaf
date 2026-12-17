@@ -55,7 +55,7 @@
     <dialog class="ledger-sheet" id="e-sheet" aria-labelledby="e-sheet-title">
       <form id="e-form">
         <h3 id="e-sheet-title">Add an Expense</h3>
-        <input type="number" id="e-amount" min="1" max="999999999" step="1" inputmode="numeric" placeholder="Amount" aria-label="Amount" required />
+        <input type="number" id="e-amount" step="any" inputmode="numeric" placeholder="Amount" aria-label="Amount" required />
         <select id="e-cat" aria-label="Category"></select>
         <input type="text" id="e-note" maxlength="80" placeholder="Note (optional)" aria-label="Note" />
         <input type="date" id="e-day" aria-label="Day" />
@@ -191,7 +191,7 @@
       var sp = f.space ? ' ' : '';
       return (neg ? '-' : '') + (f.after ? s + sp + f.symbol : f.symbol + sp + s);
     }
-    // Typed amount ("4.5", "25000") to minor units, or 0 when it is not 1..999999999 with at most f.decimals fraction digits.
+    // Typed amount ("4.5", "25000") to minor units, or 0 when it is not 1..999999999 minor units (the device's cap) with at most f.decimals fraction digits.
     function parseMinor(text, f) {
       var m = /^(\d*)(?:\.(\d*))?$/.exec(text.trim());
       if (!m || (m[1] + (m[2] || '')) === '' || m[1].length > 10 || (m[2] || '').length > f.decimals) return 0;
@@ -357,7 +357,9 @@
         var left = el('span', '', dayLabel(d));
         left.appendChild(el('small', '', String(byDay[d].length)));
         head.appendChild(left);
-        head.appendChild(el('span', 'num', fmtAmount(byDay[d].filter(inCurrency).reduce(function (a, x) { return a + x.amount; }, 0), curFmt)));
+        // Only the selected currency is added; a Day with Expenses in other currencies alone has no total to show.
+        var dayTotal = byDay[d].filter(inCurrency).reduce(function (a, x) { return a + x.amount; }, 0);
+        head.appendChild(el('span', 'num', dayTotal > 0 ? fmtAmount(dayTotal, curFmt) : ''));
         list.appendChild(head);
         byDay[d].forEach(function (x) { addRow(list, x, m); });
       });
@@ -494,7 +496,6 @@
       $('e-save').textContent = x ? 'Save' : 'Add';
       fillCategoryOptions(x ? x.cat : '');
       var f = x ? fmtOf(x) : curFmt;  // an Expense keeps the currency it was saved in; a new one uses the selected currency
-      $('e-amount').step = f.decimals ? '0.' + '0'.repeat(f.decimals - 1) + '1' : '1';
       $('e-amount').inputMode = f.decimals ? 'decimal' : 'numeric';
       $('e-amount').placeholder = 'Amount (' + f.symbol + ')';
       $('e-amount').setAttribute('aria-label', 'Amount in ' + f.code);

@@ -14,8 +14,7 @@ AmountEntry::AmountEntry(const std::string_view currency) {
 }
 
 bool AmountEntry::fits(const int64_t whole, const int64_t fraction, const int fractionDigits) const {
-  int64_t scale = 1;
-  for (int i = 0; i < decimals_; ++i) scale *= 10;
+  const int64_t scale = minorPerMajor(currency_);
   int64_t fractionMinor = fraction;
   for (int i = fractionDigits; i < decimals_; ++i) fractionMinor *= 10;
   if (whole > kMaxAmount) return false;  // also keeps whole * scale from overflowing
@@ -58,8 +57,7 @@ void AmountEntry::backspace() {
 }
 
 int64_t AmountEntry::value() const {
-  int64_t minor = whole_;
-  for (int i = 0; i < decimals_; ++i) minor *= 10;
+  const int64_t minor = whole_ * minorPerMajor(currency_);
   int64_t fractionMinor = fraction_;
   for (int i = fractionDigits_; i < decimals_; ++i) fractionMinor *= 10;
   return minor + fractionMinor;

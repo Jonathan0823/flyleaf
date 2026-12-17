@@ -19,7 +19,7 @@ bool categoryTotals(std::span<const Expense> items, const int64_t firstDay, cons
                     const std::string_view currency) {
   out.clear();
   for (const Expense& e : items) {
-    if (!inMonth(e, firstDay, length) || std::string_view(e.cur) != currency) continue;
+    if (!inMonth(e, firstDay, length) || currencyOf(e) != currency) continue;
     const std::string_view name(e.category.data(), std::min(e.category.size(), kMaxCategoryBytes));
     auto it =
         std::find_if(out.begin(), out.end(), [&](const CategoryTotal& c) { return std::string_view(c.name) == name; });
@@ -51,7 +51,7 @@ int countIn(std::span<const Expense> items, const int64_t firstDay, const int le
 int countOtherIn(std::span<const Expense> items, const int64_t firstDay, const int length,
                  const std::string_view currency) {
   return static_cast<int>(std::count_if(items.begin(), items.end(), [&](const Expense& e) {
-    return inMonth(e, firstDay, length) && std::string_view(e.cur) != currency;
+    return inMonth(e, firstDay, length) && currencyOf(e) != currency;
   }));
 }
 

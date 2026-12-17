@@ -298,7 +298,10 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
   copyToField(dictionaryName, doc["dictionaryName"] | "", sizeof(dictionaryName));
   // Currency: kept only when well-formed, else the default.
   copyToField(currency, doc["currency"] | "IDR", sizeof(currency));
-  if (!expenses::currencyCodeValid(currency)) copyToField(currency, "IDR", sizeof(currency));
+  if (!expenses::currencyCodeValid(currency)) {
+    LOG_ERR("CPS", "Invalid stored currency '%s', using IDR", currency);
+    setCurrency(expenses::kDefaultCurrency);
+  }
   // Language -- stored as code string for stability across enum reorders.
   if (doc["language"].is<const char*>()) {
     language = static_cast<uint8_t>(I18n::languageFromCode(doc["language"].as<const char*>()));
@@ -395,6 +398,13 @@ void CrossPointSettings::clearSdFontFamily() {
   fontPointSize =
       snapToNearestPointSize(BUILTIN_READER_POINT_SIZES, std::size(BUILTIN_READER_POINT_SIZES), fontPointSize);
   saveToFile();
+}
+
+void CrossPointSettings::setCurrency(const std::string_view code) {
+  const std::string_view valid =
+      expenses::currencyCodeValid(code) ? code : std::string_view(expenses::kDefaultCurrency);
+  memcpy(currency, valid.data(), valid.size());
+  currency[valid.size()] = '\0';
 }
 
 int CrossPointSettings::getReaderFontId() const {

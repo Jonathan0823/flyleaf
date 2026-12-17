@@ -6,6 +6,7 @@
 #include <PersistableStore.h>
 
 #include <cstdint>
+#include <string_view>
 
 #include "util/HomeButtonInput.h"
 
@@ -477,6 +478,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // the only set a built-in family ships — otherwise the settings UI would keep
   // offering a size nothing renders at. Both fields are persisted in one write.
   void clearSdFontFamily();
+  // Sets the Expenses currency to `code` (an ISO code from the table); a code that is not well-formed becomes IDR.
+  void setCurrency(std::string_view code);
 
   // Resolved status-bar composition. Consumers read the spec; only settings
   // editors read the raw fields.

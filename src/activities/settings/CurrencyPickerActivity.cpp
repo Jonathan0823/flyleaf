@@ -2,6 +2,8 @@
 
 #include <GfxRenderer.h>
 #include <I18n.h>
+#include <Logging.h>
+#include <Memory.h>
 
 #include <cstring>
 
@@ -18,7 +20,13 @@ CurrencyPickerActivity::CurrencyPickerActivity(GfxRenderer& renderer, MappedInpu
 void CurrencyPickerActivity::onEnter() {
   UiListActivity::onEnter();
   const size_t count = expenses::currencyCount();
-  rowItems_.resize(count);
+  rowItems_ = makeUniqueNoThrow<freeink::ui::ListItem[]>(count);
+  if (!rowItems_) {
+    LOG_ERR("CURPICK", "OOM: %zu currency rows", count);
+    rowCount_ = 0;
+    return;  // an empty list; Back still leaves
+  }
+  rowCount_ = count;
   for (size_t i = 0; i < count; i++) {
     const expenses::Currency& currency = expenses::currencyAt(i);
     rowItems_[i].label = currency.code;
@@ -31,15 +39,13 @@ void CurrencyPickerActivity::onEnter() {
   nav.reset(active >= 0 ? active : 0);
 }
 
-int CurrencyPickerActivity::listCount() const { return static_cast<int>(expenses::currencyCount()); }
+int CurrencyPickerActivity::listCount() const { return static_cast<int>(rowCount_); }
 
 const char* CurrencyPickerActivity::headerTitle() const { return tr(STR_CURRENCY); }
 
 void CurrencyPickerActivity::activateIndex(const int index) {
   if (index < 0 || index >= listCount()) return;
-  const char* code = expenses::currencyAt(static_cast<size_t>(index)).code;
-  strncpy(SETTINGS.currency, code, sizeof(SETTINGS.currency) - 1);
-  SETTINGS.currency[sizeof(SETTINGS.currency) - 1] = '\0';
+  SETTINGS.setCurrency(expenses::currencyAt(static_cast<size_t>(index)).code);
   SETTINGS.saveToFile();
   finish();
 }
@@ -51,8 +57,8 @@ void CurrencyPickerActivity::buildScreen(UiScreen& screen) {
   screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
 
   fui::ListProps props;
-  props.items = rowItems_.data();
-  props.count = static_cast<uint16_t>(rowItems_.size());
+  props.items = rowItems_.get();
+  props.count = static_cast<uint16_t>(rowCount_);
   props.action = ACTION_ROW;
   props.inputMask = fui::InputTouch;  // physical buttons stay in loop()
   props.valueInset = 8;
