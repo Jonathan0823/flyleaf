@@ -15,10 +15,11 @@ bool inMonth(const Expense& e, const int64_t firstDay, const int length) {
 }
 }  // namespace
 
-bool categoryTotals(std::span<const Expense> items, const int64_t firstDay, const int length, CategoryTotals& out) {
+bool categoryTotals(std::span<const Expense> items, const int64_t firstDay, const int length, CategoryTotals& out,
+                    const std::string_view currency) {
   out.clear();
   for (const Expense& e : items) {
-    if (!inMonth(e, firstDay, length)) continue;
+    if (!inMonth(e, firstDay, length) || currencyOf(e) != currency) continue;
     const std::string_view name(e.category.data(), std::min(e.category.size(), kMaxCategoryBytes));
     auto it =
         std::find_if(out.begin(), out.end(), [&](const CategoryTotal& c) { return std::string_view(c.name) == name; });
@@ -45,6 +46,13 @@ bool categoryTotals(std::span<const Expense> items, const int64_t firstDay, cons
 int countIn(std::span<const Expense> items, const int64_t firstDay, const int length) {
   return static_cast<int>(
       std::count_if(items.begin(), items.end(), [&](const Expense& e) { return inMonth(e, firstDay, length); }));
+}
+
+int countOtherIn(std::span<const Expense> items, const int64_t firstDay, const int length,
+                 const std::string_view currency) {
+  return static_cast<int>(std::count_if(items.begin(), items.end(), [&](const Expense& e) {
+    return inMonth(e, firstDay, length) && currencyOf(e) != currency;
+  }));
 }
 
 int daysElapsed(const int year, const int month, const int64_t today) {

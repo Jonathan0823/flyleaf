@@ -30,6 +30,7 @@ enum class SettingAction {
   TextSettings,
   Plugins,
   KeyboardLayouts,
+  Currency,
   HomeButton,
   About,
 };

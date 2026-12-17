@@ -24,10 +24,16 @@ using CategoryTotals = std::vector<CategoryTotal, records::PsramAllocator<Catego
 // The Expenses of the month starting at `firstDay` and `length` Days long, summed per Category (others are
 // ignored), biggest amount first, equal amounts by name. False when PSRAM ran out: `out` is empty then. Rooms for
 // a new Category are reserved after a probe, so a failed allocation never reaches the container.
-bool categoryTotals(std::span<const Expense> items, int64_t firstDay, int length, CategoryTotals& out);
+// Only Expenses saved in `currency` are summed.
+bool categoryTotals(std::span<const Expense> items, int64_t firstDay, int length, CategoryTotals& out,
+                    std::string_view currency = kDefaultCurrency);
 
-// How many Expenses fall in that month.
+// How many Expenses fall in that month (any currency).
 int countIn(std::span<const Expense> items, int64_t firstDay, int length);
+
+// How many of them are saved in a currency other than `currency`.
+int countOtherIn(std::span<const Expense> items, int64_t firstDay, int length,
+                 std::string_view currency = kDefaultCurrency);
 
 // The Days the per-day average is taken over: up to `today` in its own month, the whole month before it, 0 after.
 int daysElapsed(int year, int month, int64_t today);

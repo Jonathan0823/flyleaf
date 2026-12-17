@@ -6,6 +6,7 @@
 #include <PersistableStore.h>
 
 #include <cstdint>
+#include <string_view>
 
 #include "util/HomeButtonInput.h"
 
@@ -391,6 +392,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   char interfaceFontName[64] = "";
   // Dictionary folder name under /dictionaries (empty = no dictionary)
   char dictionaryName[32] = "";
+  // Currency for Expenses: an ISO 4217 code from the table in src/expenses/Currency.cpp (default IDR). Stored as text
+  // so the table can grow; a code that is not in the table behaves as IDR.
+  char currency[8] = "IDR";
   // Master switch for all SD-card plugin discovery/execution. New installs keep
   // this disabled; settings migration enables it when pre-existing plugin files
   // are found so a firmware update never silently disables an existing setup.
@@ -474,6 +478,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // the only set a built-in family ships — otherwise the settings UI would keep
   // offering a size nothing renders at. Both fields are persisted in one write.
   void clearSdFontFamily();
+  // Sets the Expenses currency to `code` (an ISO code from the table); a code that is not well-formed becomes IDR.
+  void setCurrency(std::string_view code);
 
   // Resolved status-bar composition. Consumers read the spec; only settings
   // editors read the raw fields.

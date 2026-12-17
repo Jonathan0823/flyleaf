@@ -16,6 +16,7 @@
 #include "ReaderLineSpacing.h"
 #include "SettingsList.h"
 #include "components/UiFontSetting.h"
+#include "expenses/Currency.h"
 #include "fontIds.h"
 #include "util/ParagraphIndentMigration.h"
 #include "util/PluginLocations.h"
@@ -108,6 +109,8 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   if (dictionaryName[0] != '\0') {
     doc["dictionaryName"] = dictionaryName;
   }
+  // Currency: ISO code text, managed by CurrencyPickerActivity, so not in SettingsList.
+  doc["currency"] = currency;
   // The displayed option list varies by board, so this setting uses a dynamic
   // display-index mapping and is skipped by the generic persistence loop.
   doc["longPressMenuFunction"] = longPressMenuFunction;
@@ -293,6 +296,12 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
   uifont::loadName(doc, interfaceFontName, sizeof(interfaceFontName));
   // Dictionary folder name — uses dynamic getter/setter in SettingsList, load manually
   copyToField(dictionaryName, doc["dictionaryName"] | "", sizeof(dictionaryName));
+  // Currency: kept only when well-formed, else the default.
+  copyToField(currency, doc["currency"] | "IDR", sizeof(currency));
+  if (!expenses::currencyCodeValid(currency)) {
+    LOG_ERR("CPS", "Invalid stored currency '%s', using IDR", currency);
+    setCurrency(expenses::kDefaultCurrency);
+  }
   // Language -- stored as code string for stability across enum reorders.
   if (doc["language"].is<const char*>()) {
     language = static_cast<uint8_t>(I18n::languageFromCode(doc["language"].as<const char*>()));
@@ -389,6 +398,13 @@ void CrossPointSettings::clearSdFontFamily() {
   fontPointSize =
       snapToNearestPointSize(BUILTIN_READER_POINT_SIZES, std::size(BUILTIN_READER_POINT_SIZES), fontPointSize);
   saveToFile();
+}
+
+void CrossPointSettings::setCurrency(const std::string_view code) {
+  const std::string_view valid =
+      expenses::currencyCodeValid(code) ? code : std::string_view(expenses::kDefaultCurrency);
+  memcpy(currency, valid.data(), valid.size());
+  currency[valid.size()] = '\0';
 }
 
 int CrossPointSettings::getReaderFontId() const {

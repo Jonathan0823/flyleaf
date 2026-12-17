@@ -15,6 +15,7 @@
 #include "ExpenseEntryActivity.h"
 #include "ExpenseSummaryActivity.h"
 #include "MappedInputManager.h"
+#include "SelectedCurrency.h"
 #include "activities/ActivityManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/FlyleafStyle.h"
@@ -40,21 +41,6 @@ void fillShade(const GfxRenderer& renderer, int x, int y, int w, int h, int leve
   if (level == 1) renderer.fillRectDither(x, y, w, h, Color::LightGray);
   if (level == 2) renderer.fillRectDither(x, y, w, h, Color::DarkGray);
   if (level == 3) renderer.fillRect(x, y, w, h, true);
-}
-
-// expenses::formatRupiah into a fixed buffer (no allocation, so a repaint can use it).
-void formatRupiahTo(char* out, const size_t size, const int64_t amount) {
-  if (size == 0) return;
-  char digits[24];
-  snprintf(digits, sizeof(digits), "%lld", static_cast<long long>(amount < 0 ? -amount : amount));
-  const size_t count = strlen(digits);
-  size_t o = 0;
-  for (const char* p = amount < 0 ? "-Rp " : "Rp "; *p != '\0' && o + 1 < size; ++p) out[o++] = *p;
-  for (size_t i = 0; i < count; ++i) {
-    if (i > 0 && (count - i) % 3 == 0 && o + 1 < size) out[o++] = '.';
-    if (o + 1 < size) out[o++] = digits[i];
-  }
-  out[o] = '\0';
 }
 
 }  // namespace
@@ -155,7 +141,7 @@ void ExpensesActivity::reload(const int targetYear, const int targetMonth, const
       int cy = 0, cm = 0, dom = 0;
       tasks::civilOfDay(selectedDay, cy, cm, dom);
       cal.select(dom);
-      spend.build(month.items, cal.firstDay(), cal.length());
+      spend.build(month.items, cal.firstDay(), cal.length(), selectedCurrency());
     }
     const int count = dayCount();
     if (rowSel >= count) rowSel = count - 1;
@@ -176,15 +162,29 @@ void ExpensesActivity::refreshTexts() {
   if (!day.valid || viewYear == 0) return;
   int nowYear = 0, nowMonth = 0, nowDom = 0;
   tasks::civilOfDay(day.today, nowYear, nowMonth, nowDom);
-  formatRupiahTo(text.monthTotal, sizeof(text.monthTotal), month.total());
+  const std::string_view currency = selectedCurrency();
+  const int decimals = expenses::currencyDecimals(currency);
+  expenses::formatAmount(text.monthTotal, month.total(currency), currency);
   if (viewYear == nowYear && viewMonth == nowMonth) {
-    formatRupiahTo(text.todayTotal, sizeof(text.todayTotal), spend.on(nowDom));
+    expenses::formatAmount(text.todayTotal, spend.on(nowDom), currency);
+  }
+  // "Month" plus a note when the month holds Expenses in other currencies (they are never added in).
+  const int others = month.countOther(currency);
+  if (others > 0) {
+    char note[40];
+    formatOtherCurrencies(note, sizeof(note), others);
+    snprintf(text.monthLabel, sizeof(text.monthLabel), "%s  %s", tr(STR_EXPENSES_MONTH), note);
+  } else {
+    snprintf(text.monthLabel, sizeof(text.monthLabel), "%s", tr(STR_EXPENSES_MONTH));
   }
   for (int dom = 1; dom <= cal.length() && dom < 32; ++dom) {
     const int64_t amount = spend.on(dom);
-    if (amount > 0) snprintf(text.cell[dom], sizeof(text.cell[dom]), "%s", expenses::shortAmount(amount).c_str());
+    if (amount > 0)
+      snprintf(text.cell[dom], sizeof(text.cell[dom]), "%s", expenses::shortAmount(amount, decimals).c_str());
   }
-  formatRupiahTo(text.dayTotal, sizeof(text.dayTotal), month.totalOn(selectedDay));
+  // A Day whose Expenses are all in other currencies has no total in this one: show none rather than a zero.
+  const int64_t dayTotal = month.totalOn(selectedDay, currency);
+  if (dayTotal > 0 || dayCount() == 0) expenses::formatAmount(text.dayTotal, dayTotal, currency);
   const std::string due = taskDueText(selectedDay, day);
   if (selectedDay == day.today) {
     snprintf(text.heading, sizeof(text.heading), "%s  (%s)", due.c_str(), tr(STR_TASKS_TODAY));
@@ -456,8 +456,8 @@ bool ExpensesActivity::handleSwipe() {
 void ExpensesActivity::openRow(const int n) {
   const expenses::Expense* row = nthOfDay(n);
   if (row == nullptr) return;
-  const std::string title =
-      expenses::formatRupiah(row->amount) + "  " + std::string(row->category.data(), row->category.size());
+  const std::string title = expenses::formatAmount(row->amount, expenses::currencyOf(*row)) + "  " +
+                            std::string(row->category.data(), row->category.size());
   showExpenseMenu(expenses::withoutText(*row), title);  // a copy: the menu outlives a reload
 }
 
@@ -674,6 +674,7 @@ void ExpensesActivity::showResult(expenses::ExpenseLog::Result result) {
       showMessage(StrId::STR_EXPENSES_NO_MEMORY);
       return;
     case Result::BadAmount:
+    case Result::BadCurrency:
     case Result::BadCategory:
     case Result::NewerSchema:
     case Result::TooLarge:
@@ -859,6 +860,8 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
                             sizeof(fitted.month));
       flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::BOLD, text.todayTotal, todayW, fitted.today,
                             sizeof(fitted.today));
+      flyleafstyle::fitInto(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, text.monthLabel, monthW, fitted.monthLabel,
+                            sizeof(fitted.monthLabel));
       flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::BOLD, text.heading, headingW, fitted.heading,
                             sizeof(fitted.heading));
       fitted.monthW = monthW;
@@ -866,7 +869,7 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
       fitted.headingW = headingW;
       fitted.valid = true;
     }
-    flyleafstyle::labelValue(renderer, l.totalsX, l.totalsY, amountY, tr(STR_EXPENSES_MONTH), fitted.month);
+    flyleafstyle::labelValue(renderer, l.totalsX, l.totalsY, amountY, fitted.monthLabel, fitted.month);
     if (viewingNow) {
       flyleafstyle::labelValue(renderer, l.todayX, l.totalsY, amountY, tr(STR_TASKS_TODAY), fitted.today);
     }
@@ -943,7 +946,7 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
       const char* shown = label;
       int sw = lw;
       if (hasLabel && tw + sw + 12 > bw) {
-        expenses::compactAmount(amount, compact);
+        expenses::compactAmount(amount, compact, decimalsOfCurrency());
         shown = compact;
         sw = renderer.getTextWidth(SMALL_FONT_ID, shown, EpdFontFamily::REGULAR);
       }
@@ -1020,7 +1023,7 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
         char amountText[40];
         char label[96];
         char fittedLabel[96];
-        formatRupiahTo(amountText, sizeof(amountText), e->amount);
+        expenses::formatAmount(amountText, e->amount, expenses::currencyOf(*e));
         snprintf(label, sizeof(label), "%s  %.*s", amountText, static_cast<int>(e->category.size()),
                  e->category.data());
         flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::REGULAR, label, l.listW, fittedLabel,

@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstring>
 #include <vector>
 
 #include "ExpenseCalendar.h"
@@ -8,8 +9,9 @@
 using namespace expenses;
 
 namespace {
-Expense on(int year, int month, int dom, int64_t amount) {
+Expense on(int year, int month, int dom, int64_t amount, const char* cur = "IDR") {
   Expense e;
+  std::strcpy(e.cur, cur);
   e.day = tasks::dayOfCivil(year, month, dom);
   e.amount = amount;
   return e;
@@ -155,4 +157,49 @@ TEST(MonthShift, WrapsTheYearBackwardAndStopsAtTheEpoch) {
   EXPECT_FALSE(shiftViewedMonth(year, month, -1, today));
   EXPECT_EQ(year, 1970);
   EXPECT_EQ(month, 1);
+}
+
+TEST(MonthSpend, CountsOnlyTheSelectedCurrencyAndReportsTheOthers) {
+  const std::vector<Expense> items = {on(2026, 12, 9, 450, "USD"), on(2026, 12, 9, 25000), on(2026, 12, 3, 1000, "USD"),
+                                      on(2026, 12, 3, 50, "EUR"), on(2027, 1, 3, 1, "EUR")};
+  MonthSpend spend;
+  spend.build(items, tasks::dayOfCivil(2026, 12, 1), 31, "USD");
+  EXPECT_EQ(spend.total(), 1450);
+  EXPECT_EQ(spend.on(9), 450);
+  EXPECT_EQ(spend.on(3), 1000);
+  EXPECT_EQ(spend.biggest(), 1000);
+  EXPECT_EQ(spend.biggestDay(), 3);
+  EXPECT_EQ(spend.others(), 2);  // IDR and EUR; January is outside the month
+  spend.build(items, tasks::dayOfCivil(2026, 12, 1), 31);
+  EXPECT_EQ(spend.total(), 25000);
+  EXPECT_EQ(spend.others(), 3);
+  spend.build({}, tasks::dayOfCivil(2026, 12, 1), 31, "USD");
+  EXPECT_EQ(spend.others(), 0);
+}
+
+TEST(ShortAmount, UsesWholeMajorUnitsForTwoDecimalCurrencies) {
+  EXPECT_EQ(shortAmount(0, 2), "");
+  EXPECT_EQ(shortAmount(1, 2), "<1");
+  EXPECT_EQ(shortAmount(99, 2), "<1");
+  EXPECT_EQ(shortAmount(100, 2), "1");
+  EXPECT_EQ(shortAmount(450, 2), "4");
+  EXPECT_EQ(shortAmount(99'999, 2), "999");
+  EXPECT_EQ(shortAmount(100'000, 2), "1k");
+  EXPECT_EQ(shortAmount(123'456'789, 2), "1.2M");
+  EXPECT_EQ(shortAmount(kMaxAmount, 2), "10.0M");
+  EXPECT_EQ(shortAmount(49'000, 0), "49k");  // 0 decimals is the IDR / JPY behaviour
+}
+
+TEST(CompactAmount, UsesWholeMajorUnitsForTwoDecimalCurrencies) {
+  char out[16];
+  auto compact = [&](int64_t amount, int decimals) {
+    compactAmount(amount, out, decimals);
+    return std::string(out);
+  };
+  EXPECT_EQ(compact(0, 2), "");
+  EXPECT_EQ(compact(5, 2), "<1");
+  EXPECT_EQ(compact(450, 2), "4");
+  EXPECT_EQ(compact(250'000, 2), "2k");
+  EXPECT_EQ(compact(150'000'000, 2), "2M");
+  EXPECT_EQ(compact(1'200'000, 0), "1M");
 }

@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <cstring>
+#include <vector>
+
 #include "ExpenseRules.h"
 #include "records/JsonLine.h"
 #include "tasks/TaskRules.h"
@@ -99,11 +102,11 @@ TEST(ExpenseDay, LimitsHoldOnTheLastDayOfAMonth) {
 }
 
 TEST(ExpenseFormat, ShowsRupiahWithDotSeparators) {
-  EXPECT_EQ(formatRupiah(0), "Rp 0");
-  EXPECT_EQ(formatRupiah(999), "Rp 999");
-  EXPECT_EQ(formatRupiah(25000), "Rp 25.000");
-  EXPECT_EQ(formatRupiah(1'234'567), "Rp 1.234.567");
-  EXPECT_EQ(formatRupiah(999'999'999), "Rp 999.999.999");
+  EXPECT_EQ(formatAmount(0, "IDR"), "Rp 0");
+  EXPECT_EQ(formatAmount(999, "IDR"), "Rp 999");
+  EXPECT_EQ(formatAmount(25000, "IDR"), "Rp 25.000");
+  EXPECT_EQ(formatAmount(1'234'567, "IDR"), "Rp 1.234.567");
+  EXPECT_EQ(formatAmount(999'999'999, "IDR"), "Rp 999.999.999");
 }
 
 TEST(ExpenseTotals, SumTheMonthAndOneDay) {
@@ -117,4 +120,67 @@ TEST(ExpenseTotals, SumTheMonthAndOneDay) {
   EXPECT_EQ(monthTotal(list), 40000);
   EXPECT_EQ(dayTotal(list, 100), 35000);
   EXPECT_EQ(dayTotal(list, 98), 0);
+}
+
+TEST(ExpenseLine, SavesAndReadsBackTheCurrency) {
+  const int64_t day = tasks::dayOfCivil(2026, 9, 21);
+  const std::string line = newExpenseLine(kId, kNow, 450, "Food", "", kNow, day, "USD");
+  EXPECT_NE(line.find("\"amount\":450,\"cur\":\"USD\""), std::string::npos) << line;
+  Expense e;
+  ASSERT_TRUE(parseExpense(line, e));
+  EXPECT_EQ(e.amount, 450);
+  EXPECT_STREQ(e.cur, "USD");
+}
+
+TEST(ExpenseLine, ARecordWithoutACurrencyReadsAsIdr) {
+  Expense e;
+  ASSERT_TRUE(parseExpense(
+      "{\"id\":\"0123456789ABCDEF\",\"t\":\"expense\",\"v\":1,\"c\":1,\"u\":1,\"amount\":5,\"cat\":\"Food\",\"at\":1,"
+      "\"day\":\"2026-09-21\"}",
+      e));
+  EXPECT_STREQ(e.cur, "IDR");
+  EXPECT_STREQ(Expense{}.cur, "IDR");
+}
+
+TEST(ExpenseLine, ACurrencyNotInTheTableIsKept) {
+  const std::string line = newExpenseLine(kId, kNow, 1234, "Food", "", kNow, tasks::dayOfCivil(2026, 9, 21), "XYZ");
+  Expense e;
+  ASSERT_TRUE(parseExpense(line, e));
+  EXPECT_STREQ(e.cur, "XYZ");
+  EXPECT_EQ(formatAmount(e.amount, e.cur), "XYZ 1234");
+  EXPECT_TRUE(parseExpense(
+      "{\"id\":\"0123456789ABCDEF\",\"t\":\"expense\",\"v\":1,\"c\":1,\"u\":1,\"amount\":5,\"cur\":\"\",\"cat\":\"F\","
+      "\"at\":1,\"day\":\"2026-09-21\"}",
+      e));
+  EXPECT_STREQ(e.cur, "IDR");  // an unusable "cur" reads as the default
+  EXPECT_EQ(withoutText(Expense{}).cur[0], 'I');
+}
+
+TEST(ExpenseLine, ABadCurrencyArgumentIsWrittenAsIdr) {
+  const std::string line = newExpenseLine(kId, kNow, 5, "Food", "", kNow, tasks::dayOfCivil(2026, 9, 21), "a\"b");
+  EXPECT_NE(line.find("\"cur\":\"IDR\""), std::string::npos);
+}
+
+TEST(ExpenseTotals, OnlyTheSelectedCurrencyIsCounted) {
+  std::vector<Expense> list(4);
+  list[0].amount = 25000;  // IDR
+  list[0].day = 100;
+  list[1].amount = 450;
+  list[1].day = 100;
+  std::strcpy(list[1].cur, "USD");
+  list[2].amount = 900;
+  list[2].day = 99;
+  std::strcpy(list[2].cur, "USD");
+  list[3].amount = 10000;
+  list[3].day = 100;
+  EXPECT_EQ(monthTotal(list), 35000);
+  EXPECT_EQ(monthTotal(list, "USD"), 1350);
+  EXPECT_EQ(monthTotal(list, "EUR"), 0);
+  EXPECT_EQ(dayTotal(list, 100), 35000);
+  EXPECT_EQ(dayTotal(list, 100, "USD"), 450);
+  EXPECT_EQ(dayTotal(list, 99), 0);
+  EXPECT_EQ(countOtherCurrency(list), 2);
+  EXPECT_EQ(countOtherCurrency(list, "USD"), 2);
+  EXPECT_EQ(countOtherCurrency(list, "EUR"), 4);
+  EXPECT_EQ(countOtherCurrency({}, "USD"), 0);
 }

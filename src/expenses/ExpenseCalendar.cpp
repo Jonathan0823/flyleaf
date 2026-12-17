@@ -7,8 +7,10 @@
 
 namespace expenses {
 
-void MonthSpend::build(std::span<const Expense> items, const int64_t firstDay, const int length) {
+void MonthSpend::build(std::span<const Expense> items, const int64_t firstDay, const int length,
+                       const std::string_view currency) {
   days_.fill(0);
+  others_ = 0;
   length_ = std::clamp(length, 0, static_cast<int>(days_.size()));
   biggest_ = 0;
   biggestDay_ = 0;
@@ -16,6 +18,10 @@ void MonthSpend::build(std::span<const Expense> items, const int64_t firstDay, c
   for (const Expense& e : items) {
     const int64_t offset = e.day - firstDay;
     if (offset < 0 || offset >= length_) continue;
+    if (currencyOf(e) != currency) {
+      ++others_;
+      continue;
+    }
     days_[static_cast<size_t>(offset)] += e.amount;
     total_ += e.amount;
   }
@@ -39,8 +45,17 @@ int shadeLevel(const int64_t spend, const int64_t biggest) {
   return 3;
 }
 
-std::string shortAmount(const int64_t amount) {
-  if (amount <= 0) return std::string();
+namespace {
+// Whole major units of `amount` minor units; 10^decimals for decimals 0-2 (anything else counts as 0).
+int64_t wholeUnits(const int64_t amount, const int decimals) {
+  return decimals == 2 ? amount / 100 : decimals == 1 ? amount / 10 : amount;
+}
+}  // namespace
+
+std::string shortAmount(const int64_t minor, const int decimals) {
+  if (minor <= 0) return std::string();
+  const int64_t amount = wholeUnits(minor, decimals);
+  if (amount < 1) return "<1";
   char text[24];
   if (amount < 1000) {
     snprintf(text, sizeof(text), "%lld", static_cast<long long>(amount));
@@ -53,11 +68,14 @@ std::string shortAmount(const int64_t amount) {
   return text;
 }
 
-void compactAmount(const int64_t amount, const std::span<char> out) {
+void compactAmount(const int64_t minor, const std::span<char> out, const int decimals) {
   if (out.empty()) return;
+  const int64_t amount = wholeUnits(minor, decimals);
   const auto n = static_cast<long long>(amount);
-  if (amount <= 0) {
+  if (minor <= 0) {
     out[0] = '\0';
+  } else if (amount < 1) {
+    snprintf(out.data(), out.size(), "<1");
   } else if (amount < 1000) {
     snprintf(out.data(), out.size(), "%lld", n);
   } else if (amount < 1'000'000) {

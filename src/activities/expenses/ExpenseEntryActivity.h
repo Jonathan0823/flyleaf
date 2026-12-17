@@ -4,6 +4,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "CrossPointSettings.h"
 #include "activities/Activity.h"
@@ -43,7 +44,12 @@ class ExpenseEntryActivity final : public Activity, private UiAppHost {
   static constexpr int kPadKeys = 12;  // 1-9, 000, 0, delete
   static constexpr int kKeyThousands = 100;
   static constexpr int kKeyDelete = 101;
+  static constexpr int kKeyPoint = 102;        // the decimal point, in place of "000" for a currency with decimals
   static constexpr int kNextIndex = kPadKeys;  // the Next button follows the keys in the highlight order
+
+  const char* padLabel(int index) const;
+  int padValue(int index) const;
+  void seedEntry();  // types the edited Expense's amount into the pad
 
   static void screenTrampoline(UiScreen& screen, void* user);
   static void onKeyEvent(const freeink::ui::ActionEvent& event, void* user);

@@ -15,6 +15,7 @@ Expense withoutText(const Expense& e) {
   Expense plain;
   std::memcpy(plain.id, e.id, sizeof(plain.id));
   plain.amount = e.amount;
+  std::memcpy(plain.cur, e.cur, sizeof(plain.cur));
   plain.at = e.at;
   plain.day = e.day;
   plain.created = e.created;
@@ -47,18 +48,9 @@ DayCheck checkDay(int64_t day, int64_t today) {
   return day < oldest ? DayCheck::TooOld : DayCheck::Ok;
 }
 
-std::string formatRupiah(int64_t amount) {
-  std::string digits = std::to_string(amount < 0 ? -amount : amount);
-  std::string out;
-  for (size_t i = 0; i < digits.size(); ++i) {
-    if (i > 0 && (digits.size() - i) % 3 == 0) out += '.';
-    out += digits[i];
-  }
-  return std::string(amount < 0 ? "-Rp " : "Rp ") + out;
-}
-
 std::string newExpenseLine(std::string_view id, int64_t now, int64_t amount, std::string_view category,
-                           std::string_view note, int64_t at, int64_t day) {
+                           std::string_view note, int64_t at, int64_t day, std::string_view currency) {
+  if (!currencyCodeValid(currency)) currency = kDefaultCurrency;
   records::Header h;
   h.id = std::string(id);
   h.type = kType;
@@ -66,7 +58,7 @@ std::string newExpenseLine(std::string_view id, int64_t now, int64_t amount, std
   h.created = now;
   h.updated = now;
   records::LineWriter w = records::newRecordWriter(h);
-  w.num("rev", 1).num("amount", amount).str("cur", "IDR").str("cat", category);
+  w.num("rev", 1).num("amount", amount).str("cur", currency).str("cat", category);
   if (!note.empty()) w.str("note", note);
   w.num("at", at).str("day", tasks::formatDay(day));
   return w.finish();
@@ -83,6 +75,11 @@ bool parseExpense(std::string_view line, Expense& out, bool* outOfMemory) {
   if (!records::fieldString(line, "cat", cat) || !records::fieldInt(line, "at", at)) return false;
   if (!records::fieldString(line, "day", dayText) || !tasks::parseDay(dayText, e.day)) return false;
   records::fieldString(line, "note", note);
+  std::string cur;
+  if (records::fieldString(line, "cur", cur) && currencyCodeValid(cur)) {
+    std::memcpy(e.cur, cur.data(), cur.size());
+    e.cur[cur.size()] = '\0';
+  }
   if (!records::assignChecked(e.category, cat) || !records::assignChecked(e.note, note)) {
     if (outOfMemory) *outOfMemory = true;
     return false;
@@ -99,14 +96,21 @@ bool parseExpense(std::string_view line, Expense& out, bool* outOfMemory) {
   return true;
 }
 
-int64_t monthTotal(std::span<const Expense> expenses) {
-  return std::accumulate(expenses.begin(), expenses.end(), int64_t{0},
-                         [](int64_t sum, const Expense& e) { return sum + e.amount; });
+int64_t monthTotal(std::span<const Expense> expenses, std::string_view currency) {
+  return std::accumulate(expenses.begin(), expenses.end(), int64_t{0}, [currency](int64_t sum, const Expense& e) {
+    return currencyOf(e) == currency ? sum + e.amount : sum;
+  });
 }
 
-int64_t dayTotal(std::span<const Expense> expenses, int64_t day) {
-  return std::accumulate(expenses.begin(), expenses.end(), int64_t{0},
-                         [day](int64_t sum, const Expense& e) { return e.day == day ? sum + e.amount : sum; });
+int64_t dayTotal(std::span<const Expense> expenses, int64_t day, std::string_view currency) {
+  return std::accumulate(expenses.begin(), expenses.end(), int64_t{0}, [day, currency](int64_t sum, const Expense& e) {
+    return e.day == day && currencyOf(e) == currency ? sum + e.amount : sum;
+  });
+}
+
+int countOtherCurrency(std::span<const Expense> expenses, std::string_view currency) {
+  return static_cast<int>(std::count_if(expenses.begin(), expenses.end(),
+                                        [currency](const Expense& e) { return currencyOf(e) != currency; }));
 }
 
 }  // namespace expenses

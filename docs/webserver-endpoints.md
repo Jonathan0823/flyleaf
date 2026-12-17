@@ -409,6 +409,7 @@ Expense JSON:
   "id": "01KB2M9Q3X7A4F2H",
   "amount": 25000,
   "cur": "IDR",
+  "fmt": {"code":"IDR","symbol":"Rp","after":false,"space":true,"thousands":".","decimal":"","decimals":0},
   "cat": "Food",
   "note": "lunch",
   "at": 1790000000,
@@ -420,17 +421,24 @@ Expense JSON:
 }
 ```
 
-`amount` is whole rupiah, 1 to 999999999. `cat` is 1 to 24 bytes, `note` up to 80 bytes (both sent too long are
+`amount` is a whole number in the **smallest unit** of the Expense's own currency `cur` (rupiah for IDR, cents for USD,
+so `450` is $4.50), 1 to 999999999 for every currency. `cur` is the ISO code the Expense was saved in and never
+changes. `fmt` describes how to show it (`symbol`, whether it comes `after` the number, a `space` after/before
+it, the `thousands` and `decimal` marks, and `decimals`); a currency the device does not know has its code as
+`symbol`, no marks and `decimals` 0. Clients format from `fmt` and keep no table of their own. `cat` is 1 to 24 bytes, `note` up to 80 bytes (both sent too long are
 refused, not cut). `day` is a local `YYYY-MM-DD`: today or up to 12 months back, never in the future.
 
 ### `GET /api/expenses[?month=YYYY-MM]`
 
-Returns `{"month":"2026-09","total":3500,"expenses":[...]}`, newest Day first, streamed.
+Returns `{"month":"2026-09","currency":{...},"total":3500,"other":2,"expenses":[...]}`, newest Day first, streamed.
+`currency` is the currency selected on the device (same shape as `fmt`). `total` adds up only the Expenses saved in
+it; `other` counts the month's Expenses in other currencies, which are listed but never added to `total`.
 
 ### `POST /api/expenses`
 
-Creates an Expense from `{"amount"(required),"cat"(required),"note"?,"day"?}`; `day` defaults to today. Answers
-`201` with the Expense. Needs the device clock.
+Creates an Expense from `{"amount"(required),"cat"(required),"note"?,"day"?,"cur"?}`; `day` defaults to today,
+`cur` to the currency selected on the device (a code from the device's table, else `400 bad_cur`). `amount` is in
+that currency's smallest unit. Answers `201` with the Expense. Needs the device clock.
 
 ```bash
 curl -X POST -H "Content-Type: application/json" \
@@ -442,7 +450,7 @@ curl -X POST -H "Content-Type: application/json" \
 
 Changes any of `amount`, `cat`, `note` (`""` clears) and `day`, plus `u` (the save's updated time in UTC epoch
 seconds; last write wins). A `day` in another month moves the Expense: it keeps its id and shows only in the new
-month. Answers `200` with the Expense.
+month. `amount` is in the Expense's own currency; `cur` cannot be changed (a valid `cur` is ignored). Answers `200` with the Expense.
 
 ### `DELETE /api/expenses?id=<id>&month=YYYY-MM[&u=<time>]`
 
@@ -454,12 +462,16 @@ Errors are `{"error":"<code>","message":"..."}`.
 
 | Status | `error` | When |
 |--------|---------|------|
-| 400 | `bad_amount`, `bad_cat`, `bad_note`, `bad_day`, `bad_u`, `bad_month` | A field has the wrong type, length or value |
+| 400 | `bad_amount`, `bad_cat`, `bad_note`, `bad_day`, `bad_cur`, `bad_u`, `bad_month` | A field has the wrong type, length or value |
 | 400 | `no_changes` | A `PUT` that changes nothing |
 | 403 | `newer_schema` | The Expense was written by newer firmware: read-only |
 | 404 | `not_found` | No such Expense in that month |
 | 409 | `no_clock` | The device clock is not set: nothing is saved |
 | 409 | `stale` | A newer save already exists; the body carries the current Expense as `expense` |
+
+Downgrade caveat: amounts used to be whole rupiah with no `cur`. They are unchanged for IDR, but an Expense saved in
+another currency stores minor units (cents) in the same `amount` field, which firmware from before the Currency
+setting reads as rupiah and would show wrongly.
 
 
 ## Expense Categories API

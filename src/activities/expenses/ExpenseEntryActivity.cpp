@@ -8,10 +8,12 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <string>
 
 #include "ExpenseDayChoice.h"
 #include "MappedInputManager.h"
+#include "SelectedCurrency.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "day/Day.h"
@@ -29,6 +31,7 @@ constexpr int16_t kGridGap = 12;
 constexpr int kGridColumns = 3;
 constexpr const char* kPadLabels[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "000", "0", "<"};
 constexpr int kPadValues[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 100, 0, 101};
+constexpr int kThousandsPad = 9;  // the "000" key; a currency with decimals shows "." there instead
 
 constexpr unsigned long kHoldConfirmMs = 700;
 
@@ -50,10 +53,9 @@ ExpenseEntryActivity::ExpenseEntryActivity(GfxRenderer& renderer, MappedInputMan
 void ExpenseEntryActivity::onEnter() {
   Activity::onEnter();
   step = mode == Mode::EditCategory ? Step::Category : Step::Amount;
-  entry = expenses::AmountEntry{};
-  if (mode != Mode::Add) {
-    for (const char c : std::to_string(editing.amount)) entry.digit(c - '0');  // start from the saved amount
-  }
+  // New Expenses use the setting; editing keeps the record's own currency.
+  entry = expenses::AmountEntry{mode == Mode::Add ? selectedCurrency() : expenses::currencyOf(editing)};
+  if (mode != Mode::Add) seedEntry();
   highlight = 0;
   highlightShown = !mappedInput.hasTouch();  // touch boards: hidden until a button press
   categoriesLoaded = categories.load(FocusService::now(), randomBits());
@@ -130,7 +132,7 @@ void ExpenseEntryActivity::activateHighlight() {
     if (highlight == kNextIndex) {
       goNext();
     } else if (highlight >= 0 && highlight < kPadKeys) {
-      pressKey(kPadValues[highlight]);
+      pressKey(padValue(highlight));
     }
     return;
   }
@@ -151,6 +153,8 @@ void ExpenseEntryActivity::pressKey(int value) {
     RenderLock lock(*this);
     if (value == kKeyThousands) {
       entry.thousands();
+    } else if (value == kKeyPoint) {
+      entry.point();
     } else if (value == kKeyDelete) {
       entry.backspace();
     } else {
@@ -158,6 +162,32 @@ void ExpenseEntryActivity::pressKey(int value) {
     }
   }
   requestUpdate();
+}
+
+const char* ExpenseEntryActivity::padLabel(const int index) const {
+  return index == kThousandsPad && entry.decimals() > 0 ? "." : kPadLabels[index];
+}
+
+int ExpenseEntryActivity::padValue(const int index) const {
+  return index == kThousandsPad && entry.decimals() > 0 ? kKeyPoint : kPadValues[index];
+}
+
+// Types the saved amount (minor units) into the pad: "4.5" for 450 cents, "25000" for rupiah.
+void ExpenseEntryActivity::seedEntry() {
+  const int64_t perMajor = expenses::minorPerMajor(expenses::currencyOf(editing));
+  const int64_t amount = std::max<int64_t>(editing.amount, 0);
+  for (const char c : std::to_string(amount / perMajor)) entry.digit(c - '0');
+  int64_t fraction = amount % perMajor;
+  if (fraction == 0) return;
+  entry.point();
+  int digits = entry.decimals();
+  while (fraction % 10 == 0) {  // no trailing zeros: 4.50 is typed as 4.5
+    fraction /= 10;
+    --digits;
+  }
+  const std::string fractionText = std::to_string(fraction);
+  for (int i = static_cast<int>(fractionText.size()); i < digits; ++i) entry.digit(0);  // leading zeros: 4.05
+  for (const char c : fractionText) entry.digit(c - '0');
 }
 
 void ExpenseEntryActivity::goNext() {
@@ -216,7 +246,8 @@ void ExpenseEntryActivity::saveWithCategory(std::string_view category) {
     return;
   }
   const std::optional<int64_t> day = pendingDay;  // an absolute Day: log.add checks it against Today and refuses it
-  const auto result = log.add(ctx, entry.value(), category, pendingNote, randomBits(), day);
+  const auto result =
+      log.add(ctx, entry.value(), category, pendingNote, randomBits(), day, nullptr, selectedCurrency());
   // The first Expense of a Day ticks the Habits linked to Expenses.
   if (result == expenses::ExpenseLog::Result::Ok) habitlinker::onExpenseSaved(day.value_or(ctx.today));
   finishWith(result);
@@ -412,6 +443,7 @@ void ExpenseEntryActivity::finishWith(expenses::ExpenseLog::Result result) {
       showMessage(StrId::STR_EXPENSES_BAD_DAY);
       return;
     case Result::BadAmount:
+    case Result::BadCurrency:
     case Result::BadCategory:
     case Result::NotFound:
     case Result::NewerSchema:
@@ -525,8 +557,8 @@ void ExpenseEntryActivity::buildScreen(UiScreen& screen) {
     rows = kPadKeys / kGridColumns;
     for (int i = 0; i < count; ++i) {
       gridItems[i] = fui::TileGridItem{};
-      gridItems[i].label = kPadLabels[i];
-      gridItems[i].value = static_cast<int16_t>(kPadValues[i]);
+      gridItems[i].label = padLabel(i);
+      gridItems[i].value = static_cast<int16_t>(padValue(i));
       if (highlightShown && highlight == i) gridItems[i].state = fui::StateSelected;
     }
   } else {

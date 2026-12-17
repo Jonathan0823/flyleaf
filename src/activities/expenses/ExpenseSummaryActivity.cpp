@@ -14,6 +14,7 @@
 
 #include "ExpenseDayChoice.h"
 #include "MappedInputManager.h"
+#include "SelectedCurrency.h"
 #include "calendar/MonthCalendar.h"
 #include "components/FlyleafStyle.h"
 #include "components/MonthNavRow.h"
@@ -75,7 +76,7 @@ void ExpenseSummaryActivity::reload(const int targetYear, const int targetMonth)
     // Without last month's file there is no percentage, which is also what a month without Expenses shows.
     if (priorYear >= 1970) {
       if (log.load(priorYear, priorMonth, earlier)) {
-        earlierTotal = earlier.total();
+        earlierTotal = earlier.total(selectedCurrency());
       } else {
         LOG_ERR("EXPE", "Could not read last month's expenses");
       }
@@ -92,11 +93,14 @@ void ExpenseSummaryActivity::reload(const int targetYear, const int targetMonth)
     firstCategory = 0;
     const int64_t first = tasks::dayOfCivil(year, month, 1);
     const int length = tasks::monthLength(year, month);
-    spend.build(current.items, first, length);
+    const std::string_view currency = selectedCurrency();
+    const int decimals = expenses::currencyDecimals(currency);
+    spend.build(current.items, first, length, currency);
     expenseCount = expenses::countIn(current.items, first, length);
-    summed = expenses::categoryTotals(current.items, first, length, categories);
+    const int others = expenses::countOtherIn(current.items, first, length, currency);
+    summed = expenses::categoryTotals(current.items, first, length, categories, currency);
     for (expenses::CategoryTotal& c : categories) {
-      snprintf(c.label, sizeof(c.label), "%s  %d%%", expenses::shortAmount(c.amount).c_str(),
+      snprintf(c.label, sizeof(c.label), "%s  %d%%", expenses::shortAmount(c.amount, decimals).c_str(),
                expenses::sharePercent(c.amount, spend.total()));
     }
 
@@ -105,7 +109,8 @@ void ExpenseSummaryActivity::reload(const int targetYear, const int targetMonth)
     if (fresh.valid) {
       const int days = expenses::daysElapsed(year, month, day.today);
       const int64_t wide = expenses::percentOfLast(spend.total(), lastMonthTotal);
-      snprintf(cardText[0].value, sizeof(cardText[0].value), "%s", expenses::formatRupiah(spend.total()).c_str());
+      snprintf(cardText[0].value, sizeof(cardText[0].value), "%s",
+               expenses::formatAmount(spend.total(), currency).c_str());
       if (wide >= 0) {
         int priorYear = year;
         int priorMonth = month;
@@ -116,13 +121,20 @@ void ExpenseSummaryActivity::reload(const int targetYear, const int targetMonth)
                  priorName);
       }
       snprintf(cardText[1].value, sizeof(cardText[1].value), "%s",
-               expenses::formatRupiah(expenses::perDay(spend.total(), days)).c_str());
+               expenses::formatAmount(expenses::perDay(spend.total(), days), currency).c_str());
       snprintf(cardText[1].sub, sizeof(cardText[1].sub), tr(STR_EXPENSES_OVER_DAYS), days);
-      snprintf(cardText[2].value, sizeof(cardText[2].value), "%s", expenses::formatRupiah(spend.biggest()).c_str());
-      snprintf(cardText[2].sub, sizeof(cardText[2].sub), "%s",
-               taskDueText(tasks::dayOfCivil(year, month, spend.biggestDay()), day).c_str());
+      snprintf(cardText[2].value, sizeof(cardText[2].value), "%s",
+               expenses::formatAmount(spend.biggest(), currency).c_str());
+      if (spend.biggestDay() > 0) {
+        snprintf(cardText[2].sub, sizeof(cardText[2].sub), "%s",
+                 taskDueText(tasks::dayOfCivil(year, month, spend.biggestDay()), day).c_str());
+      }
       snprintf(cardText[3].value, sizeof(cardText[3].value), "%d", expenseCount);
-      snprintf(cardText[3].sub, sizeof(cardText[3].sub), "%s", tr(STR_EXPENSES_THIS_MONTH));
+      if (others > 0) {
+        formatOtherCurrencies(cardText[3].sub, sizeof(cardText[3].sub), others);
+      } else {
+        snprintf(cardText[3].sub, sizeof(cardText[3].sub), "%s", tr(STR_EXPENSES_THIS_MONTH));
+      }
     }
   }
   if (failed) {
@@ -308,7 +320,7 @@ void ExpenseSummaryActivity::drawCategories(const Layout& l) const {
   renderer.drawText(UI_10_FONT_ID, l.catX, l.categoryY, tr(STR_EXPENSES_BY_CATEGORY), true, EpdFontFamily::BOLD);
   const int nameW = l.catW * 22 / 100;
   // The widest label: shortAmount's largest form (999.9M) and a full share, as the labels are built above.
-  const std::string widest = expenses::shortAmount(999'900'000) + "  100%";
+  const std::string widest = expenses::shortAmount(999'900'000, decimalsOfCurrency()) + "  100%";
   const int valueW = renderer.getTextWidth(SMALL_FONT_ID, widest.c_str(), EpdFontFamily::REGULAR);
   const int barX = l.catX + nameW;
   const int barW = std::max(l.catW - nameW - valueW - 8, 20);
@@ -364,7 +376,7 @@ void ExpenseSummaryActivity::drawEachDay(const Layout& l) const {
     const int avgY = l.dayBase - expenses::dayBarHeight(average, biggest, height);
     for (int x = l.chartX; x < right; x += 8) renderer.drawLine(x, avgY, std::min(x + 4, right), avgY, true);
     char text[32];
-    snprintf(text, sizeof(text), tr(STR_EXPENSES_AVG), expenses::shortAmount(average).c_str());
+    snprintf(text, sizeof(text), tr(STR_EXPENSES_AVG), expenses::shortAmount(average, decimalsOfCurrency()).c_str());
     const int tw = renderer.getTextWidth(SMALL_FONT_ID, text, EpdFontFamily::REGULAR);
     renderer.drawText(SMALL_FONT_ID, right - tw, avgY - sh, text, true, EpdFontFamily::REGULAR);
   }

@@ -171,6 +171,7 @@ class ExpensesActivity final : public Activity, private UiAppHost {
 
   // What render() draws, formatted when the month or the selected Day changes (refreshTexts, under the render lock).
   struct ViewText {
+    char monthLabel[72] = {};  // "Month", or "Month  +2 in other currencies"
     char monthTotal[40] = {};
     char todayTotal[40] = {};
     char dayTotal[40] = {};
@@ -184,6 +185,7 @@ class ExpensesActivity final : public Activity, private UiAppHost {
     int monthW = 0;
     int todayW = 0;
     int headingW = 0;
+    char monthLabel[72] = {};
     char month[56] = {};
     char today[56] = {};
     char heading[80] = {};
