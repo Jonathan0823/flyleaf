@@ -145,13 +145,14 @@ std::string totalJson(const std::function<bool(int64_t, uint32_t&)>& source, con
 }  // namespace
 
 void listJson(const HabitList& list, TickBook& book, const tasks::DayContext& ctx,
-              const std::function<void(std::string_view)>& sink, const DayTotals& totals) {
+              const std::function<void(std::string_view)>& sink, const DayTotals& totals, const int weekStart) {
+  const std::string start = "\"weekStart\":" + std::to_string(weekStart) + ",";
   if (ctx.valid) {
     sink("{\"day\":\"" + tasks::formatDay(ctx.today) +
          "\",\"today\":{\"read\":" + totalJson(totals.readMinutes, ctx.today) +
-         ",\"focus\":" + totalJson(totals.focusCompleted, ctx.today) + "},\"habits\":[");
+         ",\"focus\":" + totalJson(totals.focusCompleted, ctx.today) + "}," + start + "\"habits\":[");
   } else {
-    sink("{\"day\":null,\"today\":null,\"habits\":[");
+    sink("{\"day\":null,\"today\":null," + start + "\"habits\":[");
   }
   bool first = true;
   for (const Habit& h : list.habits()) {

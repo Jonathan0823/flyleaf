@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "calendar/MonthCalendar.h"
 #include "components/FlyleafStyle.h"
@@ -69,6 +70,7 @@ void HabitDetailActivity::onEnter() {
     int m = 0;
     int d = 0;
     tasks::civilOfDay(today.today, y, m, d);
+    cal.setWeekStart(calendar::firstWeekday(SETTINGS.weekStart));
     cal.setMonth(y, m);
     book.ticked(habitId, today.today);  // reads the shown month's file now, not on the render task
   } else {
@@ -370,7 +372,7 @@ void HabitDetailActivity::render(RenderLock&&) {
 
       for (int c = 0; c < 7; ++c) {
         char wd[8];
-        listItem(tr(STR_HABITS_WEEKDAYS), c, wd, sizeof(wd));
+        listItem(tr(STR_HABITS_WEEKDAYS), calendar::weekdayAt(c, cal.weekStart()), wd, sizeof(wd));
         drawCentered(renderer, UI_10_FONT_ID, cal.gridX() + c * cal.cellW(), l.weekdayY, cal.cellW(), lineHeight + 8,
                      wd, true, EpdFontFamily::REGULAR);
       }

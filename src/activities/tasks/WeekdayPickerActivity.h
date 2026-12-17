@@ -4,9 +4,9 @@
 
 #include "activities/UiListActivity.h"
 
-// "Choose days..." in a Task's Repeat menu: one checkbox row per weekday (Monday first), then Done. Done returns the
-// chosen days as IntervalResult::value, a weekday mask (bit 0 = Monday); Back cancels. Done with no day chosen does
-// nothing.
+// "Choose days..." in a Task's Repeat menu: one checkbox row per weekday (in the order of the week-start setting), then
+// Done. Done returns the chosen days as IntervalResult::value, a weekday mask (bit 0 = Monday); Back cancels. Done with
+// no day chosen does nothing.
 class WeekdayPickerActivity final : public UiListActivity {
  public:
   WeekdayPickerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, uint8_t initialMask);
@@ -28,4 +28,5 @@ class WeekdayPickerActivity final : public UiListActivity {
 
   freeink::ui::ListItem rowItems[kDays + 1]{};
   uint8_t mask;
+  int first;  // the weekday (Monday = 0) that opens the week; rows are in this order, the mask is not
 };

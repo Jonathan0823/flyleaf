@@ -369,6 +369,9 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   emit(SettingInfo::Enum(StrId::STR_CLOCK_FORMAT, &CrossPointSettings::clockFormat,
                          {StrId::STR_CLOCK_FORMAT_24H, StrId::STR_CLOCK_FORMAT_12H}, "clockFormat",
                          StrId::STR_CUSTOMISE_STATUS_BAR));
+  emit(SettingInfo::Enum(StrId::STR_WEEK_STARTS_ON, &CrossPointSettings::weekStart,
+                         {StrId::STR_WEEKDAY_MONDAY, StrId::STR_WEEKDAY_SUNDAY, StrId::STR_WEEKDAY_SATURDAY},
+                         "weekStart", StrId::STR_CAT_SYSTEM));
   // Index into the append-only table in src/util/Timezones.cpp; 255 = unset.
   // Web-hidden: a raw index is unusable there; the device has a picker.
   emit(SettingInfo::Value(StrId::STR_TIMEZONE, &CrossPointSettings::clockTimezone, {0, 255, 1}, "clockTimezone",

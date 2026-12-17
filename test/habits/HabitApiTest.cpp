@@ -386,3 +386,17 @@ TEST(HabitApiHistory, WithoutADateNothingIsRecorded) {
   EXPECT_TRUE(has(out, "\"day\":null")) << out;
   EXPECT_TRUE(has(out, "\"today\":null")) << out;
 }
+
+TEST(HabitApiHistory, ListNamesTheWeekStartForTheWebPages) {
+  HistoryFixture f;
+  std::string out;
+  api::listJson(f.list, f.book, f.ctx, [&](std::string_view piece) { out.append(piece); });
+  EXPECT_TRUE(has(out, "\"weekStart\":0,\"habits\":[")) << out;  // Monday by default
+  out.clear();
+  api::listJson(f.list, f.book, f.ctx, [&](std::string_view piece) { out.append(piece); }, {}, 6);
+  EXPECT_TRUE(has(out, "\"weekStart\":6,\"habits\":[")) << out;
+  EXPECT_TRUE(records::isCompleteObject(out)) << out;
+  out.clear();
+  api::listJson(f.list, f.book, tasks::makeDayContext(0, 0), [&](std::string_view piece) { out.append(piece); }, {}, 5);
+  EXPECT_TRUE(has(out, "\"weekStart\":5,\"habits\":[")) << out;  // also without a clock
+}

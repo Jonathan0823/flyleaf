@@ -48,6 +48,7 @@
 #include "WifiCredentialStore.h"
 #include "WifiPowerSaveGuard.h"
 #include "activities/RenderLock.h"
+#include "calendar/WeekStart.h"
 #include "day/Day.h"
 #include "expenses/CategoryApi.h"
 #include "expenses/ExpenseApi.h"
@@ -1747,7 +1748,8 @@ struct HabitsApiOps {
     habits::TickBook book(ticks);
     // Today's Reading minutes and Focus Sessions, from the same place as the Linked Habit check.
     const habits::DayTotals totals = habitlinker::totalsFor(io, localday::boundsAt(now));
-    habits::api::listJson(list, book, localday::contextAt(now), sink, totals);
+    habits::api::listJson(list, book, localday::contextAt(now), sink, totals,
+                          calendar::firstWeekday(SETTINGS.weekStart));
   }
   static records::api::Response create(List& list, std::string_view body, int64_t now, uint32_t random) {
     return habits::api::create(list, body, now, random);

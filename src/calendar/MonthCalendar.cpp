@@ -17,8 +17,14 @@ void MonthCalendar::setMonth(const int year, const int month) {
   month_ = month;
   length_ = tasks::monthLength(year, month);
   firstDay_ = tasks::dayOfCivil(year, month, 1);
-  firstColumn_ = tasks::weekdayOfDay(firstDay_);
+  firstWeekday_ = tasks::weekdayOfDay(firstDay_);
+  firstColumn_ = columnOf(firstWeekday_, weekStart_);
   selected_ = 0;
+}
+
+void MonthCalendar::setWeekStart(const int firstWeekday) {
+  weekStart_ = ((firstWeekday % 7) + 7) % 7;
+  firstColumn_ = columnOf(firstWeekday_, weekStart_);
 }
 
 void MonthCalendar::layout(const int left, const int width, const int top, const int room, const int minCellH) {

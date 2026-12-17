@@ -69,6 +69,11 @@
 <script>
   (function () {
     var DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];  // rule weekdays: Monday = 0
+    // The weekdays (Monday = 0) in the device's week order; the device names the weekday that opens the week.
+    function weekOrder() {
+      var first = typeof state.weekStart === 'number' && state.weekStart >= 0 && state.weekStart < 7 ? state.weekStart : 0;
+      return [0, 1, 2, 3, 4, 5, 6].map(function (i) { return (first + i) % 7; });
+    }
     var SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     var WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -222,6 +227,7 @@
         state.habits = state.habitsOk ? (h.data.habits || []) : [];
         // Today's Reading minutes and Focus Sessions ({read, focus}, each null when unreadable), or null.
         state.totals = state.habitsOk && h.data.today ? h.data.today : null;
+        state.weekStart = state.habitsOk ? h.data.weekStart : 0;
         // The device's Day, never the phone's.
         state.day = t.day || h.day || (h.data && h.data.day) || '';
         state.today = dayNum(state.day);
@@ -462,16 +468,24 @@
       md.type = 'number'; md.min = 1; md.max = 31; md.value = 1; md.inputMode = 'numeric';
       md.setAttribute('aria-label', 'Day of the month');
       var wdBox = el('div', 'tk-wd');
-      var wds = DAY_NAMES.map(function (name) {
+      var wds = [];
+      var wdLabels = [];
+      for (var w = 0; w < 7; w++) {
         var l = el('label');
         var c = el('input');
         c.type = 'checkbox';
         l.appendChild(c);
-        l.appendChild(document.createTextNode(' ' + name));
-        wdBox.appendChild(l);
-        return c;
-      });
+        l.appendChild(document.createTextNode(' ' + DAY_NAMES[w]));
+        wds[w] = c;
+        wdLabels[w] = l;
+      }
+      // Re-append in the device's week order (state.weekStart loads after this picker is built).
+      function orderDays() {
+        weekOrder().forEach(function (d) { wdBox.appendChild(wdLabels[d]); });
+      }
+      orderDays();
       function set(r) {
+        orderDays();
         kind.value = r && r.every ? 'every' : r && r.wd ? 'wd' : r && r.md ? 'md' : '';
         if (r && r.every) n.value = r.every;
         if (r && r.md) md.value = r.md;
