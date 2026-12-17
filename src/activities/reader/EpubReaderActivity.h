@@ -4,6 +4,7 @@
 #include <Epub/FootnoteEntry.h>
 #include <Epub/PageLink.h>
 #include <Epub/Section.h>
+#include <HalMemory.h>
 
 #include <atomic>
 #include <memory>
@@ -21,6 +22,12 @@
 #include "components/OptionPopup.h"
 
 class EpubReaderActivity final : public ReaderActivity {
+#ifdef BOARD_HAS_PSRAM
+  // Both gray planes for text-only antialiased pages. Kept for this reader's lifetime and
+  // freed with it; never consumes internal RAM. Null when PSRAM can't supply it.
+  HalMemory::PsramBuffer grayPlanes;
+  size_t grayPlaneCapacity = 0;
+#endif
   std::shared_ptr<Epub> epub;
   std::unique_ptr<Section> section = nullptr;
   int currentSpineIndex = 0;
@@ -66,7 +73,9 @@ class EpubReaderActivity final : public ReaderActivity {
   // over the page instead of pushing the full-screen list menu. Select opens the
   // Toolbar; its tools open the Contents/Text/More bottom-sheet panels.
   enum class Overlay { None, Toolbar, Contents, Text, More };
-  Overlay overlay = Overlay::None;
+  // Written by the loop task and read by the render task, which paints the
+  // overlay as soon as it sees it open.
+  std::atomic<Overlay> overlay{Overlay::None};
   int focusedTool = 0;  // toolbar tool focus: 0=Contents, 1=Text, 2=More
   int panelIndex = 0;   // selected row within the active panel
   // Panel list navigation: a tap steps one row, a hold jumps PANEL_HOLD_STEP rows in one go
@@ -90,6 +99,10 @@ class EpubReaderActivity final : public ReaderActivity {
   // overlay, letting panel->toolbar steps restore the page without a full
   // re-render. Discarded on close / whenever the page under the overlay changes.
   bool overlayPageStored = false;
+  // Counts the overlay paints renderBook() makes after rendering a page. It
+  // tells openOverlay() that the render task painted the overlay it was
+  // opening while it waited for the RenderLock.
+  std::atomic<uint32_t> overlayPaintsAfterRender{0};
   // A background build step lent the framebuffer: it came back white while the panel still shows the
   // page. Until renderBook() redraws, nothing may be painted straight onto it. Set by the loop task,
   // cleared by the render task.
@@ -163,6 +176,11 @@ class EpubReaderActivity final : public ReaderActivity {
   void showBuildPopup(GfxRenderer& renderer, int& pagesUntilFullRefresh);
   bool applyDeferredReposition();
   void clearDeferredReposition();
+  // Explicit navigation replaces the target: turns queued for the old one must not move the new one.
+  void dropQueuedTurns() {
+    pendingManualTurn = 0;
+    pendingManualTurnTouch = false;
+  }
   void rememberCurrentContentOffset();
   bool saveProgress(int spineIndex, int currentPage, int pageCount);
   void jumpToPercent(int percent);
@@ -215,7 +233,8 @@ class EpubReaderActivity final : public ReaderActivity {
 
   void renderContents(std::unique_ptr<Page> page, int orientedMarginTop, int orientedMarginRight,
                       int orientedMarginBottom, int orientedMarginLeft);
-  void drawClippingHighlights(const Page& page, int fontId, int orientedMarginTop, int orientedMarginLeft) const;
+  // Returns whether any highlight was drawn.
+  bool drawClippingHighlights(const Page& page, int fontId, int orientedMarginTop, int orientedMarginLeft) const;
   void renderStatusBar() const;
   void applyOrientation(uint8_t orientation);
   void applyInitialOrientation() override;
@@ -255,6 +274,7 @@ class EpubReaderActivity final : public ReaderActivity {
   void render(RenderLock&& lock) override;
 
   bool pageTurn(bool isForward) override;
+  bool pageTurnLocked(bool isForward);  // Caller holds RenderLock.
   bool skipPages(int amount) override;
   bool remoteShortcut(bool readerMenu) override;
   bool isAtEndOfBook() const override;

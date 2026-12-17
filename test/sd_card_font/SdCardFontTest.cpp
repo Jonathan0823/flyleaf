@@ -645,3 +645,23 @@ TEST(SdCardFontTest, ACorruptGlyphEntryDrawsAsMissing) {
     }
   }
 }
+
+TEST(SdCardFontTest, WidelySpacedGlyphsKeepTheirBitmaps) {
+  makeFont();
+  SdCardFont font;
+  ASSERT_TRUE(font.load("fixture"));
+  const std::string sparse = page(FIRST, 1) + page(FIRST + 100, 1) + page(FIRST + 250, 1) + page(FIRST + 400, 1);
+  ASSERT_EQ(0, font.prewarm(sparse.c_str(), 1, false, false, false));
+  for (uint32_t offset : {0U, 100U, 250U, 400U}) expectPageBitmaps(font, FIRST + offset, 1);
+}
+
+TEST(SdCardFontTest, PagesBeyondOneBatchKeepTheirBitmaps) {
+  makeFont();
+  SdCardFont font;
+  ASSERT_TRUE(font.load("fixture"));
+  ASSERT_EQ(0, font.prewarm(page(FIRST, 300).c_str(), 1, false, false, false));  // 300 * 128 B > 16 KiB
+  expectPageBitmaps(font, FIRST, 300);
+  font.releaseResidentCaches();
+  ASSERT_EQ(0, font.prewarm(page(FIRST + 310, 100).c_str(), 1, false, false, false));
+  expectPageBitmaps(font, FIRST + 310, 100);
+}

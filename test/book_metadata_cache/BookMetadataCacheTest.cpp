@@ -150,3 +150,69 @@ TEST(BookMetadataCacheSizes, SpineIndexForSizeMatchesLinearScan) {
     }
   }
 }
+
+// Home reads progress sizes straight from book.bin, without loading the book.
+TEST(BookMetadataCacheSizes, ProgressSizesMatchAFullLoad) {
+  for (const int count : {30, 5000}) {
+    const auto dir = cacheDir();
+    const auto cumulative = buildBook(dir, count);
+    BookMetadataCache loaded(dir);
+    ASSERT_TRUE(loaded.load());
+    for (const int spine : {0, 1, 5, count - 1}) {
+      const auto sizes = BookMetadataCache::readProgressSizes(dir, spine);
+      ASSERT_TRUE(sizes) << spine;
+      EXPECT_EQ(sizes->first, loaded.getCumulativeSize(0));
+      EXPECT_EQ(sizes->total, loaded.getCumulativeSize(count - 1));
+      EXPECT_EQ(sizes->before, spine ? loaded.getCumulativeSize(spine - 1) : 0u);
+      EXPECT_EQ(sizes->through, loaded.getCumulativeSize(spine));
+      EXPECT_EQ(sizes->through, cumulative[spine]);
+    }
+  }
+}
+
+TEST(BookMetadataCacheSizes, ProgressSizesForAFinishedBookAreTheTotal) {
+  const auto dir = cacheDir();
+  const auto cumulative = buildBook(dir, 30);
+  const auto sizes = BookMetadataCache::readProgressSizes(dir, 30);
+  ASSERT_TRUE(sizes);
+  EXPECT_EQ(sizes->before, cumulative.back());
+  EXPECT_EQ(sizes->through, cumulative.back());
+  EXPECT_EQ(sizes->total, cumulative.back());
+}
+
+TEST(BookMetadataCacheSizes, ProgressSizesFailForSpinePastTheEnd) {
+  const auto dir = cacheDir();
+  buildBook(dir, 30);
+  EXPECT_FALSE(BookMetadataCache::readProgressSizes(dir, 31));
+}
+
+TEST(BookMetadataCacheSizes, ProgressSizesFailForMissingCache) {
+  const auto dir = cacheDir();
+  std::filesystem::remove_all(dir);
+  EXPECT_FALSE(BookMetadataCache::readProgressSizes(dir, 0));
+}
+
+TEST(BookMetadataCacheSizes, ProgressSizesFailForWrongVersion) {
+  const auto dir = cacheDir();
+  buildBook(dir, 30);
+  {
+    std::fstream f(dir + "/book.bin", std::ios::in | std::ios::out | std::ios::binary);
+    ASSERT_TRUE(f.is_open());
+    const char wrong = 0x7f;
+    f.write(&wrong, 1);
+  }
+  EXPECT_FALSE(BookMetadataCache::readProgressSizes(dir, 0));
+}
+
+TEST(BookMetadataCacheSizes, ProgressSizesFailForTruncatedCache) {
+  for (const int count : {30, 5000}) {
+    const auto dir = cacheDir();
+    buildBook(dir, count);
+    const auto full = std::filesystem::file_size(dir + "/book.bin");
+    for (const auto cut : {std::uintmax_t(8), full / 2, full - 1}) {
+      buildBook(dir, count);  // cut the intact cache each time, not the previous cut
+      std::filesystem::resize_file(dir + "/book.bin", cut);
+      EXPECT_FALSE(BookMetadataCache::readProgressSizes(dir, 0)) << cut;
+    }
+  }
+}

@@ -1,6 +1,9 @@
 #include "SdCardFont.h"
 
 #include <FontPsram.h>  // PSRAM-preferring resident buffers (font memory lift)
+#ifdef BOARD_HAS_PSRAM
+#include <HalMemory.h>
+#endif
 #include <HalStorage.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -247,7 +250,15 @@ void SdCardFont::freeStyleAll(PerStyle& s) {
 
 // --- Global free/cleanup ---
 
+void SdCardFont::releaseBitmapReadBuffer() {
+#ifdef BOARD_HAS_PSRAM
+  HalMemory::PsramDeleter{}(bitmapReadBuffer_);
+  bitmapReadBuffer_ = nullptr;
+#endif
+}
+
 void SdCardFont::releaseResidentCaches() {
+  releaseBitmapReadBuffer();
   clearOverflow();
   clearPersistentCache();
   for (uint8_t i = 0; i < MAX_STYLES; i++) {
@@ -259,6 +270,7 @@ void SdCardFont::releaseResidentCaches() {
 }
 
 void SdCardFont::freeAll() {
+  releaseBitmapReadBuffer();
   clearOverflow();
   clearPersistentCache();
   for (uint8_t i = 0; i < styleCount_; i++) {
@@ -1110,6 +1122,29 @@ int SdCardFont::prewarm(TextGetter getter, const void* ctx, uint32_t textCount, 
   return totalMissed;
 }
 
+namespace {
+// Reads `bytes` at `offset` into `dst`, seeking only when the file is not already there. `cursor` is where
+// the previous read ended. On failure logs, closes the file and returns false.
+bool readBitmapBytes(HalFile& file, uint32_t& cursor, uint32_t& seekCount, const uint32_t offset, uint8_t* dst,
+                     const uint32_t bytes, const uint8_t styleIdx) {
+  if (offset != cursor) {
+    if (!file.seekSet(offset)) {
+      LOG_ERR("SDCF", "Prewarm: failed to seek to bitmap (style %u)", styleIdx);
+      file.close();
+      return false;
+    }
+    seekCount++;
+  }
+  if (file.read(dst, bytes) != static_cast<int>(bytes)) {
+    LOG_ERR("SDCF", "Prewarm: short bitmap read (style %u)", styleIdx);
+    file.close();
+    return false;
+  }
+  cursor = offset + bytes;
+  return true;
+}
+}  // namespace
+
 int SdCardFont::prewarmStyle(uint8_t styleIdx, const uint32_t* codepoints, uint32_t cpCount, bool metadataOnly,
                              bool loadKernLig, bool accumulate) {
   auto& s = styleData(styleIdx);
@@ -1433,6 +1468,18 @@ int SdCardFont::prewarmStyle(uint8_t styleIdx, const uint32_t* codepoints, uint3
     std::sort(readOrder.get(), readOrder.get() + validCount,
               [&](uint32_t a, uint32_t b) { return s.miniGlyphs[a].dataOffset < s.miniGlyphs[b].dataOffset; });
 
+#ifdef BOARD_HAS_PSRAM
+    if (!bitmapReadBuffer_ && validCount > 1) {
+      // PSRAM only: psramNewArray would fall back to 16 KB of internal RAM, where single reads are the better trade.
+      bitmapReadBuffer_ = HalMemory::allocatePsram(BITMAP_READ_BYTES).release();
+      if (!bitmapReadBuffer_) {
+        LOG_ERR("SDCF", "Failed to allocate bitmap read buffer (%u bytes); using single reads",
+                static_cast<unsigned>(BITMAP_READ_BYTES));
+      }
+    }
+    uint32_t batchStart = 0;  // staged window [batchStart, batchEnd) of the file; empty at first
+    uint32_t batchEnd = 0;
+#endif
     uint32_t miniBitmapOffset = 0;
     uint32_t lastBitmapEnd = UINT32_MAX;
     for (uint32_t i = 0; i < validCount; i++) {
@@ -1445,21 +1492,40 @@ int SdCardFont::prewarmStyle(uint8_t styleIdx, const uint32_t* codepoints, uint3
       }
 
       uint32_t fileOff = s.bitmapFileOffset + glyph.dataOffset;
-      if (fileOff != lastBitmapEnd) {
-        if (!file.seekSet(fileOff)) {
-          LOG_ERR("SDCF", "Prewarm: failed to seek to bitmap (style %u)", styleIdx);
-          file.close();
-          freeStyleMiniData(s);
-          return static_cast<int>(cpCount);
+      bool copied = false;
+#ifdef BOARD_HAS_PSRAM
+      if (bitmapReadBuffer_ && glyph.dataLength <= BITMAP_READ_BYTES) {
+        if (fileOff < batchStart || static_cast<uint64_t>(fileOff) + glyph.dataLength > batchEnd) {
+          // Start a batch: extend over the following glyphs (sorted by file offset)
+          // while the gap stays within 1 KB and the batch fits the buffer.
+          batchStart = fileOff;
+          batchEnd = fileOff + glyph.dataLength;
+          for (uint32_t next = i + 1; next < validCount; ++next) {
+            const EpdGlyph& candidate = s.miniGlyphs[readOrder[next]];
+            if (candidate.dataLength == 0) continue;
+            const uint64_t start = static_cast<uint64_t>(s.bitmapFileOffset) + candidate.dataOffset;
+            const uint64_t end = start + candidate.dataLength;
+            if (start > static_cast<uint64_t>(batchEnd) + 1024 ||
+                end > static_cast<uint64_t>(batchStart) + BITMAP_READ_BYTES) {
+              break;
+            }
+            batchEnd = std::max(batchEnd, static_cast<uint32_t>(end));
+          }
+          if (!readBitmapBytes(file, lastBitmapEnd, seekCount, batchStart, bitmapReadBuffer_, batchEnd - batchStart,
+                               styleIdx)) {
+            freeStyleMiniData(s);
+            return static_cast<int>(cpCount);
+          }
         }
-        seekCount++;
+        memcpy(s.miniBitmap + miniBitmapOffset, bitmapReadBuffer_ + (fileOff - batchStart), glyph.dataLength);
+        copied = true;
       }
-      if (file.read(s.miniBitmap + miniBitmapOffset, glyph.dataLength) != static_cast<int>(glyph.dataLength)) {
-        LOG_ERR("SDCF", "Prewarm: short bitmap read (style %u)", styleIdx);
+#endif
+      if (!copied && !readBitmapBytes(file, lastBitmapEnd, seekCount, fileOff, s.miniBitmap + miniBitmapOffset,
+                                      glyph.dataLength, styleIdx)) {
         freeStyleMiniData(s);
         return static_cast<int>(cpCount);
       }
-      lastBitmapEnd = fileOff + glyph.dataLength;
 
       glyph.dataOffset = miniBitmapOffset;
       miniBitmapOffset += glyph.dataLength;

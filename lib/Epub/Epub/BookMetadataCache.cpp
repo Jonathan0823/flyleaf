@@ -459,6 +459,81 @@ void BookMetadataCache::createTocEntry(const std::string& title, const std::stri
 
 /* ============= READING / LOADING FUNCTIONS ================ */
 
+std::optional<BookMetadataCache::ProgressSizes> BookMetadataCache::readProgressSizes(const std::string& cachePath,
+                                                                                     const uint16_t spine) {
+  const auto fail = [](const char* why) {
+    LOG_ERR("BMC", "Progress sizes unavailable: %s", why);
+    return std::optional<ProgressSizes>{};
+  };
+  HalFile file;
+  if (!Storage.openFileForRead("BMC", cachePath + bookBinFile, file)) return fail("cannot open book.bin");
+  const uint64_t size = file.size();
+  uint8_t version = 0;
+  uint32_t lut = 0;
+  uint16_t count = 0, toc = 0;
+  if (!serialization::tryReadPod(file, version) || version != BOOK_CACHE_VERSION ||
+      !serialization::tryReadPod(file, lut) || !serialization::tryReadPod(file, count) ||
+      !serialization::tryReadPod(file, toc) || !count || spine > count || lut > size)
+    return fail("bad header or spine index");
+  // Validate the length-prefixed header strings without allocating them.
+  for (int i = 0; i < 5; ++i) {
+    uint32_t length = 0;
+    if (file.position() > lut || lut - file.position() < sizeof(length) || !serialization::tryReadPod(file, length) ||
+        length > lut - file.position() || !file.seek(file.position() + length))
+      return fail("bad header strings");
+  }
+  const uint64_t start = uint64_t(lut) + (uint32_t(count) + toc) * sizeof(uint32_t);
+  if (file.position() != lut || start > size) return fail("bad lookup table");
+  // With TOC entries the last record in the file is a TOC record; it must end exactly at EOF.
+  if (toc) {
+    uint32_t pos = 0;
+    if (!file.seek(lut + (uint32_t(count) + toc - 1) * sizeof(uint32_t)) || !serialization::tryReadPod(file, pos) ||
+        pos < start || pos > size || !file.seek(pos))
+      return fail("bad last TOC record");
+    // TOC record: title, href and anchor (each length-prefixed), level (1), spine index (2).
+    uint64_t end = pos;
+    for (int i = 0; i < 3; ++i) {
+      uint32_t length = 0;
+      if (size - end < sizeof(length) || !serialization::tryReadPod(file, length) ||
+          length > size - end - sizeof(length) || !file.seek(end + sizeof(length) + length))
+        return fail("bad last TOC record");
+      end += sizeof(length) + length;
+    }
+    if (end + sizeof(uint8_t) + sizeof(int16_t) != size) return fail("truncated TOC");
+  }
+  // Spine record: href length (4), href, cumulative size (4), TOC index (2).
+  const auto readSize = [&](const uint16_t index, uint32_t& value) {
+    uint32_t pos = 0, length = 0;
+    if (!file.seek(lut + uint32_t(index) * sizeof(uint32_t)) || !serialization::tryReadPod(file, pos) || pos < start ||
+        pos > size || size - pos < 10 || !file.seek(pos) || !serialization::tryReadPod(file, length) ||
+        length > size - pos - 10)
+      return false;
+    // The next LUT entry (including the first TOC entry) bounds this record.
+    const uint64_t end = uint64_t(pos) + 10 + length;
+    if (uint32_t(index) + 1 < uint32_t(count) + toc) {
+      uint32_t next = 0;
+      if (!file.seek(lut + uint32_t(index + 1) * sizeof(uint32_t)) || !serialization::tryReadPod(file, next) ||
+          next != end)
+        return false;
+    } else if (end != size) {
+      return false;
+    }
+    if (!index && pos != start) return false;
+    return file.seek(uint64_t(pos) + sizeof(length) + length) && serialization::tryReadPod(file, value);
+  };
+  ProgressSizes sizes{};
+  if (!readSize(0, sizes.first) || !readSize(count - 1, sizes.total) || !sizes.total || sizes.first > sizes.total)
+    return fail("bad first or last spine record");
+  if (spine == count) {
+    sizes.before = sizes.through = sizes.total;
+    return sizes;
+  }
+  if ((spine && !readSize(spine - 1, sizes.before)) || !readSize(spine, sizes.through) ||
+      sizes.before > sizes.through || sizes.through > sizes.total || (spine && sizes.first > sizes.before))
+    return fail("bad spine record");
+  return sizes;
+}
+
 bool BookMetadataCache::load() {
   if (!Storage.openFileForRead("BMC", cachePath + bookBinFile, bookFile)) {
     return false;
