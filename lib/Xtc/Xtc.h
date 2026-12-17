@@ -37,7 +37,8 @@ class Xtc {
    * Load XTC file
    * @return true on success
    */
-  // transientFailure (optional) is set when the failure was an allocation failure that may succeed later.
+  // transientFailure (optional) is set when the failure may succeed later: an allocation failure, or the SD card
+  // failing to open or read the file. It stays false when the file is confirmed invalid.
   bool load(bool* transientFailure = nullptr);
 
   /**

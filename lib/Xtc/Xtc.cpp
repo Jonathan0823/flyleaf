@@ -39,6 +39,11 @@ bool Xtc::load(bool* transientFailure) {
   xtc::XtcError err = parser->open(filepath.c_str());
   if (err != xtc::XtcError::OK) {
     LOG_ERR("XTC", "Failed to load: %s", xtc::errorToString(err));
+    // An open or read failure may be a temporary SD problem, so only a file confirmed invalid is permanent.
+    if (transientFailure) {
+      *transientFailure = err == xtc::XtcError::FILE_NOT_FOUND || err == xtc::XtcError::READ_ERROR ||
+                          err == xtc::XtcError::MEMORY_ERROR;
+    }
     parser.reset();
     return false;
   }
