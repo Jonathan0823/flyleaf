@@ -6,6 +6,8 @@ namespace prewarm {
 
 inline constexpr int kLookAhead = 5;  // pages prepared ahead of the current one
 inline constexpr int kNone = -1;
+// previous for a page reached by turning back out of the following section: every page counts as backward.
+inline constexpr int kFromNextSection = 1 << 30;
 
 // current: page on screen. previous: page shown before it (-1 when unknown). pageCount: pages in the section.
 // aheadDone: pages already prepared in the reading direction. Returns the page to prepare or kNone.

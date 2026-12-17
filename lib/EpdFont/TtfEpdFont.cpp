@@ -423,12 +423,17 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
     evictOthers();
     if (!growTables()) return nullptr;
   }
+  // A failed rasterization or arena grow still lays out with the advance, but
+  // stays out of the cache so a later page retries the bitmap. Valid empty
+  // glyphs (spaces) rasterize to a non-null bitmap and are cached as usual.
+  bool retryLater = g == nullptr;
   const size_t arenaStep = c.cap >= 256 * 1024 ? 32 * 1024 : 4096;
   if (px && !reserveChecked(c.bmp, c.used + bytes, arenaStep, c.cap)) {
     evictOthers();
     if (!reserveChecked(c.bmp, c.used + bytes, arenaStep, c.cap)) {
       bytes = 0;
       px = 0;
+      retryLater = true;
     }
   }
 
@@ -472,6 +477,12 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
     eg.dataLength = 0;
   }
 
+  if (retryLater) {
+    // Advance-only, valid until the next fault (same lifetime as a cache
+    // entry, whose table may move on the next insert).
+    uncachedGlyph_ = eg;
+    return &uncachedGlyph_;
+  }
   c.glyphs.push_back(eg);
   f.policy.record(decision.tier, bytes);
   const uint16_t newIdx = static_cast<uint16_t>(c.glyphs.size() - 1);

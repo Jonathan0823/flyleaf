@@ -52,6 +52,11 @@ TEST(PrewarmPlanner, SinglePageSectionHasNothingToPrepare) {
   EXPECT_EQ(nextPage(0, 0, 1, 0), kNone);
 }
 
+TEST(PrewarmPlanner, TurningBackIntoPreviousSectionGoesBackward) {
+  EXPECT_EQ(nextPage(19, prewarm::kFromNextSection, 20, 0), 18);
+  EXPECT_EQ(nextPage(19, prewarm::kFromNextSection, 20, 2), 16);
+}
+
 TEST(PrewarmPlanner, InvalidInputsReturnNone) {
   EXPECT_EQ(nextPage(-1, -1, 10, 0), kNone);
   EXPECT_EQ(nextPage(10, 9, 10, 0), kNone);

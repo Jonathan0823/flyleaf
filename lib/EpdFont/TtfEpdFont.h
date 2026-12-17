@@ -198,6 +198,7 @@ class TtfEpdFont {
   // Non-null: borrow this root font's faces (variant). Never owned; the root must outlive this font (see loadSharing).
   TtfEpdFont* master_ = nullptr;
   CacheStats cacheStats_;
+  EpdGlyph uncachedGlyph_{};  // faultGlyph's advance-only result for a glyph to retry later
   // Set while a glyph fault runs MemoryManager::ensureFree(): the eviction
   // sink calls releaseResidentCaches() on every TTF font, and tearing down
   // the very faces mid-fault would be use-after-free.

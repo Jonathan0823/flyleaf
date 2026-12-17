@@ -506,10 +506,13 @@ bool SdCardFontSystem::openTtfSource(const uint8_t style, const std::string& pat
     // glyf read. Gated per source so a small-PSRAM board takes what fits.
     // The size comes from the table directory (see TtfPrefixSizing.h); odd
     // layouts fall back to min(file length, 1 MB).
-    uint8_t head[12 + 16 * ttfprefix::kMaxTables];
-    size_t headLen = len < sizeof(head) ? len : sizeof(head);
-    if (!s.file.seek(0) || static_cast<size_t>(s.file.read(head, headLen)) != headLen) headLen = 0;
-    const size_t prefix = ttfprefix::prefixBytes(head, headLen, len);
+    // The table directory is ~2 KB: heap, not the task stack. No buffer → the
+    // min(file, 1 MB) fallback size.
+    constexpr size_t kHeadBytes = 12 + 16 * ttfprefix::kMaxTables;
+    const std::unique_ptr<uint8_t[]> head(new (std::nothrow) uint8_t[kHeadBytes]);
+    size_t headLen = head ? (len < kHeadBytes ? len : kHeadBytes) : 0;
+    if (headLen && (!s.file.seek(0) || static_cast<size_t>(s.file.read(head.get(), headLen)) != headLen)) headLen = 0;
+    const size_t prefix = ttfprefix::prefixBytes(head.get(), headLen, len);
     if (heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) > prefix + 256 * 1024) {
       s.bytes.resize(prefix);
       if (s.file.seek(0) && static_cast<size_t>(s.file.read(s.bytes.data(), prefix)) == prefix) {

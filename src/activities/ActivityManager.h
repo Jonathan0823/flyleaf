@@ -84,6 +84,7 @@ class ActivityManager {
   std::atomic<uint32_t> paintedVisit{0};
   // millis() of the last dispatched input; written by the main loop, read by the render task.
   std::atomic<uint32_t> lastInputTimeMs{0};
+  std::atomic<uint32_t> pendingInputTimeMs{0};  // input not yet measured by a render; 0 = none
 
  public:
   explicit ActivityManager(GfxRenderer& renderer, MappedInputManager& mappedInput);

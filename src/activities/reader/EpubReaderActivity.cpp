@@ -428,11 +428,22 @@ bool EpubReaderActivity::anyButtonPressed() const {
 // Prepares one page ahead in the reading direction per pass. Never while input is active.
 void EpubReaderActivity::idlePrewarmTick() {
   constexpr unsigned long IDLE_PREWARM_DEBOUNCE_MS = 400;
-  if (!section) return;
+  // The render task may reset section (a failed build): read nothing of it until the lock is ours.
+  RenderLock lock(RenderLock::Mode::Try);
+  if (!lock.ownsLock() || !section) return;
   // The page on screen changed: restart the look-ahead and remember where the reader came from. Tracked before the
-  // guards so a blocked tick cannot make the next one read the direction wrong.
+  // other guards so a blocked tick cannot make the next one read the direction wrong.
   if (prewarmState.spine != currentSpineIndex || prewarmState.page != section->currentPage) {
-    prewarmState.prevPage = prewarmState.spine == currentSpineIndex ? prewarmState.page : -1;
+    const bool sameSpine = prewarmState.spine == currentSpineIndex;
+    const bool pageSettled = prewarmState.page >= 0 && prewarmState.page < static_cast<int>(section->pageCount);
+    if (sameSpine && !pageSettled) {
+      // Leaving a placeholder page (the last-page jump before the build clamps it): keep the direction.
+    } else if (sameSpine) {
+      prewarmState.prevPage = prewarmState.page;
+    } else {
+      // Turning back from a chapter's first page lands on the previous chapter's end: keep going backward.
+      prewarmState.prevPage = currentSpineIndex == prewarmState.spine - 1 ? prewarm::kFromNextSection : -1;
+    }
     prewarmState.spine = currentSpineIndex;
     prewarmState.page = section->currentPage;
     prewarmState.ahead = 0;
@@ -453,11 +464,7 @@ void EpubReaderActivity::idlePrewarmTick() {
   int touchY = 0;
   if (mappedInput.hasTouch() && mappedInput.isScreenTouchHeld(touchX, touchY)) return;
 
-  RenderLock lock(RenderLock::Mode::Try);
-  if (!lock.ownsLock() || ESP.getFreeHeap() <= RENDER_MIN_FREE_HEAP ||
-      ESP.getMaxAllocHeap() <= BACKGROUND_BUILD_MIN_MAX_ALLOC) {
-    return;
-  }
+  if (ESP.getFreeHeap() <= RENDER_MIN_FREE_HEAP || ESP.getMaxAllocHeap() <= BACKGROUND_BUILD_MIN_MAX_ALLOC) return;
   prewarmState.ahead++;
   HalPowerManager::Lock powerLock;  // keep the CPU at full speed while prewarming
   if (const auto p = section->loadPage(nextPage)) {

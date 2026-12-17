@@ -94,7 +94,8 @@ void ActivityManager::renderTaskLoop() {
       display.setInverted(SETTINGS.screenInverted != 0);
       const uint32_t renderingVisit = screenVisit;
       [[maybe_unused]] const uint32_t renderStartMs = millis();
-      [[maybe_unused]] const uint32_t inputMs = lastInputTimeMs.load(std::memory_order_relaxed);
+      // Consumed: only the first render after an input is a latency sample, not a later clock redraw.
+      [[maybe_unused]] const uint32_t inputMs = pendingInputTimeMs.exchange(0, std::memory_order_relaxed);
       currentActivity->render(std::move(lock));
       if (inputMs != 0) {
         LOG_DBG("TAP", "input->render start %lu ms, render %lu ms", static_cast<unsigned long>(renderStartMs - inputMs),
@@ -166,6 +167,7 @@ void ActivityManager::loop() {
         // 0 means "none yet"; nudge a genuine 0 so the logs still fire.
         const uint32_t now = millis();
         lastInputTimeMs.store(now == 0 ? 1 : now, std::memory_order_relaxed);
+        pendingInputTimeMs.store(now == 0 ? 1 : now, std::memory_order_relaxed);
       }
     }
     // Note: do not hold a lock here, the loop() method must be responsible for acquire one if needed
