@@ -156,8 +156,8 @@ static void expectPairMatchesSingles(int orientation, int rotation, bool twoBit,
   const auto [px, py] = physical(orientation, x, y);
   const auto [xx, xy] = physical(orientation, x + dxX, y + dxY);
   const auto [yx, yy] = physical(orientation, x + dyX, y + dyY);
-  glyphBitmap::Target target{
-      nullptr, PANEL_WIDTH, STRIDE, 0, PANEL_HEIGHT, {px, py, xx - px, xy - py, yx - px, yy - py}};
+  glyphBitmap::Target target{nullptr, PANEL_WIDTH,  STRIDE,
+                             0,       PANEL_HEIGHT, {px, py, xx - px, xy - py, yx - px, yy - py}};
 
   auto pairLsb = background;
   auto pairMsb = background;
@@ -176,14 +176,15 @@ static void expectPairMatchesSingles(int orientation, int rotation, bool twoBit,
 
 TEST(GlyphBitmap, PairDrawMatchesTwoSinglePlaneDrawsForBothDepthsAndEveryClippedEdge) {
   // The glyph covers logical x 14..26 and y 12..22 (or its rotation); each clip trims one edge.
-  const Rect clips[] = {{-20, -20, 60, 60}, {17, -20, 60, 60}, {-20, 15, 60, 60}, {-20, -20, 22, 60}, {-20, -20, 60, 19},
-                        {17, 15, 22, 19}};
+  const Rect clips[] = {{-20, -20, 60, 60}, {17, -20, 60, 60},  {-20, 15, 60, 60},
+                        {-20, -20, 22, 60}, {-20, -20, 60, 19}, {17, 15, 22, 19}};
   for (int orientation = 0; orientation < 4; ++orientation) {
     for (int rotation = 0; rotation < 2; ++rotation) {
       for (bool twoBit : {false, true}) {
         for (bool absolute : {false, true}) {
           for (bool state : {false, true}) {
-            for (const Rect& clip : clips) expectPairMatchesSingles(orientation, rotation, twoBit, absolute, state, clip);
+            for (const Rect& clip : clips)
+              expectPairMatchesSingles(orientation, rotation, twoBit, absolute, state, clip);
           }
         }
       }

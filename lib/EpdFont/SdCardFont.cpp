@@ -1517,9 +1517,8 @@ int SdCardFont::prewarmStyle(uint8_t styleIdx, const uint32_t* codepoints, uint3
         copied = true;
       }
 #endif
-      if (!copied &&
-          !readBitmapBytes(file, lastBitmapEnd, seekCount, fileOff, s.miniBitmap + miniBitmapOffset, glyph.dataLength,
-                           styleIdx)) {
+      if (!copied && !readBitmapBytes(file, lastBitmapEnd, seekCount, fileOff, s.miniBitmap + miniBitmapOffset,
+                                      glyph.dataLength, styleIdx)) {
         freeStyleMiniData(s);
         return static_cast<int>(cpCount);
       }

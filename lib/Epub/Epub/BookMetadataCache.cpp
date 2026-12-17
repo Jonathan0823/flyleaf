@@ -460,7 +460,7 @@ void BookMetadataCache::createTocEntry(const std::string& title, const std::stri
 /* ============= READING / LOADING FUNCTIONS ================ */
 
 std::optional<BookMetadataCache::ProgressSizes> BookMetadataCache::readProgressSizes(const std::string& cachePath,
-                                                                                    const uint16_t spine) {
+                                                                                     const uint16_t spine) {
   const auto fail = [](const char* why) {
     LOG_ERR("BMC", "Progress sizes unavailable: %s", why);
     return std::optional<ProgressSizes>{};

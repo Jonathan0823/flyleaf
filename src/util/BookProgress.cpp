@@ -41,7 +41,8 @@ int loadBookProgress(const std::string& path) {
     if (!sizes) return -1;
     if (Txt::isTxtOrMd(path) && !Txt::validateCache(path, cache, sizes->first)) return -1;
     const float fraction = total > 0 && page != UINT16_MAX ? std::clamp(float(page) / total, 0.0f, 1.0f) : 0;
-    const float progress = (float(sizes->before) + fraction * float(sizes->through - sizes->before)) / float(sizes->total);
+    const float progress =
+        (float(sizes->before) + fraction * float(sizes->through - sizes->before)) / float(sizes->total);
     return std::clamp(static_cast<int>(progress * 100 + 0.5f), 0, 100);
   }
   if (FsHelpers::hasXtcExtension(path)) {

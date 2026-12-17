@@ -50,17 +50,11 @@ TEST(QueuedTurns, CarriesEverythingWhenPassUsedAllItWasGiven) {
   EXPECT_EQ(queuedTurnsToCarry(0, 0, false), 0);
 }
 
-TEST(QueuedTurns, CarriesUnappliedWhenPassLeftTheChapter) {
-  EXPECT_EQ(queuedTurnsToCarry(2, 1, true), 3);
-}
+TEST(QueuedTurns, CarriesUnappliedWhenPassLeftTheChapter) { EXPECT_EQ(queuedTurnsToCarry(2, 1, true), 3); }
 
-TEST(QueuedTurns, DropsQueueBehindAFailedTurn) {
-  EXPECT_EQ(queuedTurnsToCarry(3, 1, false), 0);
-}
+TEST(QueuedTurns, DropsQueueBehindAFailedTurn) { EXPECT_EQ(queuedTurnsToCarry(3, 1, false), 0); }
 
-TEST(QueuedTurns, LoadedSectionAppliesTheQueue) {
-  EXPECT_EQ(queuedTurnsStep(true, 5000), QueuedTurnsStep::Apply);
-}
+TEST(QueuedTurns, LoadedSectionAppliesTheQueue) { EXPECT_EQ(queuedTurnsStep(true, 5000), QueuedTurnsStep::Apply); }
 
 TEST(QueuedTurns, MissingSectionWaitsOneSecondThenDropsTheQueue) {
   EXPECT_EQ(queuedTurnsStep(false, 0), QueuedTurnsStep::Wait);
