@@ -39,6 +39,7 @@
 #include "CrossPointSettings.h"
 #include "FlyleafVersion.h"
 #include "FontInstaller.h"
+#include "InterfaceFont.h"
 #include "OpdsServerStore.h"
 #include "ProtectedPaths.h"
 #include "SdCardFontSystem.h"
@@ -46,6 +47,7 @@
 #include "WebDAVHandler.h"
 #include "WifiCredentialStore.h"
 #include "WifiPowerSaveGuard.h"
+#include "activities/RenderLock.h"
 #include "day/Day.h"
 #include "expenses/CategoryApi.h"
 #include "expenses/ExpenseApi.h"
@@ -81,6 +83,9 @@
 #include "util/PluginLocations.h"
 #include "util/TaskWatchdog.h"
 #include "util/UrlUtils.h"
+
+class GfxRenderer;
+extern GfxRenderer renderer;  // main.cpp; the interface font is applied to it on a web settings change
 
 static void sendStaticContent(WebServer* server, const char* data, size_t len, const char* etag,
                               const char* contentType);
@@ -1483,6 +1488,8 @@ void CrossPointWebServer::handleGetSettings() const {
   // three built-in fonts.
   std::vector<DictionaryEntry> dictionaries;
   DictionaryRegistry::discover(dictionaries);
+  // Pick up fonts uploaded since the last refresh, so the Interface Font list is current.
+  const_cast<SdCardFontSystem&>(sdFontSystem).refreshIfDirty();
   const auto& settings = getSettingsList(&sdFontSystem.registry(), &dictionaries);
 
   server->setContentLength(CONTENT_LENGTH_UNKNOWN);
@@ -1609,6 +1616,8 @@ void CrossPointWebServer::handlePostSettings() {
 
   std::vector<DictionaryEntry> dictionaries;
   DictionaryRegistry::discover(dictionaries);
+  // Refresh first: the Interface Font enum index must match the list the page was built from.
+  const_cast<SdCardFontSystem&>(sdFontSystem).refreshIfDirty();
   const auto& settings = getSettingsList(&sdFontSystem.registry(), &dictionaries);
   int applied = 0;
 
@@ -1667,6 +1676,13 @@ void CrossPointWebServer::handlePostSettings() {
   }
 
   SETTINGS.saveToFile();
+
+  // Interface Font and Interface Text Size take effect on the device now, as on the Settings screen.
+  // apply() does nothing when the faces already match.
+  {
+    RenderLock lock;  // the render task may be drawing with the fonts this replaces
+    interfacefont::apply(renderer, sdFontSystem.registry());
+  }
 
   LOG_DBG("WEB", "Applied %d setting(s)", applied);
   server->send(200, "text/plain", String("Applied ") + String(applied) + " setting(s)");
