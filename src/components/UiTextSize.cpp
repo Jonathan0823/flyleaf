@@ -31,15 +31,17 @@ const EpdFontFamily kBody(10, &noto10Regular, &noto10Bold);
 const EpdFontFamily kTitle(12, &noto12Regular, &noto12Bold);
 
 bool applied = false;
+bool ttfLoaded = false;  // the interface font from the SD card is registered (InterfaceFont.cpp)
 
-// Interface font source: always Built-in until the Interface Font setting exists.
+// Interface font source: the stored family counts once its faces are loaded.
 uifont::Plan currentPlan() {
 #if CROSSPOINT_VECTOR_FONTS
   constexpr bool kVector = true;
 #else
   constexpr bool kVector = false;
 #endif
-  return uifont::plan({kVector, false, false, false, SETTINGS.uiTextSize});
+  const bool chosen = SETTINGS.interfaceFontName[0] != '\0';
+  return uifont::plan({kVector, chosen, ttfLoaded, ttfLoaded, SETTINGS.uiTextSize});
 }
 
 }  // namespace
@@ -51,8 +53,14 @@ PointSizes current() {
 
 bool textSizeRowVisible() { return currentPlan().showTextSizeRow; }
 
+void setTtfLoaded(bool loaded) { ttfLoaded = loaded; }
+
 void apply(GfxRenderer& renderer) {
   if (applied) return;
+  registerBuiltIn(renderer);
+}
+
+void registerBuiltIn(GfxRenderer& renderer) {
   renderer.removeFont(SMALL_FONT_ID);
   renderer.removeFont(UI_10_FONT_ID);
   renderer.removeFont(UI_12_FONT_ID);

@@ -1,0 +1,264 @@
+#include "InterfaceFont.h"
+
+#include <FontCacheManager.h>
+#include <GfxRenderer.h>
+#include <HalStorage.h>
+#include <Logging.h>
+#include <Memory.h>
+#include <SdCardFontRegistry.h>
+#include <VectorFontSupport.h>
+
+#include <cstring>
+#include <string>
+
+#include "CrossPointSettings.h"
+#include "SdCardFontSystem.h"
+#include "components/UiFontPlan.h"
+#include "components/UiTextSize.h"
+#include "fontIds.h"
+
+#if CROSSPOINT_VECTOR_FONTS
+#include <FontPsram.h>
+#include <TtfEpdFont.h>
+#include <TtfPrefixSizing.h>
+#include <esp_heap_caps.h>
+
+#include <memory>
+#endif
+
+namespace interfacefont {
+
+#if CROSSPOINT_VECTOR_FONTS
+namespace {
+
+constexpr const char* kTag = "UIFNT";
+
+// Style roles the interface uses: regular and bold. Italic never draws in the interface.
+constexpr uint8_t kRoles = 2;
+
+// One style source: the file stays open and streams from SD behind a PSRAM prefix cache of its head.
+struct Source {
+  freeink::font::PsramVector<uint8_t> bytes;
+  HalFile file;
+  unsigned long size = 0;
+  bool present = false;
+};
+
+// Glyph caches: UI strings are short, so the faces stay small (PSRAM-backed like the reader's).
+constexpr size_t kBodyCacheBytes = 32 * 1024;
+constexpr uint16_t kBodyMaxGlyphs = 768;
+constexpr size_t kBorrowerCacheBytes = 16 * 1024;
+constexpr uint16_t kBorrowerMaxGlyphs = 384;
+
+struct State {
+  Source sources[kRoles];
+  std::string sourcesFamily;  // family the open sources belong to ("" = none)
+  // body is the master (owns the FreeType faces); small and title borrow its faces and die first.
+  std::unique_ptr<TtfEpdFont> body, small, title;
+  bool active = false;  // faces registered under the interface ids
+  std::string activeFamily;
+  uifont::PointSizes activeSizes{};
+};
+
+State& state() {
+  static State s;
+  return s;
+}
+
+unsigned long prefixRead(void* ctx, const unsigned long offset, unsigned char* buffer, const unsigned long count) {
+  auto* s = static_cast<Source*>(ctx);
+  const unsigned long cached = s->bytes.size();
+  if (offset < cached) {
+    const unsigned long fromCache = (offset + count <= cached) ? count : cached - offset;
+    if (count == 0) return 0;  // seek probe
+    memcpy(buffer, s->bytes.data() + offset, fromCache);
+    if (fromCache == count) return count;
+    return fromCache +
+           SdCardFontRegistry::halFileRead(&s->file, offset + fromCache, buffer + fromCache, count - fromCache);
+  }
+  return SdCardFontRegistry::halFileRead(&s->file, offset, buffer, count);
+}
+
+void freeSources(State& st) {
+  for (auto& s : st.sources) {
+    s.bytes.clear();
+    freeink::font::PsramVector<uint8_t>().swap(s.bytes);  // actually release
+    if (s.file) s.file.close();
+    s.size = 0;
+    s.present = false;
+  }
+  st.sourcesFamily.clear();
+}
+
+bool openSource(Source& s, const char* path) {
+  HalFile f = Storage.open(path);
+  if (!f) {
+    LOG_ERR(kTag, "Failed to open %s", path);
+    return false;
+  }
+  const size_t len = f.size();
+  if (len == 0) {
+    LOG_ERR(kTag, "Empty font file %s", path);
+    f.close();
+    return false;
+  }
+  s.file = std::move(f);
+  // The table directory is ~2 KB: heap, not the task stack. No buffer: the min(file, 1 MB) fallback size.
+  constexpr size_t kHeadBytes = 12 + 16 * ttfprefix::kMaxTables;
+  const std::unique_ptr<uint8_t[]> head(new (std::nothrow) uint8_t[kHeadBytes]);
+  size_t headLen = head ? (len < kHeadBytes ? len : kHeadBytes) : 0;
+  if (headLen && (!s.file.seek(0) || static_cast<size_t>(s.file.read(head.get(), headLen)) != headLen)) headLen = 0;
+  const size_t prefix = ttfprefix::prefixBytes(head.get(), headLen, len);
+  if (heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) > prefix + 256 * 1024) {
+    s.bytes.resize(prefix);
+    if (!(s.file.seek(0) && static_cast<size_t>(s.file.read(s.bytes.data(), prefix)) == prefix)) {
+      s.bytes.clear();  // pure streaming
+    }
+  }
+  s.size = static_cast<unsigned long>(len);
+  s.present = true;
+  return true;
+}
+
+// Opens regular (required) and bold (optional) for the family. False when regular is unavailable.
+bool openSources(State& st, const SdCardFontFamilyInfo& family) {
+  char path[SdCardFontFamilyInfo::PATH_BUFFER_SIZE];
+  for (const auto& file : family.files) {
+    if (file.style >= kRoles || st.sources[file.style].present) continue;
+    if (!family.filePath(file, path, sizeof(path))) {
+      LOG_ERR(kTag, "Font path too long in family %s", family.name.c_str());
+      continue;
+    }
+    openSource(st.sources[file.style], path);
+  }
+  if (!st.sources[0].present) return false;
+  st.sourcesFamily = family.name;
+  return true;
+}
+
+// Faces go before the sources: they read them.
+void destroyFaces(State& st, GfxRenderer& renderer) {
+  if (st.active) {
+    for (const int id : {SMALL_FONT_ID, UI_10_FONT_ID, UI_12_FONT_ID}) {
+      renderer.unregisterTtfFont(id);
+      renderer.removeFont(id);
+    }
+  }
+  st.title.reset();  // borrowers before the master
+  st.small.reset();
+  st.body.reset();
+  st.active = false;
+  st.activeFamily.clear();
+}
+
+void addSources(State& st, TtfEpdFont& font) {
+  for (uint8_t i = 0; i < kRoles; ++i) {
+    if (st.sources[i].present) font.addStreamSource(i, &prefixRead, &st.sources[i], st.sources[i].size);
+  }
+}
+
+bool buildFaces(State& st, const uifont::PointSizes& sizes) {
+  st.body = makeUniqueNoThrow<TtfEpdFont>();
+  st.small = makeUniqueNoThrow<TtfEpdFont>();
+  st.title = makeUniqueNoThrow<TtfEpdFont>();
+  if (!st.body || !st.small || !st.title) {
+    LOG_ERR(kTag, "OOM: interface faces");
+    return false;
+  }
+  addSources(st, *st.body);
+  if (!st.body->load(sizes.body, /*twoBit=*/true, kBodyCacheBytes, kBodyMaxGlyphs)) {
+    LOG_ERR(kTag, "FreeInkFont could not load the interface font");
+    return false;
+  }
+  if (!st.small->loadSharing(*st.body, sizes.small, true, kBorrowerCacheBytes, kBorrowerMaxGlyphs) ||
+      !st.title->loadSharing(*st.body, sizes.title, true, kBodyCacheBytes, kBodyMaxGlyphs)) {
+    LOG_ERR(kTag, "Could not size the interface faces");
+    return false;
+  }
+  st.body->build(" ");
+  return true;
+}
+
+void registerFaces(State& st, GfxRenderer& renderer) {
+  // Small is regular-only. Without a bold file, bold text draws the regular face.
+  const bool bold = st.sources[1].present;
+  struct Entry {
+    int id;
+    TtfEpdFont* font;
+    bool allowBold;
+  };
+  const Entry entries[] = {{SMALL_FONT_ID, st.small.get(), false},
+                           {UI_10_FONT_ID, st.body.get(), bold},
+                           {UI_12_FONT_ID, st.title.get(), bold}};
+  for (const auto& e : entries) {
+    renderer.removeFont(e.id);  // the built-in family
+    renderer.unregisterTtfFont(e.id);
+    renderer.insertFont(e.id, e.allowBold ? e.font->family() : e.font->regularFamily());
+    renderer.registerTtfFont(e.id, e.font);
+  }
+}
+
+}  // namespace
+#endif  // CROSSPOINT_VECTOR_FONTS
+
+void apply(GfxRenderer& renderer, const SdCardFontRegistry& registry) {
+#if CROSSPOINT_VECTOR_FONTS
+  State& st = state();
+  const char* name = SETTINGS.interfaceFontName;
+  const bool chosen = name[0] != '\0';
+  // Sizes the TTF would get; the plan is Built-in until the faces actually load.
+  const uifont::PointSizes want = uifont::plan({true, chosen, true, true, SETTINGS.uiTextSize}).sizes;
+  const auto same = [&](const uifont::PointSizes& a) {
+    return a.small == want.small && a.body == want.body && a.title == want.title;
+  };
+  if (st.active && st.activeFamily == name && same(st.activeSizes)) return;
+  if (!chosen && !st.active) {
+    uitextsize::apply(renderer);  // built-in faces (idempotent)
+    return;
+  }
+
+  const auto before = uitextsize::current();
+  bool loaded = false;
+  if (chosen) {
+    const SdCardFontFamilyInfo* family = registry.findFamily(name);
+    if (!family || !family->vector) {
+      LOG_ERR(kTag, "Interface font %s is not on the card: using built-in", name);
+    } else {
+      const bool reuseSources = st.sourcesFamily == name && st.sources[0].present;
+      destroyFaces(st, renderer);
+      if (!reuseSources) freeSources(st);
+      if (reuseSources || openSources(st, *family)) {
+        loaded = buildFaces(st, want);
+      } else {
+        LOG_ERR(kTag, "Interface font %s: regular file failed to open: using built-in", name);
+      }
+    }
+  }
+
+  if (loaded) {
+    registerFaces(st, renderer);
+    st.active = true;
+    st.activeFamily = name;
+    st.activeSizes = want;
+    uitextsize::setTtfLoaded(true);
+    if (auto* cache = renderer.getFontCacheManager()) cache->clearCache();
+    LOG_DBG(kTag, "Interface font %s @ %u/%u/%u pt", name, want.small, want.body, want.title);
+  } else {
+    destroyFaces(st, renderer);
+    freeSources(st);
+    uitextsize::setTtfLoaded(false);
+    uitextsize::registerBuiltIn(renderer);
+  }
+
+  // Reader-font UI fallbacks were sized for the previous interface sizes.
+  const auto after = uitextsize::current();
+  if (before.small != after.small || before.body != after.body || before.title != after.title) {
+    sdFontSystem.rebuildUiFallbacks(renderer);
+  }
+#else
+  (void)registry;
+  uitextsize::apply(renderer);
+#endif
+}
+
+}  // namespace interfacefont

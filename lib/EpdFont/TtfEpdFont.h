@@ -81,6 +81,8 @@ class TtfEpdFont {
                    uint16_t maxGlyphs = 768);
 
   EpdFontFamily family() const;
+  // Regular face only: bold/italic requests draw the regular face (never builds the other faces).
+  EpdFontFamily regularFamily() const;
 
   // Glyph cache lookups since the last resetCacheStats(): a hit is served from a cache tier, a miss
   // rasterizes. Plain counters (render thread only), read for the once-per-page debug log.

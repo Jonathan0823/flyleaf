@@ -15,6 +15,7 @@
 #include "ReaderFontSizes.h"
 #include "ReaderLineSpacing.h"
 #include "SettingsList.h"
+#include "components/UiFontSetting.h"
 #include "fontIds.h"
 #include "util/ParagraphIndentMigration.h"
 #include "util/PluginLocations.h"
@@ -101,6 +102,8 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   if (sdFontFamilyName[0] != '\0') {
     doc["sdFontFamilyName"] = sdFontFamilyName;
   }
+  // Interface font family name — dynamic row in SettingsList, save manually
+  uifont::saveName(doc, interfaceFontName);
   // Dictionary folder name — uses dynamic getter/setter in SettingsList, save manually
   if (dictionaryName[0] != '\0') {
     doc["dictionaryName"] = dictionaryName;
@@ -286,6 +289,8 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
     }
   }
   if (storedFontFamily != STORED_NOTOSANS) needsResave = true;
+  // Interface font family name: absent = Built-in; a family missing from the card is not cleared
+  uifont::loadName(doc, interfaceFontName, sizeof(interfaceFontName));
   // Dictionary folder name — uses dynamic getter/setter in SettingsList, load manually
   copyToField(dictionaryName, doc["dictionaryName"] | "", sizeof(dictionaryName));
   // Language -- stored as code string for stability across enum reorders.

@@ -27,6 +27,7 @@
 #include "MappedInputManager.h"
 #include "OpdsServerListActivity.h"
 #include "OtaUpdateActivity.h"
+#include "InterfaceFont.h"
 #include "SdCardFontSystem.h"
 #include "SdFirmwareUpdateActivity.h"
 #include "SettingsList.h"
@@ -196,13 +197,22 @@ void SettingsActivity::activateIndex(const int index) {
   requestUpdate();
 }
 
+// Loads (or drops) the interface font for the stored Interface Font setting, on this screen.
+void SettingsActivity::applyInterfaceFont() {
+  {
+    RenderLock lock(*this);  // the render task may be drawing with the fonts this replaces
+    interfacefont::apply(renderer, sdFontSystem.registry());
+  }
+  resetUi();
+}
+
 void SettingsActivity::applyUiSettingChange(uint8_t CrossPointSettings::* valuePtr) {
   // Theme and text-size changes take effect immediately, on this screen — reload
   // the theme or UI fonts and re-derive the app's tokens so the very next repaint
   // is in the new look.
   if (valuePtr == &CrossPointSettings::uiTextSize) {
     RenderLock lock(*this);  // the render task may be drawing the popup with the fonts this replaces
-    uitextsize::apply(renderer);
+    interfacefont::apply(renderer, sdFontSystem.registry());
   } else if (valuePtr == &CrossPointSettings::uiTheme) {
     UITheme::getInstance().reload();
   } else {
@@ -227,6 +237,7 @@ void SettingsActivity::toggleSelectedSetting() {
   const auto& setting = settings[selectedSetting];
   const bool sleepScreenChanged = setting.valuePtr == &CrossPointSettings::sleepScreen;
   const bool quickResumeTimeoutChanged = setting.valuePtr == &CrossPointSettings::quickResumeSleepScreen;
+  const bool interfaceFontChanged = setting.nameId == StrId::STR_INTERFACE_FONT;
 
   if (setting.nameId == StrId::STR_TIME_TO_SLEEP) {
     openSleepTimeoutPicker();
@@ -261,10 +272,12 @@ void SettingsActivity::toggleSelectedSetting() {
     const uint8_t cur = setting.valueGetter();
     if (totalValues > 2) {
       const auto valueSetter = setting.valueSetter;
-      auto onSelect = [this, valueSetter, sleepScreenChanged, quickResumeTimeoutChanged](int idx) {
+      auto onSelect = [this, valueSetter, sleepScreenChanged, quickResumeTimeoutChanged,
+                       interfaceFontChanged](int idx) {
         valueSetter(idx);
         syncQuickResumeTimeoutForSleepScreen(sleepScreenChanged, quickResumeTimeoutChanged);
         SETTINGS.saveToFile();
+        if (interfaceFontChanged) applyInterfaceFont();  // before the rebuild: it decides the text-size row
         rebuildSettings();
       };
       if (!setting.enumStringValues.empty()) {
@@ -278,6 +291,10 @@ void SettingsActivity::toggleSelectedSetting() {
       return;
     }
     setting.valueSetter((cur + 1) % totalValues);
+    if (interfaceFontChanged) {
+      SETTINGS.saveToFile();
+      applyInterfaceFont();
+    }
   } else if (setting.type == SettingType::VALUE && setting.valuePtr != nullptr) {
     const int8_t currentValue = SETTINGS.*(setting.valuePtr);
     if (currentValue + setting.valueRange.step > setting.valueRange.max) {

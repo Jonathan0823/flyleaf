@@ -6,6 +6,7 @@
 #include <HalTiltSensor.h>
 #include <I18n.h>
 #include <SdCardFontRegistry.h>
+#include <VectorFontSupport.h>
 
 #include <algorithm>
 #include <cstring>
@@ -99,6 +100,40 @@ inline SettingInfo buildFontFamilySetting(const SdCardFontRegistry* registry) {
     }
   };
 
+  return s;
+}
+
+// Interface Font row (Display): Built-in plus every vector (TTF/OTF) family on the card. .cpfont
+// families are left out: only vector fonts draw any interface size. The stored name is kept when its
+// family is missing from the card (the row then shows Built-in).
+inline SettingInfo buildInterfaceFontSetting(const SdCardFontRegistry& registry) {
+  std::vector<std::string> names;
+  for (const auto& f : registry.getFamilies()) {
+    if (f.vector) names.push_back(f.name);
+  }
+  SettingInfo s;
+  s.nameId = StrId::STR_INTERFACE_FONT;
+  s.type = SettingType::ENUM;
+  s.enumValues = {StrId::STR_BUILT_IN};
+  s.enumStringValues.reserve(names.size() + 1);
+  s.enumStringValues.push_back(I18N.get(StrId::STR_BUILT_IN));
+  s.enumStringValues.insert(s.enumStringValues.end(), names.begin(), names.end());
+  s.key = "interfaceFont";
+  s.category = StrId::STR_CAT_DISPLAY;
+  s.valueGetter = [names]() -> uint8_t {
+    for (size_t i = 0; i < names.size(); i++) {
+      if (names[i] == SETTINGS.interfaceFontName) return static_cast<uint8_t>(i + 1);
+    }
+    return 0;
+  };
+  s.valueSetter = [names](uint8_t v) {
+    if (v == 0) {
+      SETTINGS.interfaceFontName[0] = '\0';
+    } else if (v - 1 < static_cast<int>(names.size())) {
+      strncpy(SETTINGS.interfaceFontName, names[v - 1].c_str(), sizeof(SETTINGS.interfaceFontName) - 1);
+      SETTINGS.interfaceFontName[sizeof(SETTINGS.interfaceFontName) - 1] = '\0';
+    }
+  };
   return s;
 }
 
@@ -347,6 +382,16 @@ inline std::vector<SettingInfo> getSettingsList(const SdCardFontRegistry* regist
         std::remove_if(v.begin(), v.end(), [](const SettingInfo& s) { return s.nameId == StrId::STR_UI_TEXT_SIZE; }),
         v.end());
   }
+  // Interface Font: dynamic row after Interface Text Size. Without vector fonts neither row exists.
+#if CROSSPOINT_VECTOR_FONTS
+  if (registry && std::any_of(registry->getFamilies().begin(), registry->getFamilies().end(),
+                              [](const SdCardFontFamilyInfo& f) { return f.vector; })) {
+    // After the theme row, so it sits beside Interface Text Size (hidden unless a TTF is loaded).
+    const auto theme =
+        std::find_if(v.begin(), v.end(), [](const SettingInfo& s) { return s.nameId == StrId::STR_UI_THEME; });
+    if (theme != v.end()) v.insert(theme + 1, buildInterfaceFontSetting(*registry));
+  }
+#endif
   // Clock settings need the RTC, as on the device (ClockSettingsActivity).
   if (!halClock.isAvailable()) {
     v.erase(std::remove_if(v.begin(), v.end(),

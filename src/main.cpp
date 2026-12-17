@@ -42,6 +42,7 @@
 #include "OpdsServerStore.h"
 #include "OpdsTokenStore.h"
 #include "RecentBooksStore.h"
+#include "InterfaceFont.h"
 #include "SdCardFontSystem.h"
 #include "WifiCredentialStore.h"
 #include "activities/Activity.h"
@@ -588,6 +589,9 @@ void setupDisplayAndFonts(bool seamless = false) {
 
   // Discover and load SD card fonts
   sdFontSystem.begin(renderer);
+
+  // The registry is discovered: swap the built-in interface faces for the chosen TTF, if any.
+  interfacefont::apply(renderer, sdFontSystem.registry());
 
   LOG_DBG("MAIN", "Fonts setup");
 }

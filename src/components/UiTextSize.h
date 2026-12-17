@@ -25,9 +25,15 @@ PointSizes current();
 // Whether the Interface Text Size row is shown in Display settings.
 bool textSizeRowVisible();
 
-// Registers the current tier's faces under the three UI font ids. Call once at boot
-// before any UI font is used, and again after SETTINGS.uiTextSize changes; a call
-// with the tier already applied does nothing.
+// Registers the built-in faces under the three UI font ids at boot, before any UI font is used.
+// Does nothing once applied; the interface font (InterfaceFont.h) handles later changes.
 void apply(GfxRenderer& renderer);
+
+// Registers the built-in faces now, replacing whatever holds the three ids (a TTF interface font
+// that was dropped). Clears the font cache. Call under the render lock once the UI is running.
+void registerBuiltIn(GfxRenderer& renderer);
+
+// The interface font plan treats the stored family as loaded only after InterfaceFont registers it.
+void setTtfLoaded(bool loaded);
 
 }  // namespace uitextsize

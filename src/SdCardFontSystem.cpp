@@ -127,6 +127,17 @@ void SdCardFontSystem::begin(GfxRenderer& renderer) {
   LOG_DBG("SDFS", "SD font system ready (%d families discovered)", registry_.getFamilyCount());
 }
 
+void SdCardFontSystem::rebuildUiFallbacks(GfxRenderer& renderer) {
+#if CROSSPOINT_VECTOR_FONTS
+  if (ttf_) {
+    clearTtfUi(renderer);
+    setupTtfUiFallbacks(renderer);
+    return;
+  }
+#endif
+  setupUiFallbacks(renderer);  // no-op without a loaded .cpfont family
+}
+
 void SdCardFontSystem::ensureLoaded(GfxRenderer& renderer) {
   // If the web server (or another task) installed/deleted fonts, re-discover.
   // Track whether we just re-discovered so we can force a reload below even

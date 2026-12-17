@@ -571,6 +571,8 @@ EpdFontFamily TtfEpdFont::family() const {
   return EpdFontFamily(pointSize_, &faces_[0].font, &faces_[1].font, &faces_[2].font, &faces_[3].font);
 }
 
+EpdFontFamily TtfEpdFont::regularFamily() const { return EpdFontFamily(pointSize_, &faces_[0].font); }
+
 bool TtfEpdFont::build(const char* utf8) {
   // No flush: glyphs persist across renders, the retention policy bounds them.
   return addCoverage(utf8);
