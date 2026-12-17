@@ -459,10 +459,14 @@ void BookMetadataCache::createTocEntry(const std::string& title, const std::stri
 
 /* ============= READING / LOADING FUNCTIONS ================ */
 
-bool BookMetadataCache::readProgressSizes(const std::string& cachePath, const uint16_t spine, uint32_t& before,
-                                          uint32_t& through, uint32_t& total, uint32_t& first) {
+std::optional<BookMetadataCache::ProgressSizes> BookMetadataCache::readProgressSizes(const std::string& cachePath,
+                                                                                    const uint16_t spine) {
+  const auto fail = [](const char* why) {
+    LOG_ERR("BMC", "Progress sizes unavailable: %s", why);
+    return std::optional<ProgressSizes>{};
+  };
   HalFile file;
-  if (!Storage.openFileForRead("BMC", cachePath + bookBinFile, file)) return false;
+  if (!Storage.openFileForRead("BMC", cachePath + bookBinFile, file)) return fail("cannot open book.bin");
   const uint64_t size = file.size();
   uint8_t version = 0;
   uint32_t lut = 0;
@@ -470,16 +474,16 @@ bool BookMetadataCache::readProgressSizes(const std::string& cachePath, const ui
   if (!serialization::tryReadPod(file, version) || version != BOOK_CACHE_VERSION ||
       !serialization::tryReadPod(file, lut) || !serialization::tryReadPod(file, count) ||
       !serialization::tryReadPod(file, toc) || !count || spine > count || lut > size)
-    return false;
+    return fail("bad header or spine index");
   // Validate the length-prefixed header strings without allocating them.
   for (int i = 0; i < 5; ++i) {
     uint32_t length = 0;
     if (file.position() > lut || lut - file.position() < sizeof(length) || !serialization::tryReadPod(file, length) ||
         length > lut - file.position() || !file.seek(file.position() + length))
-      return false;
+      return fail("bad header strings");
   }
   const uint64_t start = uint64_t(lut) + (uint32_t(count) + toc) * sizeof(uint32_t);
-  if (file.position() != lut || start > size) return false;
+  if (file.position() != lut || start > size) return fail("bad lookup table");
   // Spine record: href length (4), href, cumulative size (4), TOC index (2).
   const auto readSize = [&](const uint16_t index, uint32_t& value) {
     uint32_t pos = 0, length = 0;
@@ -500,14 +504,17 @@ bool BookMetadataCache::readProgressSizes(const std::string& cachePath, const ui
     if (!index && pos != start) return false;
     return file.seek(uint64_t(pos) + sizeof(length) + length) && serialization::tryReadPod(file, value);
   };
-  if (!readSize(0, first) || !readSize(count - 1, total) || !total || first > total) return false;
+  ProgressSizes sizes{};
+  if (!readSize(0, sizes.first) || !readSize(count - 1, sizes.total) || !sizes.total || sizes.first > sizes.total)
+    return fail("bad first or last spine record");
   if (spine == count) {
-    before = through = total;
-    return true;
+    sizes.before = sizes.through = sizes.total;
+    return sizes;
   }
-  before = 0;
-  return (!spine || readSize(spine - 1, before)) && readSize(spine, through) && before <= through &&
-         through <= total && (!spine || first <= before);
+  if ((spine && !readSize(spine - 1, sizes.before)) || !readSize(spine, sizes.through) ||
+      sizes.before > sizes.through || sizes.through > sizes.total || (spine && sizes.first > sizes.before))
+    return fail("bad spine record");
+  return sizes;
 }
 
 bool BookMetadataCache::load() {

@@ -29,6 +29,15 @@ std::string Epub::findCachePath(const std::string& filepath, const std::string& 
   return cacheDir + "/epub_" + std::to_string(std::hash<std::string>{}(filepath));
 }
 
+namespace {
+// Starts a fresh member search on the shared archive and returns the path to look the item up by.
+std::string sharedMemberPath(ZipFile* sharedZip, const std::string& item, const bool normalise = true) {
+  if (!sharedZip) return item;
+  sharedZip->restartMemberSearch();
+  return normalise ? FsHelpers::normalisePath(item) : item;
+}
+}  // namespace
+
 Epub::Epub(std::string filepath, const std::string& cacheDir) : filepath(std::move(filepath)) {
   cachePath = findCachePath(this->filepath, cacheDir);
 }
@@ -81,9 +90,7 @@ bool Epub::parseContentOpf(BookMetadataCache::BookMetadata& bookMetadata, const 
 
   LOG_DBG("EBP", "Parsing content.opf: %s", contentOpfFilePath.c_str());
 
-  if (sharedZip && normalizeLookup) sharedZip->restartMemberSearch();
-  const auto normalizedPath = normalizeLookup ? FsHelpers::normalisePath(contentOpfFilePath) : std::string();
-  const auto& lookupPath = normalizeLookup ? normalizedPath : contentOpfFilePath;
+  const auto lookupPath = sharedMemberPath(sharedZip, contentOpfFilePath, normalizeLookup);
   size_t contentOpfSize;
   const bool sizeFound = sharedZip ? sharedZip->getInflatedFileSize(lookupPath.c_str(), &contentOpfSize)
                                    : getItemSize(contentOpfFilePath, &contentOpfSize);
@@ -192,8 +199,7 @@ bool Epub::parseTocNcxFile(ZipFile* sharedZip) const {
   LOG_DBG("EBP", "Parsing toc ncx file: %s", tocNcxItem.c_str());
 
   size_t ncxSize;
-  if (sharedZip) sharedZip->restartMemberSearch();
-  const auto path = sharedZip ? FsHelpers::normalisePath(tocNcxItem) : std::string();
+  const auto path = sharedMemberPath(sharedZip, tocNcxItem);
   const bool sizeFound =
       sharedZip ? sharedZip->getInflatedFileSize(path.c_str(), &ncxSize) : getItemSize(tocNcxItem, &ncxSize);
   if (!sizeFound) {
@@ -231,8 +237,7 @@ bool Epub::parseTocNavFile(ZipFile* sharedZip) const {
   LOG_DBG("EBP", "Parsing toc nav file: %s", tocNavItem.c_str());
 
   size_t navSize;
-  if (sharedZip) sharedZip->restartMemberSearch();
-  const auto path = sharedZip ? FsHelpers::normalisePath(tocNavItem) : std::string();
+  const auto path = sharedMemberPath(sharedZip, tocNavItem);
   const bool sizeFound =
       sharedZip ? sharedZip->getInflatedFileSize(path.c_str(), &navSize) : getItemSize(tocNavItem, &navSize);
   if (!sizeFound) {

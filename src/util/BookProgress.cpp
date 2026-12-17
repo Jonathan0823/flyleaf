@@ -22,18 +22,26 @@ int loadBookProgress(const std::string& path) {
     // Sizes come straight from the book cache; the EPUB is never constructed or loaded.
     const auto cache = Epub::findCachePath(path, "/.crosspoint");
     HalFile file;
+    // No book or no saved progress yet is not an error.
     if (!Storage.exists(path.c_str()) || !Storage.openFileForRead("HOME", cache + "/progress.bin", file)) return -1;
     const auto size = file.size();
-    if ((size != 4 && size != 6 && size != 10) || file.read(data, size) != static_cast<int>(size)) return -1;
+    if (size != 4 && size != 6 && size != 10) {
+      LOG_ERR("HOME", "Unexpected progress.bin size %u", static_cast<unsigned>(size));
+      return -1;
+    }
+    if (file.read(data, size) != static_cast<int>(size)) {
+      LOG_ERR("HOME", "Short read of progress.bin");
+      return -1;
+    }
     file.close();
     const uint16_t spine = data[0] | (data[1] << 8);
     const int page = data[2] | (data[3] << 8);
     const int total = size >= 6 ? data[4] | (data[5] << 8) : 0;
-    uint32_t before, through, bookSize, first;
-    if (!BookMetadataCache::readProgressSizes(cache, spine, before, through, bookSize, first)) return -1;
-    if (Txt::isTxtOrMd(path) && !Txt::validateCache(path, cache, first)) return -1;
+    const auto sizes = BookMetadataCache::readProgressSizes(cache, spine);
+    if (!sizes) return -1;
+    if (Txt::isTxtOrMd(path) && !Txt::validateCache(path, cache, sizes->first)) return -1;
     const float fraction = total > 0 && page != UINT16_MAX ? std::clamp(float(page) / total, 0.0f, 1.0f) : 0;
-    const float progress = (float(before) + fraction * float(through - before)) / float(bookSize);
+    const float progress = (float(sizes->before) + fraction * float(sizes->through - sizes->before)) / float(sizes->total);
     return std::clamp(static_cast<int>(progress * 100 + 0.5f), 0, 100);
   }
   if (FsHelpers::hasXtcExtension(path)) {
