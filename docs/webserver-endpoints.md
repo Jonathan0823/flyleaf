@@ -409,7 +409,7 @@ Expense JSON:
   "id": "01KB2M9Q3X7A4F2H",
   "amount": 25000,
   "cur": "IDR",
-  "fmt": {"code":"IDR","symbol":"Rp","after":false,"space":true,"thousands":".","decimal":",","decimals":0},
+  "fmt": {"code":"IDR","symbol":"Rp","after":false,"space":true,"thousands":".","decimal":"","decimals":0},
   "cat": "Food",
   "note": "lunch",
   "at": 1790000000,

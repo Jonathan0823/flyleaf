@@ -55,7 +55,7 @@
     <dialog class="ledger-sheet" id="e-sheet" aria-labelledby="e-sheet-title">
       <form id="e-form">
         <h3 id="e-sheet-title">Add an Expense</h3>
-        <input type="number" id="e-amount" step="any" inputmode="numeric" placeholder="Amount" aria-label="Amount" required />
+        <input type="text" id="e-amount" inputmode="decimal" autocomplete="off" placeholder="Amount" aria-label="Amount" required />
         <select id="e-cat" aria-label="Category"></select>
         <input type="text" id="e-note" maxlength="80" placeholder="Note (optional)" aria-label="Note" />
         <input type="date" id="e-day" aria-label="Day" />
@@ -193,7 +193,7 @@
     }
     // Typed amount ("4.5", "25000") to minor units, or 0 when it is not 1..999999999 minor units (the device's cap) with at most f.decimals fraction digits.
     function parseMinor(text, f) {
-      var m = /^(\d*)(?:\.(\d*))?$/.exec(text.trim());
+      var m = /^(\d*)(?:\.(\d*))?$/.exec(text.trim().replace(',', '.'));  // a comma keyboard types "4,50"
       if (!m || (m[1] + (m[2] || '')) === '' || m[1].length > 10 || (m[2] || '').length > f.decimals) return 0;
       var fr = (m[2] || '');
       while (fr.length < f.decimals) fr += '0';
