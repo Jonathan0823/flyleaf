@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <vector>
+
 #include "lib/GfxRenderer/BitmapHelpers.h"
+#include "lib/ImageOps/ImageOps.h"
 
 namespace {
 thread_local int rowAllocationToFail = -1;
@@ -93,4 +97,42 @@ TEST(AbsoluteGrayscale, TransparentPassesRetainBackgroundWithoutClearingBetweenP
   EXPECT_EQ(planes[1], 0x3a);
   EXPECT_EQ(planes[0] & 0x0f, 0x0a);
   EXPECT_EQ(planes[1] & 0x0f, 0x0a);
+}
+
+// Packed 2bpp rows replayed through the span writer must equal the per-pixel plane writes, in both absolute planes.
+TEST(AbsoluteGrayscale, PackedRowReplayEqualsPerPixelPlaneWrites) {
+  constexpr int width = 70;
+  constexpr int stride = 4;     // 32 physical pixels
+  constexpr int physRows = 80;  // portrait: physical y = (physRows - 1) - logical x
+  std::vector<uint8_t> packed((width + 3) / 4, 0);
+  std::vector<uint8_t> levels(width);
+  for (int i = 0; i < width; ++i) {
+    levels[i] = static_cast<uint8_t>((i * 7 + i / 3) & 3);
+    packed[i >> 2] = static_cast<uint8_t>(packed[i >> 2] | (levels[i] << (6 - (i & 3) * 2)));
+  }
+  for (const bool msb : {true, false}) {
+    uint8_t drawMask = 0, blackMask = 0;
+    for (uint8_t level = 0; level < 4; ++level) {
+      const auto pixel = grayPlanePixel(level, msb, true);
+      if (pixel.write) drawMask = static_cast<uint8_t>(drawMask | (1u << level));
+      if (pixel.black) blackMask = static_cast<uint8_t>(blackMask | (1u << level));
+    }
+    for (const int first : {0, 1, 3, 4, 17}) {
+      for (const int count : {1, 5, 31, width - 17}) {
+        if (first + count > width) continue;
+        std::vector<uint8_t> viaSpan(stride * physRows, 0xAA), viaPixels(stride * physRows, 0xAA);
+        const imageops::FramebufferSpan span = {viaSpan.data(),       stride, 0,  physRows, 5,
+                                                physRows - 1 - first, 0,      -1, drawMask, blackMask};
+        imageops::writePackedLevels2Span(span, packed.data(), first, count);
+        for (int i = first; i < first + count; ++i) {
+          const auto pixel = grayPlanePixel(levels[i], msb, true);
+          if (!pixel.write) continue;
+          uint8_t& byte = viaPixels[(physRows - 1 - i) * stride];
+          const uint8_t bit = 0x80 >> 5;
+          byte = pixel.black ? static_cast<uint8_t>(byte & ~bit) : static_cast<uint8_t>(byte | bit);
+        }
+        EXPECT_EQ(viaSpan, viaPixels) << "msb=" << msb << " first=" << first << " count=" << count;
+      }
+    }
+  }
 }

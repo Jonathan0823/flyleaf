@@ -4,9 +4,7 @@
 
 using namespace homemodel;
 
-TEST(CoverGridRedrawTest, CachedCoverIsNoChange) {
-  EXPECT_FALSE(gridCoverChanged(true, true, false));
-}
+TEST(CoverGridRedrawTest, CachedCoverIsNoChange) { EXPECT_FALSE(gridCoverChanged(true, true, false)); }
 
 TEST(CoverGridRedrawTest, CoverlessBookStaysQuiet) { EXPECT_FALSE(gridCoverChanged(false, false, false)); }
 

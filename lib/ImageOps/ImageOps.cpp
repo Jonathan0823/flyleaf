@@ -54,7 +54,8 @@ alignas(16) constexpr uint32_t PACKED_MASKS[] = {0x00330033, 0x00330033, 0x00330
 
 alignas(16) constexpr uint8_t INDEX_VALUE_MASK_1BIT[16] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
 alignas(16) constexpr uint8_t INDEX_VALUE_MASK_2BIT[16] = {3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3};
-alignas(16) constexpr uint8_t INDEX_VALUE_MASK_4BIT[16] = {15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15};
+alignas(16) constexpr uint8_t INDEX_VALUE_MASK_4BIT[16] = {15, 15, 15, 15, 15, 15, 15, 15,
+                                                           15, 15, 15, 15, 15, 15, 15, 15};
 
 // count is a positive multiple of eight pixels. The kernel reads input with l32i and writes output with s32i, so both
 // pointers need exactly 4-byte alignment (checked here); the weights are 16-byte aligned constants.
@@ -183,7 +184,8 @@ void levelTile8x8ToPlanes(const uint8_t* levels, uint8_t* planes) {
   imageOpsLevelTilePlanesS3(source, destination, LEVEL_MASKS);
   if (destination != planes) memcpy(planes, output, sizeof(output));
 #else
-  tileToPlanesScalar(planes, [levels](int row, int column) { return static_cast<uint8_t>(levels[row * 8 + column] & 3); });
+  tileToPlanesScalar(planes,
+                     [levels](int row, int column) { return static_cast<uint8_t>(levels[row * 8 + column] & 3); });
 #endif
 }
 

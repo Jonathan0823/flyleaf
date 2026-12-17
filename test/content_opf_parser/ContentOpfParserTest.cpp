@@ -279,7 +279,8 @@ TEST(ContentOpfParserCover, GuideOnlyCoverHasAPathWithoutAResolvedImage) {
 }
 
 TEST(ContentOpfParserCover, GuideWrapperWithoutRasterImageResolvesToNothing) {
-  EXPECT_TRUE(ContentOpfParser::findGuideCoverImageRef(R"(<html><body><svg><image xlink:href="cover.svg"/></svg></body></html>)")
+  EXPECT_TRUE(ContentOpfParser::findGuideCoverImageRef(
+                  R"(<html><body><svg><image xlink:href="cover.svg"/></svg></body></html>)")
                   .empty());
   EXPECT_TRUE(ContentOpfParser::findGuideCoverImageRef(R"(<html><body><p>Title page</p></body></html>)").empty());
 }
