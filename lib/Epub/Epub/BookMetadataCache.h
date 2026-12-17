@@ -120,6 +120,10 @@ class BookMetadataCache {
 
   // Reading phase (read mode)
   bool load();
+  // Read only the sizes saved progress needs from book.bin; never opens the source book. `spine` equal to the
+  // spine count means finished. Fails on a missing, wrong-version, truncated or inconsistent cache.
+  static bool readProgressSizes(const std::string& cachePath, uint16_t spine, uint32_t& before, uint32_t& through,
+                                uint32_t& total, uint32_t& first);
   SpineEntry getSpineEntry(int index);
   TocEntry getTocEntry(int index);
   // Cumulative byte size up to and including the given spine item (0 if out of range
