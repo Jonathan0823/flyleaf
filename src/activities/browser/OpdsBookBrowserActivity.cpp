@@ -87,7 +87,10 @@ void OpdsBookBrowserActivity::onEnter() {
   // Configure the OPDS client for this server, restore any persisted token, and
   // reset the per-session auth latches. Accept-Language localizes the catalog
   // (both request header and language-map title resolution).
-  opdsClient.setServer(server.url, server.username, server.password, server.activeCustomHeaders());
+  // buildUrl() adds http:// to a scheme-less URL; give the SDK the same origin,
+  // or downloadAuth() sees a mismatch and sends no credentials.
+  const std::string normalizedServerUrl = server.url.empty() ? std::string() : UrlUtils::ensureProtocol(server.url);
+  opdsClient.setServer(normalizedServerUrl, server.username, server.password, server.activeCustomHeaders());
   {
     const OpdsTokens t = OPDS_TOKENS.get(tokenKey());
     opdsClient.setTokens(t.accessToken, t.refreshToken, t.refreshUrl);

@@ -45,9 +45,13 @@ class HalStorage::StorageLock {
   ~StorageLock() { xSemaphoreGiveRecursive(HalStorage::getInstance().storageMutex); }
 };
 
-void HalStorage::prepareForDeepSleep() {
+bool HalStorage::prepareForDeepSleep() {
   StorageLock lock;
-  SDCard.shutdown();
+  if (SDCard.shutdown()) return true;
+  LOG_INF("SD", "Filesystem flush before sleep failed, retrying");
+  if (SDCard.shutdown()) return true;
+  LOG_ERR("SD", "Filesystem flush before sleep failed; recent writes may be lost");
+  return false;
 }
 
 bool HalStorage::beginUsbDrive() {
