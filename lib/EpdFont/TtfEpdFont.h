@@ -176,7 +176,7 @@ class TtfEpdFont {
   // The live FreeType face behind `f` (its own, or the master's for a variant),
   // initializing lazily. nullptr when unavailable.
   freeink::font::FtFont* liveFt(Face& f);
-  void resolveFaces();             // map the 4 faces onto the configured sources
+  void resolveFaces();  // map the 4 faces onto the configured sources
   // The master's face for `f`'s style (master_ != nullptr). `init` also runs its lazy init, which the master may
   // have shed; setupFace passes false so placeholder metrics never force a bold/italic face to load.
   Face& masterFace(const Face& f, bool init);
