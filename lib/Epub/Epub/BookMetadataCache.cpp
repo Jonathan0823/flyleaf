@@ -484,6 +484,23 @@ std::optional<BookMetadataCache::ProgressSizes> BookMetadataCache::readProgressS
   }
   const uint64_t start = uint64_t(lut) + (uint32_t(count) + toc) * sizeof(uint32_t);
   if (file.position() != lut || start > size) return fail("bad lookup table");
+  // With TOC entries the last record in the file is a TOC record; it must end exactly at EOF.
+  if (toc) {
+    uint32_t pos = 0;
+    if (!file.seek(lut + (uint32_t(count) + toc - 1) * sizeof(uint32_t)) || !serialization::tryReadPod(file, pos) ||
+        pos < start || pos > size || !file.seek(pos))
+      return fail("bad last TOC record");
+    // TOC record: title, href and anchor (each length-prefixed), level (1), spine index (2).
+    uint64_t end = pos;
+    for (int i = 0; i < 3; ++i) {
+      uint32_t length = 0;
+      if (size - end < sizeof(length) || !serialization::tryReadPod(file, length) ||
+          length > size - end - sizeof(length) || !file.seek(end + sizeof(length) + length))
+        return fail("bad last TOC record");
+      end += sizeof(length) + length;
+    }
+    if (end + sizeof(uint8_t) + sizeof(int16_t) != size) return fail("truncated TOC");
+  }
   // Spine record: href length (4), href, cumulative size (4), TOC index (2).
   const auto readSize = [&](const uint16_t index, uint32_t& value) {
     uint32_t pos = 0, length = 0;

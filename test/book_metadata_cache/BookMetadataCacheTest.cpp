@@ -210,6 +210,7 @@ TEST(BookMetadataCacheSizes, ProgressSizesFailForTruncatedCache) {
     buildBook(dir, count);
     const auto full = std::filesystem::file_size(dir + "/book.bin");
     for (const auto cut : {std::uintmax_t(8), full / 2, full - 1}) {
+      buildBook(dir, count);  // cut the intact cache each time, not the previous cut
       std::filesystem::resize_file(dir + "/book.bin", cut);
       EXPECT_FALSE(BookMetadataCache::readProgressSizes(dir, 0)) << cut;
     }
