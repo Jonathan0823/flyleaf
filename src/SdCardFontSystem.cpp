@@ -132,7 +132,9 @@ void SdCardFontSystem::begin(GfxRenderer& renderer) {
 void SdCardFontSystem::refreshIfDirty() {
   if (!registryDirty_.exchange(false, std::memory_order_acquire)) return;
   registry_.discover();
-  if (renderer_) interfacefont::apply(*renderer_, registry_);
+  // The main loop reloads the interface font (same-name files may have been replaced) and repaints.
+  interfacefont::markFilesChanged();
+  interfacefont::requestApply();
 }
 
 void SdCardFontSystem::rebuildUiFallbacks(GfxRenderer& renderer) {
@@ -143,6 +145,9 @@ void SdCardFontSystem::rebuildUiFallbacks(GfxRenderer& renderer) {
     return;
   }
 #endif
+  // Sizes the previous interface tier accepted may be too far off now: drop them, re-register what fits.
+  // The built-in script fallbacks live in a separate map and stay.
+  for (const auto& ui : uiFontSizes()) renderer.clearFallbackFont(ui.fontId);
   setupUiFallbacks(renderer);  // no-op without a loaded .cpfont family
 }
 
@@ -155,6 +160,7 @@ void SdCardFontSystem::ensureLoaded(GfxRenderer& renderer) {
   if (registryWasDirty) {
     LOG_DBG("SDFS", "Registry dirty — re-discovering fonts");
     registry_.discover();
+    interfacefont::markFilesChanged();  // the interface font may have been replaced under the same name
   }
 
   const char* wantedFamily = SETTINGS.sdFontFamilyName;

@@ -244,9 +244,12 @@ void registerFaces(State& st, GfxRenderer& renderer, const bool bold) {
 
 namespace {
 std::atomic<bool> applyRequested{false};
+std::atomic<bool> filesChanged{false};
 }  // namespace
 
 void requestApply() { applyRequested.store(true, std::memory_order_release); }
+
+void markFilesChanged() { filesChanged.store(true, std::memory_order_release); }
 
 bool applyIfRequested(GfxRenderer& renderer, const SdCardFontRegistry& registry) {
   if (!applyRequested.exchange(false, std::memory_order_acquire)) return false;
@@ -277,15 +280,17 @@ void apply(GfxRenderer& renderer, const SdCardFontRegistry& registry) {
   const bool chosen = name[0] != '\0';
   const SdCardFontFamilyInfo* family = chosen ? registry.findFamily(name) : nullptr;
   const bool present = family && family->vector;
-  // Sizes the TTF would get: the planner decides, asked as if the family were there and loaded (a card
-  // that went missing keeps the faces already open, as before).
+  // Sizes the TTF would get: the planner decides, asked as if the family were there and loaded.
   const uifont::PointSizes want =
       uifont::plan({true, chosen, /*familyPresent=*/true, /*familyLoaded=*/true, SETTINGS.uiTextSize}).sizes;
   // Borrow the reader master when it is the same family: no second source set or master.
   const SdCardFontSystem::ReaderFace reader = chosen ? sdFontSystem.readerFace(name) : SdCardFontSystem::ReaderFace{};
   TtfEpdFont* master = reader.master;
   const bool share = master != nullptr;
-  const bool sameAsActive = st.active && st.activeFamily == name && st.activeSizes == want && st.shared == share;
+  // Files replaced on the card under the same name: the open sources and their cached prefix are stale.
+  const bool stale = filesChanged.exchange(false, std::memory_order_acq_rel);
+  const bool sameAsActive =
+      present && !stale && st.active && st.activeFamily == name && st.activeSizes == want && st.shared == share;
   if (sameAsActive) return;
   if (!chosen && !st.active) {
     uitextsize::apply(renderer);  // built-in faces (idempotent)
@@ -293,12 +298,14 @@ void apply(GfxRenderer& renderer, const SdCardFontRegistry& registry) {
   }
 
   const bool wasActive = st.active;
-  const auto before = uitextsize::current();
+  // What is registered now (the setting may already name the new tier): the reader-font UI fallbacks
+  // were sized for these.
+  const uifont::PointSizes before = st.active ? st.activeSizes : uifont::tierSizes(uifont::kTierNormal);
   bool loaded = false;
   if (!present) {
     if (chosen) LOG_ERR(kTag, "Interface font %s is not on the card: using built-in", name);
   } else {
-    const bool reuseSources = !share && st.sourcesFamily == name && st.sources[0].present;
+    const bool reuseSources = !share && !stale && st.sourcesFamily == name && st.sources[0].present;
     destroyFaces(st, renderer);
     if (!reuseSources) freeSources(st);  // sharing never keeps sources of its own
     if (share) {
@@ -311,7 +318,9 @@ void apply(GfxRenderer& renderer, const SdCardFontRegistry& registry) {
   }
 
   if (loaded) {
-    registerFaces(st, renderer, share ? reader.hasBold : st.sources[1].present);
+    // A bold file that cannot draw (unreadable or corrupt) leaves bold text on the regular face.
+    const bool boldFile = share ? reader.hasBold : st.sources[1].present;
+    registerFaces(st, renderer, boldFile && st.body->styleReady(1));
     st.active = true;
     st.shared = share;
     st.activeFamily = name;

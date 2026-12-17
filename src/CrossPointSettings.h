@@ -386,7 +386,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // SD card font family name (empty = use built-in fontFamily)
   char sdFontFamilyName[32] = "";
   // Interface font: a vector (TTF/OTF) family name on the SD card, "" = Built-in (components/UiFontPlan.h)
-  char interfaceFontName[32] = "";
+  char interfaceFontName[64] = "";
   // Dictionary folder name under /dictionaries (empty = no dictionary)
   char dictionaryName[32] = "";
   // Master switch for all SD-card plugin discovery/execution. New installs keep

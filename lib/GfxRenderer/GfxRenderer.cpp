@@ -291,6 +291,7 @@ int GfxRenderer::resolveTextFontId(const int fontId, const char* text, const Epd
   if (chainLen == 0) return fontId;  // no fallback registered or loaded for this font
   const EpdFontFamily& primary = fontIt->second;
   const auto covers = [&](const int id, const uint32_t cp) {
+    if (id == fontId) return primary.hasCodepoint(cp, style);
     for (size_t i = 0; i < chainLen; ++i) {
       if (chain[i] == id) return faces[i]->hasCodepoint(cp, style);
     }
@@ -300,20 +301,19 @@ int GfxRenderer::resolveTextFontId(const int fontId, const char* text, const Epd
   // faces carry (no base letters). Text without RTL lead bytes comes back unchanged.
   std::string visual;
   const char* cursor = resolveVisualText(text, visual, BidiUtils::BidiBaseDir::AUTO);
+  // Redirect whenever the primary font cannot draw a codepoint a fallback can, otherwise the string
+  // renders with holes. Not just CJK: Greek, Cyrillic, or any script the built-in UI fonts lack
+  // qualifies. ASCII is skipped outright (every registered font covers it), keeping Latin strings on
+  // the fast path. A fallback that covers every non-ASCII codepoint wins, so mixed-script strings do
+  // not drop glyphs the primary (or another fallback) could draw.
+  fallbackchain::StringPick pick(fontId, chain, chainLen);
   uint32_t cp;
   while ((cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&cursor)))) {
-    // Redirect whenever the primary font cannot draw a codepoint the fallback
-    // can — otherwise the string renders with holes. Not just CJK: Greek,
-    // Cyrillic, or any script the built-in UI fonts lack qualifies. ASCII is
-    // skipped outright (every registered font covers it), keeping Latin
-    // strings on the fast path, and a partial-coverage fallback is not worth
-    // dragging the whole string into for glyphs it would also miss.
-    if (cp >= 0x80 && !primary.hasCodepoint(cp, style)) {
-      const int pick = fallbackchain::pick(chain, chainLen, cp, covers);
-      if (pick != fallbackchain::kNone) return pick;
-    }
+    if (cp < 0x80) continue;
+    pick.add(cp, covers);
+    if (pick.settled()) break;
   }
-  return fontId;
+  return pick.result();
 }
 
 void GfxRenderer::prewarmFallbackText(const int fontId, const TextGetter getter, const void* ctx,

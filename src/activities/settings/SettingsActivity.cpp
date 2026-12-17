@@ -90,8 +90,10 @@ void SettingsActivity::rebuildSettings() {
   // Pick up any fonts uploaded/deleted over the web server since the last
   // reader activity ran — otherwise the font-family picker shows stale list.
   if (sdFontSystem.registryDirty()) {
-    RenderLock lock(*this);  // the rescan re-applies the interface font while the render task may be drawing
+    RenderLock lock(*this);  // the rescan and the font swap race the render task
     sdFontSystem.refreshIfDirty();
+    // Apply now rather than on the main loop: the interface font decides the text-size row built below.
+    interfacefont::apply(renderer, sdFontSystem.registry());
   }
 
   // Rescan /dictionaries on every rebuild: cheap (one directory listing) and
@@ -261,8 +263,9 @@ void SettingsActivity::toggleSelectedSetting() {
                          SETTINGS.*valuePtr = idx;
                          syncQuickResumeTimeoutForSleepScreen(sleepScreenChanged, quickResumeTimeoutChanged);
                          SETTINGS.saveToFile();
-                         rebuildSettings();
+                         // Before the rebuild: a failed font load hides the Interface Text Size row.
                          applyUiSettingChange(valuePtr);
+                         rebuildSettings();
                        });
       requestUpdate();
       return;

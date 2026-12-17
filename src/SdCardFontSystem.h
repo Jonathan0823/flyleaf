@@ -70,10 +70,10 @@ class SdCardFontSystem {
 
   bool registryDirty() const { return registryDirty_.load(std::memory_order_acquire); }
 
-  /// If the registry is dirty, re-scan the SD card now and clear the flag, then re-apply the interface font
-  /// (a family missing before may be back). Used by the web UI and Settings so uploaded/deleted fonts appear
-  /// in the list without waiting for the reader activity to run ensureLoaded(). The caller holds the render
-  /// lock (the rescan and the face swap race the render task).
+  /// If the registry is dirty, re-scan the SD card now and clear the flag, then ask the main loop to re-apply
+  /// the interface font and repaint (a family missing before may be back, or replaced under the same name).
+  /// Used by the web UI and Settings so uploaded/deleted fonts appear in the list without waiting for the
+  /// reader activity to run ensureLoaded(). The caller holds the render lock (the rescan races the render task).
   void refreshIfDirty();
 
  private:

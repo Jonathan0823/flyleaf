@@ -85,7 +85,7 @@
 #include "util/UrlUtils.h"
 
 // Picks up fonts uploaded or deleted since the last rescan. Under the render lock: the rescan swaps the registry
-// and re-applies the interface font while the render task may be drawing.
+// while the render task may be drawing. The main loop then re-applies the interface font and repaints.
 static void refreshFontRegistry() {
   if (!sdFontSystem.registryDirty()) return;
   RenderLock lock;

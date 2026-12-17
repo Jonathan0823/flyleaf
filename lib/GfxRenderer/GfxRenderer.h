@@ -116,10 +116,11 @@ class GfxRenderer {
   std::map<int, int> scriptFallbackMap_;
   FontVariantProvider fontVariantProvider_;
 
-  // If `text` contains a CJK codepoint that `fontId` cannot render and `fontId`
-  // has a registered fallback, returns the fallback id; otherwise returns
-  // fontId unchanged. The whole string is routed as a unit so each draw/measure
-  // call stays single-font (consistent bit depth, metrics, wrapping).
+  // If `text` contains a non-ASCII codepoint that `fontId` cannot render and a
+  // registered fallback can, returns that fallback id (one covering every
+  // non-ASCII codepoint when there is one, see FallbackChain.h); otherwise
+  // returns fontId unchanged. The whole string is routed as a unit so each
+  // draw/measure call stays single-font (consistent bit depth, metrics, wrapping).
   int resolveTextFontId(int fontId, const char* text, EpdFontFamily::Style style) const;
 
   // Batch-load `text`'s glyphs into an SD-card font's resident mini tables

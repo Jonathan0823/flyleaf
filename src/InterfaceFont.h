@@ -20,6 +20,10 @@ void apply(GfxRenderer& renderer, const SdCardFontRegistry& registry);
 // must not touch the renderer from its handlers.
 void requestApply();
 
+// Tells the next apply() that font files on the card may have changed under the same family name (upload,
+// delete, rescan): it reloads the faces and reopens the sources instead of keeping them. Thread-safe.
+void markFilesChanged();
+
 // Runs apply() when requested, under the render lock. Returns true when it ran, so the caller can request a
 // repaint. Call from the main loop only.
 bool applyIfRequested(GfxRenderer& renderer, const SdCardFontRegistry& registry);

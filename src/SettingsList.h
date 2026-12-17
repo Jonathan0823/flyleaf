@@ -109,7 +109,8 @@ inline SettingInfo buildFontFamilySetting(const SdCardFontRegistry* registry) {
 inline SettingInfo buildInterfaceFontSetting(const SdCardFontRegistry& registry) {
   std::vector<std::string> names;
   for (const auto& f : registry.getFamilies()) {
-    if (f.vector) names.push_back(f.name);
+    // A name that does not fit the setting could never be found again: leave it out.
+    if (f.vector && f.name.size() < sizeof(SETTINGS.interfaceFontName)) names.push_back(f.name);
   }
   SettingInfo s;
   s.nameId = StrId::STR_INTERFACE_FONT;
