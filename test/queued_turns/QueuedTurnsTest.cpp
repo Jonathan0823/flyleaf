@@ -58,44 +58,12 @@ TEST(QueuedTurns, DropsQueueBehindAFailedTurn) {
   EXPECT_EQ(queuedTurnsToCarry(3, 1, false), 0);
 }
 
-TEST(QueuedTurns, WaitsOneSecondForNextChapter) {
-  EXPECT_TRUE(queuedTurnsAwaitSection(0));
-  EXPECT_TRUE(queuedTurnsAwaitSection(kQueuedTurnsSectionWaitMs - 1));
-  EXPECT_FALSE(queuedTurnsAwaitSection(kQueuedTurnsSectionWaitMs));
-}
-
 TEST(QueuedTurns, LoadedSectionAppliesTheQueue) {
-  int8_t pending = 3;
-  int seen = 0;
-  const auto pass = drainQueuedTurns(pending, true, 5000, [&](int8_t p) -> int8_t {
-    seen = p;
-    return 1;
-  });
-  EXPECT_EQ(pass, QueuedTurnsPass::Done);
-  EXPECT_EQ(seen, 3);
-  EXPECT_EQ(pending, 1);
+  EXPECT_EQ(queuedTurnsStep(true, 5000), QueuedTurnsStep::Apply);
 }
 
-TEST(QueuedTurns, MissingSectionKeepsQueueAndReadsInputWithinTheWait) {
-  int8_t pending = 2;
-  bool called = false;
-  const auto pass = drainQueuedTurns(pending, false, 100, [&](int8_t p) -> int8_t {
-    called = true;
-    return p;
-  });
-  EXPECT_EQ(pass, QueuedTurnsPass::ReadInput);
-  EXPECT_FALSE(called);
-  EXPECT_EQ(pending, 2);
-}
-
-TEST(QueuedTurns, MissingSectionDropsQueueAfterTheWait) {
-  int8_t pending = -2;
-  bool called = false;
-  const auto pass = drainQueuedTurns(pending, false, kQueuedTurnsSectionWaitMs, [&](int8_t p) -> int8_t {
-    called = true;
-    return p;
-  });
-  EXPECT_EQ(pass, QueuedTurnsPass::Done);
-  EXPECT_FALSE(called);
-  EXPECT_EQ(pending, 0);
+TEST(QueuedTurns, MissingSectionWaitsOneSecondThenDropsTheQueue) {
+  EXPECT_EQ(queuedTurnsStep(false, 0), QueuedTurnsStep::Wait);
+  EXPECT_EQ(queuedTurnsStep(false, kQueuedTurnsSectionWaitMs - 1), QueuedTurnsStep::Wait);
+  EXPECT_EQ(queuedTurnsStep(false, kQueuedTurnsSectionWaitMs), QueuedTurnsStep::Drop);
 }

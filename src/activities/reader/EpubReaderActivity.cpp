@@ -1000,11 +1000,14 @@ void EpubReaderActivity::loop() {
   if (pendingManualTurn != 0 && !turnGuardActive) {
     RenderLock lock(RenderLock::Mode::Try);
     turnGuardActive = !lock.ownsLock();
-    if (!turnGuardActive && drainQueuedTurns(pendingManualTurn, section != nullptr, millis() - lastPageTurnTime,
-                                             applyQueuedTurns) == QueuedTurnsPass::Done) {
-      lock.unlock();
-      if (queuedTurnTouch) haptic_feedback::touchAction();
-      return;
+    if (!turnGuardActive) {
+      const auto step = queuedTurnsStep(section != nullptr, millis() - lastPageTurnTime);
+      if (step != QueuedTurnsStep::Wait) {
+        pendingManualTurn = step == QueuedTurnsStep::Apply ? applyQueuedTurns(pendingManualTurn) : 0;
+        lock.unlock();
+        if (queuedTurnTouch) haptic_feedback::touchAction();
+        return;
+      }
     }
   }
 
@@ -2728,9 +2731,7 @@ void EpubReaderActivity::openOverlay(Overlay target) {
       break;
   }
   panelHoldJumped = false;
-  // Publish the overlay only now that its state is set up: the render task
-  // paints it as soon as it sees it open, and the early return below trusts
-  // that paint.
+  // Publish only once set up: the render task paints it on sight (the early return below relies on that).
   overlay = target;
 
   // The page is already on screen and still in the framebuffer, so paint the
@@ -2751,10 +2752,8 @@ void EpubReaderActivity::openOverlay(Overlay target) {
     RenderLock lock;
     settleOverlayRefresh();
     if (previous == Overlay::None && overlayPaintsAfterRender.load() != paintsBefore) {
-      // A page render was in flight: renderBook() finished it while this waited
-      // for the lock, saw the overlay open, snapshotted the clean page and
-      // painted the chrome. Doing it again here would snapshot the page with
-      // the chrome on it and push a second refresh.
+      // renderBook() already snapshotted the clean page and painted the chrome; redoing it would snapshot
+      // the chrome.
       return;
     }
     if (previous == Overlay::None) {

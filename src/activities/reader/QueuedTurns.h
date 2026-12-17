@@ -36,28 +36,15 @@ constexpr int queuedTurnsToCarry(const int unapplied, const int held, const bool
   return (unapplied == 0 || leftTheChapter) ? unapplied + held : 0;
 }
 
-// After a turn that left the chapter, how long queued turns may sit with no chapter loaded. The
-// render task normally takes its lock within milliseconds and then covers the whole load.
+// After a turn that left the chapter, how long queued turns may wait with no chapter loaded. The render
+// task normally takes its lock within milliseconds and then covers the whole load.
 constexpr unsigned long kQueuedTurnsSectionWaitMs = 1000;
 
-constexpr bool queuedTurnsAwaitSection(const unsigned long msSinceTurn) {
-  return msSinceTurn < kQueuedTurnsSectionWaitMs;
-}
+// What the reader does with pending turns once it holds the render lock. Wait keeps reading presses so the
+// user can adjust the pending turns while the chapter loads.
+enum class QueuedTurnsStep { Apply, Wait, Drop };
 
-// What the reader's loop does after looking at the queue: go on to read this frame's presses, or
-// stop because the frame was spent on the queue.
-enum class QueuedTurnsPass { ReadInput, Done };
-
-// The caller has pending turns and holds the render lock. applyTurns returns the turns to carry.
-// While a chapter loads, continue reading presses so the user can adjust the pending turns.
-template <typename ApplyTurns>
-QueuedTurnsPass drainQueuedTurns(int8_t& pending, const bool sectionLoaded, const unsigned long msSinceTurn,
-                                 ApplyTurns&& applyTurns) {
-  if (sectionLoaded) {
-    pending = applyTurns(pending);
-    return QueuedTurnsPass::Done;
-  }
-  if (queuedTurnsAwaitSection(msSinceTurn)) return QueuedTurnsPass::ReadInput;
-  pending = 0;
-  return QueuedTurnsPass::Done;
+constexpr QueuedTurnsStep queuedTurnsStep(const bool sectionLoaded, const unsigned long msSinceTurn) {
+  if (sectionLoaded) return QueuedTurnsStep::Apply;
+  return msSinceTurn < kQueuedTurnsSectionWaitMs ? QueuedTurnsStep::Wait : QueuedTurnsStep::Drop;
 }
