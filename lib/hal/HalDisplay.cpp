@@ -7,6 +7,20 @@ HalDisplay display;
 
 #define SD_SPI_MISO 7
 
+namespace {
+// Logs how long one refresh took when it leaves scope.
+class RefreshTimer {
+ public:
+  RefreshTimer() = default;
+  RefreshTimer(const RefreshTimer&) = delete;
+  RefreshTimer& operator=(const RefreshTimer&) = delete;
+  ~RefreshTimer() { LOG_DBG("TAP", "refresh %lu ms", static_cast<unsigned long>(millis() - startMs_)); }
+
+ private:
+  [[maybe_unused]] const uint32_t startMs_ = millis();
+};
+}  // namespace
+
 HalDisplay::HalDisplay() : einkDisplay(EPD_SCLK, EPD_MOSI, EPD_CS, EPD_DC, EPD_RST, EPD_BUSY) {}
 
 HalDisplay::~HalDisplay() {}
@@ -69,9 +83,8 @@ void HalDisplay::displayBuffer(HalDisplay::RefreshMode mode, bool turnOffScreen)
     einkDisplay.requestResync(1);
   }
 
-  [[maybe_unused]] const uint32_t refreshStartMs = millis();
+  const RefreshTimer timer;
   einkDisplay.displayBuffer(convertRefreshMode(mode), turnOffScreen);
-  LOG_DBG("TAP", "refresh %lu ms", static_cast<unsigned long>(millis() - refreshStartMs));
 }
 
 void HalDisplay::displayBufferAsync(HalDisplay::RefreshMode mode) {
@@ -97,9 +110,8 @@ void HalDisplay::refreshDisplay(HalDisplay::RefreshMode mode, bool turnOffScreen
     einkDisplay.requestResync(1);
   }
 
-  [[maybe_unused]] const uint32_t refreshStartMs = millis();
+  const RefreshTimer timer;
   einkDisplay.refreshDisplay(convertRefreshMode(mode), turnOffScreen);
-  LOG_DBG("TAP", "refresh %lu ms", static_cast<unsigned long>(millis() - refreshStartMs));
 }
 
 void HalDisplay::setInverted(bool inverted) { einkDisplay.setInverted(inverted); }
