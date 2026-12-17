@@ -95,7 +95,7 @@ focus timer, a daily planner, habits and a spending log, all on the same calm sc
   <tr>
     <td>
       <h3>🌐 From your phone</h3>
-      Connect to Wi-Fi and open the device's web page (it has no login, so use a network you trust or the device hotspot). Tick Habits, add and edit Tasks, log Expenses and see the
+      Connect to Wi-Fi and open the device's web page (it has no login, so use a network you trust; the device hotspot is open, so use it only when you control who can connect). Tick Habits, add and edit Tasks, log Expenses and see the
       month's spending by category and by day. The same page also handles files, fonts, artwork and settings.
     </td>
     <td align="center">
