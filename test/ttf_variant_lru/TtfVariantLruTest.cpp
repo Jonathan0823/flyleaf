@@ -46,3 +46,24 @@ TEST(TtfVariantLru, ClearForgetsEverything) {
   EXPECT_EQ(lru.size(), 0u);
   EXPECT_FALSE(lru.contains(10));
 }
+
+TEST(TtfVariantLru, EvictOldestIsNoopUntilFull) {
+  VariantLru lru(2);
+  int evicted = -1;
+  lru.add(10, evicted);
+  EXPECT_FALSE(lru.evictOldestIfFull(evicted));
+  EXPECT_EQ(lru.size(), 1u);
+}
+
+TEST(TtfVariantLru, EvictOldestIfFullMakesRoomBeforeAdd) {
+  VariantLru lru(2);
+  int evicted = -1;
+  lru.add(10, evicted);
+  lru.add(11, evicted);
+  EXPECT_TRUE(lru.touch(10));
+  EXPECT_TRUE(lru.evictOldestIfFull(evicted));
+  EXPECT_EQ(evicted, 11);
+  EXPECT_EQ(lru.size(), 1u);
+  EXPECT_FALSE(lru.add(12, evicted));  // room was already made
+  EXPECT_EQ(lru.size(), 2u);
+}
