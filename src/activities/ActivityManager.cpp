@@ -4,9 +4,9 @@
 #include <BoardConfig.h>
 #include <FontCacheManager.h>
 #include <FsHelpers.h>
-#include <Logging.h>
 #include <HalDisplay.h>
 #include <HalPowerManager.h>
+#include <Logging.h>
 #include <Memory.h>
 #include <VectorFontSupport.h>
 

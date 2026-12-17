@@ -514,7 +514,8 @@ bool SdCardFontSystem::openTtfSource(const uint8_t style, const std::string& pat
                 static_cast<unsigned>(len / 1024));
       } else {
         s.bytes.clear();  // fall back to pure streaming
-        LOG_DBG("SDFS", "TTF prefix cache unavailable (%u KB wanted), pure streaming", static_cast<unsigned>(prefix / 1024));
+        LOG_DBG("SDFS", "TTF prefix cache unavailable (%u KB wanted), pure streaming",
+                static_cast<unsigned>(prefix / 1024));
       }
     }
     if (s.bytes.empty()) LOG_DBG("SDFS", "TTF prefix cache: 0 KB");

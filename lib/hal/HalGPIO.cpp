@@ -1,13 +1,13 @@
 #include <BatteryMonitor.h>
 #include <HalGPIO.h>
-
-#include "DigitalNavScan.h"
 #include <Logging.h>
 #include <PowerManager.h>
 #include <Preferences.h>
 #include <SPI.h>
 #include <XteinkDetect.h>
 #include <esp_sleep.h>
+
+#include "DigitalNavScan.h"
 
 #if FREEINK_DEVICE_LILYGO
 #include <BoardT5S3.h>
