@@ -21,9 +21,32 @@ TouchEdgeLatch touchEdgeLatch;
 int8_t touchLatchPin = -1;  // pin the latch is armed on, -1 when disarmed
 
 void IRAM_ATTR onTouchEdge() { touchEdgeLatch.set(); }
-}  // namespace
 
-namespace {
+// Plain-GPIO nav buttons (Sticky Up/Down) are active-LOW (INPUT_PULLUP, as the SDK reads them).
+// ADC-ladder boards have none, so they skip the scan.
+bool digitalNavHeld() {
+  using Style = BoardConfig::InputStyle;
+  const auto& in = BoardConfig::ACTIVE.input;
+  const Style style = BoardConfig::ACTIVE.inputStyle;
+  int8_t pins[6];
+  size_t n = 0;
+  if (style == Style::XteinkAdcLadder) return false;
+  if (style == Style::OnePageAdcLadder) {
+    pins[n++] = in.up;
+    pins[n++] = in.down;
+  } else {
+    if (style != Style::DigitalConfirmBackHold && style != Style::DigitalConfirmPowerHold) {
+      pins[n++] = in.back;
+      pins[n++] = in.confirm;
+    }
+    pins[n++] = in.left;
+    pins[n++] = in.right;
+    pins[n++] = in.up;
+    pins[n++] = in.down;
+  }
+  return digitalnav::anyHeld(pins, n, [](int8_t pin) { return digitalRead(pin) == HIGH; });
+}
+
 constexpr char HW_NAMESPACE[] = "cphw";
 constexpr char NVS_KEY_DEV_OVERRIDE[] = "dev_ovr";  // 0=auto, 1=x4, 2=x3
 constexpr char NVS_KEY_DEV_CACHED[] = "dev_det";    // 0=unknown, 1=x4, 2=x3
@@ -155,30 +178,6 @@ bool HalGPIO::wasReleased(uint8_t buttonIndex) const { return inputMgr.wasReleas
 
 bool HalGPIO::wasAnyReleased() const { return inputMgr.wasAnyReleased(); }
 
-// Plain-GPIO nav buttons (Sticky Up/Down) are active-LOW. ADC-ladder boards have none, so they skip the scan.
-static bool digitalNavHeld() {
-  using Style = BoardConfig::InputStyle;
-  const auto& in = BoardConfig::ACTIVE.input;
-  const Style style = BoardConfig::ACTIVE.inputStyle;
-  int8_t pins[6];
-  size_t n = 0;
-  if (style == Style::XteinkAdcLadder) return false;
-  if (style == Style::OnePageAdcLadder) {
-    pins[n++] = in.up;
-    pins[n++] = in.down;
-  } else {
-    if (style != Style::DigitalConfirmBackHold && style != Style::DigitalConfirmPowerHold) {
-      pins[n++] = in.back;
-      pins[n++] = in.confirm;
-    }
-    pins[n++] = in.left;
-    pins[n++] = in.right;
-    pins[n++] = in.up;
-    pins[n++] = in.down;
-  }
-  return digitalnav::anyHeld(pins, n, [](int8_t pin) { return digitalRead(pin) == HIGH; });
-}
-
 bool HalGPIO::rawInputActive() {
   if (inputMgr.isPowerButtonPhysicallyPressed()) return true;
 #if FREEINK_DEVICE_LILYGO
@@ -200,6 +199,8 @@ void HalGPIO::armTouchEdgeLatch() {
   touchEdgeLatch.consume();
   attachInterrupt(digitalPinToInterrupt(pin), onTouchEdge, touchWakeIrqActiveLow() ? FALLING : RISING);
   touchLatchPin = pin;
+  // A touch already in progress has no edge left to catch, so latch it once now.
+  if ((digitalRead(pin) == HIGH) != touchWakeIrqActiveLow()) touchEdgeLatch.set();
 #endif
 }
 
@@ -214,9 +215,7 @@ void HalGPIO::disarmTouchEdgeLatch() {
 bool HalGPIO::consumeTouchEdge() {
 #ifndef SIMULATOR
   if (touchLatchPin < 0) return false;
-  const bool edge = touchEdgeLatch.consume();
-  const bool asserted = (digitalRead(touchLatchPin) == HIGH) != touchWakeIrqActiveLow();
-  return edge || asserted;
+  return touchEdgeLatch.consume();
 #else
   return false;
 #endif

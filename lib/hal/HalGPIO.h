@@ -92,7 +92,8 @@ class HalGPIO {
   // after, so it never coexists with the light-sleep wake arming. A no-op when the INT pin is unusable.
   void armTouchEdgeLatch();
   void disarmTouchEdgeLatch();
-  // True once per latched edge, or while the INT line is asserted right now.
+  // True once per latched edge (a touch already asserted at arm time counts as one). A level-asserted INT does not
+  // keep returning true.
   bool consumeTouchEdge();
   bool hasTouch() const;
   // Capacitive Home key reported by the touch controller (X4 Pro). The tap

@@ -15,8 +15,10 @@ struct Board {
 constexpr int8_t kUp = 5;
 constexpr int8_t kDown = 6;
 
-bool scan(const Board& b, const int8_t* pins, size_t n, bool activeHigh = false) {
-  return digitalnav::anyHeld(pins, n, [&](int8_t p) { return b.readHigh(p); }, activeHigh);
+constexpr int8_t kUnassigned = -1;
+
+bool scan(const Board& b, const int8_t* pins, size_t n) {
+  return digitalnav::anyHeld(pins, n, [&](int8_t p) { return b.readHigh(p); });
 }
 
 }  // namespace
@@ -37,14 +39,8 @@ TEST(DigitalNavScan, HeldDownIsReported) {
 }
 
 TEST(DigitalNavScan, UnassignedPinsAreIgnored) {
-  const int8_t pins[] = {digitalnav::kNoPin, digitalnav::kNoPin};
-  EXPECT_FALSE(scan(Board{digitalnav::kNoPin}, pins, 2));
+  const int8_t pins[] = {kUnassigned, kUnassigned};
+  EXPECT_FALSE(scan(Board{kUnassigned}, pins, 2));
 }
 
 TEST(DigitalNavScan, NoPinsMeansNotHeld) { EXPECT_FALSE(scan(Board{kUp}, nullptr, 0)); }
-
-TEST(DigitalNavScan, ActiveHighBoardTreatsHighAsPressed) {
-  const int8_t pins[] = {kUp, kDown};
-  EXPECT_TRUE(scan(Board{}, pins, 2, true));
-  EXPECT_FALSE(scan(Board{kUp}, pins, 1, true));
-}
