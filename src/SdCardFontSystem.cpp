@@ -416,6 +416,15 @@ void SdCardFontSystem::freeTtfSources() {
 bool SdCardFontSystem::loadTtfVariant(const uint8_t pointSize, const int fontId) {
   if (ttfLru_.touch(fontId)) return true;
   if (!ttf_) return false;
+  // Evict first when full (LRU order kept) so no more than MAX_TTF_VARIANTS ever coexist.
+  int evicted = 0;
+  if (ttfLru_.evictOldestIfFull(evicted)) {
+    renderer_->unregisterTtfFont(evicted);
+    renderer_->removeFont(evicted);
+    ttfVariants_.erase(std::remove_if(ttfVariants_.begin(), ttfVariants_.end(),
+                                      [evicted](const TtfVariant& v) { return v.fontId == evicted; }),
+                       ttfVariants_.end());
+  }
   auto font = makeUniqueNoThrow<TtfEpdFont>();
   if (!font) {
     LOG_ERR("SDFS", "OOM: TtfEpdFont variant @%upt", pointSize);
@@ -428,15 +437,7 @@ bool SdCardFontSystem::loadTtfVariant(const uint8_t pointSize, const int fontId)
     return false;
   }
   font->build(" ");
-  // Make room only now that the new variant is ready (LRU order kept).
-  int evicted = 0;
-  if (ttfLru_.add(fontId, evicted)) {
-    renderer_->unregisterTtfFont(evicted);
-    renderer_->removeFont(evicted);
-    ttfVariants_.erase(std::remove_if(ttfVariants_.begin(), ttfVariants_.end(),
-                                      [evicted](const TtfVariant& v) { return v.fontId == evicted; }),
-                       ttfVariants_.end());
-  }
+  ttfLru_.add(fontId, evicted);  // room was made above, so nothing more is evicted
   renderer_->insertFont(fontId, font->family());
   renderer_->registerTtfFont(fontId, font.get());
   ttfVariants_.push_back({fontId, std::move(font)});
@@ -463,6 +464,8 @@ void SdCardFontSystem::clearTtfUi(GfxRenderer& renderer) {
   renderer.clearFallbackFonts();
 }
 
+// Lifetime contract: variants and UI fallbacks borrow ttf_'s faces, so every path that unloads or reloads ttf_
+// (this, and the resize fast path in loadTtfFamily) clears both first.
 void SdCardFontSystem::unloadTtf(GfxRenderer& renderer) {
   clearTtfVariants(renderer);  // they borrow ttf_'s faces: destroy before the master
   if (ttfFamily_.empty() && ttfFontId_ == 0 && ttfUiIds_.empty()) return;

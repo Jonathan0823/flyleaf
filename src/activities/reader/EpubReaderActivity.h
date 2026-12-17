@@ -60,10 +60,13 @@ class EpubReaderActivity final : public ReaderActivity {
   StrId clippingMessage = StrId::STR_CLIPPING_SAVED;
   unsigned long clippingMessageTime = 0UL;
   bool currentPageBookmarked = false;
-  int idlePrewarmSpine = -1;
-  int idlePrewarmPage = -1;
-  int idlePrewarmPrevPage = -1;
-  int idlePrewarmAhead = 0;
+  // Idle prewarm look-ahead: the page on screen, where the reader came from, and pages already prepared.
+  struct PrewarmState {
+    int spine = -1;
+    int page = -1;
+    int prevPage = -1;
+    int ahead = 0;
+  } prewarmState;
   unsigned long lastRenderCompleteMs = 0;
   bool bookmarkRemoved = false;
   std::vector<BookmarkEntry> cachedBookmarks;

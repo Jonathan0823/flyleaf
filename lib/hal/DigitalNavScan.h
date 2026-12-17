@@ -7,14 +7,14 @@
 // pin list and a level reader, so the scan allocates nothing and runs on the host.
 namespace digitalnav {
 
-inline constexpr int8_t kNoPin = -1;
-
-// Nav buttons are wired active-LOW (INPUT_PULLUP). readLevel(pin) returns true when the pin reads HIGH.
+// Nav buttons are wired active-LOW (INPUT_PULLUP), matching the SDK's getDigitalState. BoardConfig has no per-pin
+// polarity, so none is configurable here. readHigh(pin) returns true when the pin reads HIGH. Pins below zero are
+// unassigned and skipped.
 template <typename ReadHigh>
-inline bool anyHeld(const int8_t* pins, size_t count, ReadHigh readHigh, bool activeHigh = false) {
+inline bool anyHeld(const int8_t* pins, size_t count, ReadHigh readHigh) {
   for (size_t i = 0; i < count; i++) {
     if (pins[i] < 0) continue;
-    if (readHigh(pins[i]) == activeHigh) return true;
+    if (!readHigh(pins[i])) return true;
   }
   return false;
 }

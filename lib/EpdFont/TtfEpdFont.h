@@ -74,10 +74,22 @@ class TtfEpdFont {
   // deinitializes them. The master must outlive every variant, so destroy
   // variants first (unload, size change, family change). Glyph caches stay
   // per-variant. Returns false if the master is not loaded.
+  // LIFETIME CONTRACT: variants (and UI fallbacks) hold a raw pointer to `master`. SdCardFontSystem destroys them,
+  // after unregistering them from the renderer, BEFORE the master unloads or reloads (unloadTtf, size change,
+  // family change). Nothing here keeps the master alive or checks it.
   bool loadSharing(TtfEpdFont& master, uint16_t pointSize, bool twoBit = true, size_t glyphCacheBytes = 32 * 1024,
                    uint16_t maxGlyphs = 768);
 
   EpdFontFamily family() const;
+
+  // Glyph cache lookups since the last resetCacheStats(): a hit is served from a cache tier, a miss
+  // rasterizes. Plain counters (render thread only), read for the once-per-page debug log.
+  struct CacheStats {
+    uint32_t hits = 0;
+    uint32_t misses = 0;
+  };
+  CacheStats cacheStats() const { return cacheStats_; }
+  void resetCacheStats() { cacheStats_ = CacheStats{}; }
 
   // Explicit full drop: every face's cached glyphs (all tiers) go, but the
   // allocations (byte arena + vector capacity) are KEPT. NOT called by
@@ -165,6 +177,9 @@ class TtfEpdFont {
   // initializing lazily. nullptr when unavailable.
   freeink::font::FtFont* liveFt(Face& f);
   void resolveFaces();             // map the 4 faces onto the configured sources
+  // The master's face for `f`'s style (master_ != nullptr). `init` also runs its lazy init, which the master may
+  // have shed; setupFace passes false so placeholder metrics never force a bold/italic face to load.
+  Face& masterFace(const Face& f, bool init);
   void initFace(Face& f);          // lazy: create the FT face on first use
   void setupFace(Face& f);         // wire data handlers + metrics
   void resolveLigatures(Face& f);  // query GSUB once, build ligGid/ligPairs
@@ -180,7 +195,9 @@ class TtfEpdFont {
   uint32_t size26_6_ = 0;  // exact 26.6 ppem (pt @150DPI), no whole-pixel rounding
   uint16_t pointSize_ = 0;
   bool loaded_ = false;
-  TtfEpdFont* master_ = nullptr;  // non-null: borrow this font's faces (variant)
+  // Non-null: borrow this root font's faces (variant). Never owned; the root must outlive this font (see loadSharing).
+  TtfEpdFont* master_ = nullptr;
+  CacheStats cacheStats_;
   // Set while a glyph fault runs MemoryManager::ensureFree(): the eviction
   // sink calls releaseResidentCaches() on every TTF font, and tearing down
   // the very faces mid-fault would be use-after-free.

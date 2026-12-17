@@ -23,6 +23,17 @@ class VariantLru {
     return true;
   }
 
+  // Drops the least recently used id when the set is full, reporting it through `evicted`. Call before building a
+  // new variant so at most capacity variants ever coexist; add() then finds room.
+  bool evictOldestIfFull(int& evicted) {
+    if (entries_.size() < capacity_ || entries_.empty()) return false;
+    const auto oldest = std::min_element(entries_.begin(), entries_.end(),
+                                         [](const Entry& a, const Entry& b) { return a.lastUse < b.lastUse; });
+    evicted = oldest->id;
+    entries_.erase(oldest);
+    return true;
+  }
+
   // Tracks a new id. When already full, the least recently used id is dropped
   // first and reported through `evicted` (returns true).
   bool add(const int id, int& evicted) {

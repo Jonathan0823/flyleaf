@@ -92,6 +92,18 @@ void FontCacheManager::logStats(const char* label) {
   for (auto& [id, font] : sdCardFonts_) {
     font->logStats(label);
   }
+#if CROSSPOINT_VECTOR_FONTS
+  uint32_t hits = 0;
+  uint32_t misses = 0;
+  for (auto& [id, font] : ttfFonts_) {
+    if (!font) continue;
+    const auto s = font->cacheStats();
+    hits += s.hits;
+    misses += s.misses;
+  }
+  LOG_DBG("FCM", "[%s] TTF glyph cache: %u hits, %u misses (rasterized)", label, static_cast<unsigned>(hits),
+          static_cast<unsigned>(misses));
+#endif
 }
 
 void FontCacheManager::resetStats() {
@@ -99,6 +111,11 @@ void FontCacheManager::resetStats() {
   for (auto& [id, font] : sdCardFonts_) {
     font->resetStats();
   }
+#if CROSSPOINT_VECTOR_FONTS
+  for (auto& [id, font] : ttfFonts_) {
+    if (font) font->resetCacheStats();
+  }
+#endif
 }
 
 bool FontCacheManager::isScanning() const { return scanMode_ == ScanMode::Scanning; }

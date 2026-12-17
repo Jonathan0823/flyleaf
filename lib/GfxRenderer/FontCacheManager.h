@@ -29,6 +29,8 @@ class FontCacheManager {
   // web-server + WiFi startup, image decode, dictionary, sleep).
   void releaseSdFontCaches();
   void prewarmCache(int fontId, const char* utf8Text, uint8_t styleMask = 0x0F, bool accumulate = true);
+  // Logs the SD font stats and, with vector fonts, the TTF glyph cache hits and misses summed over every
+  // registered TTF font since the last resetStats(). Call once per page render, never per glyph.
   void logStats(const char* label = "render");
   void resetStats();
 
