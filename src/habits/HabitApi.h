@@ -31,9 +31,10 @@ std::string habitJson(const Habit& habit);
 // The Habit's JSON plus "week" and "streak" read from `book` (Ticks load one month at a time).
 std::string habitHistoryJson(const Habit& habit, TickBook& book, const tasks::DayContext& ctx);
 // `totals` gives today's Reading minutes and Focus Sessions (the same sources the Linked Habit check uses); an
-// empty or failing source is written as null.
+// empty or failing source is written as null. `weekStart` is the weekday (Monday = 0) that opens the week, for the
+// web pages to order weekdays like the device.
 void listJson(const HabitList& list, TickBook& book, const tasks::DayContext& ctx,
-              const std::function<void(std::string_view)>& sink, const DayTotals& totals = {});
+              const std::function<void(std::string_view)>& sink, const DayTotals& totals = {}, int weekStart = 0);
 
 // Ticks (on) or unticks (off) today. Goes through habits::setTick, so a Linked Habit's undone automatic Tick holds.
 Response tick(HabitList& list, TickBook& book, std::string_view id, std::string_view body, const tasks::DayContext& ctx,

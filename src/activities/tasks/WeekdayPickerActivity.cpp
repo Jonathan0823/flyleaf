@@ -2,7 +2,9 @@
 
 #include <I18n.h>
 
+#include "CrossPointSettings.h"
 #include "I18nKeys.h"
+#include "calendar/WeekStart.h"
 #include "components/UITheme.h"
 
 namespace fui = freeink::ui;
@@ -19,12 +21,14 @@ const char* WeekdayPickerActivity::dayName(const int mondayFirst) {
 
 WeekdayPickerActivity::WeekdayPickerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                              const uint8_t initialMask)
-    : UiListActivity("WeekdayPicker", renderer, mappedInput), mask(static_cast<uint8_t>(initialMask & 0x7f)) {}
+    : UiListActivity("WeekdayPicker", renderer, mappedInput),
+      mask(static_cast<uint8_t>(initialMask & 0x7f)),
+      first(calendar::firstWeekday(SETTINGS.weekStart)) {}
 
 void WeekdayPickerActivity::onEnter() {
   UiListActivity::onEnter();
   for (int i = 0; i < kDays; ++i) {
-    rowItems[i].label = dayName(i);
+    rowItems[i].label = dayName(calendar::weekdayAt(i, first));
     rowItems[i].actionValue = static_cast<int16_t>(i);
   }
   rowItems[kDoneRow].label = tr(STR_DONE);
@@ -43,7 +47,7 @@ void WeekdayPickerActivity::activateIndex(const int index) {
     finish();
     return;
   }
-  mask = static_cast<uint8_t>(mask ^ (1u << index));
+  mask = static_cast<uint8_t>(mask ^ (1u << calendar::weekdayAt(index, first)));
   requestUpdate();
 }
 
@@ -59,7 +63,7 @@ void WeekdayPickerActivity::buildScreen(UiScreen& screen) {
   screen.setContentMarginFromScreen(fui::Insets{static_cast<int16_t>(metrics.topPadding + metrics.headerHeight), 0,
                                                 static_cast<int16_t>(metrics.buttonHintsHeight), 0});
   screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
-  for (int i = 0; i < kDays; ++i) GUI.setCheckboxRow(rowItems[i], (mask & (1u << i)) != 0);
+  for (int i = 0; i < kDays; ++i) GUI.setCheckboxRow(rowItems[i], (mask & (1u << calendar::weekdayAt(i, first))) != 0);
 
   fui::ListProps props;
   props.items = rowItems;

@@ -7,6 +7,8 @@
 #include <cstdio>
 #include <string>
 
+#include "CrossPointSettings.h"
+#include "calendar/WeekStart.h"
 #include "components/FlyleafCards.h"
 #include "components/FlyleafStyle.h"
 #include "components/UITheme.h"
@@ -27,7 +29,8 @@ void StatsActivity::onEnter() {
     const int64_t dayNow = localday::dayOf(now);
     const int64_t todayStart = localday::startOfDay(dayNow);
     const int64_t tomorrow = localday::startOfDay(dayNow + 1);
-    const int64_t weekStart = localday::startOfDay(dayNow - tasks::weekdayOfDay(dayNow));  // weeks start on Monday
+    const int64_t weekStart =
+        localday::startOfDay(calendar::weekStartOf(dayNow, calendar::firstWeekday(SETTINGS.weekStart)));
 
     reading::ReadingLog log(records::SdRecordIo::instance());
     readFailed = !log.totalsBetween(todayStart, tomorrow, today) || !log.totalsBetween(weekStart, tomorrow, week);

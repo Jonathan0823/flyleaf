@@ -3,6 +3,8 @@
 #include <vector>
 
 #include "calendar/MonthCalendar.h"
+#include "calendar/WeekStart.h"
+#include "tasks/TaskRules.h"
 
 using calendar::MonthCalendar;
 
@@ -221,4 +223,97 @@ TEST(MonthCalendarWeek, OffByDefaultAndHabitBehaviourIsUnchanged) {
   c.layout(0, 70, 100, 600, 10);
   EXPECT_EQ(c.dayAt(15, 105), 1);
   EXPECT_EQ(c.dayAt(5, 115), 7);
+}
+
+TEST(WeekStart, SettingValuesMapToTheWeekdayThatOpensTheWeek) {
+  EXPECT_EQ(calendar::firstWeekday(calendar::kWeekStartMonday), 0);
+  EXPECT_EQ(calendar::firstWeekday(calendar::kWeekStartSunday), 6);
+  EXPECT_EQ(calendar::firstWeekday(calendar::kWeekStartSaturday), 5);
+  EXPECT_EQ(calendar::firstWeekday(200), 0);  // an unknown value falls back to Monday
+}
+
+TEST(WeekStart, ColumnsAndWeekdaysAreInverse) {
+  for (int first : {0, 5, 6}) {
+    for (int weekday = 0; weekday < 7; ++weekday) {
+      const int column = calendar::columnOf(weekday, first);
+      EXPECT_GE(column, 0);
+      EXPECT_LT(column, 7);
+      EXPECT_EQ(calendar::weekdayAt(column, first), weekday);
+    }
+    EXPECT_EQ(calendar::columnOf(first, first), 0);
+  }
+}
+
+TEST(WeekStart, TheWeekStartOfADayForEachStartDay) {
+  // 2026-12-17 is a Thursday.
+  const int64_t thursday = tasks::dayOfCivil(2026, 12, 17);
+  EXPECT_EQ(calendar::weekStartOf(thursday, 0), tasks::dayOfCivil(2026, 12, 14));  // Monday
+  EXPECT_EQ(calendar::weekStartOf(thursday, 6), tasks::dayOfCivil(2026, 12, 13));  // Sunday
+  EXPECT_EQ(calendar::weekStartOf(thursday, 5), tasks::dayOfCivil(2026, 12, 12));  // Saturday
+  // A day that opens the week is its own start.
+  const int64_t sunday = tasks::dayOfCivil(2026, 12, 13);
+  EXPECT_EQ(calendar::weekStartOf(sunday, 6), sunday);
+  EXPECT_EQ(calendar::weekStartOf(sunday, 0), tasks::dayOfCivil(2026, 12, 7));
+}
+
+TEST(MonthCalendar, FirstColumnFollowsTheWeekStartForMonthsStartingOnEachWeekday) {
+  // 1 Mar 2021 was a Monday; the 1st of the next six months fall on Mon+... each weekday in turn.
+  struct Case {
+    int year, month, weekday;  // weekday of the 1st, Monday = 0
+  };
+  const Case cases[] = {{2021, 3, 0}, {2021, 6, 1},  {2021, 9, 2}, {2021, 12, 2},
+                        {2021, 4, 3}, {2021, 10, 4}, {2021, 5, 5}, {2021, 8, 6}};
+  for (const Case& c : cases) {
+    for (int first : {0, 6, 5}) {
+      MonthCalendar cal;
+      cal.setWeekStart(first);
+      cal.setMonth(c.year, c.month);
+      ASSERT_EQ(tasks::weekdayOfDay(cal.firstDay()), c.weekday);
+      EXPECT_EQ(cal.firstColumn(), calendar::columnOf(c.weekday, first));
+      EXPECT_EQ(cal.rows(), (cal.firstColumn() + cal.length() + 6) / 7);
+    }
+  }
+}
+
+TEST(MonthCalendar, SundayFirstPutsTheMonthInTheRightCells) {
+  MonthCalendar c;
+  c.setWeekStart(6);
+  c.setMonth(2026, 8);  // 1 Aug 2026 is a Saturday: the last column when Sunday opens the week
+  EXPECT_EQ(c.firstColumn(), 6);
+  EXPECT_EQ(c.rows(), 6);
+  c.layout(0, 70, 0, 600, 24);
+  const calendar::CellRect first = c.cellRect(1);
+  EXPECT_EQ(first.x, 60);
+  EXPECT_EQ(first.y, 0);
+  EXPECT_EQ(c.cellRect(2).x, 0);  // Sunday 2 Aug starts the next row
+  EXPECT_EQ(c.cellRect(2).y, c.cellH());
+  EXPECT_EQ(c.dayAt(65, 5), 1);
+  EXPECT_EQ(c.dayAt(5, 5), 0);  // before the 1st
+  EXPECT_EQ(c.dayAt(5, c.cellH() + 1), 2);
+}
+
+TEST(MonthCalendar, ChangingTheWeekStartKeepsTheMonthAndSelection) {
+  MonthCalendar c;
+  c.setMonth(2026, 8);
+  c.select(10);
+  EXPECT_EQ(c.firstColumn(), 5);
+  c.setWeekStart(5);  // Saturday first: the 1st (a Saturday) opens the grid
+  EXPECT_EQ(c.firstColumn(), 0);
+  EXPECT_EQ(c.selected(), 10);
+  EXPECT_EQ(c.month(), 8);
+}
+
+TEST(MonthCalendar, WeekOnlyShowsTheWeekFromTheWeekStart) {
+  MonthCalendar c;
+  c.setWeekStart(6);
+  c.setMonth(2026, 12);  // 1 Dec 2026 is a Tuesday: column 2 when Sunday opens the week
+  c.select(13);          // a Sunday
+  c.setWeekOnly(true);
+  int first = 0, last = 0;
+  c.forEachCell([&](int dom, int64_t, const calendar::CellRect&) {
+    if (first == 0) first = dom;
+    last = dom;
+  });
+  EXPECT_EQ(first, 13);
+  EXPECT_EQ(last, 19);
 }

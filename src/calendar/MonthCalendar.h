@@ -3,9 +3,12 @@
 #include <algorithm>
 #include <cstdint>
 
+#include "calendar/WeekStart.h"
+
 // A month grid shared by the Habit detail and Expenses screens (#99). Pure geometry and selection: it knows no
 // Habit or Expense types and draws nothing. The caller draws each Day cell (forEachCell) and gets the tapped
-// Day back (tap). Monday first, 7 columns, only as many rows as the month needs.
+// Day back (tap). The week opens on Monday unless setWeekStart() says otherwise; 7 columns, only as many rows as the
+// month needs.
 namespace calendar {
 
 struct CellRect {
@@ -21,11 +24,14 @@ void shiftMonth(int& year, int& month, int delta);
 class MonthCalendar {
  public:
   void setMonth(int year, int month);  // also clears the selected Day
+  // The weekday (Monday = 0) that opens the week; Monday by default. Keeps the shown month and selection.
+  void setWeekStart(int firstWeekday);
+  int weekStart() const { return weekStart_; }
 
   int year() const { return year_; }
   int month() const { return month_; }                           // 1..12
   int length() const { return length_; }                         // Days in the month
-  int firstColumn() const { return firstColumn_; }               // weekday of the 1st, Monday = 0
+  int firstColumn() const { return firstColumn_; }               // column of the 1st (0 = the week start)
   int64_t firstDay() const { return firstDay_; }                 // the Day (see tasks::dayOfCivil) of the 1st
   int rows() const { return (firstColumn_ + length_ + 6) / 7; }  // week rows of the month
   int64_t dayOf(int dayOfMonth) const { return firstDay_ + dayOfMonth - 1; }
@@ -69,6 +75,8 @@ class MonthCalendar {
   int month_ = 1;
   int length_ = 0;
   int firstColumn_ = 0;
+  int firstWeekday_ = 0;  // weekday of the 1st, Monday = 0
+  int weekStart_ = 0;
   int64_t firstDay_ = 0;
   int gridX_ = 0;
   int gridY_ = 0;

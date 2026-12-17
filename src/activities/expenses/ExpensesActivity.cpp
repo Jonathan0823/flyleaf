@@ -10,6 +10,7 @@
 #include <cstring>
 #include <string>
 
+#include "CrossPointSettings.h"
 #include "ExpenseDayChoice.h"
 #include "ExpenseEntryActivity.h"
 #include "ExpenseSummaryActivity.h"
@@ -65,6 +66,7 @@ void ExpensesActivity::onEnter() {
   Activity::onEnter();
   resetUi();
   weekCollapsed = false;  // a visit always starts on the full calendar
+  cal.setWeekStart(calendar::firstWeekday(SETTINGS.weekStart));
   app.setScreen(&ExpensesActivity::screenTrampoline, this);
   reload();  // surfaces a failed read itself
   requestUpdate();
@@ -876,7 +878,7 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
   // Calendar: weekday letters, then one cell per Day.
   for (int c = 0; c < 7; ++c) {
     char wd[8];
-    listItem(tr(STR_HABITS_WEEKDAYS), c, wd, sizeof(wd));
+    listItem(tr(STR_HABITS_WEEKDAYS), calendar::weekdayAt(c, cal.weekStart()), wd, sizeof(wd));
     drawCentered(renderer, SMALL_FONT_ID, cal.gridX() + c * cal.cellW(), l.weekdayY, cal.cellW(), l.weekdayH, wd, true,
                  EpdFontFamily::BOLD);
   }

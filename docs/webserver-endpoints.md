@@ -314,7 +314,7 @@ Task JSON:
 | Rule | Meaning |
 |------|---------|
 | `{"every":N}` | Every N days (1-365), counted from the due date |
-| `{"wd":[0,3]}` | On these weekdays, Monday = 0 to Sunday = 6 |
+| `{"wd":[0,3]}` | On these weekdays, Monday = 0 to Sunday = 6, whatever day the week starts on |
 | `{"md":31}` | On this day of the month (1-31); short months use their last day |
 
 Whitespace is allowed anywhere inside the rule. A recurring Task always has a due date and is never done: ticking it
@@ -374,9 +374,10 @@ no headers. `/api/tasks` sends the same two headers, so a page can tell which Da
 
 ### `GET /api/habits`
 
-Returns `{"day":"YYYY-MM-DD"|null,"today":{"read":N|null,"focus":N|null}|null,"habits":[...]}`, streamed. `day` is
+Returns `{"day":"YYYY-MM-DD"|null,"today":{"read":N|null,"focus":N|null}|null,"weekStart":N,"habits":[...]}`, streamed. `day` is
 the device's Day (`null` while the clock is unset). `today` holds the Day's Reading minutes and completed Focus
-Sessions, counted like the Linked Habit check; a total that cannot be read is `null`, and `today` is `null` while
+Sessions, counted like the Linked Habit check; `weekStart` is the weekday that opens the week in the device's
+**Week starts on** setting (0 Monday, 6 Sunday, 5 Saturday), so pages can order weekdays like the device; a total that cannot be read is `null`, and `today` is `null` while
 the clock is unset. Each Habit also carries `week` (the last 7 Days, oldest first, ending today; `true` = Ticked) and `streak`
 (the current streak, counted like the device's Habit calendar). `best` is the best streak as the Habit calendar
 shows it: the stored best, or the current streak when that is longer (reading never changes the stored value).

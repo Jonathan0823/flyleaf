@@ -12,6 +12,7 @@
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "TimezonePickerActivity.h"
+#include "calendar/WeekStart.h"
 #include "components/UITheme.h"
 #include "util/Timezones.h"
 
@@ -22,14 +23,18 @@ enum MenuItem {
   ITEM_TIMEZONE = 0,
   ITEM_DST,
   ITEM_FORMAT,
+  ITEM_WEEK_START,
   ITEM_SHOW_ON_HOME,
   ITEM_SYNC,
 };
 
 const StrId menuNames[ClockSettingsActivity::ITEM_COUNT] = {
-    StrId::STR_TIMEZONE,        StrId::STR_CLOCK_DST,      StrId::STR_CLOCK_FORMAT,
-    StrId::STR_CLOCK_IN_HEADER, StrId::STR_CLOCK_SYNC_NOW,
+    StrId::STR_TIMEZONE,       StrId::STR_CLOCK_DST,       StrId::STR_CLOCK_FORMAT,
+    StrId::STR_WEEK_STARTS_ON, StrId::STR_CLOCK_IN_HEADER, StrId::STR_CLOCK_SYNC_NOW,
 };
+
+const StrId weekStartNames[calendar::kWeekStartCount] = {StrId::STR_WEEKDAY_MONDAY, StrId::STR_WEEKDAY_SUNDAY,
+                                                         StrId::STR_WEEKDAY_SATURDAY};
 
 const StrId dstNames[CrossPointSettings::CLOCK_DST_MODE_COUNT] = {StrId::STR_CLOCK_DST_AUTO, StrId::STR_STATE_ON,
                                                                   StrId::STR_STATE_OFF};
@@ -66,6 +71,9 @@ void ClockSettingsActivity::activateIndex(const int index) {
     case ITEM_FORMAT:
       SETTINGS.clockFormat = (SETTINGS.clockFormat + 1) % 2;
       break;
+    case ITEM_WEEK_START:
+      SETTINGS.weekStart = (SETTINGS.weekStart + 1) % calendar::kWeekStartCount;
+      break;
     case ITEM_SHOW_ON_HOME:
       SETTINGS.clockShowInHeader = (SETTINGS.clockShowInHeader + 1) % 2;
       break;
@@ -95,6 +103,8 @@ void ClockSettingsActivity::buildScreen(UiScreen& screen) {
   const uint8_t dst = SETTINGS.clockDst < CrossPointSettings::CLOCK_DST_MODE_COUNT ? SETTINGS.clockDst : uint8_t{0};
   rowItems_[ITEM_DST].value = I18N.get(dstNames[dst]);
   rowItems_[ITEM_FORMAT].value = SETTINGS.clockFormat == 1 ? tr(STR_CLOCK_FORMAT_12H) : tr(STR_CLOCK_FORMAT_24H);
+  rowItems_[ITEM_WEEK_START].value =
+      I18N.get(weekStartNames[SETTINGS.weekStart < calendar::kWeekStartCount ? SETTINGS.weekStart : 0]);
   GUI.setCheckboxRow(rowItems_[ITEM_SHOW_ON_HOME], SETTINGS.clockShowInHeader);
   // The sync row's value is the current time itself: it confirms the sync,
   // previews format/zone changes, and reads "Not Set" until the first sync.
