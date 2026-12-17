@@ -542,6 +542,11 @@ bool selectRandomSleepFile(const char* firstDirPath, const char* secondDirPath, 
   if (fileCount == 0) return false;
 
   // Opens the candidate at a global index (directory order, first dir then second); leaves its name in 'name'.
+  // The directory handle stays open between calls: a later index in the same directory resumes the scan instead of
+  // starting from entry 0, so walking candidates in order is linear.
+  HalFile scanDir;
+  size_t scanDirIndex = DIRECTORY_COUNT;
+  uint32_t scanNext = 0;
   const auto openCandidate = [&](const uint16_t globalIndex) {
     size_t directoryIndex = 0;
     uint16_t localIndex = globalIndex;
@@ -549,12 +554,23 @@ bool selectRandomSleepFile(const char* firstDirPath, const char* secondDirPath, 
       directoryIndex = 1;
       localIndex = static_cast<uint16_t>(globalIndex - directoryCounts[0]);
     }
-    auto dir = Storage.open(dirPaths[directoryIndex]);
-    if (!dir || !dir.isDirectory()) return HalFile();
+    if (scanDirIndex != directoryIndex || localIndex < scanNext) {
+      scanDir = Storage.open(dirPaths[directoryIndex]);
+      scanDirIndex = directoryIndex;
+      scanNext = 0;
+    }
+    if (!scanDir || !scanDir.isDirectory()) {
+      scanDirIndex = DIRECTORY_COUNT;
+      return HalFile();
+    }
     HalFile file;
-    for (uint16_t index = 0; index <= localIndex; ++index) {
-      file = openNextSleepCandidate(dir, recentKind, name.get());
-      if (!file) return HalFile();
+    while (scanNext <= localIndex) {
+      file = openNextSleepCandidate(scanDir, recentKind, name.get());
+      ++scanNext;
+      if (!file) {
+        scanDirIndex = DIRECTORY_COUNT;
+        return HalFile();
+      }
     }
     return file;
   };
