@@ -5,6 +5,7 @@
 #include <FontCacheManager.h>
 #include <GfxRenderer.h>
 #include <Logging.h>
+#include <VectorFontSupport.h>
 #include <builtinFonts/notoui_10_bold.h>
 #include <builtinFonts/notoui_10_regular.h>
 #include <builtinFonts/notoui_12_bold.h>

@@ -296,7 +296,10 @@ int GfxRenderer::resolveTextFontId(const int fontId, const char* text, const Epd
     }
     return false;
   };
-  const char* cursor = text;
+  // Scan what drawText renders: Arabic is shaped into presentation forms, which is all the built-in
+  // faces carry (no base letters). Text without RTL lead bytes comes back unchanged.
+  std::string visual;
+  const char* cursor = resolveVisualText(text, visual, BidiUtils::BidiBaseDir::AUTO);
   uint32_t cp;
   while ((cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&cursor)))) {
     // Redirect whenever the primary font cannot draw a codepoint the fallback
