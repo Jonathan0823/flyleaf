@@ -1955,7 +1955,7 @@ void CrossPointWebServer::handleExpensesApi() const {
           yield();
           resetTaskWatchdogIfSubscribed();
         },
-        server.get());
+        server.get(), expenses::currencyOrDefault(SETTINGS.currency).code);
     server->sendContent("");
     return;
   }
@@ -1988,7 +1988,8 @@ void CrossPointWebServer::handleExpensesApi() const {
   const std::string_view text(body.c_str(), body.length());
   if (method == HTTP_POST) {
     expenses::api::SavedDay saved;
-    const records::api::Response created = expenses::api::create(log, text, ctx, esp_random() & kRandomMask, &saved);
+    const records::api::Response created = expenses::api::create(log, text, ctx, esp_random() & kRandomMask, &saved,
+                                                                 expenses::currencyOrDefault(SETTINGS.currency).code);
     reply(created);
     // The Day comes from the save, not from the reply: a save that could not be read back still counts.
     if (created.status == 201) habitlinker::onExpenseSaved(saved.day);

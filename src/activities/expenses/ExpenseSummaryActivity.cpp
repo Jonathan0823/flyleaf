@@ -125,8 +125,10 @@ void ExpenseSummaryActivity::reload(const int targetYear, const int targetMonth)
       snprintf(cardText[1].sub, sizeof(cardText[1].sub), tr(STR_EXPENSES_OVER_DAYS), days);
       snprintf(cardText[2].value, sizeof(cardText[2].value), "%s",
                expenses::formatAmount(spend.biggest(), currency).c_str());
-      snprintf(cardText[2].sub, sizeof(cardText[2].sub), "%s",
-               taskDueText(tasks::dayOfCivil(year, month, spend.biggestDay()), day).c_str());
+      if (spend.biggestDay() > 0) {
+        snprintf(cardText[2].sub, sizeof(cardText[2].sub), "%s",
+                 taskDueText(tasks::dayOfCivil(year, month, spend.biggestDay()), day).c_str());
+      }
       snprintf(cardText[3].value, sizeof(cardText[3].value), "%d", expenseCount);
       if (others > 0) {
         formatOtherCurrencies(cardText[3].sub, sizeof(cardText[3].sub), others);
