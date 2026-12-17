@@ -17,6 +17,13 @@
 HalGPIO gpio;
 
 namespace {
+TouchEdgeLatch touchEdgeLatch;
+int8_t touchLatchPin = -1;  // pin the latch is armed on, -1 when disarmed
+
+void IRAM_ATTR onTouchEdge() { touchEdgeLatch.set(); }
+}  // namespace
+
+namespace {
 constexpr char HW_NAMESPACE[] = "cphw";
 constexpr char NVS_KEY_DEV_OVERRIDE[] = "dev_ovr";  // 0=auto, 1=x4, 2=x3
 constexpr char NVS_KEY_DEV_CACHED[] = "dev_det";    // 0=unknown, 1=x4, 2=x3
@@ -183,6 +190,36 @@ bool HalGPIO::rawInputActive() {
   // The Xteink ladder idles at the ADC full-scale rail (~4095); every button band sits below 3900.
   constexpr int kIdleRailMin = 4000;
   return (g1.raw >= 0 && g1.raw < kIdleRailMin) || (g2.raw >= 0 && g2.raw < kIdleRailMin);
+}
+
+void HalGPIO::armTouchEdgeLatch() {
+#ifndef SIMULATOR
+  if (touchLatchPin >= 0) return;
+  const int8_t pin = touchWakeIrqPin();
+  if (pin < 0) return;
+  touchEdgeLatch.consume();
+  attachInterrupt(digitalPinToInterrupt(pin), onTouchEdge, touchWakeIrqActiveLow() ? FALLING : RISING);
+  touchLatchPin = pin;
+#endif
+}
+
+void HalGPIO::disarmTouchEdgeLatch() {
+#ifndef SIMULATOR
+  if (touchLatchPin < 0) return;
+  detachInterrupt(digitalPinToInterrupt(touchLatchPin));
+  touchLatchPin = -1;
+#endif
+}
+
+bool HalGPIO::consumeTouchEdge() {
+#ifndef SIMULATOR
+  if (touchLatchPin < 0) return false;
+  const bool edge = touchEdgeLatch.consume();
+  const bool asserted = (digitalRead(touchLatchPin) == HIGH) != touchWakeIrqActiveLow();
+  return edge || asserted;
+#else
+  return false;
+#endif
 }
 
 unsigned long HalGPIO::getHeldTime() const { return inputMgr.getHeldTime(); }
