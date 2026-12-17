@@ -14,6 +14,16 @@ void expectSizes(const Plan& p, uint8_t s, uint8_t b, uint8_t t) {
 }
 }  // namespace
 
+TEST(UiFontPlan, SharesReaderFaceOnlyForTheSameNonEmptyFamily) {
+  EXPECT_TRUE(sharesReaderFace("Lora", "Lora"));
+  EXPECT_FALSE(sharesReaderFace("Lora", "Inter"));
+  EXPECT_FALSE(sharesReaderFace("Lora", ""));
+  EXPECT_FALSE(sharesReaderFace("", ""));
+  EXPECT_FALSE(sharesReaderFace("", "Lora"));
+  EXPECT_FALSE(sharesReaderFace(nullptr, "Lora"));
+  EXPECT_FALSE(sharesReaderFace("Lora", nullptr));
+}
+
 TEST(UiFontPlan, BuiltInIsNormalWithRowHiddenForEveryTier) {
   for (uint8_t tier : {kTierSmall, kTierNormal, kTierLarge}) {
     const Plan p = plan({true, false, false, false, tier});

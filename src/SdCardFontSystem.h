@@ -43,6 +43,13 @@ class SdCardFontSystem {
   /// (uitextsize::current()). Call, under the render lock, after the interface sizes change.
   void rebuildUiFallbacks(GfxRenderer& renderer);
 
+#if CROSSPOINT_VECTOR_FONTS
+  /// The loaded reader master when its family is `family` (the interface font borrows it), else null.
+  TtfEpdFont* readerMaster(const char* family) { return (ttf_ && ttfFamily_ == family) ? ttf_.get() : nullptr; }
+  const std::string& readerFamily() const { return ttfFamily_; }
+  bool readerHasBold() const { return ttfSources_[1].present; }
+#endif
+
   /// Resolve an SD card font ID from family name + reader point size.
   /// Returns 0 if not found. Used by CrossPointSettings::getReaderFontId().
   int resolveFontId(const char* familyName, uint8_t pointSize) const;

@@ -56,6 +56,7 @@ struct State {
   // body is the master (owns the FreeType faces); small and title borrow its faces and die first.
   std::unique_ptr<TtfEpdFont> body, small, title;
   bool active = false;  // faces registered under the interface ids
+  bool shared = false;  // faces borrow the reader master (no sources of their own)
   std::string activeFamily;
   uifont::PointSizes activeSizes{};
 };
@@ -148,6 +149,7 @@ void destroyFaces(State& st, GfxRenderer& renderer) {
   st.small.reset();
   st.body.reset();
   st.active = false;
+  st.shared = false;
   st.activeFamily.clear();
 }
 
@@ -179,9 +181,27 @@ bool buildFaces(State& st, const uifont::PointSizes& sizes) {
   return true;
 }
 
-void registerFaces(State& st, GfxRenderer& renderer) {
+// Same family as the reader: all three faces borrow the reader master (#226 contract). They are destroyed by
+// releaseShared() before the master unloads or reloads.
+bool buildSharedFaces(State& st, TtfEpdFont& master, const uifont::PointSizes& sizes) {
+  st.body = makeUniqueNoThrow<TtfEpdFont>();
+  st.small = makeUniqueNoThrow<TtfEpdFont>();
+  st.title = makeUniqueNoThrow<TtfEpdFont>();
+  if (!st.body || !st.small || !st.title) {
+    LOG_ERR(kTag, "OOM: shared interface faces");
+    return false;
+  }
+  if (!st.body->loadSharing(master, sizes.body, true, kBodyCacheBytes, kBodyMaxGlyphs) ||
+      !st.small->loadSharing(master, sizes.small, true, kBorrowerCacheBytes, kBorrowerMaxGlyphs) ||
+      !st.title->loadSharing(master, sizes.title, true, kBodyCacheBytes, kBodyMaxGlyphs)) {
+    LOG_ERR(kTag, "Could not size the shared interface faces");
+    return false;
+  }
+  return true;
+}
+
+void registerFaces(State& st, GfxRenderer& renderer, const bool bold) {
   // Small is regular-only. Without a bold file, bold text draws the regular face.
-  const bool bold = st.sources[1].present;
   struct Entry {
     int id;
     TtfEpdFont* font;
@@ -201,6 +221,21 @@ void registerFaces(State& st, GfxRenderer& renderer) {
 }  // namespace
 #endif  // CROSSPOINT_VECTOR_FONTS
 
+void releaseShared(GfxRenderer& renderer) {
+#if CROSSPOINT_VECTOR_FONTS
+  State& st = state();
+  if (!st.active || !st.shared) return;
+  // The faces read the reader master that is about to unload or reload: drop them now and keep the
+  // built-in faces registered until the caller rebuilds through apply().
+  destroyFaces(st, renderer);
+  uitextsize::setTtfLoaded(false);
+  uitextsize::registerBuiltIn(renderer);
+  if (auto* cache = renderer.getFontCacheManager()) cache->clearCache();
+#else
+  (void)renderer;
+#endif
+}
+
 void apply(GfxRenderer& renderer, const SdCardFontRegistry& registry) {
 #if CROSSPOINT_VECTOR_FONTS
   State& st = state();
@@ -211,7 +246,10 @@ void apply(GfxRenderer& renderer, const SdCardFontRegistry& registry) {
   const auto same = [&](const uifont::PointSizes& a) {
     return a.small == want.small && a.body == want.body && a.title == want.title;
   };
-  if (st.active && st.activeFamily == name && same(st.activeSizes)) return;
+  // Borrow the reader master when it is the same family: no second source set or master.
+  TtfEpdFont* master = chosen ? sdFontSystem.readerMaster(name) : nullptr;
+  const bool share = master && uifont::sharesReaderFace(name, sdFontSystem.readerFamily().c_str());
+  if (st.active && st.activeFamily == name && same(st.activeSizes) && st.shared == share) return;
   if (!chosen && !st.active) {
     uitextsize::apply(renderer);  // built-in faces (idempotent)
     return;
@@ -224,10 +262,12 @@ void apply(GfxRenderer& renderer, const SdCardFontRegistry& registry) {
     if (!family || !family->vector) {
       LOG_ERR(kTag, "Interface font %s is not on the card: using built-in", name);
     } else {
-      const bool reuseSources = st.sourcesFamily == name && st.sources[0].present;
+      const bool reuseSources = !share && st.sourcesFamily == name && st.sources[0].present;
       destroyFaces(st, renderer);
-      if (!reuseSources) freeSources(st);
-      if (reuseSources || openSources(st, *family)) {
+      if (!reuseSources) freeSources(st);  // sharing never keeps sources of its own
+      if (share) {
+        loaded = buildSharedFaces(st, *master, want);
+      } else if (reuseSources || openSources(st, *family)) {
         loaded = buildFaces(st, want);
       } else {
         LOG_ERR(kTag, "Interface font %s: regular file failed to open: using built-in", name);
@@ -236,13 +276,15 @@ void apply(GfxRenderer& renderer, const SdCardFontRegistry& registry) {
   }
 
   if (loaded) {
-    registerFaces(st, renderer);
+    registerFaces(st, renderer, share ? sdFontSystem.readerHasBold() : st.sources[1].present);
     st.active = true;
+    st.shared = share;
     st.activeFamily = name;
     st.activeSizes = want;
     uitextsize::setTtfLoaded(true);
     if (auto* cache = renderer.getFontCacheManager()) cache->clearCache();
-    LOG_DBG(kTag, "Interface font %s @ %u/%u/%u pt", name, want.small, want.body, want.title);
+    LOG_DBG(kTag, "Interface font %s @ %u/%u/%u pt%s", name, want.small, want.body, want.title,
+            share ? " (shares reader faces)" : "");
   } else {
     destroyFaces(st, renderer);
     freeSources(st);
