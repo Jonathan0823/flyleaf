@@ -51,6 +51,7 @@ void compare(int orientation, int rotation, bool twoBit, Plane plane, bool state
   std::vector<uint8_t> expected(rows * STRIDE + 32);
   for (size_t i = 0; i < expected.size(); ++i) expected[i] = static_cast<uint8_t>(i * 53 + 0xa5);
   auto actual = expected;
+  const auto background = expected;
   for (int gy = 0; gy < height; ++gy) {
     for (int gx = 0; gx < width; ++gx) {
       const int lx = x + gx * dxX + gy * dyX;
@@ -93,10 +94,11 @@ void compare(int orientation, int rotation, bool twoBit, Plane plane, bool state
 
   // A pair draw must equal two single-plane draws: LSB (or absolute BW) and MSB (or absolute BW).
   const bool absolute = plane == Plane::BW;
-  auto pairLsb = expected;
-  auto pairMsb = expected;
-  auto referenceLsb = expected;
-  auto referenceMsb = expected;
+  // From the unpainted background, so a pair draw that skips a write cannot hide behind the glyph already there.
+  auto pairLsb = background;
+  auto pairMsb = background;
+  auto referenceLsb = background;
+  auto referenceMsb = background;
   auto pairedTarget = target;
   pairedTarget.buffer = pairLsb.data() + 16;
   glyphBitmap::drawGrayPair(bitmap.data(), width, height, twoBit, absolute, state, pairedTarget, pairMsb.data() + 16,
