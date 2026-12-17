@@ -1,0 +1,55 @@
+#pragma once
+
+#include <cstdint>
+
+// Pure planner for the interface font: where the interface text comes from, the point sizes of the
+// three interface font ids (small, body, title) and whether the Interface Text Size row is shown.
+// Built-in always gives the Normal tier (8/10/12 pt) with the row hidden; a vector (TTF/OTF) family
+// from the SD card unlocks the stored tier. A stored tier is never rewritten by the plan.
+namespace uifont {
+
+enum class Source : uint8_t { BuiltIn, Ttf };
+
+// Matches CrossPointSettings::UI_TEXT_SIZE.
+inline constexpr uint8_t kTierSmall = 0;
+inline constexpr uint8_t kTierNormal = 1;
+inline constexpr uint8_t kTierLarge = 2;
+
+struct PointSizes {
+  uint8_t small;
+  uint8_t body;
+  uint8_t title;
+};
+
+struct Plan {
+  Source source;
+  PointSizes sizes;
+  bool showTextSizeRow;
+};
+
+struct PlanInput {
+  bool vectorFontsCompiledIn;  // CROSSPOINT_VECTOR_FONTS
+  bool familyChosen;           // a vector family name is stored (empty name = Built-in)
+  bool familyPresent;          // the chosen family is in the font registry
+  bool familyLoaded;           // its faces loaded
+  uint8_t storedTier;          // CrossPointSettings::uiTextSize
+};
+
+inline constexpr PointSizes tierSizes(uint8_t tier) {
+  switch (tier) {
+    case kTierSmall:
+      return {7, 9, 11};
+    case kTierLarge:
+      return {10, 12, 14};
+    default:  // Normal and out-of-range values
+      return {8, 10, 12};
+  }
+}
+
+inline constexpr Plan plan(const PlanInput& in) {
+  const bool ttf = in.vectorFontsCompiledIn && in.familyChosen && in.familyPresent && in.familyLoaded;
+  if (!ttf) return {Source::BuiltIn, tierSizes(kTierNormal), false};
+  return {Source::Ttf, tierSizes(in.storedTier), true};
+}
+
+}  // namespace uifont

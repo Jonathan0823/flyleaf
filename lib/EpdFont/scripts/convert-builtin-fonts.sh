@@ -17,8 +17,8 @@ for size in ${NOTOSANS_FONT_SIZES[@]}; do
   done
 done
 
-# Interface text size tiers (UiTextSize.cpp): Small 7/9/11, Normal 8/10/12, Large 10/12/14.
-UI_FONT_SIZES=(9 10 11 12 14)
+# Only the Normal interface tier is built in (UiTextSize.cpp): 8/10/12. Other sizes come from TTF.
+UI_FONT_SIZES=(10 12)
 UI_FONT_STYLES=("Regular" "Bold")
 
 # Arabic glyphs for UI text (menus, file browser titles). The built-in fonts
@@ -72,10 +72,8 @@ for size in ${UI_FONT_SIZES[@]}; do
     ui_face $size $style
   done
 done
-# The small slot (Small and Normal tiers) is regular only.
-for size in 7 8; do
-  ui_face $size Regular
-done
+# The small slot is regular only.
+ui_face 8 Regular
 
 # Digits-and-colon-only faces for the Flyleaf Home clock and Pomodoro countdown
 # (--only-intervals: space, '-', 0-9 and ':'). A few KB of flash each; a full
