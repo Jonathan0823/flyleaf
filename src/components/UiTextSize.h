@@ -13,6 +13,17 @@ class GfxRenderer;
 // Large renders as Normal until a TTF interface font unlocks it.
 namespace uitextsize {
 
+// The built-in Normal faces under ids of their own. They stay registered at all times so that a TTF
+// interface font (which holds the three UI ids) can fall back to them for scripts it lacks.
+inline constexpr int kBuiltInSmallFontId = 0x5B1D0A01;
+inline constexpr int kBuiltInBodyFontId = 0x5B1D0A02;
+inline constexpr int kBuiltInTitleFontId = 0x5B1D0A03;
+
+// Makes the built-in face ids the script fallback of the three UI ids (TTF interface font active).
+void setBuiltInScriptFallbacks(GfxRenderer& renderer);
+// Drops those fallbacks (the UI ids hold the built-in faces themselves again).
+void clearBuiltInScriptFallbacks(GfxRenderer& renderer);
+
 struct PointSizes {
   uint8_t small;
   uint8_t body;

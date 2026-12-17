@@ -472,7 +472,8 @@ void SdCardFontSystem::clearTtfUi(GfxRenderer& renderer) {
   }
   ttfUiIds_.clear();
   ttfUi_.clear();
-  renderer.clearFallbackFonts();
+  // Only the UI ids' own reader-font fallbacks: the interface font's script fallbacks live elsewhere.
+  for (const auto& ui : uiFontSizes()) renderer.clearFallbackFont(ui.fontId);
 }
 
 // Lifetime contract: variants and UI fallbacks borrow ttf_'s faces, so every path that unloads or reloads ttf_
