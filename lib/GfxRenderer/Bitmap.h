@@ -2,7 +2,13 @@
 
 #include <HalStorage.h>
 
+#include <cstddef>
 #include <cstdint>
+#ifdef BOARD_HAS_PSRAM
+#include <HalMemory.h>
+#else
+#include <memory>
+#endif
 
 #include "BitmapHelpers.h"
 
@@ -82,9 +88,24 @@ class Bitmap {
   uint16_t getBpp() const { return bpp; }
   uint32_t getDataOffset() const { return bfOffBits; }
 
+  // Read-ahead window size in bytes for sequential readNextRow(); 0 disables it (one SD read per row).
+  // Default (kAutoReadAhead) is about 128 rows, capped. Must be set before the first readNextRow().
+  static constexpr size_t kAutoReadAhead = SIZE_MAX;
+  void setReadAheadBytes(size_t bytes) {
+    dropWindow();
+    readAheadBytes = bytes;
+    windowTried = false;
+    window = nullptr;
+    windowCap = 0;
+  }
+
  private:
   static uint16_t readLE16(HalFile& f);
   static uint32_t readLE32(HalFile& f);
+
+  // Copies the next rowBytes from the file into rowBuffer, through the read-ahead window when available.
+  bool fetchRow(uint8_t* rowBuffer) const;
+  void dropWindow() const { windowStart = windowEnd = 0; }
 
   HalFile& file;
   bool dithering = false;
@@ -103,6 +124,19 @@ class Bitmap {
   mutable int16_t* errorCurRow = nullptr;
   mutable int16_t* errorNextRow = nullptr;
   mutable int prevRowY = -1;  // Track row progression for error propagation
+
+  // Read-ahead window: [windowStart, windowEnd) holds fetched but unconsumed file bytes.
+#ifdef BOARD_HAS_PSRAM
+  using WindowBuffer = HalMemory::PsramBuffer;
+#else
+  using WindowBuffer = std::unique_ptr<uint8_t[]>;
+#endif
+  mutable WindowBuffer window;
+  mutable size_t windowCap = 0;
+  mutable size_t windowStart = 0;
+  mutable size_t windowEnd = 0;
+  mutable bool windowTried = false;
+  size_t readAheadBytes = kAutoReadAhead;
 
   mutable AtkinsonDitherer* atkinsonDitherer = nullptr;
   mutable FloydSteinbergDitherer* fsDitherer = nullptr;

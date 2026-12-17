@@ -48,7 +48,8 @@ class Epub {
 
   bool findContentOpfFile(std::string* contentOpfFile, ZipFile* sharedZip = nullptr) const;
   bool parseContentOpf(BookMetadataCache::BookMetadata& bookMetadata, bool writeSpineEntries = true,
-                       bool metadataOnly = false, ZipFile* sharedZip = nullptr, bool normalizeLookup = false);
+                       bool metadataOnly = false, ZipFile* sharedZip = nullptr, bool normalizeLookup = false,
+                       bool* noCoverPathFound = nullptr);
   bool generateThumbBmpForCover(int height, const std::string& coverImageHref) const;
   bool openProtection();
   bool parseTocNcxFile(ZipFile* sharedZip = nullptr) const;
@@ -78,9 +79,12 @@ class Epub {
   bool generateCoverBmp(bool cropped = false, bool originalThresholds = false) const;
   std::string getThumbBmpPath() const;
   std::string getThumbBmpPath(int height) const;
-  bool generateThumbBmp(int height) const;
+  // permanentFailure is set when the book declares no cover (retrying cannot help).
+  bool generateThumbBmp(int height, bool* permanentFailure = nullptr) const;
   // Locate the cover without building spine, TOC, or reading caches.
-  bool generateThumbBmpFromSource(int height);
+  // permanentFailure is set when retrying cannot help (no cover declared, unreadable book); other failures may be
+  // transient (SD error, out of memory).
+  bool generateThumbBmpFromSource(int height, bool* permanentFailure = nullptr);
   uint8_t* readItemContentsToBytes(const std::string& itemHref, size_t* size = nullptr,
                                    bool trailingNullByte = false) const;
   bool readItemContentsToStream(const std::string& itemHref, Print& out, size_t chunkSize,

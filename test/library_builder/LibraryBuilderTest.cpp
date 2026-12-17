@@ -178,14 +178,67 @@ TEST_F(LibraryBuilderTest, DirectoryEntriesAreEnumeratedOnce) {
   EXPECT_EQ(fake::directoryEntriesByPath["/folder/c.txt"], 1u);
 }
 
-TEST_F(LibraryBuilderTest, DirectoryResumeFailureRetainsPreviousIndex) {
+TEST_F(LibraryBuilderTest, DirectorySeekIsNeverNeededToResumeAParent) {
   initial();
-  const auto old = fake::files[INDEX]->bytes;
   fake::add("/aa-folder/c.txt");
   fake::failDirectorySeek = true;
 
-  EXPECT_FALSE(buildLibraryIndex("/", stats, false));
-  EXPECT_EQ(fake::files[INDEX]->bytes, old);
+  EXPECT_TRUE(buildLibraryIndex("/", stats, false));
+  EXPECT_EQ(stats.books, 3);
+}
+
+TEST_F(LibraryBuilderTest, SubfoldersAreEnteredThroughListingHandlesNotByPath) {
+  for (unsigned f = 0; f < 40; f++) {
+    fake::add("/" + numbered("dir", f) + "/inner/" + numbered("b", f) + ".txt");
+    fake::add("/" + numbered("dir", f) + "/" + numbered("c", f) + ".txt");
+  }
+  fake::resetIoCounters();
+  fake::opensByPath.clear();
+
+  ASSERT_TRUE(buildLibraryIndex("/", stats, false));
+
+  EXPECT_EQ(stats.books, 2 + 80);
+  EXPECT_EQ(fake::opensByPath["/"], 1u);
+  for (unsigned f = 0; f < 40; f++) {
+    EXPECT_EQ(fake::opensByPath["/" + numbered("dir", f)], 0u);
+    EXPECT_EQ(fake::opensByPath["/" + numbered("dir", f) + "/inner"], 0u);
+  }
+}
+
+TEST_F(LibraryBuilderTest, TrimmedFolderNamesAreOpenedByPathAndStillIndexed) {
+  fake::add("/ lead/a1.txt");
+  fake::add("/trail /a2.txt");
+  fake::add("/dot./a3.txt");
+  fake::add("/plain/a4.txt");
+  fake::opensByPath.clear();
+
+  ASSERT_TRUE(buildLibraryIndex("/", stats, false));
+
+  EXPECT_EQ(stats.books, 6);
+  EXPECT_EQ(fake::opensByPath["/ lead"], 1u);
+  EXPECT_EQ(fake::opensByPath["/trail "], 1u);
+  EXPECT_EQ(fake::opensByPath["/dot."], 1u);
+  EXPECT_EQ(fake::opensByPath["/plain"], 0u);
+  LibraryIndexFile index;
+  ASSERT_TRUE(index.open(INDEX));
+  for (uint16_t i = 0; i < index.header().bookCount; i++) {
+    const std::string path = pathAt(index, SortOrder::TitleAsc, i);
+    EXPECT_TRUE(fake::files.count(path)) << path;
+  }
+}
+
+TEST_F(LibraryBuilderTest, DepthLimitAndHiddenFoldersAreNotDescended) {
+  fake::add("/d1/d2/d3/d4/d5/ok.txt");
+  fake::add("/d1/d2/d3/d4/d5/d6/deep.txt");
+  fake::add("/.hidden/x.txt");
+  fake::opensByPath.clear();
+  fake::directoryEntriesByPath.clear();
+
+  ASSERT_TRUE(buildLibraryIndex("/", stats, false));
+
+  EXPECT_EQ(stats.books, 3);
+  EXPECT_EQ(fake::directoryEntriesByPath["/d1/d2/d3/d4/d5/d6/deep.txt"], 0u);
+  EXPECT_EQ(fake::directoryEntriesByPath["/.hidden/x.txt"], 0u);
 }
 
 TEST_F(LibraryBuilderTest, StagingAndIndexWritesAreBatched) {
