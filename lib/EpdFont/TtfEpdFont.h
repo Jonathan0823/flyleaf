@@ -68,6 +68,15 @@ class TtfEpdFont {
   // Returns false if the regular source is missing or unparseable.
   bool load(uint16_t pointSize, bool twoBit = true, size_t glyphCacheBytes = 32 * 1024, uint16_t maxGlyphs = 768);
 
+  // Build a size VARIANT that borrows `master`'s FreeType faces and sources
+  // instead of opening its own: only the render size differs (the FtFont API
+  // takes the size per call). The master OWNS the faces; a variant never
+  // deinitializes them. The master must outlive every variant, so destroy
+  // variants first (unload, size change, family change). Glyph caches stay
+  // per-variant. Returns false if the master is not loaded.
+  bool loadSharing(TtfEpdFont& master, uint16_t pointSize, bool twoBit = true, size_t glyphCacheBytes = 32 * 1024,
+                   uint16_t maxGlyphs = 768);
+
   EpdFontFamily family() const;
 
   // Explicit full drop: every face's cached glyphs (all tiers) go, but the
@@ -114,7 +123,8 @@ class TtfEpdFont {
 
   struct Face {
     TtfEpdFont* owner = nullptr;
-    freeink::font::FtFont ft;
+    freeink::font::FtFont ft;  // owned face; never initialized on a borrowing variant
+    uint8_t idx = 0;           // style slot (0..3), also the master's face to borrow
     // Glyph storage. tiers[0] is the core (or only) tier; tiers[1] is the
     // overflow tier and stays empty on single-tier faces. The policy decides
     // which tier a new glyph lands in and when a tier is cleared.
@@ -150,6 +160,10 @@ class TtfEpdFont {
   static bool coverageThunk(void* ctx, uint32_t codepoint);
   static int8_t kernThunk(void* ctx, uint32_t leftCp, uint32_t rightCp);
 
+  bool loadImpl(uint16_t pointSize, bool twoBit, size_t glyphCacheBytes, uint16_t maxGlyphs);
+  // The live FreeType face behind `f` (its own, or the master's for a variant),
+  // initializing lazily. nullptr when unavailable.
+  freeink::font::FtFont* liveFt(Face& f);
   void resolveFaces();             // map the 4 faces onto the configured sources
   void initFace(Face& f);          // lazy: create the FT face on first use
   void setupFace(Face& f);         // wire data handlers + metrics
@@ -166,6 +180,7 @@ class TtfEpdFont {
   uint32_t size26_6_ = 0;  // exact 26.6 ppem (pt @150DPI), no whole-pixel rounding
   uint16_t pointSize_ = 0;
   bool loaded_ = false;
+  TtfEpdFont* master_ = nullptr;  // non-null: borrow this font's faces (variant)
   // Set while a glyph fault runs MemoryManager::ensureFree(): the eviction
   // sink calls releaseResidentCaches() on every TTF font, and tearing down
   // the very faces mid-fault would be use-after-free.

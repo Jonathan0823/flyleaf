@@ -8,6 +8,7 @@
 
 #if CROSSPOINT_VECTOR_FONTS
 #include <FontPsram.h>  // PsramVector for resident TTF bytes
+#include <TtfVariantLru.h>
 #endif
 
 #include <atomic>
@@ -144,11 +145,12 @@ class SdCardFontSystem {
   // Reader-font faces at other sizes (share ttfSources_).
   struct TtfVariant {
     int fontId;
-    uint32_t lastUse;
     std::unique_ptr<TtfEpdFont> font;
   };
   static constexpr size_t MAX_TTF_VARIANTS = TextBlock::MAX_WORD_FONTS + 2;
   std::vector<TtfVariant> ttfVariants_;
+  ttfshare::VariantLru ttfLru_{MAX_TTF_VARIANTS};  // eviction order of ttfVariants_
+  void clearTtfUi(GfxRenderer& renderer);
   bool loadTtfVariant(uint8_t pointSize, int fontId);
   void clearTtfVariants(GfxRenderer& renderer);
 #endif  // CROSSPOINT_VECTOR_FONTS
