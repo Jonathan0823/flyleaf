@@ -176,6 +176,11 @@ class EpubReaderActivity final : public ReaderActivity {
   void showBuildPopup(GfxRenderer& renderer, int& pagesUntilFullRefresh);
   bool applyDeferredReposition();
   void clearDeferredReposition();
+  // Explicit navigation replaces the target: turns queued for the old one must not move the new one.
+  void dropQueuedTurns() {
+    pendingManualTurn = 0;
+    pendingManualTurnTouch = false;
+  }
   void rememberCurrentContentOffset();
   bool saveProgress(int spineIndex, int currentPage, int pageCount);
   void jumpToPercent(int percent);
