@@ -1,5 +1,6 @@
 #include "Bitmap.h"
 
+#include <ImageOps.h>
 #include <Logging.h>
 
 #include <algorithm>
@@ -349,11 +350,12 @@ BmpReaderError Bitmap::readRowGray(const int y, uint8_t* gray, uint8_t* rowBuffe
   if (file.read(rowBuffer, rowBytes) != rowBytes) return BmpReaderError::ShortReadRow;
 
   switch (bpp) {
-    case 32:
-    case 24: {
-      const int step = bpp / 8;
+    case 24:
+      imageops::bgr24ToGraySpan(rowBuffer, gray, static_cast<size_t>(width));
+      break;
+    case 32: {
       const uint8_t* p = rowBuffer;
-      for (int x = 0; x < width; x++, p += step) gray[x] = (77u * p[2] + 150u * p[1] + 29u * p[0]) >> 8;
+      for (int x = 0; x < width; x++, p += 4) gray[x] = (77u * p[2] + 150u * p[1] + 29u * p[0]) >> 8;
       break;
     }
     case 8:

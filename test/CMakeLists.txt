@@ -84,6 +84,7 @@ add_subdirectory(absolute_grayscale)
 add_subdirectory(gif_support)
 
 add_subdirectory(bmp_to_bmp)
+add_subdirectory(image_ops)
 add_subdirectory(artwork_bmp)
 add_subdirectory(artwork_preview)
 
