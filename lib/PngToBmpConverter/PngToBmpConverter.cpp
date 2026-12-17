@@ -566,7 +566,8 @@ bool PngToBmpConverter::pngFileToBmpStreamInternal(HalFile& pngFile, Print& bmpO
   }
   ctx.reader.setFill(pngIdatFillCallback, &ctx);
   // PNG IDAT data is zlib-wrapped (2-byte header + trailing adler32)
-  ctx.reader.setZlibWrapped();
+  // Covers are decoded once to a thumbnail; the Adler-32 pass over every pixel byte buys nothing.
+  ctx.reader.setZlibWrapped(InflateStream::Adler32::Skip);
 
   // Calculate output dimensions (same logic as JpegToBmpConverter)
   int outWidth = width;

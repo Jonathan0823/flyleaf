@@ -66,6 +66,7 @@ bool InflateStream::init(const bool streaming) {
   fillCtx = nullptr;
   inputExhausted = false;
   zlibWrapped = false;
+  skipAdler32 = false;
   finished = false;
   oneShotStart = nullptr;
   return true;
@@ -124,6 +125,7 @@ InflateStream::Status InflateStream::readAtMost(uint8_t* dest, const size_t maxL
     }
 
     const mz_uint32 flags = (zlibWrapped ? TINFL_FLAG_PARSE_ZLIB_HEADER : 0) |
+                            (zlibWrapped && skipAdler32 ? TINFL_FLAG_IGNORE_ADLER32 : 0) |
                             (inputExhausted ? 0 : TINFL_FLAG_HAS_MORE_INPUT) |
                             (streaming ? 0 : TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF);
 

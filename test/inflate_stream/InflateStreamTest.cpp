@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 
 namespace {
 size_t allocationAttempts = 0;
@@ -81,6 +82,57 @@ class InflateStreamTest : public ::testing::Test {
     }
   }
 };
+
+// zlib stream of "CrossPoint adler skip test\n" x 300 (header 78 9c, trailer = Adler-32).
+constexpr uint8_t ZLIB_VALID[] = {
+    0x78, 0x9c, 0xed, 0xc9, 0xb1, 0x0d, 0x80, 0x30, 0x0c, 0x00, 0xb0, 0x9d, 0x2b, 0xf2, 0x4b, 0x1f, 0xe0, 0x05, 0x24,
+    0x3a, 0x54, 0x20, 0x8a, 0x9a, 0xfc, 0x2f, 0x9e, 0x60, 0xb4, 0x57, 0xb7, 0x35, 0x33, 0xf7, 0x39, 0x9e, 0x8a, 0xe3,
+    0xbc, 0xfb, 0x8a, 0xbc, 0xc6, 0x1b, 0xd5, 0xb3, 0xb6, 0xa6, 0x94, 0x52, 0x4a, 0x29, 0xa5, 0x94, 0x52, 0x4a, 0x29,
+    0xa5, 0x94, 0x52, 0x4a, 0x29, 0xa5, 0x94, 0x52, 0x4a, 0xa9, 0xff, 0xea, 0x03, 0x7b, 0xc3, 0xb5, 0x22};
+constexpr char ZLIB_LINE[] = "CrossPoint adler skip test\n";
+constexpr size_t ZLIB_OUTPUT_SIZE = (sizeof(ZLIB_LINE) - 1) * 300;
+
+bool inflateZlib(const uint8_t* data, size_t len, InflateStream::Adler32 mode, std::string* out) {
+  InflateStream stream;
+  if (!stream.init(true)) return false;
+  stream.setSource(data, len);
+  stream.setZlibWrapped(mode);
+  out->assign(ZLIB_OUTPUT_SIZE, '\0');
+  return stream.read(reinterpret_cast<uint8_t*>(out->data()), ZLIB_OUTPUT_SIZE);
+}
+
+std::string expectedZlibOutput() {
+  std::string s;
+  for (int i = 0; i < 300; ++i) s += ZLIB_LINE;
+  return s;
+}
+
+TEST_F(InflateStreamTest, ValidZlibStreamMatchesInBothAdlerModes) {
+  std::string verified, skipped;
+  ASSERT_TRUE(inflateZlib(ZLIB_VALID, sizeof(ZLIB_VALID), InflateStream::Adler32::Verify, &verified));
+  ASSERT_TRUE(inflateZlib(ZLIB_VALID, sizeof(ZLIB_VALID), InflateStream::Adler32::Skip, &skipped));
+  EXPECT_EQ(verified, expectedZlibOutput());
+  EXPECT_EQ(skipped, verified);
+}
+
+TEST_F(InflateStreamTest, CorruptAdlerTrailerFailsVerifyButSkipInflatesSameBytes) {
+  std::array<uint8_t, sizeof(ZLIB_VALID)> corrupt{};
+  std::copy(std::begin(ZLIB_VALID), std::end(ZLIB_VALID), corrupt.begin());
+  corrupt.back() ^= 0xff;
+  std::string out;
+  EXPECT_FALSE(inflateZlib(corrupt.data(), corrupt.size(), InflateStream::Adler32::Verify, &out));
+  ASSERT_TRUE(inflateZlib(corrupt.data(), corrupt.size(), InflateStream::Adler32::Skip, &out));
+  EXPECT_EQ(out, expectedZlibOutput());
+}
+
+TEST_F(InflateStreamTest, SkipStillFailsOnTruncatedTrailerAndBadHeader) {
+  std::string out;
+  EXPECT_FALSE(inflateZlib(ZLIB_VALID, sizeof(ZLIB_VALID) - 2, InflateStream::Adler32::Skip, &out));
+  std::array<uint8_t, sizeof(ZLIB_VALID)> badHeader{};
+  std::copy(std::begin(ZLIB_VALID), std::end(ZLIB_VALID), badHeader.begin());
+  badHeader[0] = 0x00;
+  EXPECT_FALSE(inflateZlib(badHeader.data(), badHeader.size(), InflateStream::Adler32::Skip, &out));
+}
 
 TEST_F(InflateStreamTest, BorrowedFramebufferDecodesAcrossWindowWrapsWithoutHeap) {
   buildscratch::lend(framebuffer.data(), framebuffer.size());

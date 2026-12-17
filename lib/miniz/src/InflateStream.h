@@ -41,6 +41,10 @@ class InflateStream {
     Error,  // Corrupt/truncated stream, or decompression failed.
   };
 
+  // Adler-32 handling for zlib-wrapped input. Verify is the default; Skip still
+  // parses the header and consumes the trailer but does not checksum the output.
+  enum class Adler32 { Verify, Skip };
+
   using FillFn = size_t (*)(void* ctx, const uint8_t** data);
 
   InflateStream() = default;
@@ -62,7 +66,10 @@ class InflateStream {
   void setFill(FillFn fn, void* ctx);
 
   // Declare the input zlib-wrapped (2-byte header + trailing adler32).
-  void setZlibWrapped() { zlibWrapped = true; }
+  void setZlibWrapped(const Adler32 mode = Adler32::Verify) {
+    zlibWrapped = true;
+    skipAdler32 = (mode == Adler32::Skip);
+  }
 
   // Decompress exactly len bytes into dest. Returns false if the stream ends
   // or errors before producing len bytes.
@@ -87,6 +94,7 @@ class InflateStream {
   void* fillCtx = nullptr;
   bool inputExhausted = false;
   bool zlibWrapped = false;
+  bool skipAdler32 = false;
   bool finished = false;
 
   // One-shot mode: tinfl needs the output buffer start for back-references.
