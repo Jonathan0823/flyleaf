@@ -4,6 +4,7 @@
 #include <BoardConfig.h>
 #include <FontCacheManager.h>
 #include <FsHelpers.h>
+#include <Logging.h>
 #include <HalDisplay.h>
 #include <HalPowerManager.h>
 #include <Memory.h>
@@ -92,7 +93,13 @@ void ActivityManager::renderTaskLoop() {
       // The sleep screen forces normal polarity itself (SleepActivity).
       display.setInverted(SETTINGS.screenInverted != 0);
       const uint32_t renderingVisit = screenVisit;
+      [[maybe_unused]] const uint32_t renderStartMs = millis();
+      [[maybe_unused]] const uint32_t inputMs = lastInputTimeMs.load(std::memory_order_relaxed);
       currentActivity->render(std::move(lock));
+      if (inputMs != 0) {
+        LOG_DBG("TAP", "input->render start %lu ms, render %lu ms", static_cast<unsigned long>(renderStartMs - inputMs),
+                static_cast<unsigned long>(millis() - renderStartMs));
+      }
       paintedVisit.store(renderingVisit, std::memory_order_release);
     }
     // Notify any task blocked in requestUpdateAndWait() that the render is done.
@@ -151,6 +158,16 @@ void ActivityManager::loop() {
       return;
     }
 
+    {
+      int ix = 0;
+      int iy = 0;
+      if (gpio.wasAnyPressed() || gpio.wasAnyReleased() || mappedInput.wasScreenTouchDown(ix, iy) ||
+          mappedInput.wasScreenTapped(ix, iy)) {
+        // 0 means "none yet"; nudge a genuine 0 so the logs still fire.
+        const uint32_t now = millis();
+        lastInputTimeMs.store(now == 0 ? 1 : now, std::memory_order_relaxed);
+      }
+    }
     // Note: do not hold a lock here, the loop() method must be responsible for acquire one if needed
     currentActivity->loop();
   }

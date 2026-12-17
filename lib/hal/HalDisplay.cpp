@@ -1,5 +1,6 @@
 #include <HalDisplay.h>
 #include <HalGPIO.h>
+#include <Logging.h>
 
 // Global HalDisplay instance
 HalDisplay display;
@@ -68,7 +69,9 @@ void HalDisplay::displayBuffer(HalDisplay::RefreshMode mode, bool turnOffScreen)
     einkDisplay.requestResync(1);
   }
 
+  [[maybe_unused]] const uint32_t refreshStartMs = millis();
   einkDisplay.displayBuffer(convertRefreshMode(mode), turnOffScreen);
+  LOG_DBG("TAP", "refresh %lu ms", static_cast<unsigned long>(millis() - refreshStartMs));
 }
 
 void HalDisplay::displayBufferAsync(HalDisplay::RefreshMode mode) {
@@ -94,7 +97,9 @@ void HalDisplay::refreshDisplay(HalDisplay::RefreshMode mode, bool turnOffScreen
     einkDisplay.requestResync(1);
   }
 
+  [[maybe_unused]] const uint32_t refreshStartMs = millis();
   einkDisplay.refreshDisplay(convertRefreshMode(mode), turnOffScreen);
+  LOG_DBG("TAP", "refresh %lu ms", static_cast<unsigned long>(millis() - refreshStartMs));
 }
 
 void HalDisplay::setInverted(bool inverted) { einkDisplay.setInverted(inverted); }
