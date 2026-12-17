@@ -9,6 +9,8 @@ class HalDisplay {
   Controller getController() const;
   // The driver the display picked at begin(), e.g. "SSD2677" on newer Stickys; nullptr before begin().
   const char* getControllerName() const;
+  // How light the panel's four image gray levels look (0 = black, 255 = white); valid after begin().
+  void imageGrayLevels(uint8_t levels[4]) const;
 
   using GrayscaleMode = freeink::GrayscaleMode;
   using GrayscaleCapabilities = freeink::GrayscaleCapabilities;
