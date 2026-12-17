@@ -391,6 +391,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   char interfaceFontName[64] = "";
   // Dictionary folder name under /dictionaries (empty = no dictionary)
   char dictionaryName[32] = "";
+  // Currency for Expenses: an ISO 4217 code from the table in src/expenses/Currency.cpp (default IDR). Stored as text
+  // so the table can grow; a code that is not in the table behaves as IDR.
+  char currency[8] = "IDR";
   // Master switch for all SD-card plugin discovery/execution. New installs keep
   // this disabled; settings migration enables it when pre-existing plugin files
   // are found so a firmware update never silently disables an existing setup.
