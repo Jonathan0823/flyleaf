@@ -23,17 +23,19 @@ struct ShuffleState {
 // One bit per candidate. Allocation is fallible; check ok() before use.
 class ValidityMap {
  public:
-  explicit ValidityMap(const uint32_t count) : bytes_((count + 7u) / 8u) {
-    const size_t allocBytes = bytes_ ? bytes_ : 1;
-    bits_ = makeUniqueNoThrow<uint8_t[]>(allocBytes);  // zero-initialised
-    if (!bits_) LOG_ERR("SLP", "OOM: sleep validity map (%u bytes)", static_cast<unsigned>(allocBytes));
+  explicit ValidityMap(const uint32_t count)
+      : bytes_((count + 7u) / 8u), bits_(makeUniqueNoThrow<uint8_t[]>(allocBytes()) /* zero-initialised */) {
+    if (!bits_) LOG_ERR("SLP", "OOM: sleep validity map (%u bytes)", static_cast<unsigned>(allocBytes()));
   }
   bool ok() const { return static_cast<bool>(bits_); }
   void set(const uint32_t index) { bits_[index >> 3] = static_cast<uint8_t>(bits_[index >> 3] | (1u << (index & 7u))); }
   bool test(const uint32_t index) const { return (bits_[index >> 3] >> (index & 7u)) & 1u; }
 
  private:
-  uint32_t bytes_;
+  // At least one byte, so an empty map still allocates and ok() stays meaningful.
+  size_t allocBytes() const { return bytes_ ? bytes_ : 1; }
+
+  uint32_t bytes_;  // declared before bits_, which is initialised from it
   std::unique_ptr<uint8_t[]> bits_;
 };
 
