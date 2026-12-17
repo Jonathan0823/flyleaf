@@ -278,3 +278,64 @@ TEST(ExpenseApi, DeleteRemovesTheExpenseAndAnswersItsId) {
   EXPECT_EQ(api::remove(f.log, 2026, 9, id, 0, kCtx).status, 404);
   EXPECT_EQ(api::remove(f.log, 2026, 9, other, -3, kCtx).status, 400);
 }
+
+TEST(ExpenseApi, CreateUsesTheSelectedCurrencyAndDescribesIt) {
+  Fixture f;
+  const auto r = api::create(f.log, R"({"amount":450,"cat":"Food"})", kCtx, 1, nullptr, "USD");
+  ASSERT_EQ(r.status, 201) << r.body;
+  EXPECT_TRUE(has(r.body, "\"amount\":450,\"cur\":\"USD\",\"fmt\":{\"code\":\"USD\",\"symbol\":\"$\""));
+  EXPECT_TRUE(has(r.body, "\"decimals\":2"));
+  EXPECT_STREQ(f.month(2026, 9).items[0].cur, "USD");
+}
+
+TEST(ExpenseApi, ACurIsAcceptedWhenInTheTableAndRefusedOtherwise) {
+  Fixture f;
+  const auto eur = api::create(f.log, R"({"amount":100,"cat":"Food","cur":"EUR"})", kCtx, 1, nullptr, "USD");
+  ASSERT_EQ(eur.status, 201) << eur.body;
+  EXPECT_TRUE(has(eur.body, "\"cur\":\"EUR\""));
+  for (const char* body : {R"({"amount":1,"cat":"F","cur":"XYZ"})", R"({"amount":1,"cat":"F","cur":"usd"})",
+                           R"({"amount":1,"cat":"F","cur":5})", R"({"amount":1,"cat":"F","cur":""})"}) {
+    const auto r = api::create(f.log, body, kCtx, 2);
+    EXPECT_EQ(r.status, 400) << body;
+    EXPECT_EQ(errorOf(r), "bad_cur") << body;
+  }
+  EXPECT_EQ(f.month(2026, 9).items.size(), 1u);
+}
+
+TEST(ExpenseApi, AnUpdateKeepsTheRecordsCurrency) {
+  Fixture f;
+  const auto made = api::create(f.log, R"({"amount":450,"cat":"Food"})", kCtx, 1, nullptr, "USD");
+  std::string id;
+  records::fieldString(made.body, "id", id);
+  const auto u = api::update(f.log, 2026, 9, id, R"({"amount":500,"cur":"EUR"})", ctxAt(kNow + 5));
+  ASSERT_EQ(u.status, 200) << u.body;
+  EXPECT_TRUE(has(u.body, "\"amount\":500,\"cur\":\"USD\""));
+}
+
+TEST(ExpenseApi, ARecordInAnUnknownCurrencyIsDescribedWithItsCode) {
+  Fixture f;
+  ASSERT_EQ(f.log.add(kCtx, 1234, "Food", "", 1, std::nullopt, nullptr, "XYZ"), ExpenseLog::Result::Ok);
+  const std::string json = api::expenseJson(f.month(2026, 9).items[0]);
+  EXPECT_TRUE(has(json, "\"cur\":\"XYZ\",\"fmt\":{\"code\":\"XYZ\",\"symbol\":\"XYZ\""));
+  EXPECT_TRUE(has(json, "\"decimals\":0"));
+}
+
+TEST(ExpenseApi, TheListTotalsOnlyTheSelectedCurrencyAndCountsTheRest) {
+  Fixture f;
+  f.created(R"({"amount":1000,"cat":"Food"})", 1);
+  api::create(f.log, R"({"amount":450,"cat":"Food","cur":"USD"})", kCtx, 2);
+  api::create(f.log, R"({"amount":50,"cat":"Food","cur":"USD"})", kCtx, 3);
+  auto list = [&](const char* cur) {
+    std::string out;
+    api::listJson(
+        f.month(2026, 9), [](void* context, std::string_view p) { static_cast<std::string*>(context)->append(p); },
+        &out, cur);
+    return out;
+  };
+  const std::string usd = list("USD");
+  EXPECT_TRUE(has(usd, "\"currency\":{\"code\":\"USD\""));
+  EXPECT_TRUE(has(usd, "\"total\":500,\"other\":1,\"expenses\":["));
+  const std::string idr = list("IDR");
+  EXPECT_TRUE(has(idr, "\"total\":1000,\"other\":2,"));
+  EXPECT_TRUE(has(list("EUR"), "\"total\":0,\"other\":3,"));
+}

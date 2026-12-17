@@ -8,6 +8,8 @@ add_executable(ExpensesTest
   ExpenseCalendarTest.cpp
   ExpenseSummaryTest.cpp
   ExpensePagingTest.cpp
+  CurrencyTest.cpp
+  ${REPO_ROOT}/src/expenses/Currency.cpp
   ${REPO_ROOT}/src/expenses/ExpenseRules.cpp
   ${REPO_ROOT}/src/expenses/ExpenseLog.cpp
   ${REPO_ROOT}/src/expenses/CategoryList.cpp

@@ -14,7 +14,7 @@ namespace {
 
 using R = ExpenseLog::Result;
 
-constexpr const char* kBadAmountMessage = "amount must be a whole number from 1 to 999999999";
+constexpr const char* kBadAmountMessage = "amount must be a whole number of minor units from 1 to 999999999";
 constexpr const char* kBadCategoryMessage = "cat must be 1 to 24 bytes";
 
 Response failure(R r) {
@@ -25,6 +25,8 @@ Response failure(R r) {
       return error(400, "bad_cat", kBadCategoryMessage);
     case R::BadDay:
       return error(400, "bad_day", "day must be today or up to 12 months back");
+    case R::BadCurrency:
+      return error(400, "bad_cur", "cur must be a currency code from the table");
     case R::NoClock:
       return records::api::noClockError();
     case R::NotFound:
@@ -48,6 +50,7 @@ struct Fields {
   std::optional<std::string> cat;
   std::optional<std::string> note;
   std::optional<int64_t> day;
+  std::optional<std::string> cur;  // create only
 };
 
 bool readFields(std::string_view body, Fields& f, Response& out) {
@@ -105,6 +108,18 @@ bool readFields(std::string_view body, Fields& f, Response& out) {
     out = error(400, "bad_day", "day must be a YYYY-MM-DD string");
     return false;
   }
+
+  g = records::api::getString(body, "cur", text);
+  if (g == Get::Ok) {
+    if (!isKnownCurrency(text)) {
+      out = error(400, "bad_cur", "cur must be a currency code from the table");
+      return false;
+    }
+    f.cur = text;
+  } else if (g != Get::Missing && g != Get::Null) {
+    out = error(400, "bad_cur", "cur must be a currency code from the table");
+    return false;
+  }
   return true;
 }
 
@@ -127,7 +142,8 @@ std::string expenseJson(const Expense& e) {
   records::LineWriter w;
   w.str("id", std::string_view(e.id))
       .num("amount", e.amount)
-      .str("cur", "IDR")
+      .str("cur", std::string_view(e.cur))
+      .raw("fmt", currencyJson(e.cur))
       .str("cat", std::string_view(e.category.data(), e.category.size()))
       .str("note", std::string_view(e.note.data(), e.note.size()))
       .num("at", e.at)
@@ -153,11 +169,15 @@ bool parseMonth(std::string_view t, int& year, int& month) {
   return true;
 }
 
-void listJson(const MonthExpenses& month, Sink sink, void* context) {
-  char head[64];
-  snprintf(head, sizeof(head), "{\"month\":\"%04d-%02d\",\"total\":%lld,\"expenses\":[", month.year, month.month,
-           static_cast<long long>(month.total()));
+void listJson(const MonthExpenses& month, Sink sink, void* context, std::string_view currency) {
+  char head[48];
+  snprintf(head, sizeof(head), "{\"month\":\"%04d-%02d\",\"currency\":", month.year, month.month);
   sink(context, head);
+  sink(context, currencyJson(currency));
+  char totals[64];
+  snprintf(totals, sizeof(totals), ",\"total\":%lld,\"other\":%d,\"expenses\":[",
+           static_cast<long long>(month.total(currency)), month.countOther(currency));
+  sink(context, totals);
   bool first = true;
   for (const Expense& e : month.items) {
     if (!first) sink(context, ",");
@@ -168,14 +188,15 @@ void listJson(const MonthExpenses& month, Sink sink, void* context) {
 }
 
 Response create(ExpenseLog& log, std::string_view body, const tasks::DayContext& ctx, uint32_t random,
-                SavedDay* savedDay) {
+                SavedDay* savedDay, std::string_view currency) {
   Response out;
   Fields f;
   if (!records::api::checkBody(body, out) || !readFields(body, f, out)) return out;
   if (!f.amount) return error(400, "bad_amount", "amount is required");
   if (!f.cat) return error(400, "bad_cat", "cat is required");
   std::string id;
-  const R r = log.add(ctx, *f.amount, *f.cat, f.note.value_or(std::string()), random, f.day, &id);
+  const R r = log.add(ctx, *f.amount, *f.cat, f.note.value_or(std::string()), random, f.day, &id,
+                      f.cur ? std::string_view(*f.cur) : currency);
   if (r != R::Ok) return failure(r);
   const int64_t day = f.day.value_or(ctx.today);
   if (savedDay) *savedDay = {day, day};

@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstring>
 
 #include "ExpenseLog.h"
 #include "FakeRecordIo.h"
@@ -492,4 +493,41 @@ TEST(ExpenseLogMove, ACopyWithoutTextIsEnoughToEditAndHasNoText) {
   ASSERT_EQ(m.items.size(), 1u);
   EXPECT_EQ(m.items[0].amount, 7000);
   EXPECT_EQ(std::string(m.items[0].category.c_str()), "Food");  // the text was kept from the stored line
+}
+
+TEST(ExpenseLog, EachExpenseKeepsTheCurrencyItWasSavedIn) {
+  FakeRecordIo io;
+  ExpenseLog log(io);
+  ASSERT_EQ(log.add(ctxAt(kNow), 25000, "Food", "", 1), R::Ok);
+  ASSERT_EQ(log.add(ctxAt(kNow + 60), 450, "Food", "", 2, std::nullopt, nullptr, "USD"), R::Ok);
+  ASSERT_EQ(log.add(ctxAt(kNow + 120), 1234, "Food", "", 3, std::nullopt, nullptr, "XYZ"), R::Ok);
+  MonthExpenses month;
+  ASSERT_TRUE(log.load(2026, 9, month));
+  ASSERT_EQ(month.items.size(), 3u);
+  EXPECT_EQ(month.total(), 25000);
+  EXPECT_EQ(month.total("USD"), 450);
+  EXPECT_EQ(month.total("XYZ"), 1234);
+  EXPECT_EQ(month.countOther("USD"), 2);
+  EXPECT_EQ(month.totalOn(ctxAt(kNow).today, "USD"), 450);
+  // An edit keeps the record's own currency (and its amount stays in that currency's minor units).
+  const Expense usd = *std::find_if(month.items.begin(), month.items.end(),
+                                    [](const Expense& e) { return std::strcmp(e.cur, "USD") == 0; });
+  Edit change;
+  change.amount = 999;
+  ASSERT_EQ(log.edit(ctxAt(kNow + 200), usd, change), R::Ok);
+  MonthExpenses after;
+  ASSERT_TRUE(log.load(2026, 9, after));
+  EXPECT_EQ(after.total("USD"), 999);
+  EXPECT_EQ(after.total(), 25000);
+  EXPECT_EQ(after.total("XYZ"), 1234);
+}
+
+TEST(ExpenseLog, ACurrencyThatIsNotWellFormedIsRefused) {
+  FakeRecordIo io;
+  ExpenseLog log(io);
+  EXPECT_EQ(log.add(ctxAt(kNow), 100, "Food", "", 1, std::nullopt, nullptr, ""), R::BadCurrency);
+  EXPECT_EQ(log.add(ctxAt(kNow), 100, "Food", "", 1, std::nullopt, nullptr, "U\"D"), R::BadCurrency);
+  MonthExpenses month;
+  ASSERT_TRUE(log.load(2026, 9, month));
+  EXPECT_TRUE(month.items.empty());
 }

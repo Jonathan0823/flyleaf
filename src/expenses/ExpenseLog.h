@@ -25,8 +25,12 @@ struct MonthExpenses {
   int year = 0;
   int month = 0;
   List items;
-  int64_t total() const { return monthTotal(items); }
-  int64_t totalOn(int64_t day) const { return dayTotal(items, day); }
+  // Only Expenses saved in `currency` are added; countOther() is how many were left out.
+  int64_t total(std::string_view currency = kDefaultCurrency) const { return monthTotal(items, currency); }
+  int64_t totalOn(int64_t day, std::string_view currency = kDefaultCurrency) const {
+    return dayTotal(items, day, currency);
+  }
+  int countOther(std::string_view currency = kDefaultCurrency) const { return countOtherCurrency(items, currency); }
 };
 
 class ExpenseLog {
@@ -37,6 +41,7 @@ class ExpenseLog {
     BadAmount,
     BadCategory,
     BadDay,
+    BadCurrency,  // not a well-formed currency code (currencyCodeValid)
     NewerSchema,
     TooLarge,
     IoError,
@@ -55,9 +60,11 @@ class ExpenseLog {
   explicit ExpenseLog(records::RecordIo& io, const char* dir = kExpensesDir);
 
   // Saves an Expense on `day` (default: ctx.today); NoClock without a valid clock. `random` is 30 bits; the next
-  // ones are tried when the id is already in the month. The new id goes to `newId` when given.
+  // ones are tried when the id is already in the month. The new id goes to `newId` when given. `amount` is in the
+  // minor units of `currency` (saved as the Expense's "cur"; BadCurrency when it is not well-formed).
   Result add(const tasks::DayContext& ctx, int64_t amount, std::string_view category, std::string_view note,
-             uint32_t random, std::optional<int64_t> day = std::nullopt, std::string* newId = nullptr);
+             uint32_t random, std::optional<int64_t> day = std::nullopt, std::string* newId = nullptr,
+             std::string_view currency = kDefaultCurrency);
 
   // Appends a line with the same id, the changes and rev + 1; the newest line wins. Unknown members are kept byte
   // for byte. A Day in another month is written there first, then a tombstone in the old month; a move journal

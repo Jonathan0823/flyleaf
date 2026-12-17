@@ -674,6 +674,7 @@ void ExpensesActivity::showResult(expenses::ExpenseLog::Result result) {
       showMessage(StrId::STR_EXPENSES_NO_MEMORY);
       return;
     case Result::BadAmount:
+    case Result::BadCurrency:
     case Result::BadCategory:
     case Result::NewerSchema:
     case Result::TooLarge:

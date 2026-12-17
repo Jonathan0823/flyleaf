@@ -412,6 +412,7 @@ void ExpenseEntryActivity::finishWith(expenses::ExpenseLog::Result result) {
       showMessage(StrId::STR_EXPENSES_BAD_DAY);
       return;
     case Result::BadAmount:
+    case Result::BadCurrency:
     case Result::BadCategory:
     case Result::NotFound:
     case Result::NewerSchema:

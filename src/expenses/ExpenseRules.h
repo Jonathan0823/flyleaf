@@ -5,12 +5,15 @@
 #include <string>
 #include <string_view>
 
+#include "Currency.h"
 #include "records/PsramAllocator.h"
 
 // Expense Records (GLOSSARY.md: Expense, Category; docs/adr/0001: Expenses). Pure: no firmware headers,
 // host-tested in test/expenses. An Expense is a Record of type "expense", schema version 1:
 //   {"id","t":"expense","v":1,"c","u"[,"del"],"rev":1,"amount":25000,"cur":"IDR","cat":"Food","note":"...","at":<epoch>,"day":"YYYY-MM-DD"}
-// "amount" is whole rupiah (no sen), "day" the local Day it belongs to, "at" the UTC epoch it happened.
+// "amount" is in the smallest unit of "cur" (whole rupiah for IDR, cents for USD; see Currency.h), "cur" the ISO code
+// the Expense was saved with (kept per record; a record without one reads as IDR), "day" the local Day it belongs to,
+// "at" the UTC epoch it happened.
 namespace expenses {
 
 constexpr char kType[] = "expense";
@@ -23,7 +26,8 @@ constexpr int kMonthsBack = 12;
 
 struct Expense {
   char id[17] = {};
-  int64_t amount = 0;
+  int64_t amount = 0;                       // minor units of `cur`
+  char cur[kMaxCurrencyChars + 1] = "IDR";  // never empty; may be a code that is not in the table
   records::PsramString category;
   records::PsramString note;
   int64_t at = 0;   // UTC epoch seconds
@@ -49,18 +53,23 @@ enum class DayCheck : uint8_t { Ok, Future, TooOld };
 // Today or earlier, and no further back than the same date twelve months ago (29 Feb falls back to 28 Feb).
 DayCheck checkDay(int64_t day, int64_t today);
 
-// "Rp 25.000": whole rupiah, dots between thousands.
+// "Rp 25.000": formatAmount(amount, "IDR"). Kept for old callers; new code uses formatAmount (Currency.h).
 std::string formatRupiah(int64_t amount);
 
-// `category` and `note` must already be cleaned; an empty note is left out.
+// `category` and `note` must already be cleaned; an empty note is left out. `currency` is written as "cur" and must
+// pass currencyCodeValid (anything else is written as IDR).
 std::string newExpenseLine(std::string_view id, int64_t now, int64_t amount, std::string_view category,
-                           std::string_view note, int64_t at, int64_t day);
+                           std::string_view note, int64_t at, int64_t day,
+                           std::string_view currency = kDefaultCurrency);
 
 // False for a line that isn't a valid Expense (a deleted one still parses; the log drops those).
 // `outOfMemory` is set when the line was valid but PSRAM ran out.
 bool parseExpense(std::string_view line, Expense& out, bool* outOfMemory = nullptr);
 
-int64_t monthTotal(std::span<const Expense> expenses);
-int64_t dayTotal(std::span<const Expense> expenses, int64_t day);
+// Totals count only Expenses saved in `currency`: different currencies are never added together.
+int64_t monthTotal(std::span<const Expense> expenses, std::string_view currency = kDefaultCurrency);
+int64_t dayTotal(std::span<const Expense> expenses, int64_t day, std::string_view currency = kDefaultCurrency);
+// How many Expenses are in a currency other than `currency` ("+N in other currencies").
+int countOtherCurrency(std::span<const Expense> expenses, std::string_view currency = kDefaultCurrency);
 
 }  // namespace expenses

@@ -16,9 +16,10 @@ ExpenseLog::ExpenseLog(records::RecordIo& ioRef, const char* dir)
 
 ExpenseLog::Result ExpenseLog::add(const tasks::DayContext& ctx, int64_t amount, std::string_view category,
                                    std::string_view note, uint32_t random, std::optional<int64_t> day,
-                                   std::string* newId) {
+                                   std::string* newId, std::string_view currency) {
   if (!ctx.valid || !records::clockIsSane(ctx.now)) return Result::NoClock;
   if (!amountValid(amount)) return Result::BadAmount;
+  if (!currencyCodeValid(currency)) return Result::BadCurrency;
   const std::string cat = cleanCategory(category);
   if (cat.empty()) return Result::BadCategory;
   const int64_t when = day.value_or(ctx.today);
@@ -29,7 +30,7 @@ ExpenseLog::Result ExpenseLog::add(const tasks::DayContext& ctx, int64_t amount,
   std::string id;
   const Result fresh = freshId(ctx.now, random, year, month, id);
   if (fresh != Result::Ok) return fresh;
-  const std::string line = newExpenseLine(id, ctx.now, amount, cat, cleanNote(note), ctx.now, when);
+  const std::string line = newExpenseLine(id, ctx.now, amount, cat, cleanNote(note), ctx.now, when, currency);
   const Result r = convert(log.append(year, month, line));
   if (r == Result::Ok && newId) *newId = id;
   return r;

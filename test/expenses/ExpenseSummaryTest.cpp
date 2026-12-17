@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstring>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -16,6 +17,12 @@ Expense spent(int year, int month, int dom, int64_t amount, const char* category
   e.day = tasks::dayOfCivil(year, month, dom);
   e.amount = amount;
   e.category = category;
+  return e;
+}
+
+Expense spentIn(const char* cur, int dom, int64_t amount, const char* category = "Food") {
+  Expense e = spent(2026, 12, dom, amount, category);
+  std::strcpy(e.cur, cur);
   return e;
 }
 
@@ -212,4 +219,21 @@ TEST(DayColumnStart, SpansTheWidthForEveryMonthLength) {
   }
   EXPECT_EQ(dayColumnStart(0, 0, 300), 0);  // no divide by zero on an empty chart
   EXPECT_EQ(dayColumnStart(3, 31, 0), 0);
+}
+
+TEST(CategoryTotals, SumsOnlyTheSelectedCurrency) {
+  const std::vector<Expense> items = {spentIn("USD", 1, 450, "Food"), spentIn("USD", 2, 300, "Food"),
+                                      spentIn("IDR", 3, 90000, "Food"), spentIn("EUR", 4, 100, "Fun"),
+                                      spentIn("USD", 5, 50, "Fun")};
+  CategoryTotals totals;
+  ASSERT_TRUE(categoryTotals(items, tasks::dayOfCivil(2026, 12, 1), 31, totals, "USD"));
+  ASSERT_EQ(totals.size(), 2u);
+  EXPECT_STREQ(totals[0].name, "Food");
+  EXPECT_EQ(totals[0].amount, 750);
+  EXPECT_STREQ(totals[1].name, "Fun");
+  EXPECT_EQ(totals[1].amount, 50);
+  EXPECT_EQ(countIn(items, tasks::dayOfCivil(2026, 12, 1), 31), 5);
+  EXPECT_EQ(countOtherIn(items, tasks::dayOfCivil(2026, 12, 1), 31, "USD"), 2);
+  EXPECT_EQ(countOtherIn(items, tasks::dayOfCivil(2026, 12, 1), 31), 3);
+  EXPECT_EQ(countOtherIn(items, tasks::dayOfCivil(2027, 1, 1), 31, "USD"), 0);
 }
