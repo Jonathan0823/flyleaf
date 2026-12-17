@@ -58,6 +58,8 @@ class Epub {
 
  public:
   explicit Epub(std::string filepath, const std::string& cacheDir);
+  // Cache directory for a book path, worked out without constructing or loading the Epub.
+  static std::string findCachePath(const std::string& filepath, const std::string& cacheDir);
   ~Epub() = default;
   std::string& getBasePath() { return contentBasePath; }
   bool load(bool buildIfMissing = true, bool skipLoadingCss = false);
