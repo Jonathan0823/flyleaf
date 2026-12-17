@@ -5,6 +5,7 @@
 #include <Logging.h>
 #include <Memory.h>
 #include <TtfEpdFont.h>
+#include <TtfPrefixSizing.h>
 #include <esp_heap_caps.h>
 
 #include <algorithm>
@@ -500,16 +501,23 @@ bool SdCardFontSystem::openTtfSource(const uint8_t style, const std::string& pat
     // loca, hmtx) sit before the multi-MB glyf table, so serving the first
     // 1 MB from RAM turns each glyph fault's 4-6 scattered SD seeks into one
     // glyf read. Gated per source so a small-PSRAM board takes what fits.
-    static constexpr size_t kStreamPrefix = 1024 * 1024;
-    const size_t prefix = len < kStreamPrefix ? len : kStreamPrefix;
+    // The size comes from the table directory (see TtfPrefixSizing.h); odd
+    // layouts fall back to min(file length, 1 MB).
+    uint8_t head[12 + 16 * ttfprefix::kMaxTables];
+    size_t headLen = len < sizeof(head) ? len : sizeof(head);
+    if (!s.file.seek(0) || static_cast<size_t>(s.file.read(head, headLen)) != headLen) headLen = 0;
+    const size_t prefix = ttfprefix::prefixBytes(head, headLen, len);
     if (heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) > prefix + 256 * 1024) {
       s.bytes.resize(prefix);
       if (s.file.seek(0) && static_cast<size_t>(s.file.read(s.bytes.data(), prefix)) == prefix) {
-        LOG_DBG("SDFS", "Cached %u KB TTF prefix in PSRAM", static_cast<unsigned>(prefix / 1024));
+        LOG_DBG("SDFS", "Cached %u KB TTF prefix in PSRAM (of %u KB)", static_cast<unsigned>(prefix / 1024),
+                static_cast<unsigned>(len / 1024));
       } else {
         s.bytes.clear();  // fall back to pure streaming
+        LOG_DBG("SDFS", "TTF prefix cache unavailable (%u KB wanted), pure streaming", static_cast<unsigned>(prefix / 1024));
       }
     }
+    if (s.bytes.empty()) LOG_DBG("SDFS", "TTF prefix cache: 0 KB");
     LOG_DBG("SDFS", "Streaming TTF %s (%u KB) from SD", path.c_str(), static_cast<unsigned>(len / 1024));
   }
   s.size = static_cast<unsigned long>(len);
