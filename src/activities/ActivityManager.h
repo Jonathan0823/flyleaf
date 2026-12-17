@@ -82,6 +82,8 @@ class ActivityManager {
   uint32_t screenVisit = 0;
   // The screen visit whose frame the render task painted last.
   std::atomic<uint32_t> paintedVisit{0};
+  // millis() of the last dispatched input; written by the main loop, read by the render task.
+  std::atomic<uint32_t> lastInputTimeMs{0};
 
  public:
   explicit ActivityManager(GfxRenderer& renderer, MappedInputManager& mappedInput);
@@ -136,6 +138,8 @@ class ActivityManager {
   // Home is in front and has painted a frame of its own (not one left from the screen before).
   bool isForegroundHomeShown() const;
   uint32_t visit() const { return screenVisit; }
+  // millis() of the last input the loop dispatched to the activity (0 = none yet). Used for debug latency logs.
+  uint32_t lastInputMs() const { return lastInputTimeMs.load(std::memory_order_relaxed); }
   bool remoteTurn(bool forward, bool chapter);
   // A remote button mapped to the reader menu (true) or to a new clipping (false).
   bool remoteShortcut(bool readerMenu);

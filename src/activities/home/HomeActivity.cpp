@@ -520,12 +520,8 @@ void HomeActivity::loop() {
                                                recentCount, metrics.homeTopPadding,
                                                metrics.homeTopPadding + metrics.homeCoverTileHeight, coverColumnWidth);
   if (coverTouch != MappedInputManager::RowTouch::None) {
-    if (coverTouch == MappedInputManager::RowTouch::Down) {
-      if (selectorIndex != touchedBook) {
-        selectorIndex = touchedBook;
-        requestUpdate();
-      }
-    } else {
+    // Touch-down is ignored: highlighting it would cost a full refresh before the tap's own one.
+    if (coverTouch != MappedInputManager::RowTouch::Down) {
       selectorIndex = touchedBook;
       haptic_feedback::touchAction();
       activateSelection();
@@ -549,12 +545,8 @@ void HomeActivity::loop() {
     menuRow += displayedMenuFirstRow;
     const int touchedIndex =
         metrics.homeContinueReadingInMenu ? menuRow : menuRow + static_cast<int>(recentBooks.size());
-    if (menuTouch == MappedInputManager::RowTouch::Down) {
-      if (selectorIndex != touchedIndex) {
-        selectorIndex = touchedIndex;
-        requestUpdate();
-      }
-    } else {
+    // Touch-down is ignored (see the cover branch): a tap opens the row in one refresh.
+    if (menuTouch != MappedInputManager::RowTouch::Down) {
       selectorIndex = touchedIndex;
       haptic_feedback::touchAction();
       activateSelection();
