@@ -442,8 +442,9 @@ void EpubReaderActivity::idlePrewarmTick() {
   // TTF glyphs survive renders, so they prepare at once; built-in and .cpfont caches keep the debounce.
   const bool ttf = renderer.getTtfFonts().count(SETTINGS.getReaderFontId()) > 0;
   if (!ttf && millis() - lastRenderCompleteMs <= IDLE_PREWARM_DEBOUNCE_MS) return;
+  // Built-in and .cpfont caches are cleared by each prewarm scope, so only the next page is worth preparing.
   const int nextPage = prewarm::nextPage(idlePrewarmPage, idlePrewarmPrevPage, static_cast<int>(section->pageCount),
-                                         idlePrewarmAhead);
+                                         idlePrewarmAhead, ttf ? prewarm::kLookAhead : 1);
   if (nextPage == prewarm::kNone) return;
   // Input first: a closed contact, a pressed button, a queued turn or a finger on the screen.
   if (buttonContactClosed() || anyButtonPressed() || pendingManualTurn != 0) return;
