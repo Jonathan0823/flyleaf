@@ -1,6 +1,6 @@
 # Web Server Guide
 
-This guide explains how to use CrossPoint Reader's built-in web server for file
+This guide explains how to use Flyleaf's built-in web server for file
 transfer, device settings, Wi-Fi/OPDS management, and SD-card font management.
 
 ## Overview
@@ -15,8 +15,11 @@ The web server is available while the device is in **File Transfer** or
 - Upload and delete SD-card font families
 - Accept WebDAV clients and Calibre wireless uploads
 
-The server does not require authentication. Use it only on trusted private
-networks or in hotspot mode when you control who is connected.
+> **Warning: the web page has no login.** Anyone on the same network can read
+> and change your Tasks, Habits and Expenses, and browse, download, upload and
+> delete files on the SD card. Use it only on a Wi-Fi network you trust or in
+> hotspot mode when you control who is connected, and stop File Transfer when
+> you are done.
 
 ## Starting File Transfer
 
