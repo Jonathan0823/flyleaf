@@ -170,8 +170,7 @@ void TtfEpdFont::initFace(Face& f) {
   if (master_) {
     // Borrow: the master owns (and lazily inits) the FreeType face and has
     // resolved the ligatures; take a copy of its pair table.
-    Face& m = master_->faces_[f.idx];
-    if (!m.inited) master_->initFace(m);
+    Face& m = masterFace(f, /*init=*/true);
     f.ready = m.ready;
     f.ligPairCount = m.ligPairCount;
     for (int i = 0; i < 5; ++i) {
@@ -213,7 +212,7 @@ void TtfEpdFont::initFace(Face& f) {
   }
   // Caches are NOT pre-reserved: the byte arenas (tiers[].bmp) and the glyph tables
   // grow on demand in faultGlyph and converge on the book's page needs (see the
-  // header's memory note). the tier caps are only the hard ceilings the retention policy flushes at.
+  // header's memory note). The tier caps are only the hard ceilings the retention policy flushes at.
   setupFace(f);
 }
 
@@ -250,7 +249,7 @@ void TtfEpdFont::setupFace(Face& f) {
   // face's — same font/size, so a fine placeholder until this face is faulted.
   freeink::font::FtFont* srcp;
   if (master_) {
-    Face& m = master_->faces_[f.idx];
+    Face& m = masterFace(f, /*init=*/false);
     srcp = m.ready ? &m.ft : &master_->faces_[0].ft;
   } else {
     srcp = f.ready ? &f.ft : &faces_[0].ft;
@@ -342,13 +341,18 @@ void TtfEpdFont::releaseResidentCaches() {
   }
 }
 
+TtfEpdFont::Face& TtfEpdFont::masterFace(const Face& f, const bool init) {
+  Face& m = master_->faces_[f.idx];
+  if (init && !m.inited) master_->initFace(m);
+  return m;
+}
+
 freeink::font::FtFont* TtfEpdFont::liveFt(Face& f) {
   if (!master_) {
     if (!f.inited) initFace(f);
     return f.ready ? &f.ft : nullptr;
   }
-  Face& m = master_->faces_[f.idx];
-  if (!m.inited) master_->initFace(m);  // master may have shed this lazy face
+  Face& m = masterFace(f, /*init=*/true);  // the master may have shed this lazy face
   if (!m.ready) return nullptr;
   if (!f.inited) initFace(f);
   return &m.ft;
@@ -358,7 +362,10 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
   freeink::font::FtFont* ft = liveFt(f);
   if (ft == nullptr) return nullptr;
   for (GlyphCache& c : f.tiers) {
-    if (const EpdGlyph* hit = findCached(c, cp)) return hit;
+    if (const EpdGlyph* hit = findCached(c, cp)) {
+      ++cacheStats_.hits;
+      return hit;
+    }
   }
 
   // Resolve to a glyph ID: cmap first, then the GSUB result for the ligature
@@ -372,6 +379,7 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
   // 26.6 advance, which the 12.4 EpdGlyph.advanceX preserves for the
   // renderer's differential rounding — GlyphBitmap.advance is whole pixels.
   const uint32_t size26_6 = f.owner->size26_6_;
+  ++cacheStats_.misses;
   freeink::font::FtFont::GlyphMetrics gm;
   const bool haveMetrics = ft->metricsGlyph26_6(gid, size26_6, gm);
   const freeink::font::GlyphBitmap* g = ft->rasterizeGlyph26_6(gid, size26_6);

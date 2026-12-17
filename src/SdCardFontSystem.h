@@ -131,7 +131,8 @@ class SdCardFontSystem {
     bool present = false;
   };
 
-  // Active TTF font (at most one reader-size vector family loaded at a time).
+  // Active TTF font (at most one reader-size vector family loaded at a time). ttfVariants_ and ttfUi_ borrow its
+  // faces: they must be cleared (clearTtfVariants, clearTtfUi) before it unloads or reloads.
   std::unique_ptr<TtfEpdFont> ttf_;
   // Up to 4 style sources: 0=regular (required), 1=bold, 2=italic, 3=bold-italic.
   TtfSource ttfSources_[4];
