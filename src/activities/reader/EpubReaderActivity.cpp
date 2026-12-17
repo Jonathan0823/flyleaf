@@ -467,6 +467,8 @@ void EpubReaderActivity::idlePrewarmTick() {
       p->render(renderer, SETTINGS.getReaderFontId(), 0, 0);
       scope.endScanAndPrewarm();
       LOG_DBG("ERS", "Idle prewarm: page %d in %lums", nextPage, millis() - t0);
+      fcm->logStats("prewarm");
+      fcm->resetStats();
     }
   }
 }
@@ -2010,6 +2012,10 @@ void EpubReaderActivity::renderBook() {
     const auto start = millis();
     renderContents(std::move(p), orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft);
     LOG_DBG("ERS", "Rendered page in %dms", millis() - start);
+    if (auto* fcm = renderer.getFontCacheManager()) {
+      fcm->logStats("render");
+      fcm->resetStats();
+    }
     lastRenderCompleteMs = millis();
     markPageRendered();
   }
