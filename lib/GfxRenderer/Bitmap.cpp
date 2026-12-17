@@ -2,8 +2,10 @@
 
 #include <Logging.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <new>
 
 // ============================================================================
 // IMAGE PROCESSING OPTIONS
@@ -13,6 +15,10 @@
 // gray levels (0, 85, 170, 255 ±21) are mapped directly without dithering.
 // For cover images, dithering is done in JpegToBmpConverter.cpp instead.
 constexpr bool USE_ATKINSON = true;  // Use Atkinson dithering instead of Floyd-Steinberg
+
+// Read-ahead window for sequential rows: about 128 rows per SD read, capped in bytes.
+constexpr size_t READ_AHEAD_ROWS = 128;
+constexpr size_t READ_AHEAD_MAX_BYTES = 32 * 1024;
 // ============================================================================
 
 Bitmap::~Bitmap() {
@@ -88,6 +94,7 @@ const char* Bitmap::errorToString(BmpReaderError err) {
 
 BmpReaderError Bitmap::parseHeaders() {
   if (!file) return BmpReaderError::FileInvalid;
+  dropWindow();
   if (!file.seek(0)) return BmpReaderError::SeekStartFailed;
 
   // --- BMP FILE HEADER ---
@@ -194,9 +201,46 @@ BmpReaderError Bitmap::parseHeaders() {
 }
 
 // packed 2bpp output, 0 = black, 1 = dark gray, 2 = light gray, 3 = white
+bool Bitmap::fetchRow(uint8_t* rowBuffer) const {
+  const size_t need = static_cast<size_t>(rowBytes);
+
+  if (!windowTried) {
+    windowTried = true;
+    size_t cap =
+        readAheadBytes == kAutoReadAhead ? std::min(READ_AHEAD_ROWS * need, READ_AHEAD_MAX_BYTES) : readAheadBytes;
+    // A window that can't hold two rows saves nothing.
+    if (cap >= 2 * need && need > 0) {
+#ifdef BOARD_HAS_PSRAM
+      window = HalMemory::allocatePsram(cap);
+#elif defined(ARDUINO_ARCH_ESP32)
+      window = nullptr;  // no PSRAM: keep internal RAM free, read row by row
+#else
+      window.reset(new (std::nothrow) uint8_t[cap]);
+#endif
+      if (window) windowCap = cap;
+    }
+  }
+
+  if (!window) return file.read(rowBuffer, need) == static_cast<int>(need);
+
+  if (windowEnd - windowStart < need) {
+    // Keep the fetched but unconsumed tail, then top the window up.
+    const size_t tail = windowEnd - windowStart;
+    if (tail > 0 && windowStart > 0) memmove(window.get(), window.get() + windowStart, tail);
+    windowStart = 0;
+    windowEnd = tail;
+    const int got = file.read(window.get() + windowEnd, windowCap - windowEnd);
+    if (got > 0) windowEnd += static_cast<size_t>(got);
+    if (windowEnd < need) return false;
+  }
+  memcpy(rowBuffer, window.get() + windowStart, need);
+  windowStart += need;
+  return true;
+}
+
 BmpReaderError Bitmap::readNextRow(uint8_t* data, uint8_t* rowBuffer) const {
   // Note: rowBuffer should be pre-allocated by the caller to size 'rowBytes'
-  if (file.read(rowBuffer, rowBytes) != rowBytes) return BmpReaderError::ShortReadRow;
+  if (!fetchRow(rowBuffer)) return BmpReaderError::ShortReadRow;
 
   prevRowY += 1;
 
@@ -299,6 +343,7 @@ BmpReaderError Bitmap::readNextRow(uint8_t* data, uint8_t* rowBuffer) const {
 }
 
 BmpReaderError Bitmap::readRowGray(const int y, uint8_t* gray, uint8_t* rowBuffer) const {
+  dropWindow();
   const uint32_t fileRow = topDown ? y : height - 1 - y;
   if (!file.seek(bfOffBits + fileRow * rowBytes)) return BmpReaderError::SeekPixelDataFailed;
   if (file.read(rowBuffer, rowBytes) != rowBytes) return BmpReaderError::ShortReadRow;
@@ -331,6 +376,7 @@ BmpReaderError Bitmap::readRowGray(const int y, uint8_t* gray, uint8_t* rowBuffe
 }
 
 BmpReaderError Bitmap::rewindToData() const {
+  dropWindow();
   if (!file.seek(bfOffBits)) {
     return BmpReaderError::SeekPixelDataFailed;
   }
