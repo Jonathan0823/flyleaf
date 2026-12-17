@@ -70,7 +70,8 @@ TEST(PngTruecolorRow, SpanGrayThenQuantizeEqualsPerPixelFormula) {
     std::vector<uint8_t> dithered(width);
     imageops::ditherBayer4LevelSpan(gray.data(), dithered.data(), width, 11, 6);
     for (size_t x = 0; x < width; ++x) {
-      const uint8_t expectedGray = static_cast<uint8_t>((rgb[x * 3] * 77 + rgb[x * 3 + 1] * 150 + rgb[x * 3 + 2] * 29) >> 8);
+      const uint8_t expectedGray =
+          static_cast<uint8_t>((rgb[x * 3] * 77 + rgb[x * 3 + 1] * 150 + rgb[x * 3 + 2] * 29) >> 8);
       ASSERT_EQ(gray[x], expectedGray) << width << ":" << x;
       EXPECT_EQ(dithered[x], applyBayerDither4Level(expectedGray, 11 + static_cast<int>(x), 6)) << width << ":" << x;
     }
