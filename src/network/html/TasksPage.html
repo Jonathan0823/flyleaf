@@ -469,16 +469,23 @@
       md.setAttribute('aria-label', 'Day of the month');
       var wdBox = el('div', 'tk-wd');
       var wds = [];
-      weekOrder().forEach(function (w) {
+      var wdLabels = [];
+      for (var w = 0; w < 7; w++) {
         var l = el('label');
         var c = el('input');
         c.type = 'checkbox';
         l.appendChild(c);
         l.appendChild(document.createTextNode(' ' + DAY_NAMES[w]));
-        wdBox.appendChild(l);
         wds[w] = c;
-      });
+        wdLabels[w] = l;
+      }
+      // Re-append in the device's week order (state.weekStart loads after this picker is built).
+      function orderDays() {
+        weekOrder().forEach(function (d) { wdBox.appendChild(wdLabels[d]); });
+      }
+      orderDays();
       function set(r) {
+        orderDays();
         kind.value = r && r.every ? 'every' : r && r.wd ? 'wd' : r && r.md ? 'md' : '';
         if (r && r.every) n.value = r.every;
         if (r && r.md) md.value = r.md;
