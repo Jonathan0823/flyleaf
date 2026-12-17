@@ -559,12 +559,14 @@ void setupDisplayAndFonts(bool seamless = false) {
 #endif
 
   display.begin(seamless);
+#ifndef SIMULATOR  // the simulator's HalDisplay has no gray-level query: keep the defaults
   {
     // Image dithering and cached image names follow the levels this panel reports.
     uint8_t levels[4];
     display.imageGrayLevels(levels);
     setPanelGrayLevels(levels);
   }
+#endif
   renderer.begin();
   activityManager.begin();
   LOG_DBG("MAIN", "Display initialized");
