@@ -99,10 +99,9 @@ size_t currencyCount() { return kCount; }
 const Currency& currencyAt(const size_t index) { return kCurrencies[index < kCount ? index : 0]; }
 
 const Currency* findCurrency(const std::string_view code) {
-  for (const Currency& c : kCurrencies) {
-    if (code == c.code) return &c;
-  }
-  return nullptr;
+  const auto it = std::find_if(std::begin(kCurrencies), std::end(kCurrencies),
+                               [code](const Currency& c) { return code == c.code; });
+  return it == std::end(kCurrencies) ? nullptr : &*it;
 }
 
 const Currency& currencyOrDefault(const std::string_view code) {
