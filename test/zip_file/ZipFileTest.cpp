@@ -271,6 +271,21 @@ TEST_F(ZipFileTest, AlternatingLookupsWrapAroundTheDirectoryCursor) {
   EXPECT_EQ(sizeOf(zip, "one"), 1u);
 }
 
+TEST_F(ZipFileTest, RestartingTheMemberSearchFindsTheFirstOfDuplicateNames) {
+  ZipBuilder builder;
+  builder.addStored("dup", "first").addStored("mid", "m").addStored("dup", "second!");
+  install(builder);
+
+  ZipFile zip(path);
+  ASSERT_TRUE(zip.open());
+  EXPECT_EQ(sizeOf(zip, "dup"), 5u);
+  EXPECT_EQ(sizeOf(zip, "mid"), 1u);
+  // The cursor now sits past "mid", so without a restart the second "dup" wins.
+  zip.restartMemberSearch();
+  EXPECT_EQ(sizeOf(zip, "dup"), 5u);
+  EXPECT_EQ(extract(zip, "dup"), "first");
+}
+
 TEST_F(ZipFileTest, MissingNamesFailWithoutBreakingLaterLookups) {
   ZipBuilder builder;
   builder.addStored("one.txt", "1").addStored("two.txt", "22").addStored("three.txt", "333");
