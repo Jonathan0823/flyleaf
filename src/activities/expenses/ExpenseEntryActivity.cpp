@@ -14,6 +14,7 @@
 #include "ExpenseDayChoice.h"
 #include "MappedInputManager.h"
 #include "NotePickerActivity.h"
+#include "RecentExpenses.h"
 #include "SelectedCurrency.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
@@ -61,7 +62,7 @@ void ExpenseEntryActivity::onEnter() {
   pageFirst = 0;
   highlightShown = !mappedInput.hasTouch();  // touch boards: hidden until a button press
   categoriesLoaded = categories.load(FocusService::now(), randomBits());
-  if (mode == Mode::Add) loadRecentExpenses();
+  if (mode == Mode::Add) ::loadRecentExpenses(log, recentExpenses);  // off the render lock; none on failure
   resetUi();
   app.on(ACTION_KEY, &ExpenseEntryActivity::onKeyEvent, this);
   app.on(ACTION_NEXT, &ExpenseEntryActivity::onNextEvent, this);
@@ -295,41 +296,6 @@ void ExpenseEntryActivity::pickCategory(int index) {
     }
   }
   saveWithCategory(category, pendingNote);
-}
-
-// Reads this month's and last month's Expenses (counted from Today, also when an earlier Day is chosen under More)
-// once. Outside the render lock: it reads the card. Any failure leaves no past notes; saving is never blocked.
-void ExpenseEntryActivity::loadRecentExpenses() {
-  recentExpenses.clear();
-  const tasks::DayContext ctx = localday::contextAt(FocusService::now());
-  if (!ctx.valid) return;
-  int year = 0, month = 0, dayOfMonth = 0;
-  tasks::civilOfDay(ctx.today, year, month, dayOfMonth);
-  int previousYear = year;
-  int previousMonth = month - 1;
-  if (previousMonth < 1) {
-    previousMonth = 12;
-    --previousYear;
-  }
-  if (log.resumeMove() != expenses::ExpenseLog::Result::Ok) LOG_ERR("EXPE", "Could not finish a month move");
-  const int years[] = {year, previousYear};
-  const int months[] = {month, previousMonth};
-  for (int i = 0; i < 2; ++i) {
-    expenses::MonthExpenses loaded;
-    if (!log.load(years[i], months[i], loaded)) {
-      LOG_ERR("EXPE", "Could not read %d-%02d for past notes", years[i], months[i]);
-      recentExpenses.clear();
-      return;
-    }
-    for (expenses::Expense& e : loaded.items) {
-      if (!records::reserveOneMore(recentExpenses)) {
-        LOG_ERR("EXPE", "OOM: past notes");
-        recentExpenses.clear();
-        return;
-      }
-      recentExpenses.push_back(std::move(e));
-    }
-  }
 }
 
 void ExpenseEntryActivity::openNoteStep(const std::string& category, std::vector<std::string> notes) {
@@ -585,15 +551,18 @@ void ExpenseEntryActivity::openMore() {
   requestUpdate();
 }
 
+// The note picker with no past notes (the Category is not known yet): Type... seeded with the note kept so far, and
+// "Clear note" only when one is kept. The result replaces the kept note; Back keeps it.
 void ExpenseEntryActivity::askNote() {
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_EXPENSES_NOTE), pendingNote,
-                                                           expenses::kMaxNoteBytes, InputType::Text);
-  if (!keyboard) {
-    LOG_ERR("EXPE", "OOM: keyboard");
+  auto picker = makeUniqueNoThrow<NotePickerActivity>(
+      renderer, mappedInput, tr(STR_EXPENSES_NOTE), std::vector<std::string>{},
+      pendingNote.empty() ? std::nullopt : std::optional<StrId>(StrId::STR_EXPENSES_CLEAR_NOTE), pendingNote);
+  if (!picker) {
+    LOG_ERR("EXPE", "OOM: note picker");
     showMessage(StrId::STR_EXPENSES_NO_MEMORY);
     return;
   }
-  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
+  startActivityForResult(std::move(picker), [this](const ActivityResult& result) {
     if (!result.isCancelled) pendingNote = std::get<KeyboardResult>(result.data).text;
   });
 }
