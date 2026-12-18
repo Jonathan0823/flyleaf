@@ -43,9 +43,7 @@ void TimezonePickerActivity::activateIndex(const int index) {
 }
 
 // Back is reported as a cancel so first-run setup can tell it from a pick.
-void TimezonePickerActivity::onBackButton() {
-  finishCancelled();
-}
+void TimezonePickerActivity::onBackButton() { finishCancelled(); }
 
 void TimezonePickerActivity::buildScreen(UiScreen& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();

@@ -42,9 +42,7 @@ void WeekStartPickerActivity::activateIndex(const int index) {
   finish();
 }
 
-void WeekStartPickerActivity::onBackButton() {
-  finishCancelled();
-}
+void WeekStartPickerActivity::onBackButton() { finishCancelled(); }
 
 void WeekStartPickerActivity::buildScreen(UiScreen& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
