@@ -57,6 +57,7 @@ void ExpenseEntryActivity::onEnter() {
   entry = expenses::AmountEntry{mode == Mode::Add ? selectedCurrency() : expenses::currencyOf(editing)};
   if (mode != Mode::Add) seedEntry();
   highlight = 0;
+  pageFirst = 0;
   highlightShown = !mappedInput.hasTouch();  // touch boards: hidden until a button press
   categoriesLoaded = categories.load(FocusService::now(), randomBits());
   resetUi();
@@ -65,6 +66,7 @@ void ExpenseEntryActivity::onEnter() {
   app.on(ACTION_CATEGORY, &ExpenseEntryActivity::onCategoryEvent, this);
   app.on(ACTION_MORE, &ExpenseEntryActivity::onMoreEvent, this);
   app.on(ACTION_ADD_CATEGORY, &ExpenseEntryActivity::onAddCategoryEvent, this);
+  app.on(ACTION_PAGE, &ExpenseEntryActivity::onPageEvent, this);
   app.setScreen(&ExpenseEntryActivity::screenTrampoline, this);
   if (!categoriesLoaded) {
     LOG_ERR("EXPE", "Could not read the Categories file");
@@ -111,6 +113,45 @@ void ExpenseEntryActivity::onAddCategoryEvent(const fui::ActionEvent&, void* use
   self->addCategory();
 }
 
+void ExpenseEntryActivity::onPageEvent(const fui::ActionEvent& event, void* user) {
+  auto* self = static_cast<ExpenseEntryActivity*>(user);
+  self->app.clearTapFlash();
+  if (self->turnPage(event.value < 0 ? -1 : 1, /*wrap=*/false)) self->requestUpdate();
+}
+
+int ExpenseEntryActivity::tileCount() const {
+  return static_cast<int>(std::min(categories.names().size(), expenses::kMaxCategories));
+}
+
+expenses::ExpensePage ExpenseEntryActivity::categoryPage() const {
+  return expenses::pageAt(tileCount(), kTilesPerPage, pageFirst);
+}
+
+// Caller holds the render lock. A highlighted tile always shows; on a footer stop the page stays where it is.
+void ExpenseEntryActivity::followHighlight() {
+  const int tiles = tileCount();
+  if (highlight >= 0 && highlight < tiles) {
+    pageFirst = expenses::pageAt(tiles, kTilesPerPage, highlight).first;
+  } else {
+    pageFirst = categoryPage().first;  // clamped into the list after an edit
+  }
+}
+
+// Turns the Category page; button focus on a tile moves to the first tile of the new page. False when nothing moved.
+bool ExpenseEntryActivity::turnPage(const int delta, const bool wrap) {
+  if (step != Step::Category) return false;
+  {
+    RenderLock lock(*this);
+    const int tiles = tileCount();
+    const expenses::ExpensePage next = expenses::stepPage(tiles, kTilesPerPage, pageFirst, delta, wrap);
+    if (!next.paged || next.first == pageFirst) return false;
+    pageFirst = next.first;
+    if (highlight >= 0 && highlight < tiles) highlight = next.first;
+    closeRouting();  // the tiles the table indexes changed
+  }
+  return true;
+}
+
 int ExpenseEntryActivity::stepCount() const {
   if (step == Step::Amount) return kPadKeys + 1;
   return static_cast<int>(categories.names().size()) + (showsMore() ? 2 : 1);
@@ -121,7 +162,16 @@ void ExpenseEntryActivity::moveHighlight(int delta) {
   if (count <= 0) return;
   {
     RenderLock lock(*this);
-    if (highlightShown) highlight = std::clamp(highlight + delta, 0, count - 1);
+    if (highlightShown) {
+      if (step == Step::Category) {
+        highlight = expenses::stepCategoryFocus(tileCount(), kTilesPerPage, count - tileCount(), highlight, delta,
+                                                kGridColumns);
+        followHighlight();
+        closeRouting();  // the page may have changed
+      } else {
+        highlight = std::clamp(highlight + delta, 0, count - 1);
+      }
+    }
     highlightShown = true;  // the first press only shows where the highlight is
   }
   requestUpdate();
@@ -208,6 +258,7 @@ void ExpenseEntryActivity::goNext() {
     closeRouting();  // the pad's hit table does not describe the grid
     step = Step::Category;
     highlight = 0;
+    pageFirst = 0;
   }
   requestUpdate();
 }
@@ -286,6 +337,7 @@ void ExpenseEntryActivity::onCategoryNamed(const std::string& text) {
     for (size_t i = 0; i < names.size(); ++i) {
       if (chosen == names[i].c_str()) highlight = static_cast<int>(i);
     }
+    followHighlight();
   }
   if (result != expenses::CategoryList::Result::Ok) {
     showCategoryResult(result);
@@ -347,6 +399,7 @@ void ExpenseEntryActivity::onRenamed(const std::string& id, const std::string& o
     for (size_t i = 0; i < ids.size(); ++i) {
       if (id == ids[i].c_str()) highlight = static_cast<int>(i);
     }
+    followHighlight();
   }
   if (result != expenses::CategoryList::Result::Ok) {
     showCategoryResult(result);
@@ -376,6 +429,7 @@ void ExpenseEntryActivity::removeCategory(const std::string& id, int index) {
     closeRouting();
     const int tiles = static_cast<int>(categories.names().size());
     highlight = std::clamp(index, 0, std::max(tiles - 1, 0));
+    followHighlight();
   }
   if (result != expenses::CategoryList::Result::Ok) {
     showCategoryResult(result);
@@ -510,6 +564,20 @@ void ExpenseEntryActivity::loop() {
     if (app.invalidated()) requestUpdate();
     if (touch) return;
   }
+#if FREEINK_CAP_TOUCH
+  // Swipe left / right turns the Category page (a swipe from the left edge is Back, below).
+  if (step == Step::Category && mappedInput.hasTouch() && categoryPage().paged) {
+    const auto swipe = mappedInput.wasSwipe();
+    if (swipe == MappedInputManager::SwipeDir::Left) {
+      if (turnPage(1, /*wrap=*/false)) requestUpdate();
+      return;
+    }
+    if (swipe == MappedInputManager::SwipeDir::Right && !mappedInput.wasBackGesture()) {
+      if (turnPage(-1, /*wrap=*/false)) requestUpdate();
+      return;
+    }
+  }
+#endif
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     goBack();
     return;
@@ -563,7 +631,9 @@ void ExpenseEntryActivity::buildScreen(UiScreen& screen) {
     }
   } else {
     const auto& names = categories.names();
-    count = static_cast<int>(std::min(names.size(), expenses::kMaxCategories));
+    const int tiles = tileCount();
+    const expenses::ExpensePage page = categoryPage();
+    count = page.shown;
     uint8_t footerCount = 0;
     if (mode == Mode::Add) {
       footerActions[footerCount] = fui::FooterAction{};
@@ -578,12 +648,32 @@ void ExpenseEntryActivity::buildScreen(UiScreen& screen) {
     if (highlightShown && highlight == addIndex()) footerActions[footerCount].state |= fui::StateSelected;
     ++footerCount;
     screen.footer(footerActions, footerCount, fui::LayoutAnchor::Bottom);  // halves of one row; alone, full width
-    rows = (count + kGridColumns - 1) / kGridColumns;
+    if (page.paged) {  // "< 1/2 >" stacks above the footer
+      const int pages = expenses::pageCount(tiles, kTilesPerPage);
+      const int current = page.first / kTilesPerPage;
+      snprintf(pageLabel, sizeof(pageLabel), "%d/%d", current + 1, pages);
+      pageActions[0] = fui::FooterAction{};
+      pageActions[0].label = "<";
+      pageActions[0].action = ACTION_PAGE;
+      pageActions[0].value = -1;
+      pageActions[0].enabled = current > 0;
+      pageActions[1] = fui::FooterAction{};
+      pageActions[1].label = pageLabel;  // passive: no action, plain text
+      pageActions[2] = fui::FooterAction{};
+      pageActions[2].label = ">";
+      pageActions[2].action = ACTION_PAGE;
+      pageActions[2].value = 1;
+      pageActions[2].enabled = current + 1 < pages;
+      screen.footer(pageActions, 3, fui::LayoutAnchor::Bottom);
+    }
+    // Every page is as tall as a full one, so the tiles do not change size from page to page.
+    rows = (std::min(tiles, kTilesPerPage) + kGridColumns - 1) / kGridColumns;
     for (int i = 0; i < count; ++i) {
+      const int tile = page.first + i;
       gridItems[i] = fui::TileGridItem{};
-      gridItems[i].label = names[i].c_str();
-      gridItems[i].value = static_cast<int16_t>(i);
-      if (highlightShown && highlight == i) gridItems[i].state = fui::StateSelected;
+      gridItems[i].label = names[tile].c_str();
+      gridItems[i].value = static_cast<int16_t>(tile);
+      if (highlightShown && highlight == tile) gridItems[i].state = fui::StateSelected;
     }
   }
   if (count == 0 || rows == 0) return;

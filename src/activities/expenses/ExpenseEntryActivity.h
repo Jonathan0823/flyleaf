@@ -13,13 +13,16 @@
 #include "expenses/AmountEntry.h"
 #include "expenses/CategoryList.h"
 #include "expenses/ExpenseLog.h"
+#include "expenses/ExpensePaging.h"
 
 // Adding an Expense in about three taps: amount on a number pad (with 000), Next, then a Category on the 3x4 grid,
 // which saves it for now. In Add mode "More" sets a note and a Day first. EditAmount / EditCategory reuse the pad /
 // grid for an existing Expense. A bottom row has "More" (Add mode) and "+ Add": a new Category from the keyboard,
 // saved with the Expense (an existing name is used as spelled). The Category stays if the save fails. A long-press on
 // a tile (or holding Confirm on it) opens Rename / Remove (Other is locked); neither saves the Expense. The footer
-// buttons ignore long-press: it acts as a tap. `initialDay` (Add mode) starts on that absolute Day (see
+// buttons ignore long-press: it acts as a tap. With more than 12 Categories the grid is paged 12 a page: a row
+// "< 1/2 >" sits above the footer (tap, or swipe left / right on touch); with buttons, moving past the last tile of a
+// page goes on to the next and wraps round. `initialDay` (Add mode) starts on that absolute Day (see
 // tasks::dayOfCivil), as if chosen under "More"; kept as a Day, so a save after midnight stays on it or is refused.
 // Back from the grid returns to the pad; Back from the pad closes. Allows auto-sleep.
 class ExpenseEntryActivity final : public Activity, private UiAppHost {
@@ -41,7 +44,9 @@ class ExpenseEntryActivity final : public Activity, private UiAppHost {
   static constexpr freeink::ui::ActionId ACTION_CATEGORY = 3;
   static constexpr freeink::ui::ActionId ACTION_MORE = 4;
   static constexpr freeink::ui::ActionId ACTION_ADD_CATEGORY = 5;
+  static constexpr freeink::ui::ActionId ACTION_PAGE = 6;
   static constexpr int kPadKeys = 12;  // 1-9, 000, 0, delete
+  static constexpr int kTilesPerPage = 12;  // the 3x4 grid; the tile storage is one page
   static constexpr int kKeyThousands = 100;
   static constexpr int kKeyDelete = 101;
   static constexpr int kKeyPoint = 102;        // the decimal point, in place of "000" for a currency with decimals
@@ -57,11 +62,16 @@ class ExpenseEntryActivity final : public Activity, private UiAppHost {
   static void onCategoryEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onMoreEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onAddCategoryEvent(const freeink::ui::ActionEvent& event, void* user);
+  static void onPageEvent(const freeink::ui::ActionEvent& event, void* user);
 
   void buildScreen(UiScreen& screen);
   void drawReadout();
   int stepCount() const;  // highlight stops on the current step
   void moveHighlight(int delta);
+  int tileCount() const;
+  expenses::ExpensePage categoryPage() const;
+  void followHighlight();  // under the render lock: the page shows the highlighted tile
+  bool turnPage(int delta, bool wrap);
   void activateHighlight();
   void pressKey(int value);
   void goNext();
@@ -96,13 +106,16 @@ class ExpenseEntryActivity final : public Activity, private UiAppHost {
   expenses::CategoryList categories;
   expenses::ExpenseLog log;
   int highlight = 0;
+  int pageFirst = 0;  // index of the first tile of the page shown on the Category step
   // On touch boards the highlight is hidden until a button press and hidden again by a tap, so touch users never see
   // a black tile they did not choose. Always shown on boards without touch.
   bool highlightShown = true;
   bool categoriesLoaded = false;
   OptionPopup optionPopup;
   freeink::ui::FooterAction footerActions[2];  // the Category step's bottom row
+  freeink::ui::FooterAction pageActions[3];    // "<", "1/2", ">" above it when there is more than one page
+  char pageLabel[16] = {};
   // TileGridProps embeds a StyleSet, so keep it (and the items) off the render stack.
   freeink::ui::TileGridProps gridProps;
-  freeink::ui::TileGridItem gridItems[expenses::kMaxCategories > kPadKeys ? expenses::kMaxCategories : kPadKeys];
+  freeink::ui::TileGridItem gridItems[kTilesPerPage];
 };
