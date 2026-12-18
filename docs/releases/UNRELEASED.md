@@ -3,7 +3,7 @@ DRAFT for the next release. The version isn't decided yet (0.10.0 or 1.0.0).
 Before publishing: rename this file to docs/releases/vX.Y.Z.md, replace X.Y.Z
 below, set [flyleaf] version in platformio.ini, and delete this comment.
 
-Covers v0.9.0..6f153db (main):
+Covers v0.9.0..47c4fe1 (main):
 - #200 FreeInk SDK sync for CrossPoint 2.1.0 (merged)
 - #208 Tier 1 reader performance, closes #199, #201-#207 (merged)
 - #217 Tier 2 images, covers, sleep and library, closes #209-#216 (merged)
@@ -13,8 +13,8 @@ Covers v0.9.0..6f153db (main):
 - #237 Week starts on setting (merged)
 - #238 Currency setting for Expenses, closes #193 (merged)
 - #248 First-run setup, closes #197, #241, #242 (merged)
-- #249 Expenses Summary fold, 24 categories, note picker, closes #239, #240, #243-#247 (OPEN: drop its bullets if it misses this release)
-To append later: git log --first-parent --oneline 6f153db..main
+- #249 Expenses Summary fold, 24 categories, note picker, closes #239, #240, #243-#247 (merged)
+To append later: git log --first-parent --oneline 47c4fe1..main
 
 Not checked on a Sticky yet, so confirm before release:
 - page-turn and first-open timing, before and after
@@ -57,7 +57,6 @@ Less waiting: pages, books, Home covers, images, the library and the sleep scree
 - **Library:** scanning folders on the SD card is quicker, especially with many folders.
 - **Sleep screen:** a random sleep image is chosen without checking every image in the folder first, so a big folder no longer slows down going to sleep.
 - **Display driver:** refresh timing and grey text are tuned for the Sticky's screen, and the screen's memory moved out of the device's small internal memory, leaving more room for everything else.
-
 - **SD card TTF fonts:** page turns stay fast because glyphs are kept between pages, up to five pages ahead are prepared, and fonts stream from the card instead of being copied into memory.
 - **Taps on Home:** a tap opens a cover or menu row in one refresh, and the touch controller wakes the device from its short idle sleep, so taps respond sooner.
 
