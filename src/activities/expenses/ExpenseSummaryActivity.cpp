@@ -90,6 +90,7 @@ void ExpenseSummaryActivity::reload(const int targetYear, const int targetMonth)
     day = fresh;
     loadFailed = failed;
     lastMonthTotal = earlierTotal;
+    firstCategory = 0;
     const int64_t first = tasks::dayOfCivil(year, month, 1);
     const int length = tasks::monthLength(year, month);
     const std::string_view currency = selectedCurrency();
@@ -102,14 +103,7 @@ void ExpenseSummaryActivity::reload(const int targetYear, const int targetMonth)
       snprintf(c.label, sizeof(c.label), "%s  %d%%", expenses::shortAmount(c.amount, decimals).c_str(),
                expenses::sharePercent(c.amount, spend.total()));
     }
-    // The fold row's texts, formatted here too so a repaint formats nothing.
-    fold = expenses::foldCategories(categories, categoryFit(layout()), false);
-    foldName[0] = foldLabel[0] = '\0';
-    if (fold.foldedCount > 0) {
-      snprintf(foldName, sizeof(foldName), tr(STR_EXPENSES_N_OTHERS), static_cast<unsigned>(fold.foldedCount));
-      snprintf(foldLabel, sizeof(foldLabel), "%s  %d%%", expenses::shortAmount(fold.foldedAmount, decimals).c_str(),
-               expenses::sharePercent(fold.foldedAmount, spend.total()));
-    }
+    refreshFold();
 
     // The card texts, formatted here so a repaint only draws them.
     std::fill(std::begin(cardText), std::end(cardText), CardText{});
@@ -163,6 +157,42 @@ void ExpenseSummaryActivity::moveMonth(const int delta) {
   requestUpdate();
 }
 
+void ExpenseSummaryActivity::refreshFold() {
+  // The fold row's texts, formatted here too so a repaint formats nothing.
+  fold = expenses::foldCategories(categories, categoryFit(layout()), expanded);
+  foldName[0] = foldLabel[0] = '\0';
+  if (fold.foldedCount > 0) {
+    const int decimals = decimalsOfCurrency();
+    snprintf(foldName, sizeof(foldName), tr(STR_EXPENSES_N_OTHERS), static_cast<unsigned>(fold.foldedCount));
+    snprintf(foldLabel, sizeof(foldLabel), "%s  %d%%", expenses::shortAmount(fold.foldedAmount, decimals).c_str(),
+             expenses::sharePercent(fold.foldedAmount, spend.total()));
+  }
+}
+
+void ExpenseSummaryActivity::toggleExpanded() {
+  {
+    RenderLock lock(*this);
+    expanded = !expanded;
+    firstCategory = 0;
+    refreshFold();
+  }
+  requestUpdate();
+}
+
+void ExpenseSummaryActivity::movePage(const int delta) {
+  {
+    // On non-touch boards drawButtonHints briefly changes the orientation, so layout() is read under the lock.
+    RenderLock lock(*this);
+    const Layout l = layout();
+    if (!expanded || !l.paged) return;
+    const int next =
+        expenses::categoryPageStart(firstCategory, static_cast<int>(categories.size()), l.pageRows, delta);
+    if (next == firstCategory) return;
+    firstCategory = next;
+  }
+  requestUpdate();
+}
+
 int ExpenseSummaryActivity::categoryFit(const Layout& l) const {
   return std::max((l.barsBottom - l.barsY) / l.rowH, 0);
 }
@@ -213,6 +243,26 @@ ExpenseSummaryActivity::Layout ExpenseSummaryActivity::layout() const {
     l.barsBottom = bottom;
     l.dayTitleY = belowCards;
   }
+  if (expanded) {
+    // Expanded: the chart goes, the Categories take its room; then the cards go; then the list pages.
+    l.showChart = false;
+    l.barsBottom = bottom;
+    const int count = static_cast<int>(categories.size());
+    const int fitKept = std::max((l.barsBottom - l.barsY) / l.rowH, 0);
+    const int fitFull = std::max((bottom - (l.cardsY + lh + 8)) / l.rowH, 0);
+    const expenses::ExpandedStep step = expenses::expandedStep(count, fitKept, fitFull);
+    if (step != expenses::ExpandedStep::CardsKept) {
+      l.showCards = false;
+      l.catX = l.left;  // Desk: the Categories take the full width
+      l.catW = l.width;
+      l.categoryY = l.cardsY;
+      l.barsY = l.categoryY + lh + 8;
+    }
+    if (step == expenses::ExpandedStep::Paged) {
+      l.paged = true;
+      l.pageRows = expenses::categoryPageRows(count, fitFull);  // the line below the rows shows the position
+    }
+  }
   l.dayTop = l.dayTitleY + lh + 6;
   l.dayBase = bottom - sh - 4;  // labels hang below it
   return l;
@@ -232,6 +282,12 @@ void ExpenseSummaryActivity::onAction(const fui::ActionEvent& event, void* user)
     case MonthNext:
       self->moveMonth(1);
       break;
+    case CategoryToggle:
+      self->toggleExpanded();
+      break;
+    case CategoryPage:
+      self->movePage(1);  // the Categories (and the position line under them) show the next page
+      break;
     default:
       break;
   }
@@ -250,6 +306,13 @@ void ExpenseSummaryActivity::publishControls(UiScreen& screen) const {
   tasks::civilOfDay(day.today, nowYear, nowMonth, nowDom);
   publish(l.left, l.navY, l.arrowW, l.navH, MonthPrev);
   if (year != nowYear || month != nowMonth) publish(l.left + l.width - l.arrowW, l.navY, l.arrowW, l.navH, MonthNext);
+  if (expenseCount > 0) {
+    // One band over By Category toggles it; when paged, the position line under the rows turns the page instead.
+    const int bottom = l.barsBottom + l.rowH;
+    const int pageY = l.barsY + l.pageRows * l.rowH;
+    publish(l.catX, l.categoryY, l.catW, (l.paged ? pageY : bottom) - l.categoryY, CategoryToggle);
+    if (l.paged) publish(l.catX, pageY, l.catW, bottom - pageY, CategoryPage);
+  }
 }
 
 void ExpenseSummaryActivity::loop() {
@@ -260,7 +323,23 @@ void ExpenseSummaryActivity::loop() {
     if (touch) return;
   }
   if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
-    finish();
+    if (expanded) {
+      toggleExpanded();
+    } else {
+      finish();
+    }
+    return;
+  }
+  if (mappedInput.wasPressed(MappedInputManager::Button::Confirm)) {
+    if (expenseCount > 0) toggleExpanded();
+    return;
+  }
+  if (mappedInput.wasPressed(MappedInputManager::Button::NavPrevious)) {
+    movePage(-1);
+    return;
+  }
+  if (mappedInput.wasPressed(MappedInputManager::Button::NavNext)) {
+    movePage(1);
     return;
   }
   if (mappedInput.wasPressed(MappedInputManager::Button::Left)) {
@@ -308,7 +387,8 @@ void ExpenseSummaryActivity::drawCategories(const Layout& l) const {
   const int barW = std::max(l.catW - nameW - valueW - 8, 20);
   const int barH = std::max(lh - 4, 6);
   const int count = static_cast<int>(categories.size());
-  const int shown = std::min(fold.shown, count);
+  const int first = l.paged && count > 0 ? std::clamp(firstCategory, 0, count - 1) : 0;
+  const int shown = l.paged ? std::min(l.pageRows, count - first) : std::min(fold.shown, count);
   const int64_t top = categories.empty() ? 1 : categories.front().amount;
   // One row: a name, a bar (clamped to the full width: the folded total can top the biggest Category), the label.
   const auto drawRow = [&](const int i, const char* rawName, const int64_t amount, const char* label) {
@@ -325,10 +405,18 @@ void ExpenseSummaryActivity::drawCategories(const Layout& l) const {
     renderer.drawText(SMALL_FONT_ID, l.catX + l.catW - vw, rowY + (lh - sh) / 2, label, true, EpdFontFamily::REGULAR);
   };
   for (int i = 0; i < shown; ++i) {
-    const expenses::CategoryTotal& c = categories[static_cast<size_t>(i)];
+    const expenses::CategoryTotal& c = categories[static_cast<size_t>(first + i)];
     drawRow(i, c.name, c.amount, c.label);
   }
-  if (fold.foldedCount > 0) drawRow(shown, foldName, fold.foldedAmount, foldLabel);
+  if (l.paged) {
+    // The position line: "1/2", a tap on it turns the page.
+    const int pages = (count + l.pageRows - 1) / l.pageRows;
+    char position[16];
+    snprintf(position, sizeof(position), "%d/%d", first / l.pageRows + 1, pages);
+    renderer.drawText(UI_10_FONT_ID, l.catX, l.barsY + l.pageRows * l.rowH, position, true, EpdFontFamily::BOLD);
+  } else if (fold.foldedCount > 0) {
+    drawRow(shown, foldName, fold.foldedAmount, foldLabel);
+  }
 }
 
 void ExpenseSummaryActivity::drawEachDay(const Layout& l) const {
@@ -382,7 +470,9 @@ void ExpenseSummaryActivity::render(RenderLock&&) {
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_EXPENSES_SUMMARY_TITLE),
                  nullptr);
   const Layout l = layout();
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", tr(STR_EXPENSES_MONTH_PREV), tr(STR_EXPENSES_MONTH_NEXT));
+  const char* toggleHint = day.valid && expenseCount > 0 ? tr(expanded ? STR_EXPENSES_COLLAPSE : STR_EXPENSES_EXPAND) : "";
+  const auto labels =
+      mappedInput.mapLabels(tr(STR_BACK), toggleHint, tr(STR_EXPENSES_MONTH_PREV), tr(STR_EXPENSES_MONTH_NEXT));
 
   if (!day.valid) {
     char fitted[96];
@@ -417,9 +507,9 @@ void ExpenseSummaryActivity::render(RenderLock&&) {
     return;
   }
 
-  drawCards(l);
+  if (l.showCards) drawCards(l);
   drawCategories(l);
-  drawEachDay(l);
+  if (l.showChart) drawEachDay(l);
 
   renderUi();
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
