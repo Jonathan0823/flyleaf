@@ -210,11 +210,11 @@ TEST(FoldCategories, OneOverTheFitFoldsTwo) {
   EXPECT_EQ(shownAndFolded(totals, fold), sumOf(totals));
 }
 
-TEST(FoldCategories, FitOfOneShowsTheBiggestAndFoldsTheRest) {
+TEST(FoldCategories, FitOfOneShowsOnlyTheFoldRow) {
   const CategoryTotals totals = manyCategories(4);
   const CategoryFold fold = foldCategories(totals, 1, false);
-  EXPECT_EQ(fold.shown, 1);
-  EXPECT_EQ(fold.foldedCount, 3);
+  EXPECT_EQ(fold.shown, 0);
+  EXPECT_EQ(fold.foldedCount, 4);
   EXPECT_EQ(shownAndFolded(totals, fold), sumOf(totals));
 }
 
