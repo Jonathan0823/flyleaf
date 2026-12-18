@@ -17,11 +17,12 @@
 #include "expenses/ExpensePaging.h"
 
 // Adding an Expense in about three taps: amount on a number pad (with 000), Next, then a Category on the 3x4 grid,
-// which saves it for now. In Add mode "More" sets a note (through the note picker, with Type... and, when one is set, Clear note) and a Day first. EditAmount / EditCategory reuse the pad /
-// grid for an existing Expense. A bottom row has "More" (Add mode) and "+ Add": a new Category from the keyboard,
-// saved with the Expense (an existing name is used as spelled). The Category stays if the save fails. A long-press on
-// a tile (or holding Confirm on it) opens Rename / Remove (Other is locked); neither saves the Expense. The footer
-// buttons ignore long-press: it acts as a tap. With more than 12 Categories the grid is paged 12 a page: a row
+// which saves it for now. In Add mode "More" sets a note (through the note picker, with Type... and, when one is set,
+// Clear note) and a Day first. EditAmount / EditCategory reuse the pad / grid for an existing Expense. A bottom row has
+// "More" (Add mode) and "+ Add": a new Category from the keyboard, saved with the Expense (an existing name is used as
+// spelled). The Category stays if the save fails. A long-press on a tile (or holding Confirm on it) opens Rename /
+// Remove (Other is locked); neither saves the Expense. The footer buttons ignore long-press: it acts as a tap. With
+// more than 12 Categories the grid is paged 12 a page: a row
 // "< 1/2 >" sits above the footer (tap, or swipe left / right on touch); with buttons, moving past the last tile of a
 // page goes on to the next and wraps round. `initialDay` (Add mode) starts on that absolute Day (see
 // tasks::dayOfCivil), as if chosen under "More"; kept as a Day, so a save after midnight stays on it or is refused.
@@ -49,7 +50,7 @@ class ExpenseEntryActivity final : public Activity, private UiAppHost {
   static constexpr freeink::ui::ActionId ACTION_MORE = 4;
   static constexpr freeink::ui::ActionId ACTION_ADD_CATEGORY = 5;
   static constexpr freeink::ui::ActionId ACTION_PAGE = 6;
-  static constexpr int kPadKeys = 12;  // 1-9, 000, 0, delete
+  static constexpr int kPadKeys = 12;       // 1-9, 000, 0, delete
   static constexpr int kTilesPerPage = 12;  // the 3x4 grid; the tile storage is one page
   static constexpr int kKeyThousands = 100;
   static constexpr int kKeyDelete = 101;

@@ -99,8 +99,8 @@ class ExpenseSummaryActivity final : public Activity, private UiAppHost {
   int year;
   int month;
   CardText cardText[4];
-  bool expanded = false;  // By Category lists every Category, hiding the chart (and the cards when needed)
-  int firstCategory = 0;  // first Category of the page shown while paged
+  bool expanded = false;        // By Category lists every Category, hiding the chart (and the cards when needed)
+  int firstCategory = 0;        // first Category of the page shown while paged
   expenses::CategoryFold fold;  // the Categories drawn and the ones folded into "+N others", set by refreshFold
   bool foldStale = true;        // the month changed: the fold texts are formatted again
   char foldName[24] = {};       // "+5 others"

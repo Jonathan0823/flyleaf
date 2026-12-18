@@ -19,8 +19,8 @@
 #include "components/FlyleafStyle.h"
 #include "components/MonthNavRow.h"
 #include "components/UITheme.h"
-#include "expenses/ExpensePaging.h"
 #include "day/Day.h"
+#include "expenses/ExpensePaging.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
 #include "records/SdRecordIo.h"
@@ -190,8 +190,7 @@ void ExpenseSummaryActivity::movePage(const int delta) {
     RenderLock lock(*this);
     const Layout l = layout();
     if (!expanded || !l.paged) return;
-    const int next =
-        expenses::categoryPageStart(firstCategory, static_cast<int>(categories.size()), l.pageRows, delta);
+    const int next = expenses::categoryPageStart(firstCategory, static_cast<int>(categories.size()), l.pageRows, delta);
     if (next == firstCategory) return;
     firstCategory = next;
   }
@@ -487,7 +486,8 @@ void ExpenseSummaryActivity::render(RenderLock&&) {
                  nullptr);
   const Layout l = layout();
   refreshFold(l);  // from the layout drawn below, which the button hints may have flipped since the last paint
-  const char* toggleHint = day.valid && expenseCount > 0 ? (expanded ? tr(STR_EXPENSES_COLLAPSE) : tr(STR_EXPENSES_EXPAND)) : "";
+  const char* toggleHint =
+      day.valid && expenseCount > 0 ? (expanded ? tr(STR_EXPENSES_COLLAPSE) : tr(STR_EXPENSES_EXPAND)) : "";
   const auto labels =
       mappedInput.mapLabels(tr(STR_BACK), toggleHint, tr(STR_EXPENSES_MONTH_PREV), tr(STR_EXPENSES_MONTH_NEXT));
 

@@ -12,21 +12,20 @@
 #include "components/OptionPopup.h"
 #include "components/UiAppHost.h"
 
-// Picking a note for an Expense without typing (#246, #247). Past notes show as tiles in 2 columns (each cut with "..." to
-// fit), and a bottom row shares two buttons: the "none" button (default "Save without note"; the Day list and More
-// pass "Clear note", or nullopt for no such button) and "Type...", which opens the keyboard seeded with `typedSeed`. One tap on a note, or on the "none"
-// button, finishes with a KeyboardResult (the note; empty for none). Typing and confirming finishes with what was
-// typed; cancelling the keyboard returns here. Back finishes cancelled. With buttons the highlight starts on the
-// "none" button (else on "Type..."). Shared by the entry screen (the Note step and More), and the Day list's note
-// editing; all start it with startActivityForResult. Allows auto-sleep.
+// Picking a note for an Expense without typing (#246, #247). Past notes show as tiles in 2 columns (each cut with "..."
+// to fit), and a bottom row shares two buttons: the "none" button (default "Save without note"; the Day list and More
+// pass "Clear note", or nullopt for no such button) and "Type...", which opens the keyboard seeded with `typedSeed`.
+// One tap on a note, or on the "none" button, finishes with a KeyboardResult (the note; empty for none). Typing and
+// confirming finishes with what was typed; cancelling the keyboard returns here. Back finishes cancelled. With buttons
+// the highlight starts on the "none" button (else on "Type..."). Shared by the entry screen (the Note step and More),
+// and the Day list's note editing; all start it with startActivityForResult. Allows auto-sleep.
 class NotePickerActivity final : public Activity, private UiAppHost {
  public:
   static constexpr size_t kMaxNotes = 8;
 
   // `notes` beyond kMaxNotes are ignored. `title` is drawn in the header (the Category name).
   NotePickerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string title,
-                     std::vector<std::string> notes,
-                     std::optional<StrId> noneLabel = StrId::STR_EXPENSES_SAVE_NO_NOTE,
+                     std::vector<std::string> notes, std::optional<StrId> noneLabel = StrId::STR_EXPENSES_SAVE_NO_NOTE,
                      std::string typedSeed = std::string());
 
   // The one place a picker is built: null (logged) when memory is short, for the caller to handle its own way.

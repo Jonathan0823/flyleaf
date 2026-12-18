@@ -156,7 +156,7 @@ TEST(ExpensePaging, UpAndDownStayOnThePage) {
   EXPECT_EQ(stepCategoryFocus(24, 12, 2, 10, 3, 3), 24);  // below the page: More
   EXPECT_EQ(stepCategoryFocus(24, 12, 2, 2, -3, 3), 0);   // top row stays
   EXPECT_EQ(stepCategoryFocus(24, 12, 2, 12, -3, 3), 12);
-  EXPECT_EQ(stepCategoryFocus(24, 12, 2, 20, 3, 3), 23);  // within the page, still a tile
+  EXPECT_EQ(stepCategoryFocus(24, 12, 2, 20, 3, 3), 23);   // within the page, still a tile
   EXPECT_EQ(stepCategoryFocus(24, 12, 2, 25, -3, 3), 23);  // from the footer, back to the page's last tile
   EXPECT_EQ(stepCategoryFocus(24, 12, 2, 24, 3, 3), 25);
 }

@@ -319,8 +319,7 @@ void ExpenseEntryActivity::saveWithCategory(std::string_view category, const std
     return;
   }
   const std::optional<int64_t> day = pendingDay;  // an absolute Day: log.add checks it against Today and refuses it
-  const auto result =
-      log.add(ctx, entry.value(), category, note, randomBits(), day, nullptr, selectedCurrency());
+  const auto result = log.add(ctx, entry.value(), category, note, randomBits(), day, nullptr, selectedCurrency());
   // The first Expense of a Day ticks the Habits linked to Expenses.
   if (result == expenses::ExpenseLog::Result::Ok) habitlinker::onExpenseSaved(day.value_or(ctx.today));
   finishWith(result);
@@ -672,7 +671,7 @@ void ExpenseEntryActivity::buildScreen(UiScreen& screen) {
     if (highlightShown && highlight == addIndex()) footerActions[footerCount].state |= fui::StateSelected;
     ++footerCount;
     screen.footer(footerActions, footerCount, fui::LayoutAnchor::Bottom);  // halves of one row; alone, full width
-    if (page.paged) {  // "‹ 1/2 ›" stacks above the footer
+    if (page.paged) {                                                      // "‹ 1/2 ›" stacks above the footer
       const int pages = expenses::pageCount(tiles, kTilesPerPage);
       const int current = page.first / kTilesPerPage;
       snprintf(pageLabel, sizeof(pageLabel), "%d/%d", current + 1, pages);

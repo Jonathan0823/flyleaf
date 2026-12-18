@@ -260,6 +260,4 @@ TEST(RecentNotes, TheLimitKeepsTheMostRecent) {
   EXPECT_TRUE(recentNotes(all, "Food", 0).empty());
 }
 
-TEST(RecentNotes, NoExpensesGiveNoNotes) {
-  EXPECT_TRUE(recentNotes(std::span<const Expense>{}, "Food", 8).empty());
-}
+TEST(RecentNotes, NoExpensesGiveNoNotes) { EXPECT_TRUE(recentNotes(std::span<const Expense>{}, "Food", 8).empty()); }

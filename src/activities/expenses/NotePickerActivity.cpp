@@ -34,8 +34,8 @@ NotePickerActivity::NotePickerActivity(GfxRenderer& renderer, MappedInputManager
 }
 
 std::unique_ptr<NotePickerActivity> NotePickerActivity::create(GfxRenderer& renderer, MappedInputManager& mappedInput,
-                                                           std::string title, std::vector<std::string> notes,
-                                                           std::optional<StrId> noneLabel, std::string typedSeed) {
+                                                               std::string title, std::vector<std::string> notes,
+                                                               std::optional<StrId> noneLabel, std::string typedSeed) {
   auto picker = makeUniqueNoThrow<NotePickerActivity>(renderer, mappedInput, std::move(title), std::move(notes),
                                                       noneLabel, std::move(typedSeed));
   if (!picker) LOG_ERR("EXPE", "OOM: note picker");
@@ -210,8 +210,7 @@ void NotePickerActivity::render(RenderLock&&) {
   if (optionPopup.processRender(renderer, mappedInput)) return;
   const auto& metrics = UITheme::getInstance().getMetrics();
   renderer.clearScreen();
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight},
-                 title.c_str());
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight}, title.c_str());
   renderUi();
   const auto hints = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
   GUI.drawButtonHints(renderer, hints.btn1, hints.btn2, hints.btn3, hints.btn4);
