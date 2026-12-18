@@ -96,7 +96,7 @@ CategoryFold foldCategories(const CategoryTotals& totals, const int fit, const b
     fold.shown = count;
     return fold;
   }
-  fold.shown = std::max(fit - 1, 1);
+  fold.shown = std::max(fit - 1, 0);  // fit 1: only the fold row
   fold.foldedCount = count - fold.shown;
   for (int i = fold.shown; i < count; ++i) fold.foldedAmount += totals[static_cast<size_t>(i)].amount;
   return fold;

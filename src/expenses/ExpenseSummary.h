@@ -65,7 +65,7 @@ struct CategoryFold {
   int64_t foldedAmount = 0;
 };
 
-// Everything fits (count <= fit) or `expanded`: all shown, nothing folded. Otherwise `fit - 1` rows (at least 1)
+// Everything fits (count <= fit) or `expanded`: all shown, nothing folded. Otherwise `fit - 1` rows (none when fit is 1)
 // are shown and the rest fold. An empty month or a `fit` of 0 shows and folds nothing.
 CategoryFold foldCategories(const CategoryTotals& totals, int fit, bool expanded);
 

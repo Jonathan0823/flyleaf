@@ -80,7 +80,9 @@ class ExpenseSummaryActivity final : public Activity, private UiAppHost {
   void showMessage(StrId message);
   void moveMonth(int delta);
   int categoryFit(const Layout& l) const;  // Category rows that fit (a fold row included)
-  void refreshFold();                      // fold and its texts for the current mode; under the render lock
+  // Folds the Categories for `l`, the layout being drawn; under the render lock. The "+N others" texts are
+  // formatted again only when the fold changed (or the month did), so an unchanged repaint allocates nothing.
+  void refreshFold(const Layout& l);
   void toggleExpanded();
   void movePage(int delta);  // the expanded Categories shown, wrapping round
 
@@ -99,7 +101,8 @@ class ExpenseSummaryActivity final : public Activity, private UiAppHost {
   CardText cardText[4];
   bool expanded = false;  // By Category lists every Category, hiding the chart (and the cards when needed)
   int firstCategory = 0;  // first Category of the page shown while paged
-  expenses::CategoryFold fold;  // the Categories drawn and the ones folded into "+N others", set when the month loads
+  expenses::CategoryFold fold;  // the Categories drawn and the ones folded into "+N others", set by refreshFold
+  bool foldStale = true;        // the month changed: the fold texts are formatted again
   char foldName[24] = {};       // "+5 others"
   char foldLabel[32] = {};      // "230k  12%"
   int expenseCount = 0;

@@ -33,6 +33,15 @@ NotePickerActivity::NotePickerActivity(GfxRenderer& renderer, MappedInputManager
   if (this->notes.size() > kMaxNotes) this->notes.resize(kMaxNotes);
 }
 
+std::unique_ptr<NotePickerActivity> NotePickerActivity::create(GfxRenderer& renderer, MappedInputManager& mappedInput,
+                                                           std::string title, std::vector<std::string> notes,
+                                                           std::optional<StrId> noneLabel, std::string typedSeed) {
+  auto picker = makeUniqueNoThrow<NotePickerActivity>(renderer, mappedInput, std::move(title), std::move(notes),
+                                                      noneLabel, std::move(typedSeed));
+  if (!picker) LOG_ERR("EXPE", "OOM: note picker");
+  return picker;
+}
+
 int NotePickerActivity::stepFocus(const int notes, const int current, const int delta, const int footerStops) {
   const int total = notes + footerStops;
   if (delta == 1 || delta == -1) return std::clamp(current + delta, 0, total - 1);
@@ -89,6 +98,8 @@ void NotePickerActivity::typeNote() {
                                                            expenses::kMaxNoteBytes, InputType::Text);
   if (!keyboard) {
     LOG_ERR("EXPE", "OOM: keyboard");  // the picker stays; a tile or Save without note still works
+    showExpenseMessage(optionPopup, StrId::STR_EXPENSES_NO_MEMORY);
+    requestUpdate();
     return;
   }
   startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
@@ -116,6 +127,7 @@ void NotePickerActivity::activateHighlight() {
 }
 
 void NotePickerActivity::loop() {
+  if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
   auto touch = routeTouch(mappedInput);
   if (touch.routed) {
     if (highlightShown && mappedInput.hasTouch()) {
@@ -195,6 +207,7 @@ void NotePickerActivity::buildScreen(UiScreen& screen) {
 }
 
 void NotePickerActivity::render(RenderLock&&) {
+  if (optionPopup.processRender(renderer, mappedInput)) return;
   const auto& metrics = UITheme::getInstance().getMetrics();
   renderer.clearScreen();
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight},

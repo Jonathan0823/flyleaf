@@ -145,6 +145,8 @@ class ExpensesActivity final : public Activity, private UiAppHost {
   // Edit menu of an Expense. Callers pass a copy without its text (expenses::withoutText: nothing to allocate, so
   // nothing to fail) since a reload frees the row; `title` is what the menu shows.
   void showExpenseMenu(const expenses::Expense& expense, const std::string& title);
+  // The loaded Expense with this id, or null.
+  const expenses::Expense* findExpense(const expenses::Expense& expense) const;
   // The note of the loaded Expense with this id, or empty.
   std::string noteOf(const expenses::Expense& expense) const;
   // The Category of the loaded Expense with this id, or empty (the edit menu keeps a copy without text).
