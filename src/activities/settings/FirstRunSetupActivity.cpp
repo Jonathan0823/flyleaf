@@ -6,7 +6,10 @@
 #include <iterator>
 
 #include "CrossPointSettings.h"
+#include "CurrencyPickerActivity.h"
 #include "LanguageSelectActivity.h"
+#include "TimezonePickerActivity.h"
+#include "WeekStartPickerActivity.h"
 
 namespace {
 
@@ -19,7 +22,8 @@ std::unique_ptr<Activity> makeStep(GfxRenderer& renderer, MappedInputManager& ma
 
 // Setup steps in order. Append new steps here.
 constexpr StepFactory kSteps[] = {
-    &makeStep<LanguageSelectActivity>,
+    &makeStep<LanguageSelectActivity>, &makeStep<TimezonePickerActivity>, &makeStep<CurrencyPickerActivity>,
+    &makeStep<WeekStartPickerActivity>,
 };
 constexpr int kStepCount = static_cast<int>(std::size(kSteps));
 
