@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "CrossPointSettings.h"
 #include "activities/Activity.h"
@@ -24,7 +25,10 @@
 // "< 1/2 >" sits above the footer (tap, or swipe left / right on touch); with buttons, moving past the last tile of a
 // page goes on to the next and wraps round. `initialDay` (Add mode) starts on that absolute Day (see
 // tasks::dayOfCivil), as if chosen under "More"; kept as a Day, so a save after midnight stays on it or is refused.
-// Back from the grid returns to the pad; Back from the pad closes. Allows auto-sleep.
+// In Add mode, a tap on a Category that has notes on this month's or last month's Expenses (counted from Today, read
+// once on entry; a failed read means none) and no note set under More opens the Note step (NotePickerActivity): one
+// tap on a note saves with it, "Save without note" saves without, "Type..." saves with what is typed; Back returns to
+// the grid. Back from the grid returns to the pad; Back from the pad closes. Allows auto-sleep.
 class ExpenseEntryActivity final : public Activity, private UiAppHost {
  public:
   enum class Mode : uint8_t { Add, EditAmount, EditCategory };
@@ -77,7 +81,9 @@ class ExpenseEntryActivity final : public Activity, private UiAppHost {
   void goNext();
   void goBack();
   void pickCategory(int index);
-  void saveWithCategory(std::string_view category);
+  void saveWithCategory(std::string_view category, const std::string& note);
+  void loadRecentExpenses();  // Add mode, once, off the render lock: this and last month's Expenses into PSRAM
+  void openNoteStep(const std::string& category, std::vector<std::string> notes);
   void addCategory();
   void onCategoryNamed(const std::string& text);
   void openCategoryMenu(int index);
@@ -105,6 +111,7 @@ class ExpenseEntryActivity final : public Activity, private UiAppHost {
   expenses::AmountEntry entry;
   expenses::CategoryList categories;
   expenses::ExpenseLog log;
+  expenses::MonthExpenses::List recentExpenses;  // this and last month's, for the Note step; empty when unread
   int highlight = 0;
   int pageFirst = 0;  // index of the first tile of the page shown on the Category step
   // On touch boards the highlight is hidden until a button press and hidden again by a tap, so touch users never see
