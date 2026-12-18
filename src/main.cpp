@@ -727,6 +727,9 @@ void setup() {
   if (gpio.hasTouch()) {
     SETTINGS.readerMenuStyle = CrossPointSettings::READER_MENU_TOOLBAR;
   }
+  // First run = no settings file. Sampled before the load: the slide switch and the font-size snap can
+  // write the file later in boot, and loadFromFile() is also false for a corrupt file.
+  const bool firstRun = !Storage.exists(CrossPointSettings::getFilePath());
   SETTINGS.loadFromFile();
   // Push the saved timezone's POSIX rule into the clock (migrating the legacy
   // UTC-offset setting on first boot after the update).
@@ -870,6 +873,8 @@ void setup() {
   } else if (rebootedFromPanic) {
     // If we rebooted from a panic, go to crash report screen to show the panic info
     activityManager.goToCrashReport();
+  } else if (firstRun) {
+    activityManager.goToFirstRunSetup();
   } else if (resume == BootResume::Silent && snapshotTarget == SILENT_REBOOT_TARGET_READER &&
              !APP_STATE.openEpubPath.empty()) {
     activityManager.goToReader(APP_STATE.openEpubPath);

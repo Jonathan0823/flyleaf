@@ -32,6 +32,7 @@
 #include "pomodoro/PomodoroActivity.h"
 #include "reader/ReaderActivity.h"
 #include "reader/RemoteTurnGate.h"
+#include "settings/FirstRunSetupActivity.h"
 #include "settings/OpdsServerListActivity.h"
 #include "settings/SettingsListActivity.h"
 #include "stats/StatsActivity.h"
@@ -436,6 +437,14 @@ void ActivityManager::goHome(HomeMenuItem initialMenuItem, bool cleanInitialRefr
   replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInput, initialMenuItem, cleanInitialRefresh));
 }
 void ActivityManager::goToCrashReport() { replaceActivity(std::make_unique<CrashActivity>(renderer, mappedInput)); }
+void ActivityManager::goToFirstRunSetup() {
+  if (auto activity = makeUniqueNoThrow<FirstRunSetupActivity>(renderer, mappedInput)) {
+    replaceActivity(std::move(activity));
+  } else {
+    LOG_ERR("ACT", "OOM: FirstRunSetupActivity");
+    goHome();
+  }
+}
 
 void ActivityManager::pushActivity(std::unique_ptr<Activity>&& activity) {
   mappedInput.resetHomeButtonInput();

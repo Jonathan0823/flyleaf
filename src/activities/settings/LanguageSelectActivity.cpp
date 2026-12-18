@@ -62,6 +62,14 @@ void LanguageSelectActivity::activateIndex(const int index) {
   finish();
 }
 
+// Back is reported as a cancel so first-run setup can tell it from a pick.
+void LanguageSelectActivity::onBackButton() {
+  ActivityResult cancelled;
+  cancelled.isCancelled = true;
+  setResult(std::move(cancelled));
+  finish();
+}
+
 void LanguageSelectActivity::buildScreen(UiScreen& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
