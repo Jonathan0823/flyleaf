@@ -1,6 +1,7 @@
 #pragma once
 
 #include "activities/UiListActivity.h"
+#include "calendar/WeekStart.h"
 
 // Week-start selection list (Monday, Sunday, Saturday). Selecting an entry stores it in SETTINGS.weekStart, saves,
 // and returns. Back is reported as a cancel so first-run setup can tell it from a pick. Used by first-run setup
@@ -18,5 +19,5 @@ class WeekStartPickerActivity final : public UiListActivity {
   void onBackButton() override;
   const char* headerTitle() const override;
 
-  freeink::ui::ListItem rowItems_[3]{};
+  freeink::ui::ListItem rowItems_[calendar::kWeekStartCount]{};
 };

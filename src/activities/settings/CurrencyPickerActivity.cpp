@@ -52,10 +52,7 @@ void CurrencyPickerActivity::activateIndex(const int index) {
 
 // Back is reported as a cancel so first-run setup can tell it from a pick.
 void CurrencyPickerActivity::onBackButton() {
-  ActivityResult cancelled;
-  cancelled.isCancelled = true;
-  setResult(std::move(cancelled));
-  finish();
+  finishCancelled();
 }
 
 void CurrencyPickerActivity::buildScreen(UiScreen& screen) {
