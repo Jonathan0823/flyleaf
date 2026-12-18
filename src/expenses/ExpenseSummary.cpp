@@ -102,6 +102,12 @@ CategoryFold foldCategories(const CategoryTotals& totals, const int fit, const b
   return fold;
 }
 
+ExpandedStep expandedStep(const int count, const int fitBesideCards, const int fitFull) {
+  if (count <= fitBesideCards || count <= 0) return ExpandedStep::CardsKept;
+  if (count <= fitFull) return ExpandedStep::CardsHidden;
+  return ExpandedStep::Paged;
+}
+
 int dayBarHeight(const int64_t value, const int64_t biggest, const int maxHeight) {
   if (value <= 0 || biggest <= 0 || maxHeight <= 0) return 0;
   if (value >= biggest) return maxHeight;
