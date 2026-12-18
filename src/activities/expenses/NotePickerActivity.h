@@ -7,7 +7,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "activities/Activity.h"
 #include "components/OptionPopup.h"
@@ -27,12 +26,13 @@ class NotePickerActivity final : public Activity, private UiAppHost {
 
   // `notes` beyond kMaxNotes are ignored. `title` is drawn in the header (the Category name).
   NotePickerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string_view title,
-                     std::vector<std::string> notes, std::optional<StrId> noneLabel = StrId::STR_EXPENSES_SAVE_NO_NOTE,
+                     const expenses::RecentNotes& notes,
+                     std::optional<StrId> noneLabel = StrId::STR_EXPENSES_SAVE_NO_NOTE,
                      std::string typedSeed = std::string());
 
   // The one place a picker is built: null (logged) when memory is short, for the caller to handle its own way.
   static std::unique_ptr<NotePickerActivity> create(GfxRenderer& renderer, MappedInputManager& mappedInput,
-                                                    std::string_view title, std::vector<std::string> notes,
+                                                    std::string_view title, const expenses::RecentNotes& notes,
                                                     std::optional<StrId> noneLabel = StrId::STR_EXPENSES_SAVE_NO_NOTE,
                                                     std::string typedSeed = std::string());
 
@@ -66,11 +66,11 @@ class NotePickerActivity final : public Activity, private UiAppHost {
   int typeIndex() const { return noteCount() + footerStops() - 1; }
   void moveHighlight(int delta);
   void activateHighlight();
-  void choose(const std::string& text);
+  void choose(std::string_view text);
   void typeNote();
 
   char title[kTitleBytes] = {};  // fixed buffers: building the picker and repainting it allocate nothing
-  std::vector<std::string> notes;
+  expenses::RecentNotes notes;
   std::optional<StrId> noneLabel;
   std::string typedSeed;
   OptionPopup optionPopup;

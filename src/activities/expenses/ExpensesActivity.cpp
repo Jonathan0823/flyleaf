@@ -764,10 +764,10 @@ void ExpensesActivity::askNote(const expenses::Expense& expense) {
   const std::string current = noteOf(expense);
   const std::string category = categoryOf(expense);
   expenses::MonthExpenses::List recent;
-  std::vector<std::string> notes;
+  expenses::RecentNotes notes;
   if (loadRecentExpenses(log, recent)) notes = expenses::recentNotes(recent, category, NotePickerActivity::kMaxNotes);
   auto picker = NotePickerActivity::create(
-      renderer, mappedInput, category.empty() ? std::string(tr(STR_EXPENSES_NOTE)) : category, std::move(notes),
+      renderer, mappedInput, category.empty() ? std::string(tr(STR_EXPENSES_NOTE)) : category, notes,
       current.empty() ? std::nullopt : std::optional<StrId>(StrId::STR_EXPENSES_CLEAR_NOTE), current);
   if (!picker) {
     showMessage(StrId::STR_EXPENSES_NO_MEMORY);

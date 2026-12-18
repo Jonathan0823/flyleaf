@@ -260,4 +260,26 @@ TEST(RecentNotes, TheLimitKeepsTheMostRecent) {
   EXPECT_TRUE(recentNotes(all, "Food", 0).empty());
 }
 
+TEST(RecentNotes, NeedsNoAllocationSoLowMemoryCannotFailIt) {
+  std::vector<Expense> all;
+  all.push_back(made("0000000000000001", "Food", "lunch", 100, 1000));
+  all.push_back(made("0000000000000002", "Food", "dinner", 101, 1000));
+  records::psram::hostAllocBudget() = 0;  // every later allocation fails
+  const auto notes = recentNotes(all, "Food", 8);
+  records::psram::hostAllocBudget() = -1;
+  ASSERT_EQ(notes.size(), 2u);
+  EXPECT_EQ(notes[0], "dinner");
+  EXPECT_EQ(notes[1], "lunch");
+}
+
+TEST(RecentNotes, ALongNoteIsCutAtACharacterBoundary) {
+  std::vector<Expense> all;
+  std::string longNote(kMaxNoteBytes - 1, 'a');
+  longNote += "\xC3\xA9";  // an e-acute straddling the limit
+  all.push_back(made("0000000000000001", "Food", longNote.c_str(), 100, 1000));
+  const auto notes = recentNotes(all, "Food", 8);
+  ASSERT_EQ(notes.size(), 1u);
+  EXPECT_EQ(notes[0].size(), kMaxNoteBytes - 1);
+}
+
 TEST(RecentNotes, NoExpensesGiveNoNotes) { EXPECT_TRUE(recentNotes(std::span<const Expense>{}, "Food", 8).empty()); }

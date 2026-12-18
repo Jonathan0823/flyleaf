@@ -83,7 +83,7 @@ class ExpenseEntryActivity final : public Activity, private UiAppHost {
   void goBack();
   void pickCategory(int index);
   void saveWithCategory(std::string_view category, const std::string& note);
-  void openNoteStep(std::string category, std::vector<std::string> notes);
+  void openNoteStep(std::string category, const expenses::RecentNotes& notes);
   void addCategory();
   void onCategoryNamed(const std::string& text);
   void openCategoryMenu(int index);

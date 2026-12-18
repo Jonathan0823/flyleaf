@@ -289,19 +289,19 @@ void ExpenseEntryActivity::pickCategory(int index) {
   std::string category(names[index].data(), names[index].size());  // a copy: the list can change
   // A note set under More is kept as it is; otherwise past notes of the Category open the Note step.
   if (mode == Mode::Add && pendingNote.empty()) {
-    std::vector<std::string> notes = expenses::recentNotes(recentExpenses, category, NotePickerActivity::kMaxNotes);
+    const expenses::RecentNotes notes = expenses::recentNotes(recentExpenses, category, NotePickerActivity::kMaxNotes);
     if (!notes.empty()) {
-      openNoteStep(std::move(category), std::move(notes));
+      openNoteStep(std::move(category), notes);
       return;
     }
   }
   saveWithCategory(category, pendingNote);
 }
 
-void ExpenseEntryActivity::openNoteStep(std::string category, std::vector<std::string> notes) {
+void ExpenseEntryActivity::openNoteStep(std::string category, const expenses::RecentNotes& notes) {
   // The picker copies the title into its own buffer, and the callback captures only `this`, so nothing here allocates
   // past the null-checked create.
-  auto picker = NotePickerActivity::create(renderer, mappedInput, category, std::move(notes));
+  auto picker = NotePickerActivity::create(renderer, mappedInput, category, notes);
   if (!picker) {
     saveWithCategory(category, pendingNote);  // never a blocked save
     return;
@@ -556,7 +556,7 @@ void ExpenseEntryActivity::openMore() {
 // "Clear note" only when one is kept. The result replaces the kept note; Back keeps it.
 void ExpenseEntryActivity::askNote() {
   auto picker = NotePickerActivity::create(
-      renderer, mappedInput, tr(STR_EXPENSES_NOTE), std::vector<std::string>{},
+      renderer, mappedInput, tr(STR_EXPENSES_NOTE), expenses::RecentNotes{},
       pendingNote.empty() ? std::nullopt : std::optional<StrId>(StrId::STR_EXPENSES_CLEAR_NOTE), pendingNote);
   if (!picker) {
     showMessage(StrId::STR_EXPENSES_NO_MEMORY);

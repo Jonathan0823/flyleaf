@@ -100,7 +100,7 @@ bool parseExpense(std::string_view line, Expense& out, bool* outOfMemory) {
   return true;
 }
 
-std::vector<std::string> recentNotes(std::span<const Expense> expenses, std::string_view category, size_t limit) {
+RecentNotes recentNotes(std::span<const Expense> expenses, std::string_view category, size_t limit) {
   // One pass keeping only the best `limit` distinct notes in a fixed array, so picking them allocates nothing.
   const auto newer = [](const Expense* a, const Expense* b) {
     return a->day != b->day ? a->day > b->day : a->at > b->at;
@@ -126,14 +126,14 @@ std::vector<std::string> recentNotes(std::span<const Expense> expenses, std::str
     std::move_backward(at, begin + count - 1, begin + count);
     *at = &e;
   }
-  // The copies are probed first: with exceptions disabled a failed allocation would abort instead of returning.
-  const size_t bytes = std::accumulate(picked.begin(), picked.begin() + count, count * sizeof(std::string),
-                                       [](const size_t sum, const Expense* p) { return sum + p->note.size() + 1; });
-  if (!makeUniqueNoThrow<char[]>(bytes)) return {};
-  std::vector<std::string> notes;
-  notes.reserve(count);
-  std::transform(picked.begin(), picked.begin() + count, std::back_inserter(notes),
-                 [](const Expense* p) { return std::string(p->note.c_str()); });
+  RecentNotes notes;
+  notes.count = count;
+  for (size_t i = 0; i < count; ++i) {
+    const std::string_view note(picked[i]->note.c_str());
+    size_t len = std::min(note.size(), kMaxNoteBytes);
+    while (len > 0 && len < note.size() && (static_cast<unsigned char>(note[len]) & 0xC0) == 0x80) --len;
+    std::copy_n(note.begin(), len, notes.text[i]);  // text is zero-initialised, so it ends with a NUL
+  }
   return notes;
 }
 
