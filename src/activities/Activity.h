@@ -24,6 +24,9 @@ class Activity {
   ActivityResultHandler resultHandler;
   ActivityResult result;
 
+  // Finish with a cancelled result (Back pressed on a picker)
+  void finishCancelled();
+
  public:
   explicit Activity(std::string name, GfxRenderer& renderer, MappedInputManager& mappedInput)
       : name(std::move(name)), renderer(renderer), mappedInput(mappedInput) {}

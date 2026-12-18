@@ -50,6 +50,9 @@ void CurrencyPickerActivity::activateIndex(const int index) {
   finish();
 }
 
+// Back is reported as a cancel so first-run setup can tell it from a pick.
+void CurrencyPickerActivity::onBackButton() { finishCancelled(); }
+
 void CurrencyPickerActivity::buildScreen(UiScreen& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   screen.setContentMarginFromScreen(fui::Insets{static_cast<int16_t>(metrics.topPadding + metrics.headerHeight), 0,

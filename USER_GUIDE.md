@@ -10,6 +10,7 @@ Welcome to the **Flyleaf** firmware, built on CrossPoint Reader. This guide outl
   - [2. Power \& Startup](#2-power--startup)
     - [Power On / Off](#power-on--off)
     - [First Launch](#first-launch)
+    - [First-run setup](#first-run-setup)
   - [3. Screens](#3-screens)
     - [3.1 Home Screen](#31-home-screen)
     - [3.2 Reading Mode](#32-reading-mode)
@@ -102,6 +103,12 @@ Upon turning the device on for the first time, you will be placed on the **[Home
 
 > [!NOTE]
 > On subsequent restarts, the firmware will automatically reopen the last book you were reading.
+
+### First-run setup
+
+The first time the device starts without a saved settings file, a short setup runs before **Home**. It asks for four things, one screen each: **Language**, **Timezone**, **Currency** and **Week starts on**. Each screen opens on the current value; press Confirm to keep the highlighted value and move on. Later screens appear in the language you picked first.
+
+Press Back on any screen to skip the rest and go to **Home**. Anything you did not choose keeps its default (English, UTC, IDR, Monday). Setup does not run again, and you can change all four later in **Settings**.
 
 ---
 

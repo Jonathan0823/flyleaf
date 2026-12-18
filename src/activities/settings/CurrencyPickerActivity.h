@@ -15,6 +15,7 @@ class CurrencyPickerActivity final : public UiListActivity {
   int listCount() const override;
   void buildScreen(UiScreen& screen) override;
   void activateIndex(int index) override;
+  void onBackButton() override;
   const char* headerTitle() const override;
 
   std::unique_ptr<freeink::ui::ListItem[]> rowItems_;  // null (and rowCount_ 0) when allocation failed

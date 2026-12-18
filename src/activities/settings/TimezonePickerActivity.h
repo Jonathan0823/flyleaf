@@ -16,6 +16,7 @@ class TimezonePickerActivity final : public UiListActivity {
   int listCount() const override;
   void buildScreen(UiScreen& screen) override;
   void activateIndex(int index) override;
+  void onBackButton() override;
   const char* headerTitle() const override;
 
   std::vector<std::string> offsetLabels_;
