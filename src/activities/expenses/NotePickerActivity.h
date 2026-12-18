@@ -6,11 +6,13 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "activities/Activity.h"
 #include "components/OptionPopup.h"
 #include "components/UiAppHost.h"
+#include "expenses/ExpenseRules.h"
 
 // Picking a note for an Expense without typing (#246, #247). Past notes show as tiles in 2 columns (each cut with "..."
 // to fit), and a bottom row shares two buttons: the "none" button (default "Save without note"; the Day list and More
@@ -21,16 +23,16 @@
 // and the Day list's note editing; all start it with startActivityForResult. Allows auto-sleep.
 class NotePickerActivity final : public Activity, private UiAppHost {
  public:
-  static constexpr size_t kMaxNotes = 8;
+  static constexpr size_t kMaxNotes = expenses::kMaxRecentNotes;
 
   // `notes` beyond kMaxNotes are ignored. `title` is drawn in the header (the Category name).
-  NotePickerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string title,
+  NotePickerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string_view title,
                      std::vector<std::string> notes, std::optional<StrId> noneLabel = StrId::STR_EXPENSES_SAVE_NO_NOTE,
                      std::string typedSeed = std::string());
 
   // The one place a picker is built: null (logged) when memory is short, for the caller to handle its own way.
   static std::unique_ptr<NotePickerActivity> create(GfxRenderer& renderer, MappedInputManager& mappedInput,
-                                                    std::string title, std::vector<std::string> notes,
+                                                    std::string_view title, std::vector<std::string> notes,
                                                     std::optional<StrId> noneLabel = StrId::STR_EXPENSES_SAVE_NO_NOTE,
                                                     std::string typedSeed = std::string());
 
@@ -49,7 +51,8 @@ class NotePickerActivity final : public Activity, private UiAppHost {
   static constexpr freeink::ui::ActionId ACTION_NOTE = 1;
   static constexpr freeink::ui::ActionId ACTION_FOOTER = 2;
   static constexpr int kColumns = 2;
-  static constexpr int kLabelBytes = 96;
+  static constexpr int kLabelBytes = 96;  // a note (kMaxNoteBytes) and its "..."
+  static constexpr size_t kTitleBytes = 64;
 
   static void screenTrampoline(UiScreen& screen, void* user);
   static void onNoteEvent(const freeink::ui::ActionEvent& event, void* user);
@@ -66,7 +69,7 @@ class NotePickerActivity final : public Activity, private UiAppHost {
   void choose(const std::string& text);
   void typeNote();
 
-  std::string title;
+  char title[kTitleBytes] = {};  // fixed buffers: building the picker and repainting it allocate nothing
   std::vector<std::string> notes;
   std::optional<StrId> noneLabel;
   std::string typedSeed;
@@ -77,5 +80,5 @@ class NotePickerActivity final : public Activity, private UiAppHost {
   // TileGridProps embeds a StyleSet, so keep it (and the items) off the render stack.
   freeink::ui::TileGridProps gridProps;
   freeink::ui::TileGridItem gridItems[kMaxNotes];
-  std::string labels[kMaxNotes];
+  char labels[kMaxNotes][kLabelBytes] = {};
 };

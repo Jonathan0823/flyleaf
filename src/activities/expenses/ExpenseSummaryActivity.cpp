@@ -358,20 +358,22 @@ void ExpenseSummaryActivity::loop() {
     if (expenseCount > 0) toggleExpanded();
     return;
   }
-  if (mappedInput.wasPressed(MappedInputManager::Button::NavPrevious)) {
-    movePage(-1);
-    return;
-  }
-  if (mappedInput.wasPressed(MappedInputManager::Button::NavNext)) {
-    movePage(1);
-    return;
-  }
+  // Left / Right first: NavPrevious / NavNext include them (and the remote's Previous / Next), and they change the
+  // month. The side buttons left over turn the expanded Categories page.
   if (mappedInput.wasPressed(MappedInputManager::Button::Left)) {
     moveMonth(-1);
     return;
   }
   if (mappedInput.wasPressed(MappedInputManager::Button::Right)) {
     moveMonth(1);
+    return;
+  }
+  if (mappedInput.wasPressed(MappedInputManager::Button::NavPrevious)) {
+    movePage(-1);
+    return;
+  }
+  if (mappedInput.wasPressed(MappedInputManager::Button::NavNext)) {
+    movePage(1);
     return;
   }
 }
@@ -424,8 +426,10 @@ void ExpenseSummaryActivity::drawCategories(const Layout& l) const {
   const int barX = l.catX + nameW;
   const int barW = std::max(l.catW - nameW - valueW - 8, 20);
   const int barH = std::max(lh - 4, 6);
-  const int64_t top = categories.empty() ? 1 : categories.front().amount;
-  // One row: a name, a bar (clamped to the full width: the folded total can top the biggest Category), the label.
+  // The bars scale to the biggest amount drawn: the folded total can top the biggest Category.
+  int64_t top = categories.empty() ? 1 : categories.front().amount;
+  if (!l.paged && fold.foldedCount > 0) top = std::max(top, fold.foldedAmount);
+  // One row: a name, a bar, the label.
   const auto drawRow = [&](const int i, const char* rawName, const int64_t amount, const char* label) {
     const int rowY = l.barsY + i * l.rowH;
     char name[64];

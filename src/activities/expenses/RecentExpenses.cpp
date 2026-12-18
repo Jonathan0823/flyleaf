@@ -21,7 +21,10 @@ bool loadRecentExpenses(expenses::ExpenseLog& log, expenses::MonthExpenses::List
     previousMonth = 12;
     --previousYear;
   }
-  if (log.resumeMove() != expenses::ExpenseLog::Result::Ok) LOG_ERR("EXPE", "Could not finish a month move");
+  if (log.resumeMove() != expenses::ExpenseLog::Result::Ok) {
+    LOG_ERR("EXPE", "Could not finish a month move");  // both months may hold the moved Expense: no past notes
+    return false;
+  }
   const int years[] = {year, previousYear};
   const int months[] = {month, previousMonth};
   for (int i = 0; i < 2; ++i) {

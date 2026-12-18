@@ -38,8 +38,9 @@ int pageOf(int count, int perPage, int index);
 // `current` is a stop (a tile, or tiles + n for a footer stop); `delta` is -1/+1 (Left/Right) or a row step
 // (Up/Down, `columns` tiles). One page: the stop is clamped, as it always was. Several pages: Left/Right walk across
 // pages in order and wrap round (last stop to first, first to last); Up/Down stay on the page, and from its last row
-// they go to the footer.
-int stepCategoryFocus(int tiles, int perPage, int footer, int current, int delta, int columns);
+// they go to the footer. `shownFirst` is the first tile of the page on screen: Up from the footer returns to its last
+// tile.
+int stepCategoryFocus(int tiles, int perPage, int footer, int current, int delta, int columns, int shownFirst);
 
 // The paging line of a page: none when not paged; "+N more" on the first page when it folds the calendar
 // (`moreFolds`); otherwise the position "first+1-first+shown of count".

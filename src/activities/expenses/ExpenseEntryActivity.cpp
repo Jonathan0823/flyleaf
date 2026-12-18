@@ -168,7 +168,7 @@ void ExpenseEntryActivity::moveHighlight(int delta) {
     if (highlightShown) {
       if (step == Step::Category) {
         highlight = expenses::stepCategoryFocus(tileCount(), kTilesPerPage, count - tileCount(), highlight, delta,
-                                                kGridColumns);
+                                                kGridColumns, pageFirst);
         followHighlight();
         closeRouting();  // the page may have changed
       } else {
@@ -286,26 +286,29 @@ void ExpenseEntryActivity::goBack() {
 void ExpenseEntryActivity::pickCategory(int index) {
   const auto& names = categories.names();
   if (step != Step::Category || index < 0 || index >= static_cast<int>(names.size())) return;
-  const std::string category(names[index].data(), names[index].size());  // a copy: the list can change
+  std::string category(names[index].data(), names[index].size());  // a copy: the list can change
   // A note set under More is kept as it is; otherwise past notes of the Category open the Note step.
   if (mode == Mode::Add && pendingNote.empty()) {
     std::vector<std::string> notes = expenses::recentNotes(recentExpenses, category, NotePickerActivity::kMaxNotes);
     if (!notes.empty()) {
-      openNoteStep(category, std::move(notes));
+      openNoteStep(std::move(category), std::move(notes));
       return;
     }
   }
   saveWithCategory(category, pendingNote);
 }
 
-void ExpenseEntryActivity::openNoteStep(const std::string& category, std::vector<std::string> notes) {
+void ExpenseEntryActivity::openNoteStep(std::string category, std::vector<std::string> notes) {
+  // The picker copies the title into its own buffer, and the callback captures only `this`, so nothing here allocates
+  // past the null-checked create.
   auto picker = NotePickerActivity::create(renderer, mappedInput, category, std::move(notes));
   if (!picker) {
     saveWithCategory(category, pendingNote);  // never a blocked save
     return;
   }
-  startActivityForResult(std::move(picker), [this, category](const ActivityResult& result) {
-    if (!result.isCancelled) saveWithCategory(category, std::get<KeyboardResult>(result.data).text);
+  noteCategory = std::move(category);
+  startActivityForResult(std::move(picker), [this](const ActivityResult& result) {
+    if (!result.isCancelled) saveWithCategory(noteCategory, std::get<KeyboardResult>(result.data).text);
   });
 }
 

@@ -24,6 +24,7 @@ constexpr int64_t kMinAmount = 1;
 constexpr int64_t kMaxAmount = 999'999'999;
 constexpr size_t kMaxCategoryBytes = 24;
 constexpr size_t kMaxNoteBytes = 80;
+constexpr size_t kMaxRecentNotes = 8;  // the most recentNotes returns
 constexpr int kMonthsBack = 12;
 
 struct Expense {
@@ -69,8 +70,9 @@ std::string newExpenseLine(std::string_view id, int64_t now, int64_t amount, std
 bool parseExpense(std::string_view line, Expense& out, bool* outOfMemory = nullptr);
 
 // The distinct, non-empty notes of `category` (compared exactly as saved), most recent first (by Day, then by the time
-// it was saved), at most `limit`. Expenses of other Categories are ignored. `expenses` holds live Expenses only
-// (ExpenseLog::load drops deleted ones). Pure; for the Note step of the entry screen.
+// it was saved), at most `limit` (and kMaxRecentNotes). Expenses of other Categories are ignored. `expenses` holds live
+// Expenses only (ExpenseLog::load drops deleted ones). Empty when memory is short: the notes are optional, a save never
+// waits on them. Pure; for the Note step of the entry screen.
 std::vector<std::string> recentNotes(std::span<const Expense> expenses, std::string_view category, size_t limit);
 
 // Totals count only Expenses saved in `currency`: different currencies are never added together.

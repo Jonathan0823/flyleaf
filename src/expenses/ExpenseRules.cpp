@@ -1,7 +1,11 @@
 #include "ExpenseRules.h"
 
+#include <Memory.h>
+
 #include <algorithm>
+#include <array>
 #include <cstring>
+#include <iterator>
 #include <numeric>
 
 #include "records/JsonLine.h"
@@ -97,30 +101,39 @@ bool parseExpense(std::string_view line, Expense& out, bool* outOfMemory) {
 }
 
 std::vector<std::string> recentNotes(std::span<const Expense> expenses, std::string_view category, size_t limit) {
-  // One pass keeping only the best `limit` distinct notes, so a long span costs no memory of its own.
+  // One pass keeping only the best `limit` distinct notes in a fixed array, so picking them allocates nothing.
   const auto newer = [](const Expense* a, const Expense* b) {
     return a->day != b->day ? a->day > b->day : a->at > b->at;
   };
-  std::vector<const Expense*> picked;
+  limit = std::min(limit, kMaxRecentNotes);
   if (limit == 0) return {};
-  picked.reserve(limit);
+  std::array<const Expense*, kMaxRecentNotes> picked{};
+  size_t count = 0;
   for (const Expense& e : expenses) {
     if (e.note.empty() || std::string_view(e.category.c_str()) != category) continue;
     const std::string_view note(e.note.c_str());
-    auto same = std::find_if(picked.begin(), picked.end(),
-                             [note](const Expense* p) { return std::string_view(p->note.c_str()) == note; });
-    if (same != picked.end()) {
+    const auto begin = picked.begin();
+    const auto same = std::find_if(begin, begin + count,
+                                   [note](const Expense* p) { return std::string_view(p->note.c_str()) == note; });
+    if (same != begin + count) {
       if (!newer(&e, *same)) continue;
-      picked.erase(same);  // re-ranked below with its newer Day / save time
+      std::move(same + 1, begin + count, same);  // re-ranked below with its newer Day / save time
+      --count;
     }
-    auto at = std::find_if(picked.begin(), picked.end(), [&](const Expense* p) { return newer(&e, p); });
-    if (picked.size() >= limit && at == picked.end()) continue;
-    picked.insert(at, &e);
-    if (picked.size() > limit) picked.pop_back();
+    const auto at = std::find_if(begin, begin + count, [&](const Expense* p) { return newer(&e, p); });
+    if (count >= limit && at == begin + count) continue;
+    if (count < limit) ++count;  // else the last one drops off
+    std::move_backward(at, begin + count - 1, begin + count);
+    *at = &e;
   }
+  // The copies are probed first: with exceptions disabled a failed allocation would abort instead of returning.
+  const size_t bytes = std::accumulate(picked.begin(), picked.begin() + count, count * sizeof(std::string),
+                                       [](const size_t sum, const Expense* p) { return sum + p->note.size() + 1; });
+  if (!makeUniqueNoThrow<char[]>(bytes)) return {};
   std::vector<std::string> notes;
-  notes.reserve(picked.size());
-  for (const Expense* p : picked) notes.emplace_back(p->note.c_str());
+  notes.reserve(count);
+  std::transform(picked.begin(), picked.begin() + count, std::back_inserter(notes),
+                 [](const Expense* p) { return std::string(p->note.c_str()); });
   return notes;
 }
 

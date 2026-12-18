@@ -5,10 +5,12 @@
 #include <Memory.h>
 
 #include <algorithm>
+#include <cstdio>
 
 #include "ExpenseDayChoice.h"
 #include "MappedInputManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
+#include "components/FlyleafStyle.h"
 #include "components/UITheme.h"
 #include "expenses/ExpenseRules.h"
 #include "fontIds.h"
@@ -21,23 +23,23 @@ constexpr int kTilePadding = 16;
 constexpr int kTileFontId = UI_12_FONT_ID;
 }  // namespace
 
-NotePickerActivity::NotePickerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string title,
+NotePickerActivity::NotePickerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string_view title,
                                        std::vector<std::string> notes, std::optional<StrId> noneLabel,
                                        std::string typedSeed)
     : Activity("NotePicker", renderer, mappedInput),
       UiAppHost(renderer),
-      title(std::move(title)),
       notes(std::move(notes)),
       noneLabel(noneLabel),
       typedSeed(std::move(typedSeed)) {
   if (this->notes.size() > kMaxNotes) this->notes.resize(kMaxNotes);
+  snprintf(this->title, sizeof(this->title), "%.*s", static_cast<int>(title.size()), title.data());
 }
 
 std::unique_ptr<NotePickerActivity> NotePickerActivity::create(GfxRenderer& renderer, MappedInputManager& mappedInput,
-                                                               std::string title, std::vector<std::string> notes,
+                                                               std::string_view title, std::vector<std::string> notes,
                                                                std::optional<StrId> noneLabel, std::string typedSeed) {
-  auto picker = makeUniqueNoThrow<NotePickerActivity>(renderer, mappedInput, std::move(title), std::move(notes),
-                                                      noneLabel, std::move(typedSeed));
+  auto picker = makeUniqueNoThrow<NotePickerActivity>(renderer, mappedInput, title, std::move(notes), noneLabel,
+                                                      std::move(typedSeed));
   if (!picker) LOG_ERR("EXPE", "OOM: note picker");
   return picker;
 }
@@ -60,7 +62,6 @@ void NotePickerActivity::onEnter() {
   Activity::onEnter();
   highlight = hasNone() ? noneIndex() : typeIndex();
   highlightShown = !mappedInput.hasTouch();
-  for (auto& label : labels) label.reserve(kLabelBytes);
   resetUi();
   app.on(ACTION_NOTE, &NotePickerActivity::onNoteEvent, this);
   app.on(ACTION_FOOTER, &NotePickerActivity::onFooterEvent, this);
@@ -190,9 +191,10 @@ void NotePickerActivity::buildScreen(UiScreen& screen) {
   const int tileWidth = (room.width - kGap * (kColumns - 1)) / kColumns;
   const int tileHeight = std::clamp((room.height - (rows - 1) * kGap) / rows, 40, 120);
   for (int i = 0; i < count; ++i) {
-    labels[i] = renderer.truncatedText(kTileFontId, notes[i].c_str(), std::max(tileWidth - 2 * kTilePadding, 1));
+    flyleafstyle::fitInto(renderer, kTileFontId, EpdFontFamily::REGULAR, notes[i].c_str(),
+                          std::max(tileWidth - 2 * kTilePadding, 1), labels[i], sizeof(labels[i]));
     gridItems[i] = fui::TileGridItem{};
-    gridItems[i].label = labels[i].c_str();
+    gridItems[i].label = labels[i];
     gridItems[i].value = static_cast<int16_t>(i);
     if (highlightShown && highlight == i) gridItems[i].state = fui::StateSelected;
   }
@@ -210,7 +212,7 @@ void NotePickerActivity::render(RenderLock&&) {
   if (optionPopup.processRender(renderer, mappedInput)) return;
   const auto& metrics = UITheme::getInstance().getMetrics();
   renderer.clearScreen();
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight}, title.c_str());
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight}, title);
   renderUi();
   const auto hints = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
   GUI.drawButtonHints(renderer, hints.btn1, hints.btn2, hints.btn3, hints.btn4);

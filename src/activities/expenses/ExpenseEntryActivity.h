@@ -83,7 +83,7 @@ class ExpenseEntryActivity final : public Activity, private UiAppHost {
   void goBack();
   void pickCategory(int index);
   void saveWithCategory(std::string_view category, const std::string& note);
-  void openNoteStep(const std::string& category, std::vector<std::string> notes);
+  void openNoteStep(std::string category, std::vector<std::string> notes);
   void addCategory();
   void onCategoryNamed(const std::string& text);
   void openCategoryMenu(int index);
@@ -106,6 +106,7 @@ class ExpenseEntryActivity final : public Activity, private UiAppHost {
   Mode mode;
   expenses::Expense editing;
   std::string pendingNote;
+  std::string noteCategory;  // the Category the Note step saves to
   std::optional<int64_t> pendingDay;
   Step step = Step::Amount;
   expenses::AmountEntry entry;

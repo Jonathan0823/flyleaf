@@ -43,14 +43,14 @@ int pageOf(const int count, const int perPage, const int index) {
 }
 
 int stepCategoryFocus(const int tiles, const int perPage, const int footer, const int current, const int delta,
-                      const int columns) {
+                      const int columns, const int shownFirst) {
   const int stops = tiles + std::max(footer, 0);
   if (stops <= 0) return 0;
   const int from = std::clamp(current, 0, stops - 1);
   const int target = from + delta;
   if (perPage <= 0 || tiles <= perPage) return std::clamp(target, 0, stops - 1);
   if (delta == 1 || delta == -1) return (target + stops) % stops;  // wraps round
-  const ExpensePage page = pageAt(tiles, perPage, from < tiles ? from : tiles - 1);
+  const ExpensePage page = pageAt(tiles, perPage, from < tiles ? from : shownFirst);
   const int last = page.first + page.shown - 1;
   if (from >= tiles) {  // on a footer stop: Up goes back to the page's last tile, Down stays within the footer
     return delta < 0 ? last : std::clamp(target, tiles, stops - 1);
