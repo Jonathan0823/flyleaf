@@ -24,6 +24,9 @@ class Activity {
   ActivityResultHandler resultHandler;
   ActivityResult result;
 
+  // Finish with a cancelled result (Back pressed on a picker)
+  void finishCancelled();
+
  public:
   explicit Activity(std::string name, GfxRenderer& renderer, MappedInputManager& mappedInput)
       : name(std::move(name)), renderer(renderer), mappedInput(mappedInput) {}
@@ -71,9 +74,6 @@ class Activity {
 
   // Finish this activity and return to the previous one on the stack (if any)
   static void finish();
-
-  // Finish with a cancelled result (Back pressed on a picker)
-  void finishCancelled();
 
   // Convenience method to facilitate API transition to ActivityManager
   // TODO: remove this in near future
