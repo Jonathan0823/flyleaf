@@ -84,7 +84,7 @@ class ExpenseSummaryActivity final : public Activity, private UiAppHost {
   // formatted again only when the fold changed (or the month did), so an unchanged repaint allocates nothing.
   void refreshFold(const Layout& l);
   void toggleExpanded();
-  void movePage(int delta);  // the expanded Categories shown, wrapping round
+  void movePage(int delta, bool wrap = true);  // the expanded Categories shown; buttons wrap round, swipes stop
 
   // The display text of the cards, formatted when the month loads so a repaint allocates nothing.
   struct CardText {

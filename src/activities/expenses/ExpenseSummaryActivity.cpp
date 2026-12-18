@@ -184,7 +184,7 @@ void ExpenseSummaryActivity::toggleExpanded() {
   requestUpdate();
 }
 
-void ExpenseSummaryActivity::movePage(const int delta) {
+void ExpenseSummaryActivity::movePage(const int delta, const bool wrap) {
   {
     // On non-touch boards drawButtonHints briefly changes the orientation, so layout() is read under the lock.
     RenderLock lock(*this);
@@ -192,6 +192,7 @@ void ExpenseSummaryActivity::movePage(const int delta) {
     if (!expanded || !l.paged) return;
     const int next = expenses::categoryPageStart(firstCategory, static_cast<int>(categories.size()), l.pageRows, delta);
     if (next == firstCategory) return;
+    if (!wrap && (delta > 0) != (next > firstCategory)) return;  // a swipe stops at the first and last page
     firstCategory = next;
   }
   requestUpdate();
@@ -326,6 +327,25 @@ void ExpenseSummaryActivity::loop() {
     if (app.invalidated()) requestUpdate();
     if (touch) return;
   }
+#if FREEINK_CAP_TOUCH
+  // Swipe up / down turns the expanded Categories page; left / right changes the month
+  // (a swipe from the left edge is Back, below).
+  if (mappedInput.hasTouch()) {
+    const auto swipe = mappedInput.wasSwipe();
+    if (swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Down) {
+      movePage(swipe == MappedInputManager::SwipeDir::Up ? 1 : -1, /*wrap=*/false);
+      return;
+    }
+    if (swipe == MappedInputManager::SwipeDir::Left) {
+      moveMonth(1);
+      return;
+    }
+    if (swipe == MappedInputManager::SwipeDir::Right && !mappedInput.wasBackGesture()) {
+      moveMonth(-1);
+      return;
+    }
+  }
+#endif
   if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
     if (expanded) {
       toggleExpanded();
