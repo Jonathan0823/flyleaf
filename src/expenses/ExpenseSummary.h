@@ -69,6 +69,12 @@ struct CategoryFold {
 // are shown and the rest fold. An empty month or a `fit` of 0 shows and folds nothing.
 CategoryFold foldCategories(const CategoryTotals& totals, int fit, bool expanded);
 
+// How expanded By Category makes room (the Each Day chart is already hidden): the cards stay while every Category
+// fits beside them (`fitBesideCards` rows), else the cards go while every Category fits on the whole screen
+// (`fitFull` rows), else the list pages. An empty month keeps the cards.
+enum class ExpandedStep { CardsKept, CardsHidden, Paged };
+ExpandedStep expandedStep(int count, int fitBesideCards, int fitFull);
+
 // Height in pixels of a bar on the Each Day chart (#102): `value` on a scale whose tallest bar (`biggest`) is
 // `maxHeight` tall. Rounded down, never above maxHeight; 0 for no spend or an empty scale (no divide by zero).
 // The average line uses the same scale.

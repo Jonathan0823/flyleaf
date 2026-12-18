@@ -17,7 +17,10 @@
 // opens on the month the Expenses screen shows. The month arrows, or Month - / Month + (never past this month),
 // change the month. Portrait stacks the sections; when that leaves too little height (Desk, 480 high) the cards and
 // the chart go left and the Categories right. Categories that don't fit fold into one "+N others" row (a bar, the
-// summed amount and share), so the rows always add up to the month's total; the collapsed section never pages. The sums are expenses/ExpenseSummary.
+// summed amount and share), so the rows always add up to the month's total; the collapsed section never pages.
+// Tapping By Category, or Confirm, expands it: every Category on its own row, the chart hidden, then the cards too when
+// the rows still don't fit, then paged by Up / Down or a tap on the position line. Back collapses it. The sums are
+// expenses/ExpenseSummary.
 //
 // Battery: nothing runs on a timer. The month and the one before it are read when the screen opens and when the
 // month changes (outside the render lock); a button press redraws once. Allows auto-sleep.
@@ -34,7 +37,7 @@ class ExpenseSummaryActivity final : public Activity, private UiAppHost {
  private:
   // One action for every touch control; the event value says which (the month arrows).
   static constexpr freeink::ui::ActionId ACTION_SUMMARY = 1;
-  enum Control : int16_t { MonthPrev = 0, MonthNext = 1 };
+  enum Control : int16_t { MonthPrev = 0, MonthNext = 1, CategoryToggle = 2, CategoryPage = 3 };
   static void screenTrampoline(UiScreen& screen, void* user);
   static void onAction(const freeink::ui::ActionEvent& event, void* user);
   void publishControls(UiScreen& screen) const;
@@ -52,6 +55,10 @@ class ExpenseSummaryActivity final : public Activity, private UiAppHost {
     int chartX = 0;  // the Each Day chart
     int chartW = 0;
     bool sideBySide = false;
+    bool showCards = true;  // expanded By Category hides the chart, then the cards, as the Categories need room
+    bool showChart = true;
+    bool paged = false;  // expanded and still too many: pages of `pageRows` Categories and a position line
+    int pageRows = 0;
     int cardH = 0;
     int gap = 0;
     int categoryY = 0;  // "By Category" title
@@ -73,6 +80,9 @@ class ExpenseSummaryActivity final : public Activity, private UiAppHost {
   void showMessage(StrId message);
   void moveMonth(int delta);
   int categoryFit(const Layout& l) const;  // Category rows that fit (a fold row included)
+  void refreshFold();                      // fold and its texts for the current mode; under the render lock
+  void toggleExpanded();
+  void movePage(int delta);  // the expanded Categories shown, wrapping round
 
   // The display text of the cards, formatted when the month loads so a repaint allocates nothing.
   struct CardText {
@@ -87,6 +97,8 @@ class ExpenseSummaryActivity final : public Activity, private UiAppHost {
   int year;
   int month;
   CardText cardText[4];
+  bool expanded = false;  // By Category lists every Category, hiding the chart (and the cards when needed)
+  int firstCategory = 0;  // first Category of the page shown while paged
   expenses::CategoryFold fold;  // the Categories drawn and the ones folded into "+N others", set when the month loads
   char foldName[24] = {};       // "+5 others"
   char foldLabel[32] = {};      // "230k  12%"

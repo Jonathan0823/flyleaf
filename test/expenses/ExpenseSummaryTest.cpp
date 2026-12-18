@@ -252,6 +252,28 @@ TEST(FoldCategories, ExpandedNeverFolds) {
   }
 }
 
+TEST(ExpandedStep, FitsBesideTheCardsKeepsThem) {
+  EXPECT_EQ(expandedStep(5, 6, 14), ExpandedStep::CardsKept);
+  EXPECT_EQ(expandedStep(6, 6, 14), ExpandedStep::CardsKept);
+  EXPECT_EQ(expandedStep(1, 1, 14), ExpandedStep::CardsKept);
+}
+
+TEST(ExpandedStep, TooManyForTheCardsHidesThem) {
+  EXPECT_EQ(expandedStep(7, 6, 14), ExpandedStep::CardsHidden);
+  EXPECT_EQ(expandedStep(12, 6, 14), ExpandedStep::CardsHidden);
+  EXPECT_EQ(expandedStep(14, 6, 14), ExpandedStep::CardsHidden);
+}
+
+TEST(ExpandedStep, TooManyForTheScreenPages) {
+  EXPECT_EQ(expandedStep(15, 6, 14), ExpandedStep::Paged);
+  EXPECT_EQ(expandedStep(24, 6, 14), ExpandedStep::Paged);
+}
+
+TEST(ExpandedStep, NothingFitsPagesAndAnEmptyMonthKeepsTheCards) {
+  EXPECT_EQ(expandedStep(3, 0, 0), ExpandedStep::Paged);
+  EXPECT_EQ(expandedStep(0, 0, 0), ExpandedStep::CardsKept);
+}
+
 TEST(PercentOfLast, HugeRatioStaysWide) {
   const int64_t percent = percentOfLast(30000000, 1);
   static_assert(std::is_same_v<decltype(percentOfLast(1, 1)), int64_t>);
