@@ -42,7 +42,7 @@
 
     <details class="card ledger-fold" id="e-catfold">
       <summary id="c-summary">Manage Categories</summary>
-      <p class="t-meta">The device picks from this list (up to 12). Renaming or deleting one never changes past Expenses.</p>
+      <p class="t-meta">The device picks from this list (up to 24). Renaming or deleting one never changes past Expenses.</p>
       <form class="t-add" id="c-form">
         <input type="text" id="c-name" maxlength="24" placeholder="New Category" aria-label="New Category" required />
         <button type="submit" class="btn btn-primary">Add</button>
@@ -76,7 +76,8 @@
     var API = '/api/expenses';
     var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     var WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    // Up to 12 Categories, each told apart by fill pattern as well as tone, so it survives dark mode and e-ink greys.
+    // Up to 24 Categories, each told apart by fill pattern as well as tone, so it survives dark mode and e-ink greys.
+    // Categories 13-24 reuse the 12 patterns under a pale wash (a different tone); the legend marks the repeats.
     var DOTS = function (c) { return 'radial-gradient(' + c + ' 1.5px,transparent 2px) 0 0/5px 5px'; };
     var SHADES = ['var(--font-color)', 'var(--accent-color)', 'var(--label-color)',
       'repeating-linear-gradient(45deg,var(--font-color) 0 2px,transparent 2px 5px)',
@@ -87,6 +88,11 @@
       'repeating-linear-gradient(45deg,var(--font-color) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,var(--font-color) 0 1px,transparent 1px 4px)',
       'repeating-linear-gradient(45deg,var(--label-color) 0 4px,transparent 4px 8px)',
       'repeating-linear-gradient(90deg,var(--label-color) 0 3px,transparent 3px 6px),repeating-linear-gradient(0deg,var(--label-color) 0 3px,transparent 3px 6px)'];
+
+    function shade(i) {
+      var base = SHADES[i % SHADES.length];
+      return i < SHADES.length ? base : 'linear-gradient(rgba(255,255,255,0.55),rgba(255,255,255,0.55)),' + base;
+    }
 
     // --- Summary maths begin
     // These copy the device's Expense Summary so the page and the screen agree to the digit. Sources:
@@ -322,9 +328,10 @@
       var box = $('e-cats');
       if (!s.cats.length) { box.innerHTML = ''; return; }
       box.innerHTML = '<div class="xp-stack" role="img" aria-label="Spending by Category">' + s.cats.map(function (c, i) {
-        return '<span title="' + esc(c.name) + '" style="width:' + (c.amount * 100) / s.total + '%;background:' + SHADES[i % SHADES.length] + '"></span>';
+        return '<span title="' + esc(c.name) + '" style="width:' + (c.amount * 100) / s.total + '%;background:' + shade(i) + '"></span>';
       }).join('') + '</div><div class="xp-legend">' + s.cats.map(function (c, i) {
-        return '<div><span class="sw" style="background:' + SHADES[i % SHADES.length] + '"></span>' + esc(c.name) +
+        var rep = i >= SHADES.length;
+        return '<div><span class="sw' + (rep ? ' rep' : '') + '" style="background:' + shade(i) + '"></span>' + esc(c.name) + (rep ? '<sup title="Pattern repeats, paler">2</sup>' : '') +
           '<span class="r num">' + shortAmount(c.amount, curFmt.decimals) + ' · ' + c.share + '%</span></div>';
       }).join('') + '</div>';
     }
@@ -608,7 +615,7 @@
     function catProblem(res) {
       var e = (res.data || {}).error;
       if (e === 'duplicate_name') return 'Another Category already has that name.';
-      if (e === 'cat_cap') return 'At most 12 Categories, Other included.';
+      if (e === 'cat_cap') return 'At most 24 Categories, Other included.';
       if (e === 'no_clock') return 'Set the device clock first.';
       if (e === 'other_locked') return 'Other can\'t be renamed or deleted.';
       if (res.status === 404) return 'That Category is gone. Showing the latest.';

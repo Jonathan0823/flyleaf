@@ -18,7 +18,7 @@ Response failure(R r) {
     case R::Duplicate:
       return error(400, "duplicate_name", "Another Category already has that name");
     case R::Cap:
-      return error(409, "cat_cap", "At most 12 Categories, Other included");
+      return error(409, "cat_cap", "At most 24 Categories, Other included");
     case R::NotFound:
       return error(404, "not_found", "No such Category");
     case R::OtherLocked:

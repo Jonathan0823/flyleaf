@@ -1522,6 +1522,11 @@ body.web-ui  {
   flex: none;
 }
 
+.xp-legend .sw.rep  {
+  outline: 1px dashed var(--font-color);
+  outline-offset: 1px;
+}
+
 .xp-legend .r  {
   margin-left: auto;
   white-space: nowrap;

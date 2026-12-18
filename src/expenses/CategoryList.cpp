@@ -161,7 +161,7 @@ CategoryList::Result CategoryList::add(int64_t now, uint32_t random, std::string
   std::vector<Row> rows;
   std::string otherId;
   collect(rows, otherId);
-  if (rows.size() + 1 >= kMaxCategories) return Result::Cap;  // Other takes one of the 12
+  if (rows.size() + 1 >= kMaxCategories) return Result::Cap;  // Other takes one of the 24
   records::Header h;
   for (uint32_t attempt = 0; attempt < kIdAttempts; ++attempt) {
     h.id = records::makeId(now * 1000, (random + attempt) & kRandomMask);
