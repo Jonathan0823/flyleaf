@@ -531,3 +531,49 @@ TEST(ExpenseLog, ACurrencyThatIsNotWellFormedIsRefused) {
   ASSERT_TRUE(log.load(2026, 9, month));
   EXPECT_TRUE(month.items.empty());
 }
+
+TEST(ExpenseLog, ACorrectedNoteReplacesTheOldOneAsASuggestion) {
+  FakeRecordIo io;
+  ExpenseLog log(io);
+  ASSERT_EQ(log.add(ctxAt(kNow), 1000, "Food", "luch", 1), R::Ok);
+  MonthExpenses month;
+  ASSERT_TRUE(log.load(2026, 9, month));
+  Edit change;
+  change.note = "lunch";
+  ASSERT_EQ(log.edit(ctxAt(kNow + 60), month.items[0], change), R::Ok);
+  ASSERT_TRUE(log.load(2026, 9, month));
+  const auto notes = recentNotes(month.items, "Food", 8);
+  ASSERT_EQ(notes.size(), 1u);
+  EXPECT_EQ(notes[0], "lunch");
+}
+
+TEST(ExpenseLog, AClearedNoteIsNoLongerASuggestionAndStaysCleared) {
+  FakeRecordIo io;
+  ExpenseLog log(io);
+  ASSERT_EQ(log.add(ctxAt(kNow), 1000, "Food", "typo", 1), R::Ok);
+  MonthExpenses month;
+  ASSERT_TRUE(log.load(2026, 9, month));
+  Edit change;
+  change.note = std::string();
+  ASSERT_EQ(log.edit(ctxAt(kNow + 60), month.items[0], change), R::Ok);
+  ASSERT_TRUE(log.load(2026, 9, month));
+  ASSERT_EQ(month.items.size(), 1u);
+  EXPECT_TRUE(month.items[0].note.empty());
+  EXPECT_TRUE(recentNotes(month.items, "Food", 8).empty());
+}
+
+TEST(ExpenseLog, ADeletedExpensesNoteIsNotASuggestion) {
+  FakeRecordIo io;
+  ExpenseLog log(io);
+  ASSERT_EQ(log.add(ctxAt(kNow), 1000, "Food", "kept", 1), R::Ok);
+  ASSERT_EQ(log.add(ctxAt(kNow), 1000, "Food", "gone", 2), R::Ok);
+  MonthExpenses month;
+  ASSERT_TRUE(log.load(2026, 9, month));
+  for (const Expense& e : month.items) {
+    if (std::string(e.note.c_str()) == "gone") ASSERT_EQ(log.remove(ctxAt(kNow), e), R::Ok);
+  }
+  ASSERT_TRUE(log.load(2026, 9, month));
+  const auto notes = recentNotes(month.items, "Food", 8);
+  ASSERT_EQ(notes.size(), 1u);
+  EXPECT_EQ(notes[0], "kept");
+}

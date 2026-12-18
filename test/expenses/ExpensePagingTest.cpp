@@ -93,3 +93,77 @@ TEST(ExpensePaging, PositionOnEveryPageWhenMoreCannotFoldAnything) {
   EXPECT_EQ(pagingLine(pageAt(14, 6, 0), false), PagingLine::Position);
   EXPECT_EQ(pagingLine(pageAt(14, 6, 6), false), PagingLine::Position);
 }
+
+// The Category step: 12 tiles a page.
+TEST(ExpensePaging, CategoryPageCountForZero12_13And24Categories) {
+  EXPECT_EQ(pageCount(0, 12), 0);
+  EXPECT_EQ(pageCount(12, 12), 1);
+  EXPECT_EQ(pageCount(13, 12), 2);
+  EXPECT_EQ(pageCount(24, 12), 2);
+  EXPECT_EQ(pageCount(5, 0), 0);
+}
+
+TEST(ExpensePaging, CategoryPagesHoldTheirTiles) {
+  EXPECT_EQ(pageAt(0, 12, 0).shown, 0);
+  EXPECT_FALSE(pageAt(12, 12, 0).paged);
+  EXPECT_EQ(pageAt(12, 12, 0).shown, 12);
+  const ExpensePage first = pageAt(13, 12, 0);
+  EXPECT_TRUE(first.paged);
+  EXPECT_EQ(first.shown, 12);
+  const ExpensePage second = pageAt(13, 12, 12);
+  EXPECT_EQ(second.first, 12);
+  EXPECT_EQ(second.shown, 1);
+  const ExpensePage full = pageAt(24, 12, 23);
+  EXPECT_EQ(full.first, 12);
+  EXPECT_EQ(full.shown, 12);
+}
+
+TEST(ExpensePaging, PageOfAnIndex) {
+  EXPECT_EQ(pageOf(0, 12, 0), 0);
+  EXPECT_EQ(pageOf(12, 12, 11), 0);
+  EXPECT_EQ(pageOf(13, 12, 11), 0);
+  EXPECT_EQ(pageOf(13, 12, 12), 1);
+  EXPECT_EQ(pageOf(24, 12, 23), 1);
+  EXPECT_EQ(pageOf(24, 12, 99), 1);  // clamped into the list
+  EXPECT_EQ(pageOf(24, 12, -3), 0);
+}
+
+TEST(ExpensePaging, OnePageFocusClampsAsBefore) {
+  // 8 tiles + More + Add = 10 stops.
+  EXPECT_EQ(stepCategoryFocus(8, 12, 2, 0, -1, 3, 0), 0);
+  EXPECT_EQ(stepCategoryFocus(8, 12, 2, 9, 1, 3, 0), 9);
+  EXPECT_EQ(stepCategoryFocus(8, 12, 2, 7, 1, 3, 0), 8);
+  EXPECT_EQ(stepCategoryFocus(8, 12, 2, 6, 3, 3, 0), 9);
+  EXPECT_EQ(stepCategoryFocus(8, 12, 2, 1, -3, 3, 0), 0);
+  EXPECT_EQ(stepCategoryFocus(12, 12, 1, 11, 1, 3, 0), 12);
+}
+
+TEST(ExpensePaging, RightPastTheLastTileOfAPageGoesToTheNextPage) {
+  EXPECT_EQ(stepCategoryFocus(24, 12, 2, 11, 1, 3, 0), 12);
+  EXPECT_EQ(stepCategoryFocus(24, 12, 2, 12, -1, 3, 12), 11);
+  EXPECT_EQ(stepCategoryFocus(24, 12, 2, 5, 1, 3, 0), 6);
+}
+
+TEST(ExpensePaging, FocusWrapsRoundAcrossPagesAndFooter) {
+  EXPECT_EQ(stepCategoryFocus(24, 12, 2, 23, 1, 3, 12), 24);  // More
+  EXPECT_EQ(stepCategoryFocus(24, 12, 2, 25, 1, 3, 12), 0);   // past + Add: the first tile
+  EXPECT_EQ(stepCategoryFocus(24, 12, 2, 0, -1, 3, 0), 25);   // before the first tile: + Add
+  EXPECT_EQ(stepCategoryFocus(13, 12, 2, 12, 1, 3, 12), 13);
+}
+
+TEST(ExpensePaging, UpAndDownStayOnThePage) {
+  EXPECT_EQ(stepCategoryFocus(24, 12, 2, 4, 3, 3, 0), 7);
+  EXPECT_EQ(stepCategoryFocus(24, 12, 2, 10, 3, 3, 0), 24);  // below the page: More
+  EXPECT_EQ(stepCategoryFocus(24, 12, 2, 2, -3, 3, 0), 0);   // top row stays
+  EXPECT_EQ(stepCategoryFocus(24, 12, 2, 12, -3, 3, 12), 12);
+  EXPECT_EQ(stepCategoryFocus(24, 12, 2, 20, 3, 3, 12), 23);   // within the page, still a tile
+  EXPECT_EQ(stepCategoryFocus(24, 12, 2, 25, -3, 3, 12), 23);  // from the footer, back to the page's last tile
+  EXPECT_EQ(stepCategoryFocus(24, 12, 2, 24, 3, 3, 12), 25);
+}
+
+TEST(ExpensePaging, UpFromTheFooterKeepsThePageShown) {
+  // Page 1 of 24 shown, Down to More, then Up: back to page 1's last tile, not page 2's.
+  EXPECT_EQ(stepCategoryFocus(24, 12, 2, 10, 3, 3, 0), 24);
+  EXPECT_EQ(stepCategoryFocus(24, 12, 2, 24, -3, 3, 0), 11);
+  EXPECT_EQ(stepCategoryFocus(24, 12, 2, 25, -3, 3, 0), 11);
+}

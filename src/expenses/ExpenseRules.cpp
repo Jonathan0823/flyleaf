@@ -1,7 +1,11 @@
 #include "ExpenseRules.h"
 
+#include <Memory.h>
+
 #include <algorithm>
+#include <array>
 #include <cstring>
+#include <iterator>
 #include <numeric>
 
 #include "records/JsonLine.h"
@@ -94,6 +98,43 @@ bool parseExpense(std::string_view line, Expense& out, bool* outOfMemory) {
   if (records::fieldInt(line, "rev", rev) && rev >= 1 && rev < 0x7FFFFFFF) e.rev = static_cast<uint32_t>(rev);
   out = std::move(e);
   return true;
+}
+
+RecentNotes recentNotes(std::span<const Expense> expenses, std::string_view category, size_t limit) {
+  // One pass keeping only the best `limit` distinct notes in a fixed array, so picking them allocates nothing.
+  const auto newer = [](const Expense* a, const Expense* b) {
+    return a->day != b->day ? a->day > b->day : a->at > b->at;
+  };
+  limit = std::min(limit, kMaxRecentNotes);
+  if (limit == 0) return {};
+  std::array<const Expense*, kMaxRecentNotes> picked{};
+  size_t count = 0;
+  for (const Expense& e : expenses) {
+    if (e.note.empty() || std::string_view(e.category.c_str()) != category) continue;
+    const std::string_view note(e.note.c_str());
+    const auto begin = picked.begin();
+    const auto same = std::find_if(begin, begin + count,
+                                   [note](const Expense* p) { return std::string_view(p->note.c_str()) == note; });
+    if (same != begin + count) {
+      if (!newer(&e, *same)) continue;
+      std::move(same + 1, begin + count, same);  // re-ranked below with its newer Day / save time
+      --count;
+    }
+    const auto at = std::find_if(begin, begin + count, [&](const Expense* p) { return newer(&e, p); });
+    if (count >= limit && at == begin + count) continue;
+    if (count < limit) ++count;  // else the last one drops off
+    std::move_backward(at, begin + count - 1, begin + count);
+    *at = &e;
+  }
+  RecentNotes notes;
+  notes.count = count;
+  for (size_t i = 0; i < count; ++i) {
+    const std::string_view note(picked[i]->note.c_str());
+    size_t len = std::min(note.size(), kMaxNoteBytes);
+    while (len > 0 && len < note.size() && (static_cast<unsigned char>(note[len]) & 0xC0) == 0x80) --len;
+    std::copy_n(note.begin(), len, notes.text[i]);  // text is zero-initialised, so it ends with a NUL
+  }
+  return notes;
 }
 
 int64_t monthTotal(std::span<const Expense> expenses, std::string_view currency) {

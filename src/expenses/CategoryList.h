@@ -8,7 +8,7 @@
 #include "records/EditableStore.h"
 
 // The Expense Categories (GLOSSARY.md: Category), /.flyleaf/expense-categories.jsonl, seeded once when the file is
-// missing. At most 12; Other is always last and can't be renamed or deleted. The device adds, renames and removes;
+// missing. At most 24; Other is always last and can't be renamed or deleted. The device adds, renames and removes;
 // reordering stays on the web page. Saved Expenses keep their name. Pure: file access is a RecordIo.
 //
 //   {"id","t":"expcat","v":1,"c","u"[,"del"],"name":"Food"[,"o":3]}   "o": place in the list, else file order
@@ -17,7 +17,7 @@ namespace expenses {
 constexpr char kCategoriesPath[] = "/.flyleaf/expense-categories.jsonl";
 constexpr char kCategoryType[] = "expcat";
 constexpr uint32_t kCategorySchemaVersion = 1;
-constexpr size_t kMaxCategories = 12;
+constexpr size_t kMaxCategories = 24;
 constexpr char kOtherCategory[] = "Other";
 
 class CategoryList {
@@ -28,7 +28,7 @@ class CategoryList {
     Ok,
     BadName,    // empty, over 24 bytes or with control characters
     Duplicate,  // another Category has that name (ignoring ASCII case)
-    Cap,        // 12 Categories, Other included
+    Cap,        // 24 Categories, Other included
     NotFound,
     OtherLocked,  // Other can't be renamed or deleted
     BadOrder,     // not every Category except Other, once each

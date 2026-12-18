@@ -33,6 +33,7 @@ target_include_directories(ExpensesTest PRIVATE
   ${REPO_ROOT}/src/expenses
   ${REPO_ROOT}/src/records
   ${REPO_ROOT}/test/records
+  ${REPO_ROOT}/lib/Memory
 )
 
 target_link_libraries(ExpensesTest PRIVATE

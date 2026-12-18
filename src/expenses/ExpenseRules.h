@@ -5,6 +5,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "Currency.h"
 #include "records/PsramAllocator.h"
@@ -23,7 +24,20 @@ constexpr int64_t kMinAmount = 1;
 constexpr int64_t kMaxAmount = 999'999'999;
 constexpr size_t kMaxCategoryBytes = 24;
 constexpr size_t kMaxNoteBytes = 80;
+constexpr size_t kMaxRecentNotes = 8;  // the most recentNotes returns
 constexpr int kMonthsBack = 12;
+
+// The notes recentNotes picked, most recent first, in fixed storage. A note longer than kMaxNoteBytes is cut at a
+// character boundary.
+struct RecentNotes {
+  size_t count = 0;
+  char text[kMaxRecentNotes][kMaxNoteBytes + 1] = {};
+
+  size_t size() const { return count; }
+  bool empty() const { return count == 0; }
+  const char* c_str(size_t i) const { return text[i]; }
+  std::string_view operator[](size_t i) const { return text[i]; }
+};
 
 struct Expense {
   char id[17] = {};
@@ -66,6 +80,12 @@ std::string newExpenseLine(std::string_view id, int64_t now, int64_t amount, std
 // False for a line that isn't a valid Expense (a deleted one still parses; the log drops those).
 // `outOfMemory` is set when the line was valid but PSRAM ran out.
 bool parseExpense(std::string_view line, Expense& out, bool* outOfMemory = nullptr);
+
+// The distinct, non-empty notes of `category` (compared exactly as saved), most recent first (by Day, then by the time
+// it was saved), at most `limit` (and kMaxRecentNotes). Expenses of other Categories are ignored. `expenses` holds live
+// Expenses only (ExpenseLog::load drops deleted ones). The result is fixed storage: it allocates nothing, so low memory
+// cannot fail it. Pure; for the Note step of the entry screen.
+RecentNotes recentNotes(std::span<const Expense> expenses, std::string_view category, size_t limit);
 
 // Totals count only Expenses saved in `currency`: different currencies are never added together.
 int64_t monthTotal(std::span<const Expense> expenses, std::string_view currency = kDefaultCurrency);

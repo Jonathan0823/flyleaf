@@ -103,7 +103,7 @@ TEST(CategoryListEdit, AddOrFindAddsANewNameBeforeOtherAndReportsFailures) {
   EXPECT_EQ(namesOf(list)[6], "Coffee");
   EXPECT_EQ(list.addOrFind(kNow, 101, "   ", chosen), CategoryList::Result::BadName);
   EXPECT_EQ(list.addOrFind(0, 101, "Tea", chosen), CategoryList::Result::NoClock);
-  for (uint32_t i = 0; i < 4; ++i) {
+  for (uint32_t i = 0; i < 16; ++i) {  // 7 seeded + Coffee + 16 = 24
     ASSERT_EQ(list.addOrFind(kNow, 200 + i, "Extra" + std::to_string(i), chosen), CategoryList::Result::Ok);
   }
   EXPECT_EQ(list.addOrFind(kNow, 300, "OneTooMany", chosen), CategoryList::Result::Cap);
@@ -125,16 +125,16 @@ TEST(CategoryListEdit, AnIdAlreadyOnTheFileIsNeverReused) {
   EXPECT_EQ(namesOf(list)[0], "Food");  // nothing was replaced
 }
 
-TEST(CategoryListEdit, TheCapIsTwelveWithOther) {
+TEST(CategoryListEdit, TheCapIsTwentyFourWithOther) {
   FakeRecordIo io;
   CategoryList list(io);
   ASSERT_TRUE(list.load(kNow, 7));
-  for (uint32_t i = 0; i < 5; ++i) {  // 7 seeded + 5 = 12
+  for (uint32_t i = 0; i < 17; ++i) {  // 7 seeded + 17 = 24
     ASSERT_EQ(list.add(kNow, 100 + i, "Extra" + std::to_string(i)), CategoryList::Result::Ok);
   }
-  EXPECT_EQ(list.names().size(), 12u);
+  EXPECT_EQ(list.names().size(), 24u);
   EXPECT_EQ(list.add(kNow, 200, "OneTooMany"), CategoryList::Result::Cap);
-  EXPECT_EQ(list.names().size(), 12u);
+  EXPECT_EQ(list.names().size(), 24u);
   // Deleting one makes room again.
   ASSERT_EQ(list.remove(kNow, idOf(list, "Extra0")), CategoryList::Result::Ok);
   EXPECT_EQ(list.add(kNow, 201, "Fits"), CategoryList::Result::Ok);
@@ -259,10 +259,10 @@ TEST(CategoryListEdit, ALowercaseOtherRowIsTreatedAsOtherAndShownOnce) {
   EXPECT_EQ(idOf(list, "Other"), "0000000000000102");
 }
 
-TEST(CategoryListEdit, AHandEditedFileOverTheCapStillShowsTwelveWithOtherLast) {
+TEST(CategoryListEdit, AHandEditedFileOverTheCapStillShowsTwentyFourWithOtherLast) {
   FakeRecordIo io;
   std::string file;
-  for (int i = 0; i < 13; ++i) {
+  for (int i = 0; i < 25; ++i) {
     file += catLine(i, "C" + std::to_string(i));
     if (i == 5) file += catLine(50, "other");
   }
@@ -270,7 +270,7 @@ TEST(CategoryListEdit, AHandEditedFileOverTheCapStillShowsTwelveWithOtherLast) {
   CategoryList list(io);
   ASSERT_TRUE(list.load(kNow, 7));
   const auto names = namesOf(list);
-  ASSERT_EQ(names.size(), 12u);
+  ASSERT_EQ(names.size(), 24u);
   EXPECT_EQ(names.front(), "C0");
   EXPECT_EQ(names.back(), "Other");
   EXPECT_EQ(std::count(names.begin(), names.end(), std::string("Other")), 1);

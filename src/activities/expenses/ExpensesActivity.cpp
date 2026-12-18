@@ -15,6 +15,8 @@
 #include "ExpenseEntryActivity.h"
 #include "ExpenseSummaryActivity.h"
 #include "MappedInputManager.h"
+#include "NotePickerActivity.h"
+#include "RecentExpenses.h"
 #include "SelectedCurrency.h"
 #include "activities/ActivityManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
@@ -685,10 +687,20 @@ void ExpensesActivity::showResult(expenses::ExpenseLog::Result result) {
   }
 }
 
-std::string ExpensesActivity::noteOf(const expenses::Expense& expense) const {
+const expenses::Expense* ExpensesActivity::findExpense(const expenses::Expense& expense) const {
   const auto it = std::find_if(month.items.begin(), month.items.end(),
                                [&](const expenses::Expense& e) { return std::string_view(e.id) == expense.id; });
-  return it == month.items.end() ? std::string() : std::string(it->note.data(), it->note.size());
+  return it == month.items.end() ? nullptr : &*it;
+}
+
+std::string ExpensesActivity::noteOf(const expenses::Expense& expense) const {
+  const expenses::Expense* found = findExpense(expense);
+  return found ? std::string(found->note.data(), found->note.size()) : std::string();
+}
+
+std::string ExpensesActivity::categoryOf(const expenses::Expense& expense) const {
+  const expenses::Expense* found = findExpense(expense);
+  return found ? std::string(found->category.data(), found->category.size()) : std::string();
 }
 
 void ExpensesActivity::showExpenseMenu(const expenses::Expense& expense, const std::string& title) {
@@ -745,16 +757,24 @@ void ExpensesActivity::startEntryEdit(const expenses::Expense& expense, ExpenseE
   });
 }
 
+// The note picker (also the Entry screen's): past notes of the Expense's Category from this and last month (read now,
+// so a corrected note no longer shows), Type... seeded with the current note, and Clear note when one is set. A
+// choice saves at once; an empty one clears the note.
 void ExpensesActivity::askNote(const expenses::Expense& expense) {
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_EXPENSES_NOTE),
-                                                           noteOf(expense), expenses::kMaxNoteBytes, InputType::Text);
-  if (!keyboard) {
-    LOG_ERR("EXPE", "OOM: keyboard");
+  const std::string current = noteOf(expense);
+  const std::string category = categoryOf(expense);
+  expenses::MonthExpenses::List recent;
+  expenses::RecentNotes notes;
+  if (loadRecentExpenses(log, recent)) notes = expenses::recentNotes(recent, category, NotePickerActivity::kMaxNotes);
+  auto picker = NotePickerActivity::create(
+      renderer, mappedInput, category.empty() ? std::string(tr(STR_EXPENSES_NOTE)) : category, notes,
+      current.empty() ? std::nullopt : std::optional<StrId>(StrId::STR_EXPENSES_CLEAR_NOTE), current);
+  if (!picker) {
     showMessage(StrId::STR_EXPENSES_NO_MEMORY);
     return;
   }
   const expenses::Expense copy = expense;
-  startActivityForResult(std::move(keyboard), [this, copy](const ActivityResult& result) {
+  startActivityForResult(std::move(picker), [this, copy](const ActivityResult& result) {
     if (result.isCancelled) return;
     expenses::ExpenseLog::Edit change;
     change.note = std::get<KeyboardResult>(result.data).text;
