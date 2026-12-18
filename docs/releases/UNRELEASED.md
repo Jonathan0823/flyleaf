@@ -3,15 +3,18 @@ DRAFT for the next release. The version isn't decided yet (0.10.0 or 1.0.0).
 Before publishing: rename this file to docs/releases/vX.Y.Z.md, replace X.Y.Z
 below, set [flyleaf] version in platformio.ini, and delete this comment.
 
-Covers v0.9.0..182723d (perf/tier2-2.1.0):
+Covers v0.9.0..6f153db (main):
 - #200 FreeInk SDK sync for CrossPoint 2.1.0 (merged)
 - #208 Tier 1 reader performance, closes #199, #201-#207 (merged)
 - #217 Tier 2 images, covers, sleep and library, closes #209-#216 (merged)
 - #228 TTF fonts and touch fixes (merged)
 - #235 Interface font on the SD card, closes #229-#234 (merged)
+- #236 Wi-Fi safety note and Flyleaf wording in the docs (merged)
 - #237 Week starts on setting (merged)
-- #238 Currency setting for Expenses, closes #193 (open)
-To append later: git log --first-parent --oneline 182723d..main
+- #238 Currency setting for Expenses, closes #193 (merged)
+- #248 First-run setup, closes #197, #241, #242 (merged)
+- #249 Expenses Summary fold, 24 categories, note picker, closes #239, #240, #243-#247 (OPEN: drop its bullets if it misses this release)
+To append later: git log --first-parent --oneline 6f153db..main
 
 Not checked on a Sticky yet, so confirm before release:
 - page-turn and first-open timing, before and after
@@ -24,6 +27,8 @@ Not checked on a Sticky yet, so confirm before release:
 - the ESP32-S3 image kernels have only been built, never run on the device
 - Interface Font: pick DejaVuSans/Ubuntu on a Sticky, change Interface Text Size, remove the font file and reboot, Hebrew/Arabic file names, web Settings page
 - touch after the GT911 fixes
+- First-run setup: remove settings.json from the SD card, boot, go through all four steps with buttons and with touch, and press Back at each step
+- Expenses Summary and Add (#249): all four orientations, category pages with both bottom rows, button-only navigation, swipe to turn Summary pages, the note picker with and without past notes
 - Currency: pick USD, add 4.50 on the keypad and on the web page, check Summary cards with long amounts, change the currency and confirm old Expenses keep their own symbol
 - Week starts on: the Month calendar, Summary and Habits after changing it, with the clock not set
 -->
@@ -32,6 +37,11 @@ Not checked on a Sticky yet, so confirm before release:
 Less waiting: pages, books, Home covers, images, the library and the sleep screen all load faster. This release brings in the speed work from CrossPoint 2.1.0 and an updated display and SD card driver.
 
 ### New
+- **First-run setup:** a new device (or one with a blank SD card) asks for Language, Timezone, Currency and Week starts on the first time it starts, each opening on its current value. Confirm keeps the highlighted value and goes on; Back skips the rest and keeps the defaults. It shows only once, and devices that already have settings never see it.
+- **Expenses Summary, more categories:** in Summary → By Category, categories that don't fit fold into one "+N others" row. Tap the section (or press Confirm) to expand it: the chart and cards hide to make room, and the list pages by swiping or with Next/Previous. Back collapses it before leaving.
+- **24 Expense categories:** up from 12 (Other is always last). Adding an Expense shows 12 categories a page with a ‹ 1/2 › row; swipe or use the buttons to change page. The web page uses the same 24.
+- **Note picker:** after you choose a category the device lists that category's recent notes, so you don't have to type. Pick one, choose "Save without note", or "Type…" to use the keyboard. The same picker opens from More → Note and from the Day list.
+- **Interface font:** menus and lists can use a TTF font from the SD card (Settings → Display → Interface Font), with Interface Text Size to match. Only the Normal size is built in, so the firmware is about 385 KB smaller. Pick Built-in to go back. If the chosen font is missing, the built-in one is used.
 - **Currency for Expenses:** pick your currency in Settings → General → Currency (30 to choose from, rupiah stays the default). Amounts can have cents where the currency uses them: the keypad gets a . key, and the Expenses web page takes decimals too. Each Expense keeps the currency it was saved in, and changing the setting never changes saved Expenses. Totals, Summary and the calendar add up only the selected currency and show "+N in other currencies" when others exist.
 - **Week starts on:** choose Monday, Sunday or Saturday for the calendars. It works without the clock being set.
 
@@ -48,11 +58,12 @@ Less waiting: pages, books, Home covers, images, the library and the sleep scree
 - **Sleep screen:** a random sleep image is chosen without checking every image in the folder first, so a big folder no longer slows down going to sleep.
 - **Display driver:** refresh timing and grey text are tuned for the Sticky's screen, and the screen's memory moved out of the device's small internal memory, leaving more room for everything else.
 
-- **Interface font:** menus and lists can use a TTF font from the SD card (Settings → Display → Interface Font), with Interface Text Size to match. Only the Normal size is built in, so the firmware is about 385 KB smaller. Pick Built-in to go back. If the chosen font is missing, the built-in one is used.
+- **SD card TTF fonts:** page turns stay fast because glyphs are kept between pages, up to five pages ahead are prepared, and fonts stream from the card instead of being copied into memory.
+- **Taps on Home:** a tap opens a cover or menu row in one refresh, and the touch controller wakes the device from its short idle sleep, so taps respond sooner.
 
 ### Fixed
 - **Saving before sleep:** changes still being written to the SD card are finished before the device sleeps or starts a USB file transfer.
-- **Touch and TTF fonts:** the touch fixes and TTF font handling from #228.
+- **Touch:** fewer missed or late taps after the touch controller fixes.
 - **EPUBs whose cover page has no picture:** Home now treats them as books without a cover instead of trying again each time.
 
 ### Good to know
@@ -62,6 +73,7 @@ Less waiting: pages, books, Home covers, images, the library and the sleep scree
 - Expenses in a currency other than rupiah are stored in the smallest unit (4.50 USD is saved as 450). Going back to an older version would read them as rupiah, so stay on this version if you use another currency.
 - Thai baht, UAE dirham and Saudi riyal show their code (THB, AED, SAR) because the font has no symbol for them.
 - Large and Small interface text now need a font on the SD card; without one they show at Normal.
+- **Web page has no login:** anyone on the same Wi-Fi, or on the device's open hotspot, can see Tasks, Habits, Expenses and the SD card's files while File Transfer is running. Use a trusted network and stop File Transfer when you're done.
 - Your Tasks, Habits, Expenses, Pomodoro Presets and reading stats carry over from 0.9.
 
 ### Install
