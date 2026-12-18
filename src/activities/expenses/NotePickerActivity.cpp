@@ -22,7 +22,8 @@ constexpr int kTileFontId = UI_12_FONT_ID;
 }  // namespace
 
 NotePickerActivity::NotePickerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string title,
-                                       std::vector<std::string> notes, StrId noneLabel, std::string typedSeed)
+                                       std::vector<std::string> notes, std::optional<StrId> noneLabel,
+                                       std::string typedSeed)
     : Activity("NotePicker", renderer, mappedInput),
       UiAppHost(renderer),
       title(std::move(title)),
@@ -32,23 +33,23 @@ NotePickerActivity::NotePickerActivity(GfxRenderer& renderer, MappedInputManager
   if (this->notes.size() > kMaxNotes) this->notes.resize(kMaxNotes);
 }
 
-int NotePickerActivity::stepFocus(const int notes, const int current, const int delta) {
-  const int total = notes + 2;
+int NotePickerActivity::stepFocus(const int notes, const int current, const int delta, const int footerStops) {
+  const int total = notes + footerStops;
   if (delta == 1 || delta == -1) return std::clamp(current + delta, 0, total - 1);
   if (delta > 0) {
     if (current >= notes) return current;  // already on the bottom row
     const int below = current + kColumns;
-    return below < notes ? below : notes + current % kColumns;
+    return below < notes ? below : std::min(notes + current % kColumns, total - 1);
   }
   if (current < notes) return current >= kColumns ? current - kColumns : current;
   int tile = notes - 1;  // the last tile in the footer button's column
-  if (tile >= 0 && tile % kColumns != current - notes) --tile;
+  if (footerStops == 2 && tile >= 0 && tile % kColumns != current - notes) --tile;
   return tile >= 0 ? tile : current;
 }
 
 void NotePickerActivity::onEnter() {
   Activity::onEnter();
-  highlight = noneIndex();
+  highlight = hasNone() ? noneIndex() : typeIndex();
   highlightShown = !mappedInput.hasTouch();
   for (auto& label : labels) label.reserve(kLabelBytes);
   resetUi();
@@ -98,14 +99,14 @@ void NotePickerActivity::typeNote() {
 void NotePickerActivity::moveHighlight(const int delta) {
   {
     RenderLock lock(*this);
-    if (highlightShown) highlight = stepFocus(noteCount(), highlight, delta);
+    if (highlightShown) highlight = stepFocus(noteCount(), highlight, delta, footerStops());
     highlightShown = true;  // the first press only shows where the highlight is
   }
   requestUpdate();
 }
 
 void NotePickerActivity::activateHighlight() {
-  if (highlight == noneIndex()) {
+  if (hasNone() && highlight == noneIndex()) {
     choose(std::string());
   } else if (highlight == typeIndex()) {
     typeNote();
@@ -153,17 +154,22 @@ void NotePickerActivity::loop() {
 
 void NotePickerActivity::buildScreen(UiScreen& screen) {
   screen.setContentMarginFromScreen(expenseContentInsets(renderer));
-  footerActions[0] = fui::FooterAction{};
-  footerActions[0].label = I18N.get(noneLabel);
-  footerActions[0].action = ACTION_FOOTER;
-  footerActions[0].value = 0;
-  if (highlightShown && highlight == noneIndex()) footerActions[0].state |= fui::StateSelected;
-  footerActions[1] = fui::FooterAction{};
-  footerActions[1].label = tr(STR_EXPENSES_TYPE_NOTE);
-  footerActions[1].action = ACTION_FOOTER;
-  footerActions[1].value = 1;
-  if (highlightShown && highlight == typeIndex()) footerActions[1].state |= fui::StateSelected;
-  screen.footer(footerActions, 2, fui::LayoutAnchor::Bottom);
+  int stops = 0;
+  if (hasNone()) {
+    footerActions[stops] = fui::FooterAction{};
+    footerActions[stops].label = I18N.get(*noneLabel);
+    footerActions[stops].action = ACTION_FOOTER;
+    footerActions[stops].value = 0;
+    if (highlightShown && highlight == noneIndex()) footerActions[stops].state |= fui::StateSelected;
+    ++stops;
+  }
+  footerActions[stops] = fui::FooterAction{};
+  footerActions[stops].label = tr(STR_EXPENSES_TYPE_NOTE);
+  footerActions[stops].action = ACTION_FOOTER;
+  footerActions[stops].value = 1;
+  if (highlightShown && highlight == typeIndex()) footerActions[stops].state |= fui::StateSelected;
+  ++stops;
+  screen.footer(footerActions, stops, fui::LayoutAnchor::Bottom);
 
   const int count = noteCount();
   if (count == 0) return;

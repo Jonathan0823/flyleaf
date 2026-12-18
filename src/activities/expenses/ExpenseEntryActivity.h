@@ -17,7 +17,7 @@
 #include "expenses/ExpensePaging.h"
 
 // Adding an Expense in about three taps: amount on a number pad (with 000), Next, then a Category on the 3x4 grid,
-// which saves it for now. In Add mode "More" sets a note and a Day first. EditAmount / EditCategory reuse the pad /
+// which saves it for now. In Add mode "More" sets a note (through the note picker, with Type... and, when one is set, Clear note) and a Day first. EditAmount / EditCategory reuse the pad /
 // grid for an existing Expense. A bottom row has "More" (Add mode) and "+ Add": a new Category from the keyboard,
 // saved with the Expense (an existing name is used as spelled). The Category stays if the save fails. A long-press on
 // a tile (or holding Confirm on it) opens Rename / Remove (Other is locked); neither saves the Expense. The footer
@@ -82,7 +82,6 @@ class ExpenseEntryActivity final : public Activity, private UiAppHost {
   void goBack();
   void pickCategory(int index);
   void saveWithCategory(std::string_view category, const std::string& note);
-  void loadRecentExpenses();  // Add mode, once, off the render lock: this and last month's Expenses into PSRAM
   void openNoteStep(const std::string& category, std::vector<std::string> notes);
   void addCategory();
   void onCategoryNamed(const std::string& text);
