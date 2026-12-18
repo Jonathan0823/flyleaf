@@ -90,7 +90,6 @@ void ExpenseSummaryActivity::reload(const int targetYear, const int targetMonth)
     day = fresh;
     loadFailed = failed;
     lastMonthTotal = earlierTotal;
-    firstCategory = 0;
     const int64_t first = tasks::dayOfCivil(year, month, 1);
     const int length = tasks::monthLength(year, month);
     const std::string_view currency = selectedCurrency();
@@ -102,6 +101,14 @@ void ExpenseSummaryActivity::reload(const int targetYear, const int targetMonth)
     for (expenses::CategoryTotal& c : categories) {
       snprintf(c.label, sizeof(c.label), "%s  %d%%", expenses::shortAmount(c.amount, decimals).c_str(),
                expenses::sharePercent(c.amount, spend.total()));
+    }
+    // The fold row's texts, formatted here too so a repaint formats nothing.
+    fold = expenses::foldCategories(categories, categoryFit(layout()), false);
+    foldName[0] = foldLabel[0] = '\0';
+    if (fold.foldedCount > 0) {
+      snprintf(foldName, sizeof(foldName), tr(STR_EXPENSES_N_OTHERS), static_cast<unsigned>(fold.foldedCount));
+      snprintf(foldLabel, sizeof(foldLabel), "%s  %d%%", expenses::shortAmount(fold.foldedAmount, decimals).c_str(),
+               expenses::sharePercent(fold.foldedAmount, spend.total()));
     }
 
     // The card texts, formatted here so a repaint only draws them.
@@ -156,21 +163,8 @@ void ExpenseSummaryActivity::moveMonth(const int delta) {
   requestUpdate();
 }
 
-int ExpenseSummaryActivity::categoryRows(const Layout& l) const {
-  const int fit = (l.barsBottom - l.barsY) / l.rowH;
-  return fit <= 0 ? 0 : expenses::categoryPageRows(static_cast<int>(categories.size()), fit);
-}
-
-void ExpenseSummaryActivity::movePage(const int delta) {
-  {
-    // On non-touch boards drawButtonHints briefly changes the orientation, so layout() is read under the lock.
-    RenderLock lock(*this);
-    const int next =
-        expenses::categoryPageStart(firstCategory, static_cast<int>(categories.size()), categoryRows(layout()), delta);
-    if (next == firstCategory) return;
-    firstCategory = next;
-  }
-  requestUpdate();
+int ExpenseSummaryActivity::categoryFit(const Layout& l) const {
+  return std::max((l.barsBottom - l.barsY) / l.rowH, 0);
 }
 
 void ExpenseSummaryActivity::showMessage(StrId message) {
@@ -238,9 +232,6 @@ void ExpenseSummaryActivity::onAction(const fui::ActionEvent& event, void* user)
     case MonthNext:
       self->moveMonth(1);
       break;
-    case CategoryPage:
-      self->movePage(1);  // the Categories (and the "+N more" line under them) show the next page
-      break;
     default:
       break;
   }
@@ -259,7 +250,6 @@ void ExpenseSummaryActivity::publishControls(UiScreen& screen) const {
   tasks::civilOfDay(day.today, nowYear, nowMonth, nowDom);
   publish(l.left, l.navY, l.arrowW, l.navH, MonthPrev);
   if (year != nowYear || month != nowMonth) publish(l.left + l.width - l.arrowW, l.navY, l.arrowW, l.navH, MonthNext);
-  if (expenseCount > 0) publish(l.catX, l.categoryY, l.catW, l.barsBottom + l.rowH - l.categoryY, CategoryPage);
 }
 
 void ExpenseSummaryActivity::loop() {
@@ -279,14 +269,6 @@ void ExpenseSummaryActivity::loop() {
   }
   if (mappedInput.wasPressed(MappedInputManager::Button::Right)) {
     moveMonth(1);
-    return;
-  }
-  if (mappedInput.wasPressed(MappedInputManager::Button::NavPrevious)) {
-    movePage(-1);
-    return;
-  }
-  if (mappedInput.wasPressed(MappedInputManager::Button::NavNext)) {
-    movePage(1);
     return;
   }
 }
@@ -326,28 +308,27 @@ void ExpenseSummaryActivity::drawCategories(const Layout& l) const {
   const int barW = std::max(l.catW - nameW - valueW - 8, 20);
   const int barH = std::max(lh - 4, 6);
   const int count = static_cast<int>(categories.size());
-  const int rows = categoryRows(l);
-  const int first = count == 0 ? 0 : std::clamp(firstCategory, 0, count - 1);
-  const int shown = std::min(rows, count - first);
+  const int shown = std::min(fold.shown, count);
   const int64_t top = categories.empty() ? 1 : categories.front().amount;
-  for (int i = 0; i < shown; ++i) {
-    const expenses::CategoryTotal& c = categories[static_cast<size_t>(first + i)];
+  // One row: a name, a bar (clamped to the full width: the folded total can top the biggest Category), the label.
+  const auto drawRow = [&](const int i, const char* rawName, const int64_t amount, const char* label) {
     const int rowY = l.barsY + i * l.rowH;
     char name[64];
-    flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::REGULAR, c.name, nameW - 8, name, sizeof(name));
+    flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::REGULAR, rawName, nameW - 8, name, sizeof(name));
     renderer.drawText(UI_10_FONT_ID, l.catX, rowY, name, true, EpdFontFamily::REGULAR);
     const int barY = rowY + (lh - barH) / 2;
-    const int filled = std::max(4, static_cast<int>(static_cast<int64_t>(barW) * c.amount / std::max<int64_t>(top, 1)));
+    const int filled =
+        std::min(barW, std::max(4, static_cast<int>(static_cast<int64_t>(barW) * amount / std::max<int64_t>(top, 1))));
     renderer.fillRect(barX, barY, filled, barH, true);
     renderer.drawRect(barX, barY, barW, barH, true);
-    const int vw = renderer.getTextWidth(SMALL_FONT_ID, c.label, EpdFontFamily::REGULAR);
-    renderer.drawText(SMALL_FONT_ID, l.catX + l.catW - vw, rowY + (lh - sh) / 2, c.label, true, EpdFontFamily::REGULAR);
+    const int vw = renderer.getTextWidth(SMALL_FONT_ID, label, EpdFontFamily::REGULAR);
+    renderer.drawText(SMALL_FONT_ID, l.catX + l.catW - vw, rowY + (lh - sh) / 2, label, true, EpdFontFamily::REGULAR);
+  };
+  for (int i = 0; i < shown; ++i) {
+    const expenses::CategoryTotal& c = categories[static_cast<size_t>(i)];
+    drawRow(i, c.name, c.amount, c.label);
   }
-  if (count > rows && rows > 0) {
-    char more[32];
-    snprintf(more, sizeof(more), tr(STR_EXPENSES_N_MORE), static_cast<unsigned>(count - shown));
-    renderer.drawText(UI_10_FONT_ID, l.catX, l.barsY + shown * l.rowH, more, true, EpdFontFamily::BOLD);
-  }
+  if (fold.foldedCount > 0) drawRow(shown, foldName, fold.foldedAmount, foldLabel);
 }
 
 void ExpenseSummaryActivity::drawEachDay(const Layout& l) const {
