@@ -42,7 +42,7 @@
 
     <details class="card ledger-fold" id="e-catfold">
       <summary id="c-summary">Manage Categories</summary>
-      <p class="t-meta">The device picks from this list (up to 24). Renaming or deleting one never changes past Expenses.</p>
+      <p class="t-meta">The device picks from this list (up to <span id="c-max">24</span>). Renaming or deleting one never changes past Expenses.</p>
       <form class="t-add" id="c-form">
         <input type="text" id="c-name" maxlength="24" placeholder="New Category" aria-label="New Category" required />
         <button type="submit" class="btn btn-primary">Add</button>
@@ -573,7 +573,8 @@
       catStatus.style.color = isError ? 'var(--danger-color)' : '';
     }
     function catCall(method, query, body) { return serial(function () { return Fl.request(CAT_API, method, query, body); }); }
-    function showCats(list) {
+    function showCats(list, max) {
+      if (max) $('c-max').textContent = max;  // the device's own cap
       cats = list || [];
       categories = cats;
       $('c-summary').textContent = 'Manage Categories (' + cats.length + ')';
@@ -615,7 +616,7 @@
     function catProblem(res) {
       var e = (res.data || {}).error;
       if (e === 'duplicate_name') return 'Another Category already has that name.';
-      if (e === 'cat_cap') return 'At most 24 Categories, Other included.';
+      if (e === 'cat_cap') return (res.data && res.data.message) || 'Too many Categories.';
       if (e === 'no_clock') return 'Set the device clock first.';
       if (e === 'other_locked') return 'Other can\'t be renamed or deleted.';
       if (res.status === 404) return 'That Category is gone. Showing the latest.';
@@ -623,7 +624,7 @@
     }
     function loadCats() {
       return catCall('GET').then(function (res) {
-        if (res.status === 200) showCats(res.data.categories); else catSay(catProblem(res), true);
+        if (res.status === 200) showCats(res.data.categories, res.data.max); else catSay(catProblem(res), true);
       }).catch(function () { catSay('Device not reachable.', true); });
     }
     function catSave(method, query, body) {
@@ -631,7 +632,7 @@
       return catCall(method, query, body).then(function (res) {
         var ok = res.status >= 200 && res.status < 300;
         catSay(ok ? '' : catProblem(res), !ok);
-        if (ok) { showCats(res.data.categories); return true; }
+        if (ok) { showCats(res.data.categories, res.data.max); return true; }
         return loadCats().then(function () { return false; });
       }).catch(function () { catSay('Device not reachable.', true); return false; });
     }
