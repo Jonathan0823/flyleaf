@@ -16,7 +16,6 @@ class FirstRunSetupActivity final : public Activity {
 
   void onEnter() override;
   void onExit() override;
-  bool allowsLongIdleSleep() const override { return true; }
 
  private:
   // Opens step `stepIndex`, or goes Home when it is past the last step.
