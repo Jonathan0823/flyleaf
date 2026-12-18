@@ -147,6 +147,8 @@ class ExpensesActivity final : public Activity, private UiAppHost {
   void showExpenseMenu(const expenses::Expense& expense, const std::string& title);
   // The note of the loaded Expense with this id, or empty.
   std::string noteOf(const expenses::Expense& expense) const;
+  // The Category of the loaded Expense with this id, or empty (the edit menu keeps a copy without text).
+  std::string categoryOf(const expenses::Expense& expense) const;
   void editWith(const expenses::Expense& expense, const expenses::ExpenseLog::Edit& change);
   void startEntryEdit(const expenses::Expense& expense, ExpenseEntryActivity::Mode mode);
   void askNote(const expenses::Expense& expense);
