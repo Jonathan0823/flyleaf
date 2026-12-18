@@ -470,7 +470,7 @@ void ExpenseSummaryActivity::render(RenderLock&&) {
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_EXPENSES_SUMMARY_TITLE),
                  nullptr);
   const Layout l = layout();
-  const char* toggleHint = day.valid && expenseCount > 0 ? tr(expanded ? STR_EXPENSES_COLLAPSE : STR_EXPENSES_EXPAND) : "";
+  const char* toggleHint = day.valid && expenseCount > 0 ? (expanded ? tr(STR_EXPENSES_COLLAPSE) : tr(STR_EXPENSES_EXPAND)) : "";
   const auto labels =
       mappedInput.mapLabels(tr(STR_BACK), toggleHint, tr(STR_EXPENSES_MONTH_PREV), tr(STR_EXPENSES_MONTH_NEXT));
 
