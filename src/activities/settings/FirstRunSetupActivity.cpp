@@ -37,8 +37,9 @@ void FirstRunSetupActivity::onEnter() {
 }
 
 void FirstRunSetupActivity::onExit() {
-  // Every way out (done, Back, Home gesture, sleep) leaves a settings file.
-  SETTINGS.saveToFile();
+  // Every way out (done, Back, Home gesture, sleep) leaves a settings file. If the write fails, setup
+  // opens again on the next boot, since first run is detected by the file being missing.
+  if (!SETTINGS.saveToFile()) LOG_ERR("FRS", "Could not save settings; setup will run again on next boot");
   Activity::onExit();
 }
 
