@@ -184,3 +184,82 @@ TEST(ExpenseTotals, OnlyTheSelectedCurrencyIsCounted) {
   EXPECT_EQ(countOtherCurrency(list, "EUR"), 4);
   EXPECT_EQ(countOtherCurrency({}, "USD"), 0);
 }
+
+namespace {
+Expense made(const char* id, const char* category, const char* note, int64_t day, int64_t at) {
+  Expense e;
+  const std::string line = newExpenseLine(id, at, 1000, category, note, at, day);
+  EXPECT_TRUE(parseExpense(line, e));
+  return e;
+}
+}  // namespace
+
+TEST(RecentNotes, MostRecentFirstByDayThenSaveTime) {
+  std::vector<Expense> all;
+  all.push_back(made("0000000000000001", "Food", "old", 100, 5000));
+  all.push_back(made("0000000000000002", "Food", "newest", 102, 1000));
+  all.push_back(made("0000000000000003", "Food", "middle", 101, 9000));
+  const auto notes = recentNotes(all, "Food", 8);
+  ASSERT_EQ(notes.size(), 3u);
+  EXPECT_EQ(notes[0], "newest");
+  EXPECT_EQ(notes[1], "middle");
+  EXPECT_EQ(notes[2], "old");
+}
+
+TEST(RecentNotes, ASameDayTieGoesToTheLaterSave) {
+  std::vector<Expense> all;
+  all.push_back(made("0000000000000001", "Food", "early", 100, 1000));
+  all.push_back(made("0000000000000002", "Food", "late", 100, 2000));
+  const auto notes = recentNotes(all, "Food", 8);
+  ASSERT_EQ(notes.size(), 2u);
+  EXPECT_EQ(notes[0], "late");
+  EXPECT_EQ(notes[1], "early");
+}
+
+TEST(RecentNotes, DuplicatesKeepOnlyTheMostRecentPlaceAndCompareExactly) {
+  std::vector<Expense> all;
+  all.push_back(made("0000000000000001", "Food", "lunch", 100, 1000));
+  all.push_back(made("0000000000000002", "Food", "Lunch", 101, 1000));
+  all.push_back(made("0000000000000003", "Food", "lunch", 102, 1000));
+  const auto notes = recentNotes(all, "Food", 8);
+  ASSERT_EQ(notes.size(), 2u);
+  EXPECT_EQ(notes[0], "lunch");
+  EXPECT_EQ(notes[1], "Lunch");
+}
+
+TEST(RecentNotes, EmptyNotesAreSkipped) {
+  std::vector<Expense> all;
+  all.push_back(made("0000000000000001", "Food", "", 101, 1000));
+  all.push_back(made("0000000000000002", "Food", "lunch", 100, 1000));
+  const auto notes = recentNotes(all, "Food", 8);
+  ASSERT_EQ(notes.size(), 1u);
+  EXPECT_EQ(notes[0], "lunch");
+}
+
+TEST(RecentNotes, OnlyTheAskedCategoryCounts) {
+  std::vector<Expense> all;
+  all.push_back(made("0000000000000001", "Food", "lunch", 100, 1000));
+  all.push_back(made("0000000000000002", "Transport", "petrol", 101, 1000));
+  all.push_back(made("0000000000000003", "food", "other case", 102, 1000));
+  const auto notes = recentNotes(all, "Food", 8);
+  ASSERT_EQ(notes.size(), 1u);
+  EXPECT_EQ(notes[0], "lunch");
+  EXPECT_TRUE(recentNotes(all, "Health", 8).empty());
+}
+
+TEST(RecentNotes, TheLimitKeepsTheMostRecent) {
+  std::vector<Expense> all;
+  for (int i = 0; i < 5; ++i) {
+    const std::string id = "000000000000000" + std::to_string(i);
+    all.push_back(made(id.c_str(), "Food", ("note" + std::to_string(i)).c_str(), 100 + i, 1000));
+  }
+  const auto notes = recentNotes(all, "Food", 2);
+  ASSERT_EQ(notes.size(), 2u);
+  EXPECT_EQ(notes[0], "note4");
+  EXPECT_EQ(notes[1], "note3");
+  EXPECT_TRUE(recentNotes(all, "Food", 0).empty());
+}
+
+TEST(RecentNotes, NoExpensesGiveNoNotes) {
+  EXPECT_TRUE(recentNotes(std::span<const Expense>{}, "Food", 8).empty());
+}

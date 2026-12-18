@@ -5,6 +5,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "Currency.h"
 #include "records/PsramAllocator.h"
@@ -66,6 +67,11 @@ std::string newExpenseLine(std::string_view id, int64_t now, int64_t amount, std
 // False for a line that isn't a valid Expense (a deleted one still parses; the log drops those).
 // `outOfMemory` is set when the line was valid but PSRAM ran out.
 bool parseExpense(std::string_view line, Expense& out, bool* outOfMemory = nullptr);
+
+// The distinct, non-empty notes of `category` (compared exactly as saved), most recent first (by Day, then by the time
+// it was saved), at most `limit`. Expenses of other Categories are ignored. `expenses` holds live Expenses only
+// (ExpenseLog::load drops deleted ones). Pure; for the Note step of the entry screen.
+std::vector<std::string> recentNotes(std::span<const Expense> expenses, std::string_view category, size_t limit);
 
 // Totals count only Expenses saved in `currency`: different currencies are never added together.
 int64_t monthTotal(std::span<const Expense> expenses, std::string_view currency = kDefaultCurrency);

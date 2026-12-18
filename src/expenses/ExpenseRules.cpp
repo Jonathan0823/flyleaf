@@ -96,6 +96,34 @@ bool parseExpense(std::string_view line, Expense& out, bool* outOfMemory) {
   return true;
 }
 
+std::vector<std::string> recentNotes(std::span<const Expense> expenses, std::string_view category, size_t limit) {
+  // One pass keeping only the best `limit` distinct notes, so a long span costs no memory of its own.
+  const auto newer = [](const Expense* a, const Expense* b) {
+    return a->day != b->day ? a->day > b->day : a->at > b->at;
+  };
+  std::vector<const Expense*> picked;
+  if (limit == 0) return {};
+  picked.reserve(limit);
+  for (const Expense& e : expenses) {
+    if (e.note.empty() || std::string_view(e.category.c_str()) != category) continue;
+    const std::string_view note(e.note.c_str());
+    auto same = std::find_if(picked.begin(), picked.end(),
+                             [note](const Expense* p) { return std::string_view(p->note.c_str()) == note; });
+    if (same != picked.end()) {
+      if (!newer(&e, *same)) continue;
+      picked.erase(same);  // re-ranked below with its newer Day / save time
+    }
+    auto at = std::find_if(picked.begin(), picked.end(), [&](const Expense* p) { return newer(&e, p); });
+    if (picked.size() >= limit && at == picked.end()) continue;
+    picked.insert(at, &e);
+    if (picked.size() > limit) picked.pop_back();
+  }
+  std::vector<std::string> notes;
+  notes.reserve(picked.size());
+  for (const Expense* p : picked) notes.emplace_back(p->note.c_str());
+  return notes;
+}
+
 int64_t monthTotal(std::span<const Expense> expenses, std::string_view currency) {
   return std::accumulate(expenses.begin(), expenses.end(), int64_t{0}, [currency](int64_t sum, const Expense& e) {
     return currencyOf(e) == currency ? sum + e.amount : sum;

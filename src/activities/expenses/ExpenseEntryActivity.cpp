@@ -13,6 +13,7 @@
 
 #include "ExpenseDayChoice.h"
 #include "MappedInputManager.h"
+#include "NotePickerActivity.h"
 #include "SelectedCurrency.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
@@ -60,6 +61,7 @@ void ExpenseEntryActivity::onEnter() {
   pageFirst = 0;
   highlightShown = !mappedInput.hasTouch();  // touch boards: hidden until a button press
   categoriesLoaded = categories.load(FocusService::now(), randomBits());
+  if (mode == Mode::Add) loadRecentExpenses();
   resetUi();
   app.on(ACTION_KEY, &ExpenseEntryActivity::onKeyEvent, this);
   app.on(ACTION_NEXT, &ExpenseEntryActivity::onNextEvent, this);
@@ -284,21 +286,76 @@ void ExpenseEntryActivity::pickCategory(int index) {
   const auto& names = categories.names();
   if (step != Step::Category || index < 0 || index >= static_cast<int>(names.size())) return;
   const std::string category(names[index].data(), names[index].size());  // a copy: the list can change
-  saveWithCategory(category);
+  // A note set under More is kept as it is; otherwise past notes of the Category open the Note step.
+  if (mode == Mode::Add && pendingNote.empty()) {
+    std::vector<std::string> notes = expenses::recentNotes(recentExpenses, category, NotePickerActivity::kMaxNotes);
+    if (!notes.empty()) {
+      openNoteStep(category, std::move(notes));
+      return;
+    }
+  }
+  saveWithCategory(category, pendingNote);
 }
 
-void ExpenseEntryActivity::saveWithCategory(std::string_view category) {
+// Reads this month's and last month's Expenses (counted from Today, also when an earlier Day is chosen under More)
+// once. Outside the render lock: it reads the card. Any failure leaves no past notes; saving is never blocked.
+void ExpenseEntryActivity::loadRecentExpenses() {
+  recentExpenses.clear();
+  const tasks::DayContext ctx = localday::contextAt(FocusService::now());
+  if (!ctx.valid) return;
+  int year = 0, month = 0, dayOfMonth = 0;
+  tasks::civilOfDay(ctx.today, year, month, dayOfMonth);
+  int previousYear = year;
+  int previousMonth = month - 1;
+  if (previousMonth < 1) {
+    previousMonth = 12;
+    --previousYear;
+  }
+  if (log.resumeMove() != expenses::ExpenseLog::Result::Ok) LOG_ERR("EXPE", "Could not finish a month move");
+  const int years[] = {year, previousYear};
+  const int months[] = {month, previousMonth};
+  for (int i = 0; i < 2; ++i) {
+    expenses::MonthExpenses loaded;
+    if (!log.load(years[i], months[i], loaded)) {
+      LOG_ERR("EXPE", "Could not read %d-%02d for past notes", years[i], months[i]);
+      recentExpenses.clear();
+      return;
+    }
+    for (expenses::Expense& e : loaded.items) {
+      if (!records::reserveOneMore(recentExpenses)) {
+        LOG_ERR("EXPE", "OOM: past notes");
+        recentExpenses.clear();
+        return;
+      }
+      recentExpenses.push_back(std::move(e));
+    }
+  }
+}
+
+void ExpenseEntryActivity::openNoteStep(const std::string& category, std::vector<std::string> notes) {
+  auto picker = makeUniqueNoThrow<NotePickerActivity>(renderer, mappedInput, category, std::move(notes));
+  if (!picker) {
+    LOG_ERR("EXPE", "OOM: note picker");
+    saveWithCategory(category, pendingNote);  // never a blocked save
+    return;
+  }
+  startActivityForResult(std::move(picker), [this, category](const ActivityResult& result) {
+    if (!result.isCancelled) saveWithCategory(category, std::get<KeyboardResult>(result.data).text);
+  });
+}
+
+void ExpenseEntryActivity::saveWithCategory(std::string_view category, const std::string& note) {
   const int64_t now = FocusService::now();
   const tasks::DayContext ctx = localday::contextAt(now);
   if (mode == Mode::EditCategory) {
     expenses::ExpenseLog::Edit change;
-    change.category = std::string(category);
+    change.category = std::string(category);  // EditCategory never shows the Note step
     finishWith(log.edit(ctx, editing, change));
     return;
   }
   const std::optional<int64_t> day = pendingDay;  // an absolute Day: log.add checks it against Today and refuses it
   const auto result =
-      log.add(ctx, entry.value(), category, pendingNote, randomBits(), day, nullptr, selectedCurrency());
+      log.add(ctx, entry.value(), category, note, randomBits(), day, nullptr, selectedCurrency());
   // The first Expense of a Day ticks the Habits linked to Expenses.
   if (result == expenses::ExpenseLog::Result::Ok) habitlinker::onExpenseSaved(day.value_or(ctx.today));
   finishWith(result);
@@ -343,7 +400,7 @@ void ExpenseEntryActivity::onCategoryNamed(const std::string& text) {
     showCategoryResult(result);
     return;
   }
-  saveWithCategory(chosen);
+  saveWithCategory(chosen, pendingNote);
 }
 
 // Long-press on a tile: Rename / Remove. Other is locked and opens nothing.

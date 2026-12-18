@@ -531,3 +531,19 @@ TEST(ExpenseLog, ACurrencyThatIsNotWellFormedIsRefused) {
   ASSERT_TRUE(log.load(2026, 9, month));
   EXPECT_TRUE(month.items.empty());
 }
+
+TEST(ExpenseLog, ADeletedExpensesNoteIsNotASuggestion) {
+  FakeRecordIo io;
+  ExpenseLog log(io);
+  ASSERT_EQ(log.add(ctxAt(kNow), 1000, "Food", "kept", 1), R::Ok);
+  ASSERT_EQ(log.add(ctxAt(kNow), 1000, "Food", "gone", 2), R::Ok);
+  MonthExpenses month;
+  ASSERT_TRUE(log.load(2026, 9, month));
+  for (const Expense& e : month.items) {
+    if (std::string(e.note.c_str()) == "gone") ASSERT_EQ(log.remove(ctxAt(kNow), e), R::Ok);
+  }
+  ASSERT_TRUE(log.load(2026, 9, month));
+  const auto notes = recentNotes(month.items, "Food", 8);
+  ASSERT_EQ(notes.size(), 1u);
+  EXPECT_EQ(notes[0], "kept");
+}
