@@ -88,6 +88,20 @@ int categoryPageStart(const int first, const int count, const int rows, const in
   return page * rows;
 }
 
+CategoryFold foldCategories(const CategoryTotals& totals, const int fit, const bool expanded) {
+  CategoryFold fold;
+  const int count = static_cast<int>(totals.size());
+  if (count == 0 || fit <= 0) return fold;
+  if (expanded || count <= fit) {
+    fold.shown = count;
+    return fold;
+  }
+  fold.shown = std::max(fit - 1, 1);
+  fold.foldedCount = count - fold.shown;
+  for (int i = fold.shown; i < count; ++i) fold.foldedAmount += totals[static_cast<size_t>(i)].amount;
+  return fold;
+}
+
 int dayBarHeight(const int64_t value, const int64_t biggest, const int maxHeight) {
   if (value <= 0 || biggest <= 0 || maxHeight <= 0) return 0;
   if (value >= biggest) return maxHeight;

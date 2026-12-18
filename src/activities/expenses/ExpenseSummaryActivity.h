@@ -16,8 +16,8 @@
 // per-day average, the biggest Day, the number of Expenses), the By Category bars and the Each Day chart (#102). It
 // opens on the month the Expenses screen shows. The month arrows, or Month - / Month + (never past this month),
 // change the month. Portrait stacks the sections; when that leaves too little height (Desk, 480 high) the cards and
-// the chart go left and the Categories right. More Categories than fit are paged: tap them, or Up / Down (wrapping),
-// the biggest first. The sums are expenses/ExpenseSummary.
+// the chart go left and the Categories right. Categories that don't fit fold into one "+N others" row (a bar, the
+// summed amount and share), so the rows always add up to the month's total; the collapsed section never pages. The sums are expenses/ExpenseSummary.
 //
 // Battery: nothing runs on a timer. The month and the one before it are read when the screen opens and when the
 // month changes (outside the render lock); a button press redraws once. Allows auto-sleep.
@@ -32,9 +32,9 @@ class ExpenseSummaryActivity final : public Activity, private UiAppHost {
   void render(RenderLock&&) override;
 
  private:
-  // One action for every touch control; the event value says which (month arrows, the Category band).
+  // One action for every touch control; the event value says which (the month arrows).
   static constexpr freeink::ui::ActionId ACTION_SUMMARY = 1;
-  enum Control : int16_t { MonthPrev = 0, MonthNext = 1, CategoryPage = 2 };
+  enum Control : int16_t { MonthPrev = 0, MonthNext = 1 };
   static void screenTrampoline(UiScreen& screen, void* user);
   static void onAction(const freeink::ui::ActionEvent& event, void* user);
   void publishControls(UiScreen& screen) const;
@@ -72,8 +72,7 @@ class ExpenseSummaryActivity final : public Activity, private UiAppHost {
   void reload(int targetYear, int targetMonth);
   void showMessage(StrId message);
   void moveMonth(int delta);
-  void movePage(int delta);  // the Categories shown, wrapping round
-  int categoryRows(const Layout& l) const;
+  int categoryFit(const Layout& l) const;  // Category rows that fit (a fold row included)
 
   // The display text of the cards, formatted when the month loads so a repaint allocates nothing.
   struct CardText {
@@ -88,7 +87,9 @@ class ExpenseSummaryActivity final : public Activity, private UiAppHost {
   int year;
   int month;
   CardText cardText[4];
-  int firstCategory = 0;  // first Category of the page shown
+  expenses::CategoryFold fold;  // the Categories drawn and the ones folded into "+N others", set when the month loads
+  char foldName[24] = {};       // "+5 others"
+  char foldLabel[32] = {};      // "230k  12%"
   int expenseCount = 0;
   int64_t lastMonthTotal = 0;
   bool loadFailed = false;

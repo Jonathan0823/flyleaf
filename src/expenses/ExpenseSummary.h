@@ -56,6 +56,19 @@ int categoryPageRows(int count, int fit);
 // `count`, in amount order), wrapping round at both ends; 0 when there is nothing to page.
 int categoryPageStart(int first, int count, int rows, int delta);
 
+// What collapsed By Category draws when only `fit` rows fit: the biggest `shown` Categories as rows and, when
+// some are left, one more row for the `foldedCount` others summing to `foldedAmount`. Shown rows plus the fold
+// always equal the month's total.
+struct CategoryFold {
+  int shown = 0;
+  int foldedCount = 0;
+  int64_t foldedAmount = 0;
+};
+
+// Everything fits (count <= fit) or `expanded`: all shown, nothing folded. Otherwise `fit - 1` rows (at least 1)
+// are shown and the rest fold. An empty month or a `fit` of 0 shows and folds nothing.
+CategoryFold foldCategories(const CategoryTotals& totals, int fit, bool expanded);
+
 // Height in pixels of a bar on the Each Day chart (#102): `value` on a scale whose tallest bar (`biggest`) is
 // `maxHeight` tall. Rounded down, never above maxHeight; 0 for no spend or an empty scale (no divide by zero).
 // The average line uses the same scale.

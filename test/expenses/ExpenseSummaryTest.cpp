@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <type_traits>
@@ -154,6 +155,101 @@ TEST(CategoryPages, PagesWrapAtBothEnds) {
   EXPECT_EQ(categoryPageStart(5, 12, 5, -1), 0);
   EXPECT_EQ(categoryPageStart(0, 4, 5, 1), 0);  // one page: nothing to move
   EXPECT_EQ(categoryPageStart(0, 0, 5, 1), 0);
+}
+
+namespace {
+// n Categories "C0".. with amounts n*10, (n-1)*10, ... 10 (biggest first).
+CategoryTotals manyCategories(int n) {
+  CategoryTotals totals;
+  for (int i = 0; i < n; ++i) {
+    CategoryTotal c;
+    std::snprintf(c.name, sizeof(c.name), "C%d", i);
+    c.amount = static_cast<int64_t>(n - i) * 10;
+    totals.push_back(c);
+  }
+  return totals;
+}
+
+int64_t sumOf(const CategoryTotals& totals) {
+  int64_t sum = 0;
+  for (const CategoryTotal& c : totals) sum += c.amount;
+  return sum;
+}
+
+int64_t shownAndFolded(const CategoryTotals& totals, const CategoryFold& fold) {
+  int64_t sum = fold.foldedAmount;
+  for (int i = 0; i < fold.shown; ++i) sum += totals[static_cast<size_t>(i)].amount;
+  return sum;
+}
+}  // namespace
+
+TEST(FoldCategories, AllFitFoldsNothing) {
+  const CategoryTotals totals = manyCategories(5);
+  for (const int fit : {5, 6, 20}) {
+    const CategoryFold fold = foldCategories(totals, fit, false);
+    EXPECT_EQ(fold.shown, 5);
+    EXPECT_EQ(fold.foldedCount, 0);
+    EXPECT_EQ(fold.foldedAmount, 0);
+  }
+}
+
+TEST(FoldCategories, OverflowFoldsTheTailAndKeepsTheTotal) {
+  const CategoryTotals totals = manyCategories(12);
+  const CategoryFold fold = foldCategories(totals, 6, false);
+  EXPECT_EQ(fold.shown, 5);  // the last row is the fold
+  EXPECT_EQ(fold.foldedCount, 7);
+  EXPECT_EQ(fold.foldedAmount, 70 + 60 + 50 + 40 + 30 + 20 + 10);
+  EXPECT_EQ(shownAndFolded(totals, fold), sumOf(totals));
+}
+
+TEST(FoldCategories, OneOverTheFitFoldsTwo) {
+  const CategoryTotals totals = manyCategories(6);
+  const CategoryFold fold = foldCategories(totals, 5, false);
+  EXPECT_EQ(fold.shown, 4);
+  EXPECT_EQ(fold.foldedCount, 2);
+  EXPECT_EQ(shownAndFolded(totals, fold), sumOf(totals));
+}
+
+TEST(FoldCategories, FitOfOneShowsTheBiggestAndFoldsTheRest) {
+  const CategoryTotals totals = manyCategories(4);
+  const CategoryFold fold = foldCategories(totals, 1, false);
+  EXPECT_EQ(fold.shown, 1);
+  EXPECT_EQ(fold.foldedCount, 3);
+  EXPECT_EQ(shownAndFolded(totals, fold), sumOf(totals));
+}
+
+TEST(FoldCategories, FitOfZeroShowsAndFoldsNothing) {
+  const CategoryFold fold = foldCategories(manyCategories(4), 0, false);
+  EXPECT_EQ(fold.shown, 0);
+  EXPECT_EQ(fold.foldedCount, 0);
+  EXPECT_EQ(fold.foldedAmount, 0);
+}
+
+TEST(FoldCategories, EmptyMonthShowsAndFoldsNothing) {
+  const CategoryTotals none;
+  const CategoryFold fold = foldCategories(none, 6, false);
+  EXPECT_EQ(fold.shown, 0);
+  EXPECT_EQ(fold.foldedCount, 0);
+  EXPECT_EQ(fold.foldedAmount, 0);
+}
+
+TEST(FoldCategories, SingleCategoryIsNeverFolded) {
+  const CategoryTotals totals = manyCategories(1);
+  for (const int fit : {1, 2, 6}) {
+    const CategoryFold fold = foldCategories(totals, fit, false);
+    EXPECT_EQ(fold.shown, 1);
+    EXPECT_EQ(fold.foldedCount, 0);
+  }
+}
+
+TEST(FoldCategories, ExpandedNeverFolds) {
+  const CategoryTotals totals = manyCategories(12);
+  for (const int fit : {1, 6, 12, 20}) {
+    const CategoryFold fold = foldCategories(totals, fit, true);
+    EXPECT_EQ(fold.shown, 12);
+    EXPECT_EQ(fold.foldedCount, 0);
+    EXPECT_EQ(fold.foldedAmount, 0);
+  }
 }
 
 TEST(PercentOfLast, HugeRatioStaysWide) {
