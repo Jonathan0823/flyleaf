@@ -43,10 +43,7 @@ void WeekStartPickerActivity::activateIndex(const int index) {
 }
 
 void WeekStartPickerActivity::onBackButton() {
-  ActivityResult cancelled;
-  cancelled.isCancelled = true;
-  setResult(std::move(cancelled));
-  finish();
+  finishCancelled();
 }
 
 void WeekStartPickerActivity::buildScreen(UiScreen& screen) {
