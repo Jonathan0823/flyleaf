@@ -299,9 +299,8 @@ void ExpenseEntryActivity::pickCategory(int index) {
 }
 
 void ExpenseEntryActivity::openNoteStep(const std::string& category, std::vector<std::string> notes) {
-  auto picker = makeUniqueNoThrow<NotePickerActivity>(renderer, mappedInput, category, std::move(notes));
+  auto picker = NotePickerActivity::create(renderer, mappedInput, category, std::move(notes));
   if (!picker) {
-    LOG_ERR("EXPE", "OOM: note picker");
     saveWithCategory(category, pendingNote);  // never a blocked save
     return;
   }
@@ -554,11 +553,10 @@ void ExpenseEntryActivity::openMore() {
 // The note picker with no past notes (the Category is not known yet): Type... seeded with the note kept so far, and
 // "Clear note" only when one is kept. The result replaces the kept note; Back keeps it.
 void ExpenseEntryActivity::askNote() {
-  auto picker = makeUniqueNoThrow<NotePickerActivity>(
+  auto picker = NotePickerActivity::create(
       renderer, mappedInput, tr(STR_EXPENSES_NOTE), std::vector<std::string>{},
       pendingNote.empty() ? std::nullopt : std::optional<StrId>(StrId::STR_EXPENSES_CLEAR_NOTE), pendingNote);
   if (!picker) {
-    LOG_ERR("EXPE", "OOM: note picker");
     showMessage(StrId::STR_EXPENSES_NO_MEMORY);
     return;
   }
@@ -674,23 +672,27 @@ void ExpenseEntryActivity::buildScreen(UiScreen& screen) {
     if (highlightShown && highlight == addIndex()) footerActions[footerCount].state |= fui::StateSelected;
     ++footerCount;
     screen.footer(footerActions, footerCount, fui::LayoutAnchor::Bottom);  // halves of one row; alone, full width
-    if (page.paged) {  // "< 1/2 >" stacks above the footer
+    if (page.paged) {  // "‹ 1/2 ›" stacks above the footer
       const int pages = expenses::pageCount(tiles, kTilesPerPage);
       const int current = page.first / kTilesPerPage;
       snprintf(pageLabel, sizeof(pageLabel), "%d/%d", current + 1, pages);
       pageActions[0] = fui::FooterAction{};
-      pageActions[0].label = "<";
+      pageActions[0].label = "\xE2\x80\xB9";  // U+2039
       pageActions[0].action = ACTION_PAGE;
       pageActions[0].value = -1;
       pageActions[0].enabled = current > 0;
       pageActions[1] = fui::FooterAction{};
       pageActions[1].label = pageLabel;  // passive: no action, plain text
       pageActions[2] = fui::FooterAction{};
-      pageActions[2].label = ">";
+      pageActions[2].label = "\xE2\x80\xBA";  // U+203A
       pageActions[2].action = ACTION_PAGE;
       pageActions[2].value = 1;
       pageActions[2].enabled = current + 1 < pages;
-      screen.footer(pageActions, 3, fui::LayoutAnchor::Bottom);
+      fui::FooterProps pageFooter;
+      pageFooter.actions = pageActions;
+      pageFooter.count = 3;
+      pageFooter.passiveText.align = fui::TextAlign::Center;  // the position sits between the arrows
+      screen.footer(pageFooter, fui::LayoutAnchor::Bottom);
     }
     // Every page is as tall as a full one, so the tiles do not change size from page to page.
     rows = (std::min(tiles, kTilesPerPage) + kGridColumns - 1) / kGridColumns;

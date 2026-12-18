@@ -687,16 +687,20 @@ void ExpensesActivity::showResult(expenses::ExpenseLog::Result result) {
   }
 }
 
-std::string ExpensesActivity::noteOf(const expenses::Expense& expense) const {
+const expenses::Expense* ExpensesActivity::findExpense(const expenses::Expense& expense) const {
   const auto it = std::find_if(month.items.begin(), month.items.end(),
                                [&](const expenses::Expense& e) { return std::string_view(e.id) == expense.id; });
-  return it == month.items.end() ? std::string() : std::string(it->note.data(), it->note.size());
+  return it == month.items.end() ? nullptr : &*it;
+}
+
+std::string ExpensesActivity::noteOf(const expenses::Expense& expense) const {
+  const expenses::Expense* found = findExpense(expense);
+  return found ? std::string(found->note.data(), found->note.size()) : std::string();
 }
 
 std::string ExpensesActivity::categoryOf(const expenses::Expense& expense) const {
-  const auto it = std::find_if(month.items.begin(), month.items.end(),
-                               [&](const expenses::Expense& e) { return std::string_view(e.id) == expense.id; });
-  return it == month.items.end() ? std::string() : std::string(it->category.data(), it->category.size());
+  const expenses::Expense* found = findExpense(expense);
+  return found ? std::string(found->category.data(), found->category.size()) : std::string();
 }
 
 void ExpensesActivity::showExpenseMenu(const expenses::Expense& expense, const std::string& title) {
@@ -762,11 +766,10 @@ void ExpensesActivity::askNote(const expenses::Expense& expense) {
   expenses::MonthExpenses::List recent;
   std::vector<std::string> notes;
   if (loadRecentExpenses(log, recent)) notes = expenses::recentNotes(recent, category, NotePickerActivity::kMaxNotes);
-  auto picker = makeUniqueNoThrow<NotePickerActivity>(
+  auto picker = NotePickerActivity::create(
       renderer, mappedInput, category.empty() ? std::string(tr(STR_EXPENSES_NOTE)) : category, std::move(notes),
       current.empty() ? std::nullopt : std::optional<StrId>(StrId::STR_EXPENSES_CLEAR_NOTE), current);
   if (!picker) {
-    LOG_ERR("EXPE", "OOM: note picker");
     showMessage(StrId::STR_EXPENSES_NO_MEMORY);
     return;
   }

@@ -3,11 +3,13 @@
 #include <FreeInkUI.h>
 #include <I18n.h>
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "activities/Activity.h"
+#include "components/OptionPopup.h"
 #include "components/UiAppHost.h"
 
 // Picking a note for an Expense without typing (#246, #247). Past notes show as tiles in 2 columns (each cut with "..." to
@@ -26,6 +28,12 @@ class NotePickerActivity final : public Activity, private UiAppHost {
                      std::vector<std::string> notes,
                      std::optional<StrId> noneLabel = StrId::STR_EXPENSES_SAVE_NO_NOTE,
                      std::string typedSeed = std::string());
+
+  // The one place a picker is built: null (logged) when memory is short, for the caller to handle its own way.
+  static std::unique_ptr<NotePickerActivity> create(GfxRenderer& renderer, MappedInputManager& mappedInput,
+                                                    std::string title, std::vector<std::string> notes,
+                                                    std::optional<StrId> noneLabel = StrId::STR_EXPENSES_SAVE_NO_NOTE,
+                                                    std::string typedSeed = std::string());
 
   bool allowsLongIdleSleep() const override { return true; }
   void closeTouchRouting() override { closeRouting(); }
@@ -63,6 +71,7 @@ class NotePickerActivity final : public Activity, private UiAppHost {
   std::vector<std::string> notes;
   std::optional<StrId> noneLabel;
   std::string typedSeed;
+  OptionPopup optionPopup;
   int highlight = 0;
   bool highlightShown = true;  // touch boards: hidden until a button press, as on the entry screen
   freeink::ui::FooterAction footerActions[2];
