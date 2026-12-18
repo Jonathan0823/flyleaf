@@ -476,14 +476,14 @@ setting reads as rupiah and would show wrongly.
 
 ## Expense Categories API
 
-One route, `/api/expense-categories`. The Categories are the picker list the device offers (at most 12, so its grid
-fits 3x4). **Other** is always there, always last, and can't be renamed or deleted. Renaming or deleting a Category
+One route, `/api/expense-categories`. The Categories are the picker list the device offers (at most 24, paged 12 at a time
+on the device). **Other** is always there, always last, and can't be renamed or deleted. Renaming or deleting a Category
 never changes past Expenses: they keep the name they were saved with. Every call needs the device clock.
 
 Every success answers with the whole list, in picker order:
 
 ```json
-{"max":12,"categories":[{"id":"01KB2M9Q3X7A4F2H","name":"Food","locked":false},{"id":"...","name":"Other","locked":true}]}
+{"max":24,"categories":[{"id":"01KB2M9Q3X7A4F2H","name":"Food","locked":false},{"id":"...","name":"Other","locked":true}]}
 ```
 
 | Call | Body | Answers |
@@ -501,7 +501,7 @@ Every success answers with the whole list, in picker order:
 | 400 | `bad_name`, `duplicate_name`, `bad_order`, `bad_json`, `missing_id` | Bad or duplicate name, a reorder that is not a permutation, a bad body |
 | 403 | `other_locked`, `newer_schema` | Rename or delete of Other; a Category written by newer firmware |
 | 404 | `not_found` | No such Category |
-| 409 | `cat_cap`, `no_clock` | 12 Categories already; the clock is not set |
+| 409 | `cat_cap`, `no_clock` | 24 Categories already; the clock is not set |
 ## Font Management API
 
 ### `GET /api/fonts`

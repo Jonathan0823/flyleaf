@@ -39,7 +39,7 @@ TEST(CategoryApi, ListsTheSeedWithOtherLocked) {
   Fixture f;
   const auto r = api::listCategories(f.list);
   EXPECT_EQ(r.status, 200);
-  EXPECT_TRUE(has(r.body, "\"max\":12"));
+  EXPECT_TRUE(has(r.body, "\"max\":24"));
   EXPECT_TRUE(has(r.body, "\"name\":\"Food\",\"locked\":false"));
   EXPECT_TRUE(has(r.body, "\"name\":\"Other\",\"locked\":true}]}"));
 }
@@ -66,9 +66,9 @@ TEST(CategoryApi, BadAndDuplicateNamesAreA400) {
   EXPECT_EQ(f.list.names().size(), 7u);
 }
 
-TEST(CategoryApi, TheCapOfTwelveIsRefused) {
+TEST(CategoryApi, TheCapOfTwentyFourIsRefused) {
   Fixture f;
-  for (int i = 0; i < 5; ++i) {
+  for (int i = 0; i < 17; ++i) {  // 7 seeded + 17 = 24
     EXPECT_EQ(api::addCategory(f.list, "{\"name\":\"Extra" + std::to_string(i) + "\"}", kNow, 1000 + i).status, 201);
   }
   const auto r = api::addCategory(f.list, "{\"name\":\"Nope\"}", kNow, 99);
