@@ -26,6 +26,7 @@
 #include "fontIds.h"
 #include "home/FlyleafHomeIcons.h"
 #include "util/BookProgress.h"
+#include "util/ClockText.h"
 #include "util/WallClock.h"
 
 namespace fui = freeink::ui;
@@ -260,6 +261,8 @@ Inputs FlyleafHomeUi::gatherInputs(const bool charging) const {
     in.time.day = local.tm_mday;
     in.time.weekday = local.tm_wday;
     in.time.use12h = SETTINGS.clockFormat == 1;
+    in.time.am = tr(STR_CLOCK_AM);
+    in.time.pm = tr(STR_CLOCK_PM);
   }
   // The Pomodoro keeps the trusted clock, like the Pomodoro screen.
   const int64_t now = FocusService::now();
@@ -654,11 +657,8 @@ void FlyleafHomeUi::drawDesk(UiScreen& screen, const Box& area, const Action sel
     textFitted(renderer, NOTOSANS_18_FONT_ID, l.left, l.weekdayBaseline, weekdayName(drawn.clock.weekday), leftWidth,
                EpdFontFamily::ITALIC);
     char date[48];
-    if (drawn.clock.year > 0) {
-      snprintf(date, sizeof(date), "%d %s %d", drawn.clock.day, monthName(drawn.clock.month), drawn.clock.year);
-    } else {
-      snprintf(date, sizeof(date), "%d %s", drawn.clock.day, monthName(drawn.clock.month));
-    }
+    clocktext::formatDeskDate(date, sizeof(date), tr(STR_DESK_DATE_FORMAT), tr(STR_DESK_DATE_FORMAT_YEAR),
+                              drawn.clock.day, monthName(drawn.clock.month), drawn.clock.year);
     flyleafstyle::fitInPlace(renderer, SMALL_FONT_ID, EpdFontFamily::REGULAR, date, sizeof(date), leftWidth);
     textAt(renderer, SMALL_FONT_ID, l.left, l.dateBaseline, date);
   }
