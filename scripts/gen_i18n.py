@@ -120,6 +120,16 @@ def parse_yaml_file(filepath: str) -> Dict[str, str]:
 # ---------------------------------------------------------------------------
 
 
+def find_missing_keys(english: Dict[str, str], lang: Dict[str, str]) -> List[str]:
+    """STR_* keys English defines that *lang* lacks or leaves blank, in English order."""
+    return [k for k in english if not k.startswith("_") and not lang.get(k, "").strip()]
+
+
+def find_extra_keys(english: Dict[str, str], lang: Dict[str, str]) -> List[str]:
+    """STR_* keys in *lang* that English does not define."""
+    return [k for k in lang if not k.startswith("_") and k not in english]
+
+
 def load_translations(
     translations_dir: str,
     verbose: bool = False,
@@ -222,6 +232,11 @@ def load_translations(
             raise ValueError(f"Invalid C++ identifier in English file: '{key}'")
 
     # Build translations dict, filling missing keys from English
+    missing_by_file = {
+        fname: set(find_missing_keys(english_data, parsed[fname]))
+        for fname in ordered_files
+        if fname != english_file
+    }
     inherited_sets: List[Set[str]] = [set() for _ in ordered_files]
     translations: Dict[str, List[str]] = {}
     for key in string_keys:
@@ -229,7 +244,7 @@ def load_translations(
         for lang_idx, fname in enumerate(ordered_files):
             data = parsed[fname]
             value = data.get(key, "")
-            if not value.strip() and fname != english_file:
+            if key in missing_by_file.get(fname, ()):
                 value = english_data[key]
                 inherited_sets[lang_idx].add(key)
                 if verbose:
@@ -244,7 +259,7 @@ def load_translations(
         if fname == english_file:
             continue
         data = parsed[fname]
-        extra = [k for k in data if not k.startswith("_") and k not in english_data]
+        extra = find_extra_keys(english_data, data)
         if extra:
             lang_code = data.get("_language_code", fname)
             if verbose:
