@@ -20,6 +20,7 @@
 #include "components/MonthNavRow.h"
 #include "components/UITheme.h"
 #include "day/Day.h"
+#include "expenses/CategoryLabels.h"
 #include "expenses/ExpensePaging.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
@@ -412,8 +413,8 @@ void ExpenseSummaryActivity::drawCategories(const Layout& l) const {
   // between 22% and 40% of the section.
   int widestName = 0;
   for (int i = 0; i < shown; ++i) {
-    const char* name = categories[static_cast<size_t>(first + i)].name;
-    widestName = std::max(widestName, renderer.getTextWidth(UI_10_FONT_ID, name, EpdFontFamily::REGULAR));
+    const std::string name = expenses::displayCategory(categories[static_cast<size_t>(first + i)].name);
+    widestName = std::max(widestName, renderer.getTextWidth(UI_10_FONT_ID, name.c_str(), EpdFontFamily::REGULAR));
   }
   if (!l.paged && fold.foldedCount > 0) {
     widestName = std::max(widestName, renderer.getTextWidth(UI_10_FONT_ID, foldName, EpdFontFamily::REGULAR));
@@ -445,7 +446,7 @@ void ExpenseSummaryActivity::drawCategories(const Layout& l) const {
   };
   for (int i = 0; i < shown; ++i) {
     const expenses::CategoryTotal& c = categories[static_cast<size_t>(first + i)];
-    drawRow(i, c.name, c.amount, c.label);
+    drawRow(i, expenses::displayCategory(c.name).c_str(), c.amount, c.label);
   }
   if (l.paged) {
     // The position line: "1/2", a tap on it turns the page.

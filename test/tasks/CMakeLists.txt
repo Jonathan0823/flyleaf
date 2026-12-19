@@ -4,11 +4,13 @@ add_executable(TasksTest
   TaskListTest.cpp
   TaskApiTest.cpp
   DueDateFormatTest.cpp
+  ClockTextTest.cpp
   PlannerStatsTest.cpp
   TaskLedgerTest.cpp
   TaskTickNoticeTest.cpp
   ${REPO_ROOT}/src/tasks/TaskApi.cpp
   ${REPO_ROOT}/src/tasks/DueDateFormat.cpp
+  ${REPO_ROOT}/src/util/ClockText.cpp
   ${REPO_ROOT}/src/tasks/PlannerStats.cpp
   ${REPO_ROOT}/src/tasks/TaskLedger.cpp
   ${REPO_ROOT}/src/tasks/TaskTickNotice.cpp

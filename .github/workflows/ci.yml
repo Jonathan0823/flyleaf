@@ -208,6 +208,9 @@ jobs:
       - name: Artwork encoder tests (Node)
         run: node --test test/artwork_encoder/*.test.js
 
+      - name: Translation key checker tests (Python)
+        run: python3 test/test_translation_keys.py
+
       - name: Install build tools
         run: |
           sudo apt-get update

@@ -100,9 +100,7 @@ std::string categoriesJson(const CategoryList& list) {
     if (i != 0) out += ',';
     const std::string_view name(names[i].data(), names[i].size());
     records::LineWriter w;
-    w.str("id", std::string_view(ids[i].data(), ids[i].size()))
-        .str("name", name)
-        .boolean("locked", name == kOtherCategory);
+    w.str("id", std::string_view(ids[i].data(), ids[i].size())).str("name", name).boolean("locked", list.isOther(i));
     out += w.finish();
   }
   out += "]}";

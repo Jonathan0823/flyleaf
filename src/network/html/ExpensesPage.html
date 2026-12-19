@@ -158,6 +158,12 @@
     var curFmt = { code: 'IDR', symbol: 'Rp', after: false, space: true, thousands: '.', decimal: ',', decimals: 0 };  // the device's selected currency, replaced by each list GET
     var pickYear = 0;
     var categories = [];
+    // Other is stored as "Other" but the device names it in its language: the locked Category's name.
+    function catLabel(stored) {
+      if (stored !== 'Other') return stored;
+      for (var i = 0; i < categories.length; i++) if (categories[i].locked) return categories[i].name;
+      return stored;
+    }
     var editing = null;    // the Expense the sheet is changing, or null when it adds one
     var openRow = '';      // id of the ledger row whose actions show
 
@@ -328,10 +334,10 @@
       var box = $('e-cats');
       if (!s.cats.length) { box.innerHTML = ''; return; }
       box.innerHTML = '<div class="xp-stack" role="img" aria-label="Spending by Category">' + s.cats.map(function (c, i) {
-        return '<span title="' + esc(c.name) + '" style="width:' + (c.amount * 100) / s.total + '%;background:' + shade(i) + '"></span>';
+        return '<span title="' + esc(catLabel(c.name)) + '" style="width:' + (c.amount * 100) / s.total + '%;background:' + shade(i) + '"></span>';
       }).join('') + '</div><div class="xp-legend">' + s.cats.map(function (c, i) {
         var rep = i >= SHADES.length;
-        return '<div><span class="sw' + (rep ? ' rep' : '') + '" style="background:' + shade(i) + '"></span>' + esc(c.name) + (rep ? '<sup title="Pattern repeats, paler">2</sup>' : '') +
+        return '<div><span class="sw' + (rep ? ' rep' : '') + '" style="background:' + shade(i) + '"></span>' + esc(catLabel(c.name)) + (rep ? '<sup title="Pattern repeats, paler">2</sup>' : '') +
           '<span class="r num">' + shortAmount(c.amount, curFmt.decimals) + ' · ' + c.share + '%</span></div>';
       }).join('') + '</div>';
     }
@@ -375,7 +381,7 @@
       var row = el('button', 'ledger-row');
       row.type = 'button';
       row.setAttribute('aria-expanded', openRow === x.id ? 'true' : 'false');
-      row.appendChild(el('span', 'ledger-cat', x.cat));
+      row.appendChild(el('span', 'ledger-cat', catLabel(x.cat)));
       row.appendChild(el('span', 'ledger-note', x.note || '—'));
       row.appendChild(el('b', 'num', fmtAmount(x.amount, fmtOf(x))));
       var acts = el('div', 'ledger-acts');
@@ -484,10 +490,11 @@
     var sheet = $('e-sheet');
     function sheetSay(text) { var s = $('e-sheet-status'); s.textContent = text || ''; s.className = 'ledger-status' + (text ? ' error' : ''); }
     function fillCategoryOptions(selected) {
-      var sel = $('e-cat'), names = categories.map(function (c) { return c.name; });
-      if (selected && names.indexOf(selected) < 0) names.unshift(selected);  // a past Category that was renamed or deleted
+      // The value is what Expenses store: "Other" for the locked Category, whatever name it is shown under.
+      var sel = $('e-cat'), opts = categories.map(function (c) { return { value: c.locked ? 'Other' : c.name, text: c.name }; });
+      if (selected && !opts.some(function (o) { return o.value === selected; })) opts.unshift({ value: selected, text: selected });  // a past Category that was renamed or deleted
       sel.textContent = '';
-      names.forEach(function (n) { var o = el('option', '', n); o.value = n; sel.appendChild(o); });
+      opts.forEach(function (n) { var o = el('option', '', n.text); o.value = n.value; sel.appendChild(o); });
       if (selected) sel.value = selected;
     }
     var editMonth = '';   // the month the edited Expense came from
@@ -649,7 +656,7 @@
       });
     };
 
-    load().then(loadCats);  // one request at a time: the month first, then the Categories
+    loadCats().then(load);  // one request at a time: the Categories first, so the ledger shows Other under its name
   })();
 </script>
 </body>
