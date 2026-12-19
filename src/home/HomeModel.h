@@ -92,11 +92,11 @@ struct Inputs {
 
 struct ClockView {
   bool known = false;
-  char digits[6] = "--:--";  // "10:42"; 12-hour mode drops the leading zero: "9:05"
-  char suffix[clocktext::kClockTextBytes] = ""; // "AM" / "PM" (translated) in 12-hour mode, else empty
-  int minuteOfDay = -1;      // changes once a minute; the redraw trigger
-  int weekday = -1;          // 0 = Sunday, -1 unknown
-  int month = 0;             // 1..12, 0 unknown
+  char digits[6] = "--:--";                      // "10:42"; 12-hour mode drops the leading zero: "9:05"
+  char suffix[clocktext::kClockTextBytes] = "";  // "AM" / "PM" (translated) in 12-hour mode, else empty
+  int minuteOfDay = -1;                          // changes once a minute; the redraw trigger
+  int weekday = -1;                              // 0 = Sunday, -1 unknown
+  int month = 0;                                 // 1..12, 0 unknown
   int day = 0;
   int year = 0;  // full year, 0 unknown
 };

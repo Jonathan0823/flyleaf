@@ -306,7 +306,7 @@ void ExpenseEntryActivity::pickCategory(int index) {
 void ExpenseEntryActivity::openNoteStep(std::string category, const expenses::RecentNotes& notes) {
   // The picker copies the title into its own buffer, and the callback captures only `this`, so nothing here allocates
   // past the null-checked create.
-  auto picker = NotePickerActivity::create(renderer, mappedInput, category, notes);
+  auto picker = NotePickerActivity::create(renderer, mappedInput, expenses::displayCategory(category), notes);
   if (!picker) {
     saveWithCategory(category, pendingNote);  // never a blocked save
     return;

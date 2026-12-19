@@ -24,6 +24,7 @@
 #include "components/MonthNavRow.h"
 #include "components/UITheme.h"
 #include "day/Day.h"
+#include "expenses/CategoryLabels.h"
 #include "expenses/ExpensePaging.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
@@ -459,7 +460,7 @@ void ExpensesActivity::openRow(const int n) {
   const expenses::Expense* row = nthOfDay(n);
   if (row == nullptr) return;
   const std::string title = expenses::formatAmount(row->amount, expenses::currencyOf(*row)) + "  " +
-                            std::string(row->category.data(), row->category.size());
+                            expenses::displayCategory(std::string_view(row->category.data(), row->category.size()));
   showExpenseMenu(expenses::withoutText(*row), title);  // a copy: the menu outlives a reload
 }
 
@@ -767,7 +768,8 @@ void ExpensesActivity::askNote(const expenses::Expense& expense) {
   expenses::RecentNotes notes;
   if (loadRecentExpenses(log, recent)) notes = expenses::recentNotes(recent, category, NotePickerActivity::kMaxNotes);
   auto picker = NotePickerActivity::create(
-      renderer, mappedInput, category.empty() ? std::string(tr(STR_EXPENSES_NOTE)) : category, notes,
+      renderer, mappedInput,
+      category.empty() ? std::string(tr(STR_EXPENSES_NOTE)) : expenses::displayCategory(category), notes,
       current.empty() ? std::nullopt : std::optional<StrId>(StrId::STR_EXPENSES_CLEAR_NOTE), current);
   if (!picker) {
     showMessage(StrId::STR_EXPENSES_NO_MEMORY);
@@ -1044,8 +1046,8 @@ void ExpensesActivity::buildScreen(UiScreen& screen) {
         char label[96];
         char fittedLabel[96];
         expenses::formatAmount(amountText, e->amount, expenses::currencyOf(*e));
-        snprintf(label, sizeof(label), "%s  %.*s", amountText, static_cast<int>(e->category.size()),
-                 e->category.data());
+        snprintf(label, sizeof(label), "%s  %s", amountText,
+                 expenses::displayCategory(std::string_view(e->category.data(), e->category.size())).c_str());
         flyleafstyle::fitInto(renderer, UI_10_FONT_ID, EpdFontFamily::REGULAR, label, l.listW, fittedLabel,
                               sizeof(fittedLabel));
         renderer.drawText(UI_10_FONT_ID, l.listX, rowY + 2, fittedLabel, true, EpdFontFamily::REGULAR);
