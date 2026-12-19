@@ -132,7 +132,7 @@ registry refreshes.
 
 On devices with external RAM enabled in CrossPoint, you can use TTF/OTF/TTC
 fonts directly.
-Copy them into `/fonts/` or `/.fonts/` on the SD card. The Fonts page and
+Copy them into `/fonts/` on the SD card (the hidden `/.fonts/` also works). The Fonts page and
 `/api/fonts/upload` accept `.ttf` and `.otf` files but not `.ttc`. See the
 [SD card font guide](./sd-card-fonts.md) for the direct font folder layout.
 To remove a loose direct font, delete its file from the SD card. The Fonts page
@@ -165,7 +165,7 @@ Endpoint details are documented in [webserver-endpoints.md](./webserver-endpoint
 1. Use **Create Hotspot** when no trusted network is available.
 2. Prefer `flyleaf.local` when available, but keep the displayed IP address as a fallback.
 3. Move closer to the router if upload progress stalls in Join Network mode.
-4. Upload custom fonts through the Fonts page or copy them to `/.fonts/` or `/fonts/` on the SD card.
+4. Upload custom fonts through the Fonts page, or upload or copy them into `/fonts/`. A font in any other folder doesn't appear in the font lists.
 5. Exit File Transfer mode when finished to conserve battery.
 
 ## Related Documentation
