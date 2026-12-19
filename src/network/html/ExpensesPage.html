@@ -490,10 +490,11 @@
     var sheet = $('e-sheet');
     function sheetSay(text) { var s = $('e-sheet-status'); s.textContent = text || ''; s.className = 'ledger-status' + (text ? ' error' : ''); }
     function fillCategoryOptions(selected) {
-      var sel = $('e-cat'), names = categories.map(function (c) { return c.name; });
-      if (selected && names.indexOf(selected) < 0) names.unshift(selected);  // a past Category that was renamed or deleted
+      // The value is what Expenses store: "Other" for the locked Category, whatever name it is shown under.
+      var sel = $('e-cat'), opts = categories.map(function (c) { return { value: c.locked ? 'Other' : c.name, text: c.name }; });
+      if (selected && !opts.some(function (o) { return o.value === selected; })) opts.unshift({ value: selected, text: selected });  // a past Category that was renamed or deleted
       sel.textContent = '';
-      names.forEach(function (n) { var o = el('option', '', n); o.value = n; sel.appendChild(o); });
+      opts.forEach(function (n) { var o = el('option', '', n.text); o.value = n.value; sel.appendChild(o); });
       if (selected) sel.value = selected;
     }
     var editMonth = '';   // the month the edited Expense came from
@@ -507,7 +508,7 @@
       setLimits();
       $('e-sheet-title').textContent = x ? 'Edit Expense' : 'Add an Expense';
       $('e-save').textContent = x ? 'Save' : 'Add';
-      fillCategoryOptions(x ? catLabel(x.cat) : '');
+      fillCategoryOptions(x ? x.cat : '');
       var f = x ? fmtOf(x) : curFmt;  // an Expense keeps the currency it was saved in; a new one uses the selected currency
       $('e-amount').inputMode = f.decimals ? 'decimal' : 'numeric';
       $('e-amount').placeholder = 'Amount (' + f.symbol + ')';
@@ -543,7 +544,7 @@
         method = 'PUT'; query = '?id=' + encodeURIComponent(x.id) + '&month=' + from;
         body = { u: nowSecs() };
         if (n !== x.amount) body.amount = n;
-        if (cat !== catLabel(x.cat)) body.cat = cat;
+        if (cat !== x.cat) body.cat = cat;
         if (note !== x.note) body.note = note;
         if (day && day !== x.day) body.day = day;
         if (Object.keys(body).length === 1) { sheet.close(); return; }
@@ -655,7 +656,7 @@
       });
     };
 
-    load().then(loadCats);  // one request at a time: the month first, then the Categories
+    loadCats().then(load);  // one request at a time: the Categories first, so the ledger shows Other under its name
   })();
 </script>
 </body>
