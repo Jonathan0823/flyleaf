@@ -19,6 +19,7 @@
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "day/Day.h"
+#include "expenses/CategoryLabels.h"
 #include "focus/FocusService.h"
 #include "fontIds.h"
 #include "habits/HabitLinker.h"
@@ -61,6 +62,7 @@ void ExpenseEntryActivity::onEnter() {
   highlight = 0;
   pageFirst = 0;
   highlightShown = !mappedInput.hasTouch();  // touch boards: hidden until a button press
+  expenses::applyCategoryLabels(categories);
   categoriesLoaded = categories.load(FocusService::now(), randomBits());
   if (mode == Mode::Add) ::loadRecentExpenses(log, recentExpenses);  // off the render lock; none on failure
   resetUi();
@@ -286,7 +288,10 @@ void ExpenseEntryActivity::goBack() {
 void ExpenseEntryActivity::pickCategory(int index) {
   const auto& names = categories.names();
   if (step != Step::Category || index < 0 || index >= static_cast<int>(names.size())) return;
-  std::string category(names[index].data(), names[index].size());  // a copy: the list can change
+  // A copy: the list can change. Other is stored under its identifier, not its translated name.
+  std::string category = categories.isOther(static_cast<size_t>(index))
+                             ? std::string(expenses::kOtherCategory)
+                             : std::string(names[index].data(), names[index].size());
   // A note set under More is kept as it is; otherwise past notes of the Category open the Note step.
   if (mode == Mode::Add && pendingNote.empty()) {
     const expenses::RecentNotes notes = expenses::recentNotes(recentExpenses, category, NotePickerActivity::kMaxNotes);
@@ -359,7 +364,8 @@ void ExpenseEntryActivity::onCategoryNamed(const std::string& text) {
     closeRouting();
     const auto& names = categories.names();
     for (size_t i = 0; i < names.size(); ++i) {
-      if (chosen == names[i].c_str()) highlight = static_cast<int>(i);
+      const bool isChosen = categories.isOther(i) ? chosen == expenses::kOtherCategory : chosen == names[i].c_str();
+      if (isChosen) highlight = static_cast<int>(i);
     }
     followHighlight();
   }
