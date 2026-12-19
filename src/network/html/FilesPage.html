@@ -915,7 +915,7 @@
     <h3 id="uploadModalTitle"><svg class="icon"><use href="/assets/icons.svg#upload"></use></svg> Upload file</h3>
     <div class="upload-form">
       <p class="file-info">Select a file to upload to <strong id="uploadPathDisplay"></strong></p>
-      <p class="file-info">Installing a font? Use the <a href="/fonts">Fonts</a> tab, or upload it into a <strong>fonts</strong> folder at the top of the SD card (create it with New Folder if it isn't there).</p>
+      <p class="file-info">Installing a font? Use the <a href="/fonts">Fonts</a> tab, or upload it into a <strong>fonts</strong> folder at the top of the SD card (create it with New Folder if it isn't there). A <strong>.cpfont</strong> family goes in its own folder inside it, such as fonts/Literata.</p>
       <div class="drop-zone" id="dropZone">
         <input type="file" id="fileInput" onchange="validateFile()" multiple>
         <p class="drop-zone-hint">⬇ Drop files here — or click to browse</p>
@@ -1101,7 +1101,7 @@
       </div><!-- end picker-columns -->
       <!-- Font outside the font folders: still uploads, but won't show in the font lists -->
       <div class="convert-warning" id="fontFolderWarning" style="display:none;" role="status" aria-live="polite">
-        Fonts outside <strong>/fonts</strong> won't appear in the font lists. Use the <a href="/fonts">Fonts</a> tab, or upload into /fonts.
+        This font won't appear in the font lists here. Put TTF and OTF files in <strong>/fonts</strong> (or the hidden /.fonts) or a family folder inside it, and .cpfont files in a family folder such as /fonts/Literata. Or use the <a href="/fonts">Fonts</a> tab.
       </div>
       <!-- Sync compatibility warning - outside picker-columns -->
       <div class="convert-warning" id="convertWarning" style="display:none;" role="alert" aria-live="polite">
@@ -1568,6 +1568,7 @@
     fileInput.value = '';
     fileInput.classList.remove('has-files');
     fileInput.disabled = false;
+    document.getElementById('fontFolderWarning').style.display = 'none';
     const uploadBtn = document.getElementById('uploadBtn');
     uploadBtn.disabled = true;
     uploadBtn.style.display = 'block';
@@ -2644,12 +2645,14 @@
     const convertOptions = document.getElementById('convertOptions');
     fileInput.classList.toggle('has-files', files.length > 0);
 
-    // Fonts only load from /fonts and /.fonts (and their family subfolders).
+    // The font lists scan /fonts and /.fonts one level deep: loose TTF/OTF/TTC files in the root,
+    // and any font file in a family folder directly inside it. Nothing deeper is found.
     const fontExt = /\.(ttf|otf|ttc|cpfont)$/i;
-    const isFontFile = f => fontExt.test(f.name);
-    const inFontFolder = /^\/\.?fonts(\/|$)/i.test(currentPath);
-    document.getElementById('fontFolderWarning').style.display =
-      !inFontFolder && Array.from(files).some(isFontFile) ? 'block' : 'none';
+    const cpfontExt = /\.cpfont$/i;
+    const inFontRoot = /^\/\.?fonts\/?$/i.test(currentPath);
+    const inFamilyFolder = /^\/\.?fonts\/[^\/]+\/?$/i.test(currentPath);
+    const isLostFont = f => fontExt.test(f.name) && !inFamilyFolder && !(inFontRoot && !cpfontExt.test(f.name));
+    document.getElementById('fontFolderWarning').style.display = Array.from(files).some(isLostFont) ? 'block' : 'none';
 
     // Show convert options only when at least one selected file is an EPUB.
     const hasEpub = Array.from(files).some(f => f.name.toLowerCase().endsWith('.epub'));

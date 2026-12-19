@@ -165,7 +165,7 @@ Endpoint details are documented in [webserver-endpoints.md](./webserver-endpoint
 1. Use **Create Hotspot** when no trusted network is available.
 2. Prefer `flyleaf.local` when available, but keep the displayed IP address as a fallback.
 3. Move closer to the router if upload progress stalls in Join Network mode.
-4. Upload custom fonts through the Fonts page, or upload or copy them into `/fonts/`. A font in any other folder doesn't appear in the font lists.
+4. Upload custom fonts through the Fonts page, or upload or copy them into `/fonts/` (the hidden `/.fonts/` also works). Loose `.ttf`, `.otf` and `.ttc` files can sit in the folder itself; a `.cpfont` family needs its own folder inside it, such as `/fonts/Literata/`. Fonts anywhere else, or deeper than one family folder, don't appear in the font lists.
 5. Exit File Transfer mode when finished to conserve battery.
 
 ## Related Documentation
