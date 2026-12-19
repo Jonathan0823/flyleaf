@@ -296,3 +296,69 @@ TEST(CategoryListEdit, IsOtherIsTrueOnlyForOtherAndOutOfRange) {
   EXPECT_TRUE(list.isOther(list.names().size() - 1));
   EXPECT_TRUE(list.isOther(list.names().size()));
 }
+
+namespace {
+const char* const kIndonesian[CategoryList::kSeedCount] = {"Makanan", "Transportasi", "Belanja",
+                                                           "Tagihan", "Kesehatan",    "Hiburan"};
+}
+
+TEST(CategoryListLabels, ANewFileIsSeededInTheDeviceLanguageWithOtherStoredAsOther) {
+  FakeRecordIo io;
+  {
+    CategoryList list(io);
+    list.setLabels(kIndonesian, "Lainnya");
+    ASSERT_TRUE(list.load(kNow, 7));
+    EXPECT_EQ(namesOf(list), (std::vector<std::string>{"Makanan", "Transportasi", "Belanja", "Tagihan", "Kesehatan",
+                                                       "Hiburan", "Lainnya"}));
+    EXPECT_TRUE(list.isOther(6));
+    EXPECT_FALSE(list.isOther(0));
+  }
+  const std::string& file = io.files[kFile];
+  EXPECT_NE(file.find("\"name\":\"Makanan\""), std::string::npos);
+  EXPECT_NE(file.find("\"name\":\"Other\""), std::string::npos);
+  EXPECT_EQ(file.find("Lainnya"), std::string::npos);
+}
+
+TEST(CategoryListLabels, OtherStaysLockedUnderItsLabel) {
+  FakeRecordIo io;
+  CategoryList list(io);
+  list.setLabels(kIndonesian, "Lainnya");
+  ASSERT_TRUE(list.load(kNow, 7));
+  const std::string other = idOf(list, "Lainnya");
+  ASSERT_FALSE(other.empty());
+  EXPECT_EQ(list.remove(kNow, other), CategoryList::Result::OtherLocked);
+  EXPECT_EQ(list.rename(kNow, other, "Misc"), CategoryList::Result::OtherLocked);
+  EXPECT_EQ(list.add(kNow, 9, "lainnya"), CategoryList::Result::Duplicate);
+  std::string chosen;
+  ASSERT_EQ(list.addOrFind(kNow, 9, "Lainnya", chosen), CategoryList::Result::Ok);
+  EXPECT_EQ(chosen, "Other");  // Expenses store the identifier
+  ASSERT_EQ(list.addOrFind(kNow, 9, "Other", chosen), CategoryList::Result::Ok);
+  EXPECT_EQ(chosen, "Other");
+  EXPECT_EQ(list.names().size(), 7u);
+}
+
+TEST(CategoryListLabels, AnExistingFileIsNotRenamedByALanguageSwitch) {
+  FakeRecordIo io;
+  {
+    CategoryList english(io);
+    ASSERT_TRUE(english.load(kNow, 7));
+  }
+  const std::string before = io.files[kFile];
+  CategoryList list(io);
+  list.setLabels(kIndonesian, "Lainnya");
+  ASSERT_TRUE(list.load(kNow + 5, 8));
+  EXPECT_EQ(io.files[kFile], before);
+  EXPECT_EQ(namesOf(list), (std::vector<std::string>{"Food", "Transport", "Shopping", "Bills", "Health", "Fun",
+                                                     "Lainnya"}));  // only Other's label follows the language
+}
+
+TEST(CategoryListLabels, ATranslationBreakingTheNameRulesKeepsEnglish) {
+  FakeRecordIo io;
+  CategoryList list(io);
+  const char* const labels[CategoryList::kSeedCount] = {
+      "Makanan", "Transportasi umum dan lainnya", "  Belanja  ", "", "Bad\x01Name", nullptr};
+  list.setLabels(labels, "Lainnya yang terlalu panjang sekali");
+  ASSERT_TRUE(list.load(kNow, 7));
+  EXPECT_EQ(namesOf(list), (std::vector<std::string>{"Makanan", "Transport", "Belanja", "Bills", "Health", "Fun",
+                                                     "Other"}));  // too long, blank, control char and null keep English
+}

@@ -156,6 +156,17 @@ TEST(HomeModelTest, TwentyFourHourClock) {
   EXPECT_EQ(m.clock.minuteOfDay, 545);
 }
 
+TEST(HomeModelTest, TwelveHourClockUsesTheTranslatedSuffixes) {
+  auto in = withTime(9, 5, true);
+  in.time.am = "vorm.";
+  in.time.pm = "nachm.";
+  EXPECT_STREQ(buildHandheld(in).clock.suffix, "vorm.");
+  in = withTime(15, 5, true);
+  in.time.am = "vorm.";
+  in.time.pm = "nachm.";
+  EXPECT_STREQ(buildHandheld(in).clock.suffix, "nachm.");
+}
+
 TEST(HomeModelTest, TwelveHourClockDropsLeadingZeroAndAddsSuffix) {
   auto m = buildHandheld(withTime(9, 5, true));
   EXPECT_STREQ(m.clock.digits, "9:05");
