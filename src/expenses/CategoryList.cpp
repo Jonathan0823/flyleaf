@@ -75,9 +75,9 @@ bool CategoryList::seed(int64_t now, uint32_t random) {
   std::vector<std::string> lines;
   lines.reserve(kSeedCount + 1);
   uint32_t n = 0;
-  std::vector<std::string> names(seedNames, seedNames + kSeedCount);
-  names.push_back(kOtherCategory);  // Other is stored under its identifier whatever the language
-  for (const std::string& name : names) {
+  std::vector<std::string> seedList(seedNames, seedNames + kSeedCount);
+  seedList.push_back(kOtherCategory);  // Other is stored under its identifier whatever the language
+  for (const std::string& name : seedList) {
     records::Header h;
     h.id = records::makeId(now * 1000, random + n++);
     h.type = kCategoryType;
