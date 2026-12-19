@@ -381,7 +381,7 @@ void BaseTheme::applyHeaderStatus(const GfxRenderer& renderer, freeink::ui::Head
   // Header clock, opposite the battery, on every screen that draws this band
   // (SETTINGS.clockShowInHeader). Themes whose title layout has no room for
   // the clock's left reserve opt out via headerShowsClock.
-  static char clockText[10];
+  static char clockText[24];
   if (metrics.headerShowsClock && SETTINGS.clockShowInHeader && halClock.isAvailable() &&
       wallclock::formatNow(clockText, sizeof(clockText), SETTINGS.clockFormat == 1)) {
     status.clockText = clockText;
@@ -906,7 +906,7 @@ void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, c
 
   // Draw Clock (any board whose RTC probe succeeded)
   if (sb.showsClock() && halClock.isAvailable()) {
-    char timeBuf[9];
+    char timeBuf[24];
     if (wallclock::formatNow(timeBuf, sizeof(timeBuf), sb.clock12h)) {
       int clockTextWidth = renderer.getTextWidth(SMALL_FONT_ID, timeBuf);
       int clockX = 0;

@@ -21,7 +21,8 @@ void buildClock(const Inputs::Time& t, ClockView& out) {
     int hour12 = hour % 12;
     if (hour12 == 0) hour12 = 12;
     snprintf(out.digits, sizeof(out.digits), "%d:%02d", hour12, minute);
-    snprintf(out.suffix, sizeof(out.suffix), "%s", hour >= 12 ? "PM" : "AM");
+    snprintf(out.suffix, sizeof(out.suffix), "%s",
+             (hour >= 12 ? t.pm : t.am) != nullptr ? (hour >= 12 ? t.pm : t.am) : "");
   } else {
     snprintf(out.digits, sizeof(out.digits), "%02d:%02d", hour, minute);
   }

@@ -70,6 +70,8 @@ struct Inputs {
     int day = 1;      // 1..31
     int weekday = 0;  // 0 = Sunday
     bool use12h = false;
+    const char* am = "AM";  // 12-hour suffixes, translated by the caller
+    const char* pm = "PM";
   } time;
 
   int batteryPercent = -1;  // 0..100, -1 unknown
@@ -90,7 +92,7 @@ struct Inputs {
 struct ClockView {
   bool known = false;
   char digits[6] = "--:--";  // "10:42"; 12-hour mode drops the leading zero: "9:05"
-  char suffix[3] = "";       // "AM" / "PM" in 12-hour mode, else empty
+  char suffix[24] = "";      // "AM" / "PM" (translated) in 12-hour mode, else empty
   int minuteOfDay = -1;      // changes once a minute; the redraw trigger
   int weekday = -1;          // 0 = Sunday, -1 unknown
   int month = 0;             // 1..12, 0 unknown
