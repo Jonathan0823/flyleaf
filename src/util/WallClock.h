@@ -11,8 +11,8 @@ namespace wallclock {
 // Local time in the configured timezone. False when neither clock is known.
 bool localNow(struct tm& out);
 
-// localNow() as "HH:MM" (needs >= 6 bytes) or "H:MM AM" with the translated suffix (false when it does not fit, never cut). False when no clock is
-// known or the buffer is too small.
+// localNow() as "HH:MM" (needs >= 6 bytes) or "H:MM AM" with the translated suffix (false when it does not fit, never
+// cut). False when no clock is known or the buffer is too small.
 bool formatNow(char* buf, size_t size, bool use12Hour);
 
 // Keeps the system clock (time(), the Pomodoro, the redraw schedule) on the RTC: one fresh RTC read
