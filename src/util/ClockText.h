@@ -6,6 +6,12 @@
 // suffixes, so this module has no firmware headers and is host-tested in test/tasks.
 namespace clocktext {
 
+// Room for any clock text built here ("12:59 PM", or a longer translated suffix) with its terminator.
+constexpr size_t kClockTextBytes = 24;
+
+// 0-23 as 1-12 (0 and 12 both give 12).
+inline int hourTo12(const int hour) { return hour % 12 == 0 ? 12 : hour % 12; }
+
 // The Desk Home date: "4 Dec 2027" with a year, "4 Dec" without (the clock may not know the year). The formats take
 // day then month name (then year): "%d %s %d" and "%d %s". A translated format with other conversions would be
 // undefined behaviour in snprintf, so it falls back to the English layout. A year <= 0 means unknown.

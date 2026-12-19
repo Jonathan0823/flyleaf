@@ -24,8 +24,7 @@ bool formatDeskDate(char* buf, const size_t size, const char* format, const char
 bool format12Hour(char* buf, const size_t size, const int hour, const int minute, const char* suffix) {
   if (buf == nullptr || size == 0) return false;
   if (suffix == nullptr) suffix = "";
-  int hour12 = hour % 12;
-  if (hour12 == 0) hour12 = 12;
+  const int hour12 = hourTo12(hour);
   // Measure first so a too-small buffer is refused rather than cut.
   const int needed = snprintf(nullptr, 0, "%d:%02d %s", hour12, minute, suffix);
   if (needed < 0 || static_cast<size_t>(needed) >= size) {

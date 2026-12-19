@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 
 namespace homemodel {
 
@@ -18,11 +19,10 @@ void buildClock(const Inputs::Time& t, ClockView& out) {
   out.day = std::clamp(t.day, 1, 31);
   out.year = std::max(t.year, 0);
   if (t.use12h) {
-    int hour12 = hour % 12;
-    if (hour12 == 0) hour12 = 12;
-    snprintf(out.digits, sizeof(out.digits), "%d:%02d", hour12, minute);
-    snprintf(out.suffix, sizeof(out.suffix), "%s",
-             (hour >= 12 ? t.pm : t.am) != nullptr ? (hour >= 12 ? t.pm : t.am) : "");
+    snprintf(out.digits, sizeof(out.digits), "%d:%02d", clocktext::hourTo12(hour), minute);
+    const char* suffix = hour >= 12 ? t.pm : t.am;
+    // A suffix too long for the view is dropped, never cut (as format12Hour refuses it).
+    if (suffix != nullptr && strlen(suffix) < sizeof(out.suffix)) memcpy(out.suffix, suffix, strlen(suffix) + 1);
   } else {
     snprintf(out.digits, sizeof(out.digits), "%02d:%02d", hour, minute);
   }

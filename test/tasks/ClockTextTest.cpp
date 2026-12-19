@@ -54,12 +54,13 @@ TEST(ClockTextTest, ALongerSuffixFits) {
 }
 
 TEST(ClockTextTest, ATooSmallBufferIsRefusedNotCut) {
-  char buf[8];
+  char buf[7];
   memset(buf, 'x', sizeof(buf));
-  EXPECT_FALSE(format12Hour(buf, sizeof(buf), 9, 5, "PM"));  // "9:05 PM" needs 8 bytes
+  EXPECT_FALSE(format12Hour(buf, sizeof(buf), 9, 5, "PM"));  // "9:05 PM" is 7 characters and needs 8 bytes
   EXPECT_STREQ(buf, "");
-  char big[9];
-  EXPECT_TRUE(format12Hour(big, sizeof(big), 9, 5, "PM"));
+  char exact[8];
+  EXPECT_TRUE(format12Hour(exact, sizeof(exact), 9, 5, "PM"));
+  EXPECT_STREQ(exact, "9:05 PM");
   char small[12];
   EXPECT_FALSE(format12Hour(small, sizeof(small), 10, 5, "in the evening"));
   EXPECT_STREQ(small, "");

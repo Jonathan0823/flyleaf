@@ -7,6 +7,7 @@
 
 #include "devicemode/DeviceMode.h"
 #include "focus/FocusSession.h"
+#include "util/ClockText.h"
 
 // Pure Home model: plain inputs in, what Home shows out. No I/O, no firmware headers, no
 // strings from the translation table (views carry ids and numbers; the renderer owns
@@ -92,7 +93,7 @@ struct Inputs {
 struct ClockView {
   bool known = false;
   char digits[6] = "--:--";  // "10:42"; 12-hour mode drops the leading zero: "9:05"
-  char suffix[24] = "";      // "AM" / "PM" (translated) in 12-hour mode, else empty
+  char suffix[clocktext::kClockTextBytes] = ""; // "AM" / "PM" (translated) in 12-hour mode, else empty
   int minuteOfDay = -1;      // changes once a minute; the redraw trigger
   int weekday = -1;          // 0 = Sunday, -1 unknown
   int month = 0;             // 1..12, 0 unknown
