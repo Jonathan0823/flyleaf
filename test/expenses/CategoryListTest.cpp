@@ -351,3 +351,14 @@ TEST(CategoryListLabels, AnExistingFileIsNotRenamedByALanguageSwitch) {
   EXPECT_EQ(namesOf(list), (std::vector<std::string>{"Food", "Transport", "Shopping", "Bills", "Health", "Fun",
                                                      "Lainnya"}));  // only Other's label follows the language
 }
+
+TEST(CategoryListLabels, ATranslationBreakingTheNameRulesKeepsEnglish) {
+  FakeRecordIo io;
+  CategoryList list(io);
+  const char* const labels[CategoryList::kSeedCount] = {
+      "Makanan", "Transportasi umum dan lainnya", "  Belanja  ", "", "Bad\x01Name", nullptr};
+  list.setLabels(labels, "Lainnya yang terlalu panjang sekali");
+  ASSERT_TRUE(list.load(kNow, 7));
+  EXPECT_EQ(namesOf(list), (std::vector<std::string>{"Makanan", "Transport", "Belanja", "Bills", "Health", "Fun",
+                                                     "Other"}));  // too long, blank, control char and null keep English
+}

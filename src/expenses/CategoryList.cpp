@@ -65,10 +65,16 @@ CategoryList::CategoryList(records::RecordIo& io, const char* path)
       otherLabel(kOtherCategory) {}
 
 void CategoryList::setLabels(const char* const (&seedLabels)[kSeedCount], const char* other) {
+  // A translation that breaks the name rules add() enforces (1 to 24 bytes, no control characters) keeps English.
   for (size_t i = 0; i < kSeedCount; ++i) {
-    if (seedLabels[i] != nullptr && *seedLabels[i] != '\0') seedNames[i] = seedLabels[i];
+    if (seedLabels[i] == nullptr) continue;
+    std::string clean = cleanName(seedLabels[i]);
+    if (!clean.empty()) seedNames[i] = std::move(clean);
   }
-  if (other != nullptr && *other != '\0') otherLabel = other;
+  if (other != nullptr) {
+    std::string clean = cleanName(other);
+    if (!clean.empty()) otherLabel = std::move(clean);
+  }
 }
 
 bool CategoryList::seed(int64_t now, uint32_t random) {
