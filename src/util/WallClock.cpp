@@ -31,7 +31,7 @@ bool formatNow(char* buf, const size_t size, const bool use12Hour) {
   if (!localNow(local)) return false;
   if (use12Hour) {
     return clocktext::format12Hour(buf, size, local.tm_hour, local.tm_min,
-                                   tr(local.tm_hour >= 12 ? STR_CLOCK_PM : STR_CLOCK_AM));
+                                   local.tm_hour >= 12 ? tr(STR_CLOCK_PM) : tr(STR_CLOCK_AM));
   }
   snprintf(buf, size, "%02d:%02d", local.tm_hour, local.tm_min);
   return true;
