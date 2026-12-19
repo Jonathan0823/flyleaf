@@ -12,8 +12,6 @@
 namespace expenses {
 
 namespace {
-constexpr const char* kSeed[] = {"Food", "Transport", "Shopping", "Bills", "Health", "Fun", kOtherCategory};
-
 using Result = CategoryList::Result;
 
 constexpr uint32_t kIdAttempts = 8;
@@ -56,17 +54,30 @@ bool CategoryList::isBlank(std::string_view text) { return trim(text).empty(); }
 
 bool CategoryList::isOther(size_t index) const {
   if (index >= list.size()) return true;
-  return index >= idList.size() || idList[index].empty() || sameName(list[index].c_str(), kOtherCategory);
+  return index + 1 == list.size();  // fill() always puts Other last
 }
 
 CategoryList::CategoryList(records::RecordIo& io, const char* path)
-    : store(io, path, kCategorySchemaVersion, kMaxCategories), io(io), path(path) {}
+    : store(io, path, kCategorySchemaVersion, kMaxCategories),
+      io(io),
+      path(path),
+      seedNames{"Food", "Transport", "Shopping", "Bills", "Health", "Fun"},
+      otherLabel(kOtherCategory) {}
+
+void CategoryList::setLabels(const char* const (&seedLabels)[kSeedCount], const char* other) {
+  for (size_t i = 0; i < kSeedCount; ++i) {
+    if (seedLabels[i] != nullptr && *seedLabels[i] != '\0') seedNames[i] = seedLabels[i];
+  }
+  if (other != nullptr && *other != '\0') otherLabel = other;
+}
 
 bool CategoryList::seed(int64_t now, uint32_t random) {
   std::vector<std::string> lines;
-  lines.reserve(sizeof(kSeed) / sizeof(kSeed[0]));
+  lines.reserve(kSeedCount + 1);
   uint32_t n = 0;
-  for (const char* name : kSeed) {
+  std::vector<std::string> names(seedNames, seedNames + kSeedCount);
+  names.push_back(kOtherCategory);  // Other is stored under its identifier whatever the language
+  for (const std::string& name : names) {
     records::Header h;
     h.id = records::makeId(now * 1000, random + n++);
     h.type = kCategoryType;
@@ -118,7 +129,7 @@ bool CategoryList::fill() {
   std::vector<Row> rows;
   std::string otherId;
   collect(rows, otherId);
-  rows.push_back({0, otherId, kOtherCategory});
+  rows.push_back({0, otherId, otherLabel});
   if (!records::psram::canAllocate(2 * rows.size() * sizeof(records::PsramString))) return false;  // list + idList
   list.reserve(rows.size());
   idList.reserve(rows.size());
@@ -145,7 +156,7 @@ bool CategoryList::prepare() {
 }
 
 bool CategoryList::nameTaken(std::string_view name, std::string_view exceptId) const {
-  if (sameName(name, kOtherCategory)) return true;
+  if (sameName(name, kOtherCategory) || sameName(name, otherLabel)) return true;
   std::vector<Row> rows;
   std::string otherId;
   collect(rows, otherId);
@@ -185,10 +196,15 @@ CategoryList::Result CategoryList::add(int64_t now, uint32_t random, std::string
 CategoryList::Result CategoryList::addOrFind(int64_t now, uint32_t random, std::string_view name, std::string& chosen) {
   const std::string clean = cleanName(name);
   if (clean.empty()) return Result::BadName;
+  if (sameName(clean, kOtherCategory)) {  // the identifier, whatever label Other is shown under
+    chosen = kOtherCategory;
+    return Result::Ok;
+  }
   const auto existing =
       std::find_if(list.begin(), list.end(), [&clean](const auto& n) { return sameName(n.c_str(), clean); });
   if (existing != list.end()) {
-    chosen.assign(existing->c_str());
+    const auto index = static_cast<size_t>(existing - list.begin());
+    chosen = isOther(index) ? std::string(kOtherCategory) : std::string(existing->c_str());  // Expenses store "Other"
     return Result::Ok;
   }
   const Result r = add(now, random, clean);

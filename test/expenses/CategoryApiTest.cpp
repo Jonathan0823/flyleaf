@@ -140,3 +140,15 @@ TEST(CategoryApi, BadReordersAreA400) {
   EXPECT_EQ(api::reorderCategories(f.list, "{\"ids\":[\"A\"]}", kNow).status, 400);
   EXPECT_EQ(f.list.names().front().c_str(), std::string("Food"));
 }
+
+TEST(CategoryApi, ListsOtherUnderItsLabelStillLocked) {
+  FakeRecordIo io;
+  CategoryList list(io);
+  const char* const seed[CategoryList::kSeedCount] = {"Makanan", "Transportasi", "Belanja",
+                                                      "Tagihan", "Kesehatan",    "Hiburan"};
+  list.setLabels(seed, "Lainnya");
+  ASSERT_TRUE(list.load(1'790'000'000, 7));
+  const auto r = api::listCategories(list);
+  EXPECT_NE(r.body.find("\"name\":\"Makanan\""), std::string::npos);
+  EXPECT_NE(r.body.find("\"name\":\"Lainnya\",\"locked\":true}]}"), std::string::npos);
+}

@@ -51,6 +51,7 @@
 #include "calendar/WeekStart.h"
 #include "day/Day.h"
 #include "expenses/CategoryApi.h"
+#include "expenses/CategoryLabels.h"
 #include "expenses/ExpenseApi.h"
 #include "focus/FocusService.h"
 #include "habits/HabitApi.h"
@@ -2029,6 +2030,7 @@ void CrossPointWebServer::handleExpenseCategoriesApi() const {
     return;
   }
   expenses::CategoryList list(records::SdRecordIo::instance());
+  expenses::applyCategoryLabels(list);
   if (!list.load(now, esp_random() & kRandomMask)) {
     LOG_ERR("WEB", "Expense categories API: could not read the list");
     reply(records::api::error(500, "io_error", "Could not read the Categories file"));
