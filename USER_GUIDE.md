@@ -641,7 +641,9 @@ There are three ways to install fonts:
 
 1. **Download from device (recommended):** Go to **Settings -> Reader -> Manage Fonts**, browse the available font families, and select one to download over Wi-Fi.
 2. **Upload via web interface:** While in **File Transfer** mode, open the web UI and use the **Fonts** tab to upload `.cpfont` files. If your device has external RAM, the Fonts tab also accepts `.ttf` and `.otf` files. Choose the folder that contains the font family's files; the picker selects folders, not single files. The Fonts tab does not accept `.ttc` files; on devices with external RAM, copy those to the SD card instead (see item 3).
-3. **Manual SD card copy:** Copy `.cpfont` families from the [crosspoint-fonts repository](https://github.com/crosspoint-reader/crosspoint-fonts) to `/.fonts/` or `/fonts/`. If your device have external RAM, you can also copy TTF/OTF/TTC files there without conversion.
+3. **Manual SD card copy:** Copy `.cpfont` families from the [crosspoint-fonts repository](https://github.com/crosspoint-reader/crosspoint-fonts) to a `/fonts/` folder at the top of the SD card. A new card has no font folder, so create it. The Fonts tab and Manage Fonts put fonts in the hidden `/.fonts/` folder unless `/fonts/` is the only one that exists. If your device have external RAM, you can also copy TTF/OTF/TTC files there without conversion. The hidden `/.fonts/` folder works too, but most computers and the web File Manager don't show it.
+
+Keep each `.cpfont` family in its own folder inside `/fonts/`; TTF/OTF files can also sit in `/fonts/` itself. A font saved anywhere else doesn't appear in the font lists. TTF and OTF families (not `.cpfont`) can also be picked as the menu font in **Settings → Display → Interface Font**.
 
 Once installed, custom fonts appear in **Settings → Reader → Font Family** alongside the built-in fonts.
 

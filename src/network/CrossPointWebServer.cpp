@@ -905,6 +905,20 @@ static void removeUploadedFile(const CrossPointWebServer::UploadState& state) {
   Storage.remove(uploadWritePath(state).c_str());
 }
 
+namespace {
+// A file written into a font root (or a family folder in one) changes the font lists, so the
+// registry is rescanned on the next pass. FAT names are case-insensitive, so compare that way.
+void markFontsDirtyIfFontPath(const char* path) {
+  auto startsWith = [path](const char* prefix) {
+    for (size_t i = 0; prefix[i] != '\0'; ++i) {
+      if (std::tolower(static_cast<unsigned char>(path[i])) != prefix[i]) return false;
+    }
+    return true;
+  };
+  if (startsWith("/fonts/") || startsWith("/.fonts/")) sdFontSystem.markRegistryDirty();
+}
+}  // namespace
+
 void CrossPointWebServer::handleUpload(UploadState& state) const {
   static size_t lastLoggedSize = 0;
 
@@ -1068,6 +1082,7 @@ void CrossPointWebServer::handleUpload(UploadState& state) const {
             // The original is gone: drop its cache and Library entry.
             clearBookCache(dest.c_str());
             if (library::isLibraryBookFile(dest.c_str())) library::markLibraryIndexDirty();
+            markFontsDirtyIfFontPath(dest.c_str());
           }
         }
       }
@@ -1089,6 +1104,7 @@ void CrossPointWebServer::handleUpload(UploadState& state) const {
         filePath += state.fileName;
         clearBookCache(filePath.c_str());
         if (library::isLibraryBookFile(filePath.c_str())) library::markLibraryIndexDirty();
+        markFontsDirtyIfFontPath(filePath.c_str());
       }
     }
     state.buffer.reset();
@@ -3407,6 +3423,7 @@ void CrossPointWebServer::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* 
             LOG_DBG("WS", "Zero-byte upload complete: %s", filePath.c_str());
             clearBookCache(filePath.c_str());
             if (library::isLibraryBookFile(filePath.c_str())) library::markLibraryIndexDirty();
+            markFontsDirtyIfFontPath(filePath.c_str());
             wsServer->sendTXT(num, "DONE");
             wsLastProgressSent = 0;
             break;
@@ -3477,6 +3494,7 @@ void CrossPointWebServer::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* 
         filePath += wsUploadFileName;
         clearBookCache(filePath.c_str());
         if (library::isLibraryBookFile(filePath.c_str())) library::markLibraryIndexDirty();
+        markFontsDirtyIfFontPath(filePath.c_str());
 
         wsServer->sendTXT(num, "DONE");
         wsLastProgressSent = 0;

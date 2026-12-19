@@ -32,10 +32,10 @@ the manual SD card copy method below.
    [crosspoint-fonts repository](https://github.com/crosspoint-reader/crosspoint-fonts)
 2. Copy font family folders to one of two locations on your SD card:
 
-   - `/.fonts/` — hidden directory (preferred; keeps the SD root tidy
-     when mounted on a desktop)
-   - `/fonts/` — visible directory (use this if your OS hides dot-files
-     and you'd rather see the folder in your file manager)
+   - `/fonts/` — visible directory (recommended; your computer and the
+     web File Manager both show it)
+   - `/.fonts/` — hidden directory (keeps the SD root tidy, but most
+     computers and the web File Manager hide it)
 
    Both roots are always scanned at boot and the results are merged: a
    family installed in `/fonts/` shows up even when `/.fonts/` also
@@ -44,13 +44,13 @@ the manual SD card copy method below.
    the duplicate in `/fonts/` is ignored.
 
        SD Card Root/
-       ├── .fonts/                     ← Hidden root (preferred)
+       ├── .fonts/                     ← Hidden root (equally valid)
        │   └── Literata/
        │       ├── Literata_12.cpfont
        │       ├── Literata_14.cpfont
        │       ├── Literata_16.cpfont
        │       └── Literata_18.cpfont
-       └── fonts/                      ← Visible root (equally valid)
+       └── fonts/                      ← Visible root (recommended)
            └── Merriweather/
                ├── Merriweather_12.cpfont
                └── ...
@@ -60,7 +60,7 @@ the manual SD card copy method below.
 ### Direct TTF/OTF/TTC fonts
 
 If CrossPoint enables external RAM on your device, copy a `.ttf`, `.otf`, or
-`.ttc` file directly into `/fonts/` or `/.fonts/`. The filename without its
+`.ttc` file directly into `/fonts/` (or the hidden `/.fonts/`). The filename without its
 extension becomes the family name. For example, `/fonts/Bookerly.ttf` appears as
 `Bookerly` in **Settings > Reader > Font Family**.
 
