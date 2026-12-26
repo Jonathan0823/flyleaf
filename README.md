@@ -24,6 +24,11 @@
 </p>
 
 <p align="center">
+  <img src="docs/images/photos/desk-home.jpg" width="62%" alt="Flyleaf on a reTerminal Sticky in landscape on a desk, showing the desk Home">
+  <img src="docs/images/photos/home.jpg" width="35%" alt="Flyleaf on a reTerminal Sticky in portrait on its stand, showing the handheld Home">
+</p>
+
+<p align="center">
   <img src="docs/images/screenshots/home.png" width="240" alt="Home screen with the clock, Continue Reading, the Pomodoro card and app tiles">
   <img src="docs/images/screenshots/today.png" width="240" alt="Today planner with Habits, each with a week of dots and a streak, then an overdue Task">
   <img src="docs/images/screenshots/pomodoro.png" width="240" alt="Pomodoro focus timer with 20 minutes left">
@@ -105,7 +110,7 @@ focus timer, a daily planner, habits and a spending log, all on the same calm sc
   </tr>
 </table>
 
-<sub>Screenshots are from the desktop simulator and a local preview of the web page, with sample data.</sub>
+<sub>The two photos at the top show the real device. Screenshots are from the desktop simulator and a local preview of the web page, with sample data.</sub>
 
 ## Flyleaf and CrossPoint
 
