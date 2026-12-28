@@ -14,6 +14,7 @@
   <a href="https://github.com/Jonathan0823/flyleaf/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Jonathan0823/flyleaf?label=release"></a>
   <a href="https://github.com/Jonathan0823/flyleaf/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Jonathan0823/flyleaf/ci.yml?branch=main&label=CI"></a>
   <img alt="Device: reTerminal Sticky" src="https://img.shields.io/badge/device-reTerminal%20Sticky-555">
+  <a href="https://www.seeedstudio.com/sticky/playground/flyleaf/"><img alt="Listed on Sticky Playground" src="https://img.shields.io/badge/Sticky%20Playground-listed-brightgreen"></a>
 </p>
 
 <p align="center">
@@ -131,12 +132,16 @@ If you have a different device, use CrossPoint.
 
 ## Install
 
-Download `flyleaf-X.Y.Z-sticky.bin` from the [Releases](https://github.com/Jonathan0823/flyleaf/releases) page, then use one of these:
+Use one of these. For SD card or USB, first download `flyleaf-X.Y.Z-sticky.bin` from the
+[Releases](https://github.com/Jonathan0823/flyleaf/releases) page.
 
+- **Browser:** no download needed. Open [Flyleaf on Sticky Playground](https://www.seeedstudio.com/sticky/playground/flyleaf/)
+  in desktop Chrome or Edge, connect the Sticky with a USB data cable and click **Connect & flash**. If you are replacing
+  another firmware, use the erase option (**Erase flash + flash**).
 - **SD card:** copy the file to the card, then open **Settings → System → SD Card Firmware Update**.
 - **USB:** flash it from a PC. See [releasing and updating](docs/releasing-and-updating.md) for the command.
 
-The first Flyleaf release must be installed by SD card or USB. After that, the Wi-Fi updater can install newer releases.
+Your first Flyleaf install must be from the browser, by SD card or by USB. After that, the Wi-Fi updater can install newer releases.
 
 ## Update
 
