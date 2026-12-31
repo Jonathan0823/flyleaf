@@ -30,9 +30,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/screenshots/home.png" width="240" alt="Home screen with the clock, Continue Reading, the Pomodoro card and app tiles">
-  <img src="docs/images/screenshots/today.png" width="240" alt="Today planner with Habits, each with a week of dots and a streak, then an overdue Task">
-  <img src="docs/images/screenshots/pomodoro.png" width="240" alt="Pomodoro focus timer with 20 minutes left">
+  <img src="docs/images/screens.webp" width="100%" alt="Four Flyleaf screens: Home, the Today planner, the Pomodoro timer and a Habit calendar">
 </p>
 
 ## Why Flyleaf
